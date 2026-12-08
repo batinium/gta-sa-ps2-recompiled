@@ -1,0 +1,141 @@
+// Desktop check for env.txt (src/platform/env_file.cpp) and the defaults.version 4 migration (src/settings/settings.cpp).
+// Driven by tools/env_override_check.py, which starts it once per case (settings keep global state):
+//   env_override_check env DIR           env.txt parsing, the real environment winning, bad lines, writing a line
+//   env_override_check load INI RAM MM DROPPED   load INI; game.ram_mb must be RAM, graphics.model_memory MM, DROPPED keys dropped
+//   env_override_check commit INI        load, commitMigration: sa.ini.bak holds the old file, the pinned line is gone, mark 4
+//   env_override_check choose INI        load, commitMigration, the menu picks 128 (settings::set), reload: 128 stays, file has it
+#include "platform/env_file.h"
+#include "settings/profiles.h"
+#include "settings/settings.h"
+#include "util/str.h" // contains
+
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+namespace fs = std::filesystem;
+static int g_fail = 0;
+#define CHECK(c)                                                                                                                       \
+    do                                                                                                                                 \
+    {                                                                                                                                  \
+        if (!(c))                                                                                                                      \
+        {                                                                                                                              \
+            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c);                                                                  \
+            ++g_fail;                                                                                                                  \
+        }                                                                                                                              \
+    } while (0)
+
+static std::string slurp(const fs::path &p)
+{
+    std::ifstream in(p);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+static void spit(const fs::path &p, const std::string &t)
+{
+    std::ofstream(p, std::ios::trunc) << t;
+}
+using sa_util::contains; // part occurs in the text (src/util/str.h)
+
+static void registerRows()
+{
+    settings::Spec s;
+    s.key = "game.ram_mb"; // the real row: desktop default 256 (8 GB+), 128 was the default of defaults.version 3
+    s.page = "Game";
+    s.type = settings::Type::Choice;
+    s.choices = {{"32", 32}, {"64", 64}, {"128", 128}, {"256", 256}, {"512", 512}};
+    s.defaultValue = 256;
+    s.legacyDefault = 64;
+    s.changedIn = 3;
+    s.staleDefault = 128;
+    s.staleIn = 4;
+    settings::add(s);
+    s = {};
+    s.key = "graphics.model_memory"; // never had another default than 24 / 0: an explicit 80 is the player's choice
+    s.page = "Image";
+    s.type = settings::Type::Integer;
+    s.min = 0;
+    s.max = 160;
+    s.defaultValue = 24;
+    settings::add(s);
+}
+
+static int envMode(const fs::path &dir)
+{
+    const fs::path f = dir / "env.txt";
+    spit(f, "# comment\n[env]\nSA_T_ONE=1\n  SA_T_TWO = two words \nSA_T_REAL=from_file\nPS2X_T_THREE=\"quoted\"\n"
+            "garbage line\nFOO=1\nSA_=1\nSA_bad=1\nSA_HOME=/nowhere\nSA_T_ONE=9\n");
+    setenv("SA_T_REAL", "from_env", 1);
+    unsetenv("SA_T_ONE");
+    const platform::EnvFileReport r = platform::applyEnvFile(f);
+    CHECK(r.found);
+    CHECK(std::string(std::getenv("SA_T_ONE")) == "9"); // the last line of a name wins
+    CHECK(std::string(std::getenv("SA_T_TWO")) == "two words");
+    CHECK(std::string(std::getenv("PS2X_T_THREE")) == "quoted");
+    CHECK(std::string(std::getenv("SA_T_REAL")) == "from_env"); // the real environment wins
+    CHECK(platform::fromRealEnvironment("SA_T_REAL"));
+    CHECK(!platform::fromRealEnvironment("SA_T_ONE"));
+    CHECK(r.applied.size() == 3);
+    CHECK(r.shadowed.size() == 1);
+    CHECK(r.ignored.size() == 5); // garbage line, FOO, SA_, SA_bad, SA_HOME
+    CHECK(!std::getenv("FOO"));
+    const auto log = r.logLines(f);
+    CHECK(log.size() == 6 && contains(log[0], "3 override(s) applied") && contains(log[0], "the environment wins for SA_T_REAL"));
+    CHECK(platform::applyEnvFile(dir / "missing.txt").found == false);
+
+    // writing: replace, append, remove; comments and other lines stay
+    const std::string v = "256", w = "0";
+    CHECK(platform::writeEnvFileValue(f, "SA_T_TWO", &v));
+    CHECK(platform::writeEnvFileValue(f, "SA_RAM_MB", &w));
+    CHECK(platform::writeEnvFileValue(f, "SA_T_ONE", nullptr));
+    const std::string t = slurp(f);
+    CHECK(contains(t, "# comment") && contains(t, "garbage line") && contains(t, "SA_T_TWO=256") && contains(t, "SA_RAM_MB=0"));
+    CHECK(!contains(t, "SA_T_ONE"));
+    CHECK(!platform::writeEnvFileValue(f, "NOT_ALLOWED", &v));
+    return g_fail ? 1 : 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 3)
+        return 2;
+    const std::string mode = argv[1];
+    if (mode == "env")
+        return envMode(argv[2]);
+    registerRows();
+    const fs::path ini = argv[2];
+    settings::load(ini);
+    if (mode == "load")
+    {
+        CHECK(settings::value("game.ram_mb") == std::atoi(argv[3]));
+        CHECK(settings::value("graphics.model_memory") == std::atoi(argv[4]));
+        const std::string want = argc > 5 ? argv[5] : "";
+        std::string got;
+        for (const std::string &k : settings::droppedKeys())
+            got += (got.empty() ? "" : ",") + k;
+        CHECK(got == want);
+    }
+    else if (mode == "commit" || mode == "choose")
+    {
+        const std::string before = slurp(ini);
+        settings::commitMigration();
+        const std::string after = slurp(ini), bak = slurp(fs::path(ini.string() + ".bak"));
+        CHECK(bak == before); // the old file, untouched
+        CHECK(!contains(after, "game.ram_mb")); // 256 is the default: no line
+        CHECK(contains(after, "defaults.version=" + std::to_string(settings::profiles::kDefaultsVersion)));
+        CHECK(contains(after, "graphics.model_memory=80")); // a real choice stays
+        if (mode == "choose")
+        {
+            CHECK(settings::value("game.ram_mb") == 256);
+            CHECK(settings::set("game.ram_mb", 128));
+            settings::reload();
+            CHECK(settings::value("game.ram_mb") == 128);
+            const std::string t = slurp(ini);
+            CHECK(contains(t, "game.ram_mb=128") && contains(t, "defaults.version=" + std::to_string(settings::profiles::kDefaultsVersion)));
+        }
+    }
+    return g_fail ? 1 : 0;
+}

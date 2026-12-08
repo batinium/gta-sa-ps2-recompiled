@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/batinium/gta-sa-ps2-recompiled/discussions/categories/q-a
+    about: Ask how to set up, build or play.
+  - name: Idea
+    url: https://github.com/batinium/gta-sa-ps2-recompiled/discussions/categories/ideas
+    about: Suggest something new.
+  - name: How it runs on your device
+    url: https://github.com/batinium/gta-sa-ps2-recompiled/discussions/categories/device-reports
+    about: Tell others what works and what does not.

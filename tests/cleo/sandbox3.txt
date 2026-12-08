@@ -1,0 +1,6 @@
+; Sandbox test 3: a write to a global variable without permission stops the script; 25 stays unset.
+03A4 'CLEOSB3'
+0001 0
+0004 $4000 1
+0AB3 25 1
+0A93

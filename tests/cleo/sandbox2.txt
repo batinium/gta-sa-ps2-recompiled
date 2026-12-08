@@ -1,0 +1,7 @@
+; Sandbox test 2: a stale ped handle (refused before the game sees it), so 23 stays unset.
+03A4 'CLEOSB2'
+0001 0
+0AB3 24 1
+00A0 0x7F01 @0 @1 @2 ; GET_CHAR_COORDINATES of a ped that does not exist
+0AB3 23 1
+0A93

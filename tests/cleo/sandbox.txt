@@ -1,0 +1,17 @@
+; Sandbox test (assembled into sandbox.cs): each step must stop or slow the script, never the game.
+; 20 = frames a loop without WAIT ran in (> 1: the budget split it), then the script asks for an unknown command.
+; Expected log: "ran 4000 instructions in one frame without WAIT" once, then "opcode 0B80 is not supported".
+03A4 'CLEOSBX'
+0006 @0 0
+0006 @1 0
+01BD @2              ; game timer at the start
+:spin
+000A @0 1
+0019 @0 20000        ; 20000 iterations of 3 instructions, no WAIT
+004D @spin
+01BD @3
+0AB3 20 @3
+0AB3 21 @2
+0B80 1 2             ; not a command of this game: stops the script here
+0AB3 22 1            ; never reached
+0A93

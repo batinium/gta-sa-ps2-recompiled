@@ -1,0 +1,150 @@
+// [android] The app (docs/ANDROID.md): SDL3's Java activity, our launcher and the on-screen controls in Java; the native
+// libraries (libmain.so: SDL, the runtime and our code; libsmoke.so: the graphics test) are built beforehand by
+// python3 tools/android.py with the NDK and packaged from -PsaJniLibs. The APK holds no disc data and no code from a
+// disc: the player picks their own disc image and imports the game pack they prepared on their computer.
+plugins {
+    id 'com.android.application'
+}
+
+def repoRoot = file('../..').canonicalPath
+def outDir = (project.findProperty('saOutDir') ?: "${repoRoot}/build/android").toString()
+def sdlDir = project.findProperty('saSdlDir')
+if (!sdlDir)
+    throw new GradleException("No SDL sources: build with python3 tools/android.py (it passes -PsaSdlDir)")
+def jniLibsDir = (project.findProperty('saJniLibs') ?: "${outDir}/jniLibs").toString()
+def iconRes = (project.findProperty('saIconRes') ?: "${outDir}/res").toString()
+
+// The build tag (branch@commit, +dirty with uncommitted changes), shown by the launcher and written into the game's log
+def git = { String... args ->
+    try {
+        def p = (['git', '-C', repoRoot] + args.toList()).execute()
+        p.waitFor()
+        return p.exitValue() == 0 ? p.text.trim() : null
+    } catch (Exception ignored) {
+        return null
+    }
+}
+def buildTag = {
+    def commit = git('rev-parse', '--short=10', 'HEAD')
+    if (!commit)
+        return 'unknown'
+    def branch = git('rev-parse', '--abbrev-ref', 'HEAD') ?: '?'
+    def dirty = git('status', '--porcelain', '--untracked-files=no') ? '+dirty' : ''
+    return "${branch}@${commit}${dirty}"
+}()
+def upstreamVersion = file("${repoRoot}/VERSION").text.trim()
+// versionCode from VERSION (major * 10000 + minor * 100 + patch: 0.1.0 is 100; -PsaVersionCode overrides it): a newer
+// source always installs over an older build signed with the same key
+def versionCodeOf = { String v ->
+    def m = (v =~ /^(\d+)\.(\d+)\.(\d+)/)
+    if (!m.find())
+        throw new GradleException("VERSION '${v}' is not major.minor.patch")
+    return m.group(1).toInteger() * 10000 + m.group(2).toInteger() * 100 + m.group(3).toInteger()
+}
+// Release signing from the environment (tools/android.py keygen --auto makes the key; docs/SIDELOAD.md): SA_KEYSTORE (path),
+// SA_KEYSTORE_PASS, SA_KEY_ALIAS, SA_KEY_PASS (defaults to the keystore's). Without SA_KEYSTORE a release build falls
+// back to this machine's debug key and says so: such an APK is for trying only and can't update one signed elsewhere.
+def ksPath = System.getenv('SA_KEYSTORE')
+def releaseSigned = ksPath && new File(ksPath).isFile()
+if (ksPath && !System.getenv('SA_KEYSTORE_PASS'))
+    throw new GradleException("SA_KEYSTORE is set but SA_KEYSTORE_PASS is not: build with python3 tools/android.py build --release (it reads the stored key)")
+def hasGame = new File(jniLibsDir, 'arm64-v8a/libmain.so').isFile()
+// tools/android.py: runtime (libmain.so loads the game pack), personal (the game inside libmain.so) or smoke; and the
+// pack interface id the runtime was built with (CMakeLists.txt SA_PACK_ABI), checked when a pack is imported
+def nativeMode = (project.findProperty('saMode') ?: 'runtime').toString()
+def packAbi = (project.findProperty('saPackAbi') ?: '').toString()
+// libadrenotools (custom GPU drivers on Adreno) built into the native libraries: tools/android.py passes it
+def adrenotools = (project.findProperty('saAdrenotools') ?: 'false').toString() == 'true'
+
+android {
+    namespace = 'io.github.batinium.sarecomp'
+    // tools/android_pins.py is the one list of these numbers; tools/android.py passes them (the literals are the same)
+    compileSdk = (project.findProperty('saCompileSdk') ?: 35).toString().toInteger()
+    buildToolsVersion = (project.findProperty('saBuildTools') ?: '36.0.0').toString()
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        // the id lives in tools/app_ids.py; tools/android.py passes it (the Java package above is separate)
+        applicationId = (project.findProperty('saAppId') ?: 'io.github.batinium.sarecomp').toString()
+        resValue 'string', 'app_name', 'GTA San Andreas Recompiled'
+        // The lowest Android the app installs on (tools/android_pins.py MIN_SDK; evidence in docs/ANDROID.md "Which
+        // Android versions"). Installing is not running: DeviceCheck / LaunchGuard refuse a phone without Vulkan 1.3
+        // with a plain message, and the manifest asks for Vulkan 1.3 (uses-feature) too.
+        minSdk = (project.findProperty('saMinSdk') ?: 29).toString().toInteger()
+        targetSdk = 35
+        versionCode = (project.findProperty('saVersionCode') ?: versionCodeOf(upstreamVersion)).toString().toInteger()
+        versionName = upstreamVersion
+        buildConfigField 'String', 'SA_BUILD_TAG', "\"${buildTag}\""
+        buildConfigField 'boolean', 'SA_HAS_GAME', "${hasGame}"
+        buildConfigField 'boolean', 'SA_USES_PACK', "${hasGame && nativeMode == 'runtime'}"
+        buildConfigField 'String', 'SA_PACK_ABI', "\"${packAbi}\""
+        buildConfigField 'boolean', 'SA_ADRENOTOOLS', "${adrenotools}"
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += "${sdlDir}/android-project/app/src/main/java"
+            jniLibs.srcDirs += jniLibsDir
+            res.srcDirs += iconRes // the launcher icon, drawn by launcher/make_icon.py at build time
+            assets.srcDirs += "${outDir}/assets" // the on-phone pack build's kit (tools/android_phonebuild.py)
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    signingConfigs {
+        if (releaseSigned) {
+            release {
+                storeFile file(ksPath)
+                storePassword System.getenv('SA_KEYSTORE_PASS')
+                keyAlias System.getenv('SA_KEY_ALIAS') ?: 'sarecomp'
+                keyPassword System.getenv('SA_KEY_PASS') ?: System.getenv('SA_KEYSTORE_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            // the debug key of this machine: a test build, never a release
+            versionNameSuffix = '-debug'
+        }
+        release {
+            minifyEnabled = false
+            if (releaseSigned) {
+                signingConfig = signingConfigs.release
+            } else {
+                // DEBUG-KEY FALLBACK: no SA_KEYSTORE, so this "release" is signed with this machine's debug key
+                signingConfig = signingConfigs.debug
+                versionNameSuffix = '-debugsigned'
+                logger.warn('WARNING: SA_KEYSTORE is not set (or not a file): the release APK is signed with the DEBUG key (tools/android.py keygen makes a release key)')
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+layout.buildDirectory = file("${outDir}/gradle")
+
+dependencies {
+    // unpacks the .xz inside the build tools' packages (BuildService; 0BSD)
+    implementation 'org.tukaani:xz:1.10'
+}

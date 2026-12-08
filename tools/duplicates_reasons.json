@@ -1,0 +1,1121 @@
+{
+ "version": 1,
+ "about": "why each entry of tools/duplicates_baseline.json may stay (tools/check_duplicates.py fails on an entry without one); 'to migrate: <home>' = remove it in a follow-up",
+ "clones": [
+  {
+   "where": [
+    "src/game/sa_drawdist.cpp:2370-2380",
+    "src/game/sa_drawdist.cpp:2423-2428"
+   ],
+   "keys": [
+    "0d0e19126e5a944",
+    "125aff27685f03d",
+    "1450ab8ff225358",
+    "15352acd49bb5aa",
+    "1dc9bd13a6189d4",
+    "1fe0b99d45a1d65",
+    "2b11078f6572c9f",
+    "2d29ea76759cd58"
+   ],
+   "reason": "settings registration rows (choice lists of different settings): data, not copied logic"
+  },
+  {
+   "where": [
+    "launcher/main.cpp:817-828",
+    "launcher/model/modlog.cpp:65-68"
+   ],
+   "keys": [
+    "02bbf4bdafe1cd1",
+    "02d686bc3f9b311",
+    "295a289d4fdf46f",
+    "409e77b39f1f917",
+    "4c492fe7db5eb75",
+    "4c4f77e8ca89db7",
+    "54203b18df07f64",
+    "59680b3ab1ee76c"
+   ],
+   "reason": "word / string lists (static const char* tables) of different jobs: data, not copied logic"
+  },
+  {
+   "where": [
+    "tools/android.py:650-656",
+    "tools/android.py:659-672"
+   ],
+   "keys": [
+    "09178a57aae579f",
+    "0a29d360aff316c",
+    "0bd01f581cb42ba",
+    "0db2eead7c57f42",
+    "125d0503cfa3c3b",
+    "12861499be6e794",
+    "1c548c747d506b7",
+    "221b7d44fdf2160"
+   ],
+   "reason": "argument / call lists of the same shape (argparse options, check() rows); different options, not copied logic"
+  },
+  {
+   "where": [
+    "src/game/sa_trainer_lists.cpp:183-193",
+    "src/game/sa_trainer_lists.cpp:193-201"
+   ],
+   "keys": [
+    "01cd88064646e90",
+    "09886111ad497c1",
+    "09f4e812d024b07",
+    "10000729a0cf1ed",
+    "1267125d04092af",
+    "218cc45a1a5e565",
+    "261bc26c239a857",
+    "2de6f4a74b59b60"
+   ],
+   "reason": "data table: rows of literals / names; alike token by token, not copied logic (trainer category lists)"
+  },
+  {
+   "where": [
+    "src/rhi/d3d11/rhi_d3d11.cpp:183-260",
+    "src/rhi/metal/rhi_metal.mm:72-149"
+   ],
+   "keys": [
+    "03e8eafa0f2c50c",
+    "087d2cbd2959f10",
+    "15246840ae359da",
+    "1a1eb32641fd6ac",
+    "1a83d9fa94c9de5",
+    "1b7ce5d2ea8e8c5",
+    "1c09a406a13b4a9",
+    "26e149d92dc6033"
+   ],
+   "reason": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target"
+  },
+  {
+   "where": [
+    "tools/guestdb.py:56-61",
+    "tools/launcher_mobile_page_check.py:597-601"
+   ],
+   "keys": [
+    "0ea4c3b0f727db4",
+    "247f47fb84c66c7",
+    "3bdf64b932fa852",
+    "4147a42bde6a18c",
+    "4f47a68d3214d17",
+    "5555c0820272c89",
+    "5ce202dae188e1f",
+    "7e5d59c0f0262c0"
+   ],
+   "reason": "argument / call lists of the same shape (argparse options, check() rows); different options, not copied logic"
+  },
+  {
+   "where": [
+    "tools/android.py:58-73",
+    "tools/android_keys.py:2-35"
+   ],
+   "keys": [
+    "04ff2ef924ed5e3",
+    "16fa437d981ce7d",
+    "2b8dd3e65814068",
+    "2b8dd3f4bbae104",
+    "324f3fe769604db",
+    "522c6984b35377e",
+    "5526add23f5a23d",
+    "5d5590c0e482e63"
+   ],
+   "reason": "module docstring + import block of separate tools scripts: same shape, different text and modules"
+  },
+  {
+   "where": [
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:70-76",
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:78-83"
+   ],
+   "keys": [
+    "073df619bc5325b",
+    "1e75de756d82a6b",
+    "2339e335da08953",
+    "345d1068b82005e",
+    "3634661e05a5b93",
+    "37d20634216b4ba",
+    "5074ffd1ad8fe07",
+    "6503d186acf142e"
+   ],
+   "reason": "test case rows: one call per case with different data, not copied logic"
+  },
+  {
+   "where": [
+    "src/game/sa_carlogic_ctl.cpp:166-169",
+    "src/game/sa_carlogic_ctl.cpp:172-174"
+   ],
+   "keys": [
+    "031aea901750eb5",
+    "0a23d8850621a2a",
+    "303a68c567cf9b4",
+    "3093466aaf83e9e",
+    "326ede6375d6b9f",
+    "331a0e59a41f142",
+    "4f21c8f2400f9be",
+    "647bff02c06fefe"
+   ],
+   "reason": "printf argument lists of different debug replies (col / disc fields): same shape, other data"
+  },
+  {
+   "where": [
+    "src/game/sa_controls.cpp:693-694",
+    "src/game/sa_controls.cpp:699-700"
+   ],
+   "keys": [
+    "0141d2313d70280",
+    "02be7acb097d281",
+    "06f0619688ec5d2",
+    "0c244966778620a",
+    "0fcbea17670818e",
+    "10d13e396ddcbda",
+    "16d71caff44802a",
+    "1ad480ba235bbae"
+   ],
+   "reason": "small inline vector math (cross / dot products) on different values; a vec3 helper would not make it clearer"
+  },
+  {
+   "where": [
+    "launcher/screens/media_page.cpp:435-437",
+    "launcher/screens/media_page.cpp:499-500"
+   ],
+   "keys": [
+    "1b59e5d9fee6bf4",
+    "1d40388bfec0c36",
+    "1d9657417e03edd",
+    "250994b1c318793",
+    "4a3f97e2ba25249",
+    "547929ad71468d4",
+    "54f1de86ebcb09d",
+    "5533214be78fc15"
+   ],
+   "reason": "UI layout calls of different cards (icon + label + paragraph): same shape, other content"
+  },
+  {
+   "where": [
+    "tools/tests/teximage_test.cpp:104-108",
+    "tools/tests/teximage_test.cpp:114-117"
+   ],
+   "keys": [
+    "027275d3308c7ab",
+    "02e96e3c9535602",
+    "05b148e37007ce6",
+    "0f8b791874b67aa",
+    "1015942f31ff08c",
+    "1e5a6ffeb5868e7",
+    "2bcf225c83d1db1",
+    "2f9c3d921e0bfb1"
+   ],
+   "reason": "test case rows: one call per case with different data, not copied logic"
+  },
+  {
+   "where": [
+    "launcher/platform/platform_linux.cpp:632-654",
+    "launcher/platform/platform_macos.mm:790-812"
+   ],
+   "keys": [
+    "05c3cb6a4b6cef1",
+    "0ca15d72c2e87fc",
+    "0d38b24c94ba392",
+    "1c2eed762198489",
+    "264f19fb4ecc3b7",
+    "360a2ac1610326b",
+    "3c96583369aee47",
+    "3d8fa6ea86c9047"
+   ],
+   "reason": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)"
+  },
+  {
+   "where": [
+    "tests/mod_meta/mod_meta_cli.cpp:32-42",
+    "tests/mod_meta/mod_meta_cli.cpp:42-51"
+   ],
+   "keys": [
+    "064ae626c3e00bf",
+    "0725ca4e6088e94",
+    "0aee2e856f4b1ea",
+    "177bb6971b371c0",
+    "1a583b8fd10b2fe",
+    "1b8f29875c60b9a",
+    "253906ed7692072",
+    "256a0ee7362f647"
+   ],
+   "reason": "JSON field lists (one set() a field) of different structs, marked dup-ok in the file"
+  },
+  {
+   "where": [
+    "tools/check_inputs_hash.py:9-24",
+    "tools/cleo_memshim_live.py:2-29"
+   ],
+   "keys": [
+    "002667aeb6d1c4b",
+    "0332cfcf3dfbb1c",
+    "099d8b9e81e21ec",
+    "0d3abe6294ba6a9",
+    "2e04d71bd3fccff",
+    "357f4b1408b9563",
+    "3c6c2697ba1530b",
+    "40c9810f4e128d2"
+   ],
+   "reason": "module docstring + import block of separate tools scripts: same shape, different text and modules"
+  },
+  {
+   "where": [
+    "tools/mod_compare.py:2-51",
+    "tools/modplaces_groups_live.py:2-33"
+   ],
+   "keys": [
+    "0bde62aa24aa5ce",
+    "17d70526be44555",
+    "197682e539bd141",
+    "1a94c09805a4a98",
+    "1ebf516c04c5944",
+    "22d4b32983eb641",
+    "28a3dfaa94e44ee",
+    "2aaac2adfb1620c"
+   ],
+   "reason": "module docstring + import block of separate tools scripts: same shape, different text and modules"
+  },
+  {
+   "where": [
+    "launcher/screens/mods.cpp:117-128",
+    "launcher/screens/sheets.cpp:207-216"
+   ],
+   "keys": [
+    "43576cfd0dce167",
+    "5b2b2ee2acf888d",
+    "643513821cd8b1d",
+    "6e2498b17dab86f",
+    "76a06a16cfebfa9",
+    "8533d8f0dd80760",
+    "a362e5ce00dcfd5",
+    "ef7dd869db6dd4c"
+   ],
+   "reason": "enum to translated label switches of different enums: same shape, other strings"
+  },
+  {
+   "where": [
+    "launcher/platform/platform_linux.cpp:767-794",
+    "launcher/platform/platform_macos.mm:262-270"
+   ],
+   "keys": [
+    "042b60cfb0f8000",
+    "0b061366a90e5d8",
+    "0c2420016573026",
+    "0dbd9da8bb590bf",
+    "0f565761bec1d11",
+    "118b29a8b9c24d8",
+    "1cad42bcc9e7ae6",
+    "1e96227a0dd16ef"
+   ],
+   "reason": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here) (mouse button handling)"
+  },
+  {
+   "where": [
+    "tools/datafiles_check.py:186-190",
+    "tools/datafiles_check.py:199-206"
+   ],
+   "keys": [
+    "069251e3d53e8e8",
+    "0e4d7b3bb3adc1d",
+    "13584802e51822f",
+    "18b5a543d5f15dc",
+    "3c5644e530b232e",
+    "462961b2dd184bf",
+    "4b2ee769f04d2f9",
+    "53cc4e5ac4423ab"
+   ],
+   "reason": "test case rows: one call per case with different data, not copied logic"
+  },
+  {
+   "where": [
+    "tools/launcher_mobile_page_check.py:161-163",
+    "tools/launcher_mobile_page_check.py:166-171"
+   ],
+   "keys": [
+    "1383a062cab28c5",
+    "13890220ae4b234",
+    "1e382c1b42aab28",
+    "3bbdb38bafdedb3",
+    "4217f60d31a4d14",
+    "453d8342a8ca1bb",
+    "71abbde41f06eb8",
+    "88afd2e80023636"
+   ],
+   "reason": "test case rows: one call per case with different data, not copied logic (mobile page state table)"
+  },
+  {
+   "where": [
+    "tests/ped_pose/ped_pose_check.cpp:167-169",
+    "tests/ped_pose/ped_pose_check.cpp:169-173"
+   ],
+   "keys": [
+    "0d021d26597e137",
+    "1fd6f1a985c7911",
+    "2a373d96d5418d3",
+    "4daddbb80733d65",
+    "4df83bd4bdebeab",
+    "5f2c0cde17d375e",
+    "7e2b65fc6a01f9b",
+    "960160594a6e100"
+   ],
+   "reason": "test case rows: one call per case with different data, not copied logic (bone rows of the test skeletons)"
+  },
+  {
+   "where": [
+    "launcher/render/vulkan/renderer_vulkan.cpp:672-680",
+    "launcher/render/vulkan/renderer_vulkan.cpp:1079-1087"
+   ],
+   "keys": [
+    "0691caace95e2dc",
+    "0c4838761f82743",
+    "3b2284a281993c4",
+    "4e3b3790162c303",
+    "6a3435db8d612ae",
+    "6ae143ff7f19f47",
+    "6ae144083bcaf84",
+    "8ab46e7d2ffc940"
+   ],
+   "reason": "Vulkan destroy calls of different objects (if (x) vkDestroyX): same shape, other handles"
+  },
+  {
+   "where": [
+    "tools/relocate_tables.py:403-413",
+    "tools/relocate_tables.py:521-529"
+   ],
+   "keys": [
+    "00f1b8d5af70054",
+    "04c8090413029af",
+    "48d06046e46c5ae",
+    "49705e402a3db34",
+    "4cbea2cff0665fe",
+    "74653118ed608b0",
+    "74b7b05d1f10cda",
+    "87c9c6c318dc6c9"
+   ],
+   "reason": "per-table instruction scan loops of the relocator with different forms; changing them needs an R-job"
+  },
+  {
+   "where": [
+    "src/game/sa_camview.h:34-40",
+    "src/game/sa_carlogic.cpp:130-137"
+   ],
+   "keys": [
+    "187b0dfdfb27599",
+    "2043d4e3a8a787b",
+    "2a0b0a626c5ac13",
+    "4151b341967ad51",
+    "8380f58e7395f01",
+    "8a4d1512afc0934",
+    "8f663e840efdb28",
+    "b3ae0cff660e5da"
+   ],
+   "reason": "loops of the same shape (three vec3 reads at three offsets) over different data: camview's camera struct, jitterrec's camera matrix, carlogic's COLL / COL3 bounds (dup-ok on the camview one)"
+  },
+  {
+   "where": [
+    "tools/relocate_tables.py:1007-1011",
+    "tools/relocate_tables.py:1078-1084"
+   ],
+   "keys": [
+    "0789de5a704f52b",
+    "13d803d0df4c5c9",
+    "3416252a59094a5",
+    "3d0db19e0b81b0b",
+    "61d43f0db3cca81",
+    "7065c2c8ffa93c8",
+    "78c8ef1c93a9ac2",
+    "9315f1da5518461"
+   ],
+   "reason": "command-line flag parsing repeated per subcommand of the relocator; changing it needs an R-job"
+  },
+  {
+   "where": [
+    "tools/datafiles_check.py:183-186",
+    "tools/datafiles_check.py:197-200"
+   ],
+   "keys": [
+    "073c9fcb23b032b",
+    "186568f792adced",
+    "3d734f0d3eeb352",
+    "71599d5606c692d",
+    "76ff0ad3b02c8ad",
+    "79dd9e07b21968a",
+    "935ba5bb34e003f",
+    "96fe4854714a34f"
+   ],
+   "reason": "test case rows: one call per case with different data, not copied logic"
+  },
+  {
+   "where": [
+    "src/game/sa_glyphs.cpp:166-178",
+    "tests/ui_prompts/ui_prompts_check.cpp:24-34"
+   ],
+   "keys": [
+    "0182be8b527a0e8",
+    "0646bb9454ec3dc",
+    "0817d6d7e6d33cd",
+    "0966b06578a375d",
+    "0e9ff4ffa2312c4",
+    "123e17358a7a997",
+    "1998df3265c8b43",
+    "1dc0a24a78fe638"
+   ],
+   "reason": "test stand-in: ui_prompts_check keeps its own expected pad name table to check sa_glyphs against"
+  },
+  {
+   "where": [
+    "launcher/platform/platform_linux.cpp:681-707",
+    "launcher/platform/platform_macos.mm:837-863"
+   ],
+   "keys": [
+    "01197e43eeb9be4",
+    "033884752f0ca7a",
+    "0a1b54345e307ef",
+    "0ca5399cbc0ea61",
+    "1b35e891f1c849e",
+    "1e0308bce1b2e20",
+    "1f8524f1fd2ca07",
+    "2563e409a7c38f3"
+   ],
+   "reason": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here) (input release on focus loss)"
+  },
+  {
+   "where": [
+    "launcher/platform/linux/dbus.cpp:120-134",
+    "launcher/platform/platform_linux.cpp:450-464"
+   ],
+   "keys": [
+    "0ade60430c68a8f",
+    "10d1f2991e8b59d",
+    "15c189c523fc2e1",
+    "1816dc429bd2455",
+    "25f2e842ea41755",
+    "2afa4ff9cfdde8b",
+    "2bb36f08fc03f69",
+    "2f5f8388cceec81"
+   ],
+   "reason": "file:// URI decoding of dbus.cpp and platform_linux.cpp: Linux only, not compilable here (dbus headers missing); a shared header needs a Linux build to verify"
+  },
+  {
+   "where": [
+    "src/debug/profiler.cpp:422-438",
+    "src/debug/profiler.cpp:846-862"
+   ],
+   "keys": [
+    "021c3cae2a6c6c1",
+    "021da925629c57b",
+    "05a743878d5aa9c",
+    "07110e6a31c6fa3",
+    "0fa03c5690e4e83",
+    "0fb934f48e4ee86",
+    "205e0f6098d943f",
+    "2177600358b698e"
+   ],
+   "reason": "two sampler loops (with and without the sample chain) of the profiler; kept apart for the hot path"
+  },
+  {
+   "where": [
+    "src/debug/profiler.cpp:496-504",
+    "src/debug/profiler.cpp:519-527"
+   ],
+   "keys": [
+    "02aec4586c05282",
+    "0ddb9af3e3961c6",
+    "11684fa1d44cea8",
+    "1711d700305f30c",
+    "1819ff925da9821",
+    "18221140a351a59",
+    "1fec1fd7b2f2066",
+    "2143a47da22586f"
+   ],
+   "reason": "two report aggregations (by line, by chain) of the profiler: same shape, other keys"
+  },
+  {
+   "where": [
+    "launcher/platform/linux/wayland.cpp:508-513",
+    "launcher/platform/linux/wayland.cpp:516-532"
+   ],
+   "keys": [
+    "1d0418c89c4138b",
+    "3cc4a0ad7d7f1ce",
+    "42dcfabc0a7fa8a",
+    "45605200951977e",
+    "547dfe9af030b8d",
+    "7063cab048608b2",
+    "7917a176680dd7f",
+    "802b63afa2bdf20"
+   ],
+   "reason": "Wayland registry binds of different interfaces (Linux only): same shape, other globals"
+  },
+  {
+   "where": [
+    "src/debug/profiler.cpp:407-422",
+    "src/debug/profiler.cpp:836-846"
+   ],
+   "keys": [
+    "1cb7643c6ac18ac",
+    "2abdc8555efbbdc",
+    "35cf6ae3ebb11aa",
+    "3ba8fce7be5677b",
+    "44fe2c59c9b30f0",
+    "4836bbc489f7293",
+    "4b77cd4367f40ea",
+    "4b83c7de8fb7f75"
+   ],
+   "reason": "two sampler loops (with and without the sample chain) of the profiler; kept apart for the hot path"
+  },
+  {
+   "where": [
+    "launcher/screens/mobile.cpp:71-75",
+    "launcher/screens/setup.cpp:111-114"
+   ],
+   "keys": [
+    "074319862b32b7d",
+    "09a3cc71a6190fa",
+    "120c937c4a2075b",
+    "1cffb29d9b9a38f",
+    "243e487d64ef9ca",
+    "2d53e908cb64fe9",
+    "30ae4c15b3bdf61",
+    "55c9bcf910f4878"
+   ],
+   "reason": "notice (mobile) vs callout (setup): the geometry differs (padding 14 vs 18 / 16, icon y 26 vs 28, optional title and the teal check icon in mobile only)"
+  },
+  {
+   "where": [
+    "src/game/sa_newids.cpp:876-890",
+    "src/game/sa_newids.cpp:1325-1339"
+   ],
+   "keys": [
+    "075359dd37168e7",
+    "0837f2a38792e76",
+    "0bafdd2b2964d97",
+    "1c56d8c4c57324a",
+    "1f802825390d423",
+    "240b7c413814f9f",
+    "2852720f302106f",
+    "2906297a0fd33b4"
+   ],
+   "reason": "per-kind status replies (objects / cars) of the new-ids store: same shape, other stores"
+  }
+ ],
+ "same_name": {
+  "S": "launcher and game that share a common name; bodies differ (best similarity 12%)",
+  "_move": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 13%)",
+  "acquire": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 15%)",
+  "act": "file-local statics that share a common name; bodies differ (best similarity 5%)",
+  "action": "different functions sharing a name (trainer / menu row builders over different Row types, sheets action); a template over the Row types could join the trainer ones later",
+  "active": "file-local statics that share a common name; bodies differ (best similarity 36%)",
+  "add": "test stand-in: the headless test keeps its own add (different body, best similarity 23%)",
+  "addEntityHook": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "addFace": "file-local statics that share a common name; bodies differ (best similarity 38%)",
+  "adjust": "file-local statics that share a common name; bodies differ (best similarity 5%)",
+  "advance": "launcher and game that share a common name; bodies differ (best similarity 28%)",
+  "afterMscal": "file-local statics that share a common name; bodies differ (best similarity 45%)",
+  "all": "four different registries' accessors (mod formats, trainer places, settings specs, overlay exits) that share a name",
+  "analyse": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 12%)",
+  "animate": "test stand-in: the headless test keeps its own animate (different body, best similarity 15%)",
+  "attachParentConsole": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "available": "file-local statics that share a common name; bodies differ (best similarity 31%)",
+  "backendName": "font backends (CoreText / DirectWrite / FreeType): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "beforeMscal": "file-local statics that share a common name; bodies differ (best similarity 24%)",
+  "beginFrame": "launcher and game that share a common name; bodies differ (best similarity 15%)",
+  "blendFactor": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "blendOp": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "blocksInput": "file-local statics that share a common name; bodies differ (best similarity 55%)",
+  "bodyRect": "panel body rectangles over different geometry structs (the trainer's PanelGeo vs the settings menu's Geo)",
+  "build": "C++: file-local statics that share a common name; bodies differ (best similarity 19%) / Python: to migrate: test stand-in similar (62%) to the production build: include the real one",
+  "buildPage": "file-local statics that share a common name; bodies differ (best similarity 26%)",
+  "buildRows": "file-local statics that share a common name; bodies differ (best similarity 14%)",
+  "button": "file-local statics that share a common name; bodies differ (best similarity 7%)",
+  "buttonWidth": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "bytesPerPixel": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "call": "launcher and game that share a common name; bodies differ (best similarity 7%)",
+  "camHook": "file-local statics that share a common name; bodies differ (best similarity 19%)",
+  "cameraProcessHook": "file-local statics that share a common name; bodies differ (best similarity 48%)",
+  "caps": "test stand-in: the headless test keeps its own caps (different body, best similarity 2%)",
+  "capture": "file-local statics that share a common name; bodies differ (best similarity 6%)",
+  "captureKick": "the same body over each file's own globals (g_nativeKicks of hle_untimed / hle_water): legitimate per-file statics",
+  "checkDisc": "launcher and game that share a common name; bodies differ (best similarity 9%)",
+  "checkRow": "file-local statics that share a common name; bodies differ (best similarity 32%)",
+  "check_cpu": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 11%)",
+  "children": "different functions sharing a name (mods_native folder walk, mod_install tree children, rwpc RW chunk children)",
+  "choiceRow": "launcher and game that share a common name; bodies differ (best similarity 2%)",
+  "classify": "launcher and game that share a common name; bodies differ (best similarity 10%)",
+  "cleanName": "different rules: mod_install trims before cutting at 60 and adds 'mod-'; modmgr cuts first; touch_slots its own slot names",
+  "closeInheritedFdsOnExec": "tests/update/job_driver.cpp link stand-in (a no-op) on purpose: test stand-in with its own data / fake RAM / link stub on purpose; the test checks the real code against it",
+  "closeMenu": "file-local statics that share a common name; bodies differ (best similarity 41%)",
+  "cmake_defines": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 8%)",
+  "compare": "C++: platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 15%)",
+  "configure": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 40%)",
+  "cookieWrite": "file-local statics that share a common name; bodies differ (best similarity 54%)",
+  "copyFolder": "file-local statics that share a common name; bodies differ (best similarity 45%)",
+  "copyText": "file-local statics that share a common name; bodies differ (best similarity 19%)",
+  "count": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "cp1252": "file-local statics that share a common name; bodies differ (best similarity 44%)",
+  "create": "file-local statics that share a common name; bodies differ (best similarity 33%)",
+  "createDevice": "launcher and game that share a common name; bodies differ (best similarity 18%)",
+  "createPipeline": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "createShortcut": "file-local statics that share a common name; bodies differ (best similarity 33%)",
+  "current": "launcher and game that share a common name; bodies differ (best similarity 42%)",
+  "damagedAtOk": "file-local statics that share a common name; bodies differ (best similarity 39%)",
+  "debugMessage": "launcher and game that share a common name; bodies differ (best similarity 32%)",
+  "decide": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "decode": "C++: file-local statics that share a common name; bodies differ (best similarity 3%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 13%)",
+  "decodePng": "two different decoders (path -> downscaled thumbnail vs bytes -> Image) that already share util/png.h pngUnfilterRow",
+  "deflateRaw": "the launcher's report zip and the game's platform deflate vs the tests' zip builders / bundle callbacks: test stand-in with its own data / fake RAM / link stub on purpose; the test checks the real code against it",
+  "deltaErr": "test-local helpers of separate headless tests (each test is one file by design; best body similarity 19%)",
+  "describe": "C++: test stand-in: the headless test keeps its own describe (different body, best similarity 25%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 8%)",
+  "destroy": "file-local statics that share a common name; bodies differ (best similarity 35%)",
+  "device": "file-local statics that share a common name; bodies differ (best similarity 4%)",
+  "devices": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 13%)",
+  "displayRefreshHz": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "doctor": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 4%)",
+  "done": "launcher and game that share a common name; bodies differ (best similarity 6%)",
+  "download": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 11%)",
+  "drawBadge": "launcher and game that share a common name; bodies differ (best similarity 25%)",
+  "drawPage": "file-local statics that share a common name; bodies differ (best similarity 21%)",
+  "drawPanel": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "drawPicture": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "drawRail": "launcher and game that share a common name; bodies differ (best similarity 33%)",
+  "drawToasts": "launcher and game that share a common name; bodies differ (best similarity 24%)",
+  "drawWindow": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "dump": "test stand-in: the headless test keeps its own dump (different body, best similarity 13%)",
+  "ellipsize": "launcher and game that share a common name; bodies differ (best similarity 11%)",
+  "enabled": "each file's own switch accessor (reads its own flag); same name, other state",
+  "endFrame": "platform backends (Linux / SDL3 / Win32) and other layers' endFrame (draw, ui, d3d11): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "entityPos": "different rules per file (cleo null check + isfinite; foliage LOD entity first, masked; popspawn masked + inRam; timing own range; trainer_world isfinite)",
+  "entries": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "env": "launcher and game that share a common name; bodies differ (best similarity 0%)",
+  "errorBox": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "evaluate": "launcher and game that share a common name; bodies differ (best similarity 16%)",
+  "evict": "file-local statics that share a common name; bodies differ (best similarity 16%)",
+  "exePath": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "expect": "test-local helpers of separate headless tests (each test is one file by design; best body similarity 2%)",
+  "extOf": "different rules: sa_mod_install ignores a leading dot; mods_native and modmgr_verdict_check keep their own (the check's is the expected value)",
+  "extract": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "extractZip": "the two zip installers keep their own name, link, size and ratio rules; the shared part is util/zip.h openArchive / readEntry",
+  "f32": "file-local statics that share a common name; bodies differ (best similarity 11%)",
+  "faceMetrics": "font backends (CoreText / DirectWrite / FreeType): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "fail": "per-file error helpers with other signatures (disc result, update job, renderer API errors, touch json, tools scripts' check counters)",
+  "find": "C++: launcher and game that share a common name; bodies differ (best similarity 38%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 6%)",
+  "findMod": "launcher and game that share a common name; bodies differ (best similarity 23%)",
+  "findTarget": "file-local statics that share a common name; bodies differ (best similarity 24%)",
+  "find_iso": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 10%)",
+  "find_launcher": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 19%)",
+  "finger": "test stand-in: the headless test keeps its own finger (different body, best similarity 16%)",
+  "finish": "launcher and game that share a common name; bodies differ (best similarity 12%)",
+  "fmt": "launcher/core/i18n.cpp's fmt is the {0} placeholder formatter of translations, not printf",
+  "fnv": "three different FNV variants (signatures, seeds, 32 / 64 bit) of mod_install, moddraw and sfxmod",
+  "folderBytes": "file-local statics that share a common name; bodies differ (best similarity 39%)",
+  "format": "test stand-in: the headless test keeps its own format (different body, best similarity 2%)",
+  "frameHook": "file-local statics that share a common name; bodies differ (best similarity 22%)",
+  "frameTick": "file-local statics that share a common name; bodies differ (best similarity 16%)",
+  "freeBytes": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "generated_dir": "different search lists, messages and required= flag (android.py vs ios.py)",
+  "get": "launcher and game that share a common name; bodies differ (best similarity 26%)",
+  "glyphIndex": "file-local statics that share a common name; bodies differ (best similarity 22%)",
+  "gradient": "file-local statics that share a common name; bodies differ (best similarity 18%)",
+  "gtasa::diag::health::add": "file-local statics that share a common name; bodies differ (best similarity 20%)",
+  "gtasa::glyphs::name": "file-local statics that share a common name; bodies differ (best similarity 7%)",
+  "gtasa::record::makeSystemEncoder": "file-local statics that share a common name; bodies differ (best similarity 44%)",
+  "gtasa::trainer::guestRam": "tools/tests/guest_bounds_test.cpp link stand-in (dup-ok) for trainer::guestRam, whose pointer stays null until the trainer hook installs",
+  "guestRam": "tools/tests/guest_bounds_test.cpp link stand-in (dup-ok) for trainer::guestRam, whose pointer stays null until the trainer hook installs",
+  "hasKind": "test stand-in: the headless test keeps its own hasKind (different body, best similarity 18%)",
+  "hash": "file-local statics that share a common name; bodies differ (best similarity 0%)",
+  "heapAllocHook": "file-local statics that share a common name; bodies differ (best similarity 22%)",
+  "helpText": "file-local statics that share a common name; bodies differ (best similarity 16%)",
+  "hex": "different functions sharing a name (rig byte dump, cleo_memshim '0x%X', diag streamed digits, d3d11 HRESULT text, theme RGB colour, json_out field, sha256 digest)",
+  "hexValue": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "home": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "hook": "per-file binding of sa_hook::replace with the file's log tag (drawdist, population, rwcheck); language prints its own sentence, texarena returns true when replaceFunction fails, lua's is the Lua debug hook, report_share's a hook registry",
+  "identify": "file-local statics that share a common name; bodies differ (best similarity 39%)",
+  "identity": "different structs (sfxmod Entry vs texmod Source): same tokens, other fields",
+  "inCategory": "launcher and game that share a common name; bodies differ (best similarity 15%)",
+  "inRam": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "inflate": "launcher/core/png.cpp has its own RFC 1951 inflate (not every launcher target links zlib); platform::inflate forwards to sa_util::zlibInflate; teximage_test's is a link stand-in",
+  "info": "trainer / menu info-row builders over different Row structs (vehicle::Row, world::Row, the menu's Row): same tokens, other types",
+  "ini_value": "different rules: tools/mods.py keeps the last match, toolchain.py the first non-empty one with a lower-case key",
+  "initHook": "file-local statics that share a common name; bodies differ (best similarity 14%)",
+  "ink": "launcher and game that share a common name; bodies differ (best similarity 0%)",
+  "installInbox": "launcher and game that share a common name; bodies differ (best similarity 10%)",
+  "isCleo": "launcher and game that share a common name; bodies differ (best similarity 12%)",
+  "isGameTreeName": "file-local statics that share a common name; bodies differ (best similarity 30%)",
+  "isImage": "launcher and game that share a common name; bodies differ (best similarity 31%)",
+  "isInt": "different rules: mods_merge allows a leading '+', mapmods does not",
+  "isUri": "file-local statics that share a common name; bodies differ (best similarity 5%)",
+  "items": "launcher and game that share a common name; bodies differ (best similarity 12%)",
+  "keepAwake": "file-local statics that share a common name; bodies differ (best similarity 25%)",
+  "keepFile": "file-local statics that share a common name; bodies differ (best similarity 38%)",
+  "kerning": "file-local statics that share a common name; bodies differ (best similarity 28%)",
+  "keyDown": "file-local statics that share a common name; bodies differ (best similarity 3%)",
+  "keyOf": "launcher and game that share a common name; bodies differ (best similarity 9%)",
+  "kindName": "enum -> name of different enums (media kinds, cleo pools, mods_merge kinds); menu_touch_check keeps its own expected names",
+  "kindOf": "file-local statics that share a common name; bodies differ (best similarity 7%)",
+  "knownFolder": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "label": "launcher and game that share a common name; bodies differ (best similarity 8%)",
+  "lastErrorText": "system_posix.h / system_win32.cpp: one implementation per backend / platform behind the same interface; only one compiles per target; job_driver's stand-in (to_string) keeps the driver's error text",
+  "launcher": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 34%)",
+  "launcher::attachParentConsole": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "launcher::closeInheritedFdsOnExec": "tests/update/job_driver.cpp link stand-in (a no-op) on purpose: test stand-in with its own data / fake RAM / link stub on purpose; the test checks the real code against it",
+  "launcher::copyText": "file-local statics that share a common name; bodies differ (best similarity 19%)",
+  "launcher::createShortcut": "file-local statics that share a common name; bodies differ (best similarity 33%)",
+  "launcher::documents::isUri": "file-local statics that share a common name; bodies differ (best similarity 5%)",
+  "launcher::exePath": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "launcher::freeBytes": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "launcher::keepAwake": "file-local statics that share a common name; bodies differ (best similarity 25%)",
+  "launcher::knownFolder": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "launcher::lastErrorText": "system_posix.h / system_win32.cpp: one implementation per backend / platform behind the same interface; only one compiles per target; job_driver's stand-in (to_string) keeps the driver's error text",
+  "launcher::openFile": "file-local statics that share a common name; bodies differ (best similarity 24%)",
+  "launcher::openFolder": "file-local statics that share a common name; bodies differ (best similarity 44%)",
+  "launcher::openTerminal": "file-local statics that share a common name; bodies differ (best similarity 13%)",
+  "launcher::openUrl": "file-local statics that share a common name; bodies differ (best similarity 38%)",
+  "launcher::processCpuSeconds": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "launcher::processId": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "launcher::redirectOutput": "system_posix.h / system_win32.cpp: one implementation per backend / platform behind the same interface; only one compiles per target",
+  "launcher::report::make": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "launcher::revealFile": "file-local statics that share a common name; bodies differ (best similarity 16%)",
+  "launcher::systemLanguage": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "launcher::waitForProcessExit": "file-local statics that share a common name; bodies differ (best similarity 24%)",
+  "layoutOf": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "lerp": "launcher and game that share a common name; bodies differ (best similarity 2%)",
+  "licences": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 8%)",
+  "line": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "list": "launcher and game that share a common name; bodies differ (best similarity 39%)",
+  "listing": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 26%)",
+  "loadEnvFile": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "loadFace": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "loadFaceFile": "file-local statics that share a common name; bodies differ (best similarity 16%)",
+  "locate": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "logLine": "each file's own log tag (cleo / lua)",
+  "lower": "release.cpp also turns '\\\\' into '/'; debug/scrub.cpp's is a char -> char helper; not copies of sa_util::lower",
+  "lowerExt": "launcher and game that share a common name; bodies differ (best similarity 57%)",
+  "make": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "makeSystemEncoder": "file-local statics that share a common name; bodies differ (best similarity 44%)",
+  "make_data": "four different fixtures of the live checks (each writes other files)",
+  "markerText": "file-local statics that share a common name; bodies differ (best similarity 3%)",
+  "measure": "launcher and game that share a common name; bodies differ (best similarity 6%)",
+  "mergeIni": "file-local statics that share a common name; bodies differ (best similarity 11%)",
+  "metrics": "launcher and game that share a common name; bodies differ (best similarity 11%)",
+  "minimize": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "mix": "launcher and game that share a common name; bodies differ (best similarity 7%)",
+  "mod": "test-local helpers of separate headless tests (each test is one file by design; best body similarity 13%)",
+  "modeName": "file-local statics that share a common name; bodies differ (best similarity 4%)",
+  "modifiers": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "moveForce": "file-local statics that share a common name; bodies differ (best similarity 12%)",
+  "moveMemoryHook": "file-local statics that share a common name; bodies differ (best similarity 25%)",
+  "mul": "different matrix types: rwpc's RW matrix vs interp_pair check's own Mat: test stand-in with its own data / fake RAM / link stub on purpose; the test checks the real code against it",
+  "name": "file-local statics that share a common name; bodies differ (best similarity 7%)",
+  "narrow": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "nativeHandle": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "newest_input": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 12%)",
+  "ninja": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 47%)",
+  "norm": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "note": "file-local statics that share a common name; bodies differ (best similarity 7%)",
+  "noteFile": "launcher and game that share a common name; bodies differ (best similarity 1%)",
+  "noteGpu": "file-local statics that share a common name; bodies differ (best similarity 4%)",
+  "notePresented": "file-local statics that share a common name; bodies differ (best similarity 14%)",
+  "now": "launcher and game that share a common name; bodies differ (best similarity 15%)",
+  "nowMs": "milliseconds since the file's own start (sa_diag / sa_lua static t0; moddraw its own), not since the steady clock's epoch like sa_clock::nowMs",
+  "nowNs": "sa_loading measures since its own g_t0, not since the steady clock's epoch like sa_clock::nowNs",
+  "on": "file-local statics that share a common name; bodies differ (best similarity 0%)",
+  "onFatalSignal": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "onGame": "the same body over each file's own globals (g_ctl of cleo / lua): legitimate per-file statics",
+  "oneLine": "file-local statics that share a common name; bodies differ (best similarity 13%)",
+  "openFile": "launcher and game that share a common name; bodies differ (best similarity 24%)",
+  "openFileDialog": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "openFolder": "launcher and game that share a common name; bodies differ (best similarity 44%)",
+  "openFolderDialog": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "openTerminal": "file-local statics that share a common name; bodies differ (best similarity 13%)",
+  "openUrl": "file-local statics that share a common name; bodies differ (best similarity 38%)",
+  "operand": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 18%)",
+  "outline": "file-local statics that share a common name; bodies differ (best similarity 31%)",
+  "padName": "file-local statics that share a common name; bodies differ (best similarity 1%)",
+  "page": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "pageTitle": "file-local statics that share a common name; bodies differ (best similarity 41%)",
+  "pair": "test stand-in: the headless test keeps its own pair (different body, best similarity 5%)",
+  "panel": "file-local statics that share a common name; bodies differ (best similarity 22%)",
+  "panelOpen": "file-local statics that share a common name; bodies differ (best similarity 19%)",
+  "parse": "C++: launcher and game that share a common name; bodies differ (best similarity 13%) / Python: test stand-in: the headless test keeps its own parse (different body, best similarity 22%)",
+  "pathText": "file-local statics that share a common name; bodies differ (best similarity 26%)",
+  "pedName": "file-local statics that share a common name; bodies differ (best similarity 1%)",
+  "phone": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 5%)",
+  "pick_device": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 36%)",
+  "pill": "launcher and game that share a common name; bodies differ (best similarity 8%)",
+  "place": "launcher and game that share a common name; bodies differ (best similarity 54%)",
+  "plan": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 12%)",
+  "platform::endFrame": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::errorBox": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::inflate": "platform::inflate forwards to sa_util::zlibInflate; teximage_test's is its link stand-in",
+  "platform::minimize": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::nativeHandle": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::now": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::openFileDialog": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::openFolderDialog": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::pumpEvents": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::releaseInput": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::restoreAndRaise": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::saveFileDialog": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::setChrome": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::setCursor": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::setDarkFrame": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::setModalFrame": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::show": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::sleepFor": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::toggleMaximize": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::waitForEvents": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platform::wake": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "platformName": "launcher and game that share a common name; bodies differ (best similarity 34%)",
+  "playerPed": "different bounds: the trainer checks a 0x800 span, trainer_world kPedSize",
+  "playerVehicle": "different readers: dbgoverlay rd32 + kPedSize, tuning rdu + 0x800",
+  "pointer": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "pool": "file-local statics that share a common name; bodies differ (best similarity 0%)",
+  "post": "file-local statics that share a common name; bodies differ (best similarity 13%)",
+  "present": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "presentedFrames": "two different counters (Android's device status vs bugshot's present count)",
+  "probe": "C++: file-local statics that share a common name; bodies differ (best similarity 2%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 10%)",
+  "processCpuSeconds": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "processId": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "publish": "file-local statics that share a common name; bodies differ (best similarity 21%)",
+  "pumpEvents": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "push": "launcher and game that share a common name; bodies differ (best similarity 11%)",
+  "px": "test stand-in: the headless test keeps its own px (different body, best similarity 6%)",
+  "quoted": "file-local statics that share a common name; bodies differ (best similarity 44%)",
+  "r32": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "r8": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "ram": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "rasterize": "file-local statics that share a common name; bodies differ (best similarity 25%)",
+  "rd16": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "rd16s": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "rd32": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "rd8": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "rdF": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "rdf": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "rdu": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "read": "C++: launcher and game that share a common name; bodies differ (best similarity 43%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 43%)",
+  "readAll": "bool + size-limit readers into byte vectors (modmgr_catalog, textmod): not sa_util::readFile's contract",
+  "readFile": "bool + size-limit readers into byte vectors (carlogic_ctl, lua, sfxmod, texmod refuse empty / too big files): not sa_util::readFile's contract",
+  "readSmall": "launcher and game that share a common name; bodies differ (best similarity 9%)",
+  "read_png": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 25%)",
+  "ready": "file-local statics that share a common name; bodies differ (best similarity 0%)",
+  "rebuild": "launcher and game that share a common name; bodies differ (best similarity 31%)",
+  "record": "file-local statics that share a common name; bodies differ (best similarity 40%)",
+  "rect": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "redirectOutput": "system_posix.h / system_win32.cpp: one implementation per backend / platform behind the same interface; only one compiles per target",
+  "refresh": "file-local statics that share a common name; bodies differ (best similarity 31%)",
+  "refusal": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "registerFormats": "file-local statics that share a common name; bodies differ (best similarity 55%)",
+  "release": "COM Release helpers of the D3D11 renderer and the DirectWrite font backend (Windows only, not compilable here)",
+  "releaseInput": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "remember_iso": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 44%)",
+  "remove": "launcher and game that share a common name; bodies differ (best similarity 27%)",
+  "removeAll": "file-local statics that share a common name; bodies differ (best similarity 4%)",
+  "render::gradient": "file-local statics that share a common name; bodies differ (best similarity 18%)",
+  "render::outline": "file-local statics that share a common name; bodies differ (best similarity 31%)",
+  "render::raster::advance": "file-local statics that share a common name; bodies differ (best similarity 28%)",
+  "render::raster::backendName": "font backends (CoreText / DirectWrite / FreeType): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "render::raster::faceMetrics": "font backends (CoreText / DirectWrite / FreeType): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "render::raster::glyphIndex": "file-local statics that share a common name; bodies differ (best similarity 22%)",
+  "render::raster::kerning": "file-local statics that share a common name; bodies differ (best similarity 28%)",
+  "render::raster::loadFace": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "render::raster::loadFaceFile": "file-local statics that share a common name; bodies differ (best similarity 16%)",
+  "render::raster::rasterize": "file-local statics that share a common name; bodies differ (best similarity 25%)",
+  "render::rect": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "render::rendererInit": "file-local statics that share a common name; bodies differ (best similarity 50%)",
+  "render::rendererPresent": "file-local statics that share a common name; bodies differ (best similarity 29%)",
+  "render::rendererReadback": "file-local statics that share a common name; bodies differ (best similarity 29%)",
+  "render::rendererRender": "file-local statics that share a common name; bodies differ (best similarity 34%)",
+  "render::rendererSetNativeWindow": "file-local statics that share a common name; bodies differ (best similarity 13%)",
+  "render::rendererShutdown": "renderers (D3D11 / Metal / Vulkan): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "render::rendererSimulateDeviceLoss": "renderers (D3D11 / Metal / Vulkan): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "render::rendererWaitForFrame": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "rendererInit": "file-local statics that share a common name; bodies differ (best similarity 50%)",
+  "rendererPresent": "file-local statics that share a common name; bodies differ (best similarity 29%)",
+  "rendererReadback": "file-local statics that share a common name; bodies differ (best similarity 29%)",
+  "rendererRender": "file-local statics that share a common name; bodies differ (best similarity 34%)",
+  "rendererSetNativeWindow": "file-local statics that share a common name; bodies differ (best similarity 13%)",
+  "rendererShutdown": "renderers (D3D11 / Metal / Vulkan): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "rendererSimulateDeviceLoss": "renderers (D3D11 / Metal / Vulkan): one implementation per backend / platform behind the same interface; only one compiles per target",
+  "rendererWaitForFrame": "file-local statics that share a common name; bodies differ (best similarity 23%)",
+  "request": "file-local statics that share a common name; bodies differ (best similarity 5%)",
+  "requestQuit": "launcher and game that share a common name; bodies differ (best similarity 2%)",
+  "rescan": "file-local statics that share a common name; bodies differ (best similarity 15%)",
+  "resetStats": "file-local statics that share a common name; bodies differ (best similarity 1%)",
+  "resolve": "C++: file-local statics that share a common name; bodies differ (best similarity 15%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 15%)",
+  "restoreAndRaise": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "revealFile": "file-local statics that share a common name; bodies differ (best similarity 16%)",
+  "rf": "test stand-in: the headless test keeps its own rf (different body, best similarity 31%)",
+  "rgba": "file-local statics that share a common name; bodies differ (best similarity 3%)",
+  "row": "launcher and game that share a common name; bodies differ (best similarity 4%)",
+  "rowKind": "file-local statics that share a common name; bodies differ (best similarity 44%)",
+  "rowLayout": "file-local statics that share a common name; bodies differ (best similarity 25%)",
+  "rowRects": "file-local statics that share a common name; bodies differ (best similarity 42%)",
+  "rows": "test stand-in: the headless test keeps its own rows (different body, best similarity 13%)",
+  "ru32": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "runModalFrame": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "safeRel": "file-local statics that share a common name; bodies differ (best similarity 57%)",
+  "safeRelativePath": "file-local statics that share a common name; bodies differ (best similarity 50%)",
+  "saveFileDialog": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "say": "per-file reply / log helpers with their own tags (coop also toasts; mod_install / modmgr / settings_menu tags differ)",
+  "scan": "file-local statics that share a common name; bodies differ (best similarity 12%)",
+  "scrub": "launcher and game that share a common name; bodies differ (best similarity 15%)",
+  "secondsSinceStart": "file-local statics that share a common name; bodies differ (best similarity 9%)",
+  "select": "launcher and game that share a common name; bodies differ (best similarity 4%)",
+  "selected": "file-local statics that share a common name; bodies differ (best similarity 0%)",
+  "selftest": "test stand-in: the headless test keeps its own selftest (different body, best similarity 11%)",
+  "sendKick": "file-local statics that share a common name; bodies differ (best similarity 39%)",
+  "serve": "file-local statics that share a common name; bodies differ (best similarity 18%)",
+  "setActiveByName": "test stand-in: the headless test keeps its own setActiveByName (different body, best similarity 14%)",
+  "setActiveId": "test stand-in: the headless test keeps its own setActiveId (different body, best similarity 13%)",
+  "setChrome": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "setCursor": "file-local statics that share a common name; bodies differ (best similarity 39%)",
+  "setDarkFrame": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "setEnabled": "file-local statics that share a common name; bodies differ (best similarity 9%)",
+  "setEnv": "test stand-in: the headless test keeps its own setEnv (different body, best similarity 18%)",
+  "setModalFrame": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "setState": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "settings": "launcher and game that share a common name; bodies differ (best similarity 4%)",
+  "settings::profiles::mergeIni": "file-local statics that share a common name; bodies differ (best similarity 11%)",
+  "settings::value": "test stand-in: the headless test keeps its own value (different body, best similarity 10%)",
+  "settingsText": "different output: bugshot counts the lines, diag does not",
+  "settle": "the same body over each file's own globals (hle_untimed, hle_water, timecyc): legitimate per-file statics",
+  "setup": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 17%)",
+  "shareFiles": "launcher and game that share a common name; bodies differ (best similarity 37%)",
+  "shortened": "file-local statics that share a common name; bodies differ (best similarity 7%)",
+  "shot": "launcher --screenshot pictures of the launcher checks and modplaces_groups_live's own sleeps / paths, not the control channel's gamectl.Shots",
+  "show": "C++: launcher and game that share a common name; bodies differ (best similarity 39%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 10%)",
+  "signature": "file-local statics that share a common name; bodies differ (best similarity 27%)",
+  "simulator_run": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 10%)",
+  "sizeText": "different formats (media no 1 KB floor; modlog no GB step; offline decimal MB with 'about'; mod_install KB floor; modmgr_ui B / KB / MB); report_plan already forwards to core::sizeText",
+  "sleepFor": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "slotName": "file-local statics that share a common name; bodies differ (best similarity 2%)",
+  "slurp": "test readers with other contracts (datafiles_cli returns an ok flag; env_override reads in text mode)",
+  "snap": "launcher and game that share a common name; bodies differ (best similarity 8%)",
+  "snapshot": "C++: file-local statics that share a common name; bodies differ (best similarity 13%) / Python: different helpers that share a common name in separate tools scripts; bodies differ (best similarity 8%)",
+  "sources": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 25%)",
+  "splitLine": "env_file's NAME=value parser handles comments, sections and quotes and returns isData; not kv.h's key = value split",
+  "splitLines": "file-local statics that share a common name; bodies differ (best similarity 44%)",
+  "start": "file-local statics that share a common name; bodies differ (best similarity 22%)",
+  "state": "launcher and game that share a common name; bodies differ (best similarity 24%)",
+  "stateColor": "launcher and game that share a common name; bodies differ (best similarity 7%)",
+  "stateText": "launcher and game that share a common name; bodies differ (best similarity 22%)",
+  "statusName": "file-local statics that share a common name; bodies differ (best similarity 3%)",
+  "statusText": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "step": "file-local statics that share a common name; bodies differ (best similarity 3%)",
+  "stepName": "file-local statics that share a common name; bodies differ (best similarity 1%)",
+  "stop": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "sub": "trainer / menu sub-row builders over different Row structs: same tokens, other types",
+  "summary": "launcher and game that share a common name; bodies differ (best similarity 22%)",
+  "systemLanguage": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "table": "file-local statics that share a common name; bodies differ (best similarity 17%)",
+  "table_of": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 11%)",
+  "tail": "file-local statics that share a common name; bodies differ (best similarity 9%)",
+  "tap": "launcher and game that share a common name; bodies differ (best similarity 0%)",
+  "target": "launcher and game that share a common name; bodies differ (best similarity 2%)",
+  "text": "launcher and game that share a common name; bodies differ (best similarity 18%)",
+  "titleOf": "launcher and game that share a common name; bodies differ (best similarity 2%)",
+  "toInt": "launcher and game that share a common name; bodies differ (best similarity 18%)",
+  "toast": "launcher and game that share a common name; bodies differ (best similarity 41%)",
+  "toggle": "launcher and game that share a common name; bodies differ (best similarity 4%)",
+  "toggleMaximize": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "toggleRow": "launcher and game that share a common name; bodies differ (best similarity 6%)",
+  "tool": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 8%)",
+  "topology": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "touchFrame": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "traceFrame": "file-local statics that share a common name; bodies differ (best similarity 19%)",
+  "trim": "tasks_internal.h trims \"\\r\\n \\t\" at the end but only \" \\t\" at the start; sa_util::trim is isspace on both ends",
+  "u16": "file-local statics that share a common name; bodies differ (best similarity 6%)",
+  "u32": "file-local statics that share a common name; bodies differ (best similarity 8%)",
+  "u8": "guest byte readers of sa_carlogic_ctl / sa_rwcheck (rwcheck's returns a writable reference); not util/u8path.h's u8 (UTF-8 path text)",
+  "ui::button": "file-local statics that share a common name; bodies differ (best similarity 5%)",
+  "ui::buttonWidth": "file-local statics that share a common name; bodies differ (best similarity 10%)",
+  "uploadAtlas": "file-local statics that share a common name; bodies differ (best similarity 40%)",
+  "uploadInstances": "file-local statics that share a common name; bodies differ (best similarity 26%)",
+  "usefulFile": "file-local statics that share a common name; bodies differ (best similarity 35%)",
+  "valid": "file-local statics that share a common name; bodies differ (best similarity 1%)",
+  "validUtf8": "file-local statics that share a common name; bodies differ (best similarity 59%)",
+  "value": "test stand-in: the headless test keeps its own value (different body, best similarity 10%)",
+  "vertexFormat": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "virtualKey": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "w32": "guest RAM writers bound per file (cleo / script inRam, rwcheck masked + inSpan) and cleo_memshim_test's fake-RAM writer: test stand-in with its own data / fake RAM / link stub on purpose; the test checks the real code against it",
+  "waitForEvents": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "waitForProcessExit": "file-local statics that share a common name; bodies differ (best similarity 24%)",
+  "wake": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "weaponName": "file-local statics that share a common name; bodies differ (best similarity 1%)",
+  "wf": "test stand-in: the headless test keeps its own wf (different body, best similarity 20%)",
+  "where": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 8%)",
+  "wide": "UTF-8 -> UTF-16 of Win32 files (platform_win32, font_dwrite, rhi_d3d11): Windows only, not compilable here; d3d11's widens ASCII only",
+  "withAlpha": "launcher and game that share a common name; bodies differ (best similarity 9%)",
+  "words": "word splitters with different rules (offline istringstream, rig istringstream, profiles own char loop with quotes)",
+  "workerMain": "file-local statics that share a common name; bodies differ (best similarity 43%)",
+  "wr16": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "wr32": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "wr8": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "wrF": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "wrf": "per-file binding of a caller-held guest RAM pointer onto sa_guest load / store; the bounds differ per file (masked or not, inSpan vs inRam, g_ramSize, coop's PS2_RAM_SIZE - 0x100): one shared name would change behaviour",
+  "write": "C++: file-local statics that share a common name; bodies differ (best similarity 5%) / Python: test stand-in: the headless test keeps its own write (different body, best similarity 41%)",
+  "writeFile": "to migrate: src/settings/profiles.cpp writeFile onto sa_util::writeFileAtomic (src/util/file_io.h) once its unique temp name and cleanup on failure are accepted there (profiles writes a fixed <file>.tmp and keeps it when the write fails)",
+  "writeJson": "file-local statics that share a common name; bodies differ (best similarity 1%)",
+  "writePng": "different writers: the launcher's RGBA writer without zlib (stored blocks) vs the game's RGB screenshot writer with filters + zlib; both use util/png.h pngChunk",
+  "writeState": "launcher and game that share a common name; bodies differ (best similarity 47%)",
+  "writeZip": "test stand-in: the headless test keeps its own writeZip (different body, best similarity 20%)",
+  "write_header": "header writers of different generators (make_icon, hlsl_dxbc Windows-only fxc, hlsl_msl, hlsl_spirv write_lines)",
+  "write_stamp": "different helpers that share a common name in separate tools scripts; bodies differ (best similarity 15%)"
+ },
+ "same_body": {
+  "c:037fea26": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target",
+  "c:09a33bd5": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target",
+  "c:0b858427": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target",
+  "c:0f0208eb": "enum to name switches of different enums (contexts, verdicts, help texts): same shape, other strings",
+  "c:1446414f": "hexValue of the Linux file:// URI decoding (dbus.cpp / platform_linux.cpp): Linux only, not compilable here (dbus headers missing)",
+  "c:14858d24": "take-and-clear of different locked lists (process lines, dropped paths): same shape, other data",
+  "c:1895bf21": "to migrate: bodyRect of the trainer menu and the settings menu; one ui layout helper",
+  "c:18f5d246": "Vulkan version text of the Android probe and device_report: the probe is Android only, not compilable here",
+  "c:1dfcb460": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target",
+  "c:1fa358e2": "test stand-in: the headless verdict check links no sa_teximage (extOf = lowerExt)",
+  "c:2059b443": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here)",
+  "c:2573b0ef": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target (device factory)",
+  "c:34c42b4f": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target",
+  "c:53bce290": "JNI / C string -> std::string of the Android bridge and probe: Android only, not compilable here",
+  "c:5c7d27a5": "leafOf in sa_mod_install splits at '/' only (skipReason is public: a caller may pass a backslash); sa_util::leafName splits at both",
+  "c:78be13fc": "to migrate: trainer info row builders (quest / vehicle / world); one trainer row helper",
+  "c:7d643fdc": "test-local helpers of two separate headless tests (each test is one file by design)",
+  "c:882e117d": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here) (mouse button mapping)",
+  "c:8b82d551": "test stand-in: menu_touch_check keeps its own expected names to check the catalog against",
+  "c:8bb3a904": "graphics backends (D3D11 / Metal / Vulkan): the same enum mapping per API with that API's constants; one compiles per target",
+  "c:97eb003c": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here) (iOS / macOS system language, Objective-C++)",
+  "c:aea80842": "file stem helpers with different rules (map code vs catalog stem): same shape, other cuts",
+  "c:af97a10d": "to migrate: trainer toggle row builder (menu.inc / world); one trainer row helper",
+  "c:ca83decc": "enum to name switches of different enums (devices, groups, setting types): same shape, other strings",
+  "c:cc4a58b6": "take-and-clear of different locked lists (gamepad changes, clip rects): same shape, other data",
+  "c:d309a09f": "to migrate: trainer action row builder (vehicle / world); one trainer row helper",
+  "c:e0160111": "small tag / container predicates on different data: same shape after normalizing, reviewed false positive",
+  "c:f2ad4e7f": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here) (input release on focus loss)",
+  "c:f3345d84": "index-by-id loops over different containers (frames, touch controls, tabs): same shape, other types",
+  "py:8d7aae7c": "fixture writers of a test fixture script and a hash tool: same shape, other files"
+ },
+ "env_inline": {
+  "launcher/model/system_linux.cpp": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here); XDG variables tested for empty (Linux only)",
+  "launcher/platform/linux/wayland.cpp": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here); WAYLAND_DISPLAY / XDG tests (Linux only)",
+  "launcher/platform/linux/x11.cpp": "platform backends: one implementation per OS behind the same interface; only one is compiled per target (not compilable here); DISPLAY test (Linux only)",
+  "tests/env_override/env_override_check.cpp": "the env override test reads the variables it sets on purpose (it tests env handling)"
+ },
+ "addresses": {
+  "src/game/sa_cleo_memshim.cpp": "PC SA v1.0 addresses: the keys CLEO scripts use in the compatibility table; the console side uses sa_addr.h names",
+  "src/game/sa_drawdist.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_foliage.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_hle_untimed.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_limits.cpp": "g_top = 0x02000000: the PS2's own 32 MB heap top (the default before decideRam), not a host RAM bound",
+  "src/game/sa_lodlights.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_mod_formats.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_mod_install.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_moddraw.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_modmgr.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_modmgr_ui.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_newids.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_rwpc.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_teximage.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_texmod.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_vu0_native.cpp": "numbers in the guest range that are masks / colours / ids / sizes, not guest addresses (hash masks, clip flags, RW platform ids, colour words, byte counts)",
+  "src/game/sa_vu1_window.h": "VU1 microcode words and VU data offsets that look like guest addresses to the lint (hex form only)"
+ }
+}

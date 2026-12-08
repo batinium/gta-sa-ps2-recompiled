@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [android] The launcher (LauncherActivity: SDL3's activity hosting the shared C++ launcher, libsa_launcher.so) and the game
+     (SAActivity: the same SDL activity from SDL's android-project, with libmain.so) - landscape, full screen, gamepads / mice /
+     keyboards, in a process of its own. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x403000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The app's one use of the network: getting the build tools when the player chooses to build the game pack on the
+         phone, after being told the size and the server (BuildService, docs/PRIVACY.md). Nothing else is sent or fetched;
+         the update check is the desktop launcher's. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- That build runs for about an hour: a foreground service that keeps the processor awake, with its notification -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:hasFragileUserData="true"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+        android:hardwareAccelerated="true"
+        android:appCategory="game"
+        android:isGame="true">
+
+        <activity
+            android:name=".LauncherActivity"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The game in a process of its own: SDL's native side can't start twice in one process, so the process ends
+             with the game (SAActivity.onDestroy) and every Play starts clean. Resizable and keeping its surface through
+             a fold / unfold, split screen, a turn or a density change: SDL resizes, the touch layout re-flows -->
+        <activity
+            android:name=".SAActivity"
+            android:process=":game"
+            android:label="@string/app_name"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="fullSensor"
+            android:resizeableActivity="true"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true"
+            android:exported="false" />
+
+        <!-- [android] The files of a debug capture handed to the share sheet (ShareProvider: files/share and files/captures,
+             read only, only through a grant the app gives) -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- [android] Building the game pack on the phone, in a process of its own: it goes on when the launcher closes, and
+             stopping it ends the compilers with it -->
+        <service
+            android:name=".BuildService"
+            android:process=":build"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+
+        <!-- [android] The device check's native step (DeviceInfo, libsaprobe.so) in a process of its own: a GPU driver
+             that crashes while it is asked takes only this process down, never the launcher -->
+        <service
+            android:name=".ProbeService"
+            android:process=":probe"
+            android:exported="false" />
+    </application>
+</manifest>

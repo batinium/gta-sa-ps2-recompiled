@@ -1,0 +1,80 @@
+{
+ "host": "Batns-MacBook-Pro",
+ "machine": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+ "date": "2026-11-25",
+ "readings": 20,
+ "binary_size": 127084560,
+ "binary_mtime": 1795539877,
+ "scenes": {
+  "day_grove": {
+   "game_fps": {
+    "median": 239.45,
+    "spread": 0.2806
+   },
+   "game_ms": {
+    "median": 3.7,
+    "spread": 0.2432
+   },
+   "worker_ms": {
+    "median": 1.05,
+    "spread": 0.381
+   }
+  },
+  "downtown_day": {
+   "game_fps": {
+    "median": 183.1,
+    "spread": 0.3146
+   },
+   "game_ms": {
+    "median": 4.9,
+    "spread": 0.2653
+   },
+   "worker_ms": {
+    "median": 1.75,
+    "spread": 0.3429
+   }
+  },
+  "drive_fast": {
+   "game_fps": {
+    "median": 85.5,
+    "spread": 0.214
+   },
+   "game_ms": {
+    "median": 5.7,
+    "spread": 0.2632
+   },
+   "worker_ms": {
+    "median": 2.25,
+    "spread": 0.4444
+   }
+  },
+  "casino_4dragons": {
+   "game_fps": {
+    "median": 56.15,
+    "spread": 0.0427
+   },
+   "game_ms": {
+    "median": 17.1,
+    "spread": 0.0468
+   },
+   "worker_ms": {
+    "median": 17.1,
+    "spread": 0.0409
+   }
+  },
+  "countryside": {
+   "game_fps": {
+    "median": 94.8,
+    "spread": 0.6297
+   },
+   "game_ms": {
+    "median": 9.15,
+    "spread": 0.4372
+   },
+   "worker_ms": {
+    "median": 3.6,
+    "spread": 0.0556
+   }
+  }
+ }
+}

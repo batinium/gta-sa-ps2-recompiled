@@ -1,0 +1,130 @@
+// The on-screen touch controls' layout (docs/CONTROLS.md "Touch controls", read by src/platform/touch/touch_layout.cpp).
+// Compiled into the game; SA_TOUCH_LAYOUT=<file> loads another one for a run. Comments (//) are allowed.
+//
+// Sizes and offsets are in layout units (about 1/135 inch: a button is the same size under the thumb on every screen),
+// times the Size setting; a screen shorter than fit_height units scales the whole layout down. A position is
+// [reference, offset]: x from "left" / "right" (the safe area's edges), "center", "bar" (the middle of the black bar
+// beside the 4:3 picture on the control's side, or the screen edge when there is none) or an earlier control's id;
+// y from "top" / "bottom" / "center" or a control's id. Controls of one "cluster" are kept inside the safe area together,
+// "half" keeps a control (or its cluster) on its side's half of the screen. "group" is what the layout editor moves
+// together. "when" lists the contexts a control is shown in ("vehicle" = car, bike, boat, aircraft). "buttons" are the
+// PS2 pad buttons it holds. The left-handed preset mirrors everything. "picture_left" / "picture_right" /
+// "picture_top" / "picture_bottom" are the edges of the game's picture (letterboxed in the screen).
+//
+// "screen_classes" (version 2): the first class whose limits fit the screen (aspect = width / height, max_short_in = the
+// short side in inches) is used; it may change a control's size or position ("controls"). The player's own changes
+// (the layout editor) are kept per class, so a foldable keeps one layout folded and one unfolded. "hinge_margin": the
+// units kept clear on each side of a fold.
+//
+// Version 3: no pedals. A vehicle uses the PS2 face buttons too: a second diamond in the corner under the right thumb
+// (Cross accelerates, Square brakes, Circle fires, Triangle gets out), R1 the handbrake beside it. Every control is drawn
+// as the PS2 button it holds (the face symbols, the L1 / L2 / R1 / R2 / L3 / R3 marks, the D-pad's arrows), never as a
+// word: "label" and "labels" name a control's job for the button prompts and the layout editor only. "arrow" and
+// "accent" are still read (older files) and no longer drawn. The player's saved changes to a version 2 layout are kept:
+// GAS / BRAKE / FIRE_CAR / EXIT become CROSS_CAR / SQUARE_CAR / CIRCLE_CAR / TRIANGLE_CAR (touch_slots.cpp).
+{
+  "schema": "sa-touch-layout",
+  "version": 3,
+  "fit_height": 340,
+  "margin": 12,
+  "slop": 8,
+  "hinge_margin": 8,
+  "edge_margin": 20,
+  "corner_radius": 30,
+  "defaults": {"mode": "auto", "scale": 100, "opacity": 65, "hand": "right", "haptics": true},
+  "contexts": [
+    {"id": "on_foot", "name": "On foot", "stick": true, "look": true},
+    {"id": "car", "name": "Car", "stick": true, "look": true},
+    {"id": "bike", "name": "Bike", "stick": true, "look": true},
+    {"id": "boat", "name": "Boat", "stick": true, "look": true},
+    {"id": "aircraft", "name": "Aircraft", "stick": true, "look": true},
+    {"id": "menu", "name": "Menus", "symbols": true},
+    {"id": "panel", "name": "Trainer / Mod Bay / CLEO"},
+    {"id": "settings", "name": "Settings menu"}
+  ],
+  "screen_classes": [
+    {"id": "upright", "name": "Upright", "max_aspect": 0.8, "fit_width": 400, "controls": {
+       "WEAPON_PREV": {"y": ["picture_bottom", 34]}, "LOOK_LEFT": {"y": ["picture_bottom", 34]}, "ACTION": {"y": ["picture_bottom", 34]}, "WEAPON_NEXT": {"y": ["picture_bottom", 34]}, "LOOK_RIGHT": {"y": ["picture_bottom", 34]}, "LOOK_BACK_CAR": {"y": ["picture_bottom", 34]}}},
+    {"id": "tiny", "name": "Small screen", "max_short_in": 2.2, "fit_height": 380, "controls": {"LOOK_BACK_CAR": {"x": ["right", -91]}}},
+    {"id": "square", "name": "Unfolded / square", "max_aspect": 1.25},
+    {"id": "tablet", "name": "Tablet", "max_aspect": 1.62},
+    {"id": "phone", "name": "Phone"}
+  ],
+  "context_sets": {"vehicle": ["car", "bike", "boat", "aircraft"]},
+  "groups": [
+    {"id": "stick", "name": "Stick"},
+    {"id": "dpad", "name": "D-pad"},
+    {"id": "left_top", "name": "Left shoulder"},
+    {"id": "right_top", "name": "Right shoulder"},
+    {"id": "actions", "name": "Action buttons"},
+    {"id": "corner", "name": "Aim / look back"}
+  ],
+  "top_row": {
+    "half_w": 13, "half_h": 8.5, "top": 6, "gap": 8,
+    "buttons": [
+      {"id": "hide", "action": "toggle_controls"},
+      {"id": "pause", "hold": "START"},
+      {"id": "camera", "hold": "SELECT"},
+      {"id": "settings", "action": "settings_menu"},
+      {"id": "trainer", "action": "trainer"},
+      {"id": "edit", "action": "edit_layout"}
+    ]
+  },
+  "controls": [
+    {"id": "STICK", "shape": "stick", "size": 56, "when": ["on_foot", "vehicle"], "side": "left", "group": "stick",
+     "x": ["bar", 0], "y": ["bottom", -152], "half": true},
+    {"id": "CROUCH", "shape": "disc", "size": 20, "buttons": ["L3"], "when": ["on_foot"], "side": "left", "group": "stick",
+     "label": "CROUCH", "x": ["STICK", 59.4], "y": ["STICK", 59.4]},
+    {"id": "HORN", "shape": "disc", "size": 23, "buttons": ["L3"], "when": ["vehicle"], "side": "left", "group": "stick",
+     "label": "HORN", "x": ["STICK", 59.4], "y": ["STICK", 59.4]},
+    {"id": "DPAD", "shape": "dpad", "size": 40, "buttons": ["UP", "DOWN", "LEFT", "RIGHT"], "when": ["on_foot", "vehicle", "menu"],
+     "side": "left", "group": "dpad", "labels": {"vehicle": "RADIO"}, "x": ["STICK", -16.8], "y": ["bottom", -40], "half": true},
+
+    {"id": "WEAPON_PREV", "shape": "pill", "size": 27, "buttons": ["L2"], "when": ["on_foot", "menu"], "side": "left", "group": "left_top",
+     "label": "WEAPON", "labels": {"menu": "ZOOM IN"}, "arrow": "left", "x": ["left", 27], "y": ["top", 16.74]},
+    {"id": "LOOK_LEFT", "shape": "pill", "size": 27, "buttons": ["L2"], "when": ["vehicle"], "side": "left", "group": "left_top",
+     "label": "LOOK L", "x": ["left", 27], "y": ["top", 16.74]},
+    {"id": "ACTION", "shape": "pill", "size": 27, "buttons": ["L1"], "when": ["on_foot", "vehicle"], "side": "left", "group": "left_top",
+     "label": "ACTION", "x": ["left", 91], "y": ["top", 16.74]},
+
+    {"id": "WEAPON_NEXT", "shape": "pill", "size": 27, "buttons": ["R2"], "when": ["on_foot", "menu"], "side": "right", "group": "right_top",
+     "label": "WEAPON", "labels": {"menu": "ZOOM OUT"}, "arrow": "right", "x": ["right", -27], "y": ["top", 16.74]},
+    {"id": "LOOK_RIGHT", "shape": "pill", "size": 27, "buttons": ["R2"], "when": ["vehicle"], "side": "right", "group": "right_top",
+     "label": "LOOK R", "x": ["right", -27], "y": ["top", 16.74]},
+    {"id": "LOOK_BACK_CAR", "shape": "pill", "size": 27, "buttons": ["L2", "R2"], "when": ["vehicle"], "side": "right",
+     "group": "right_top", "label": "BEHIND", "x": ["right", -123], "y": ["top", 16.74]},
+
+    {"id": "TRIANGLE", "shape": "disc", "size": 27, "buttons": ["TRIANGLE"], "when": ["on_foot", "menu"], "side": "right",
+     "group": "actions", "label": "ENTER", "symbol": true, "cluster": "diamond", "half": true, "x": ["bar", 0], "y": ["bottom", -198.44]},
+    {"id": "CIRCLE", "shape": "disc", "size": 27, "buttons": ["CIRCLE"], "when": ["on_foot", "menu"], "side": "right",
+     "group": "actions", "label": "FIRE", "symbol": true, "cluster": "diamond", "half": true, "x": ["bar", 46.44], "y": ["bottom", -152]},
+    {"id": "CROSS", "shape": "disc", "size": 27, "buttons": ["CROSS"], "when": ["on_foot", "menu"], "side": "right",
+     "group": "actions", "label": "SPRINT", "symbol": true, "cluster": "diamond", "half": true, "x": ["bar", 0], "y": ["bottom", -105.56]},
+    {"id": "SQUARE", "shape": "disc", "size": 27, "buttons": ["SQUARE"], "when": ["on_foot", "menu"], "side": "right",
+     "group": "actions", "label": "JUMP", "symbol": true, "cluster": "diamond", "half": true, "x": ["bar", -46.44], "y": ["bottom", -152]},
+
+    // Nothing moves when the player gets into a vehicle: the car's face buttons, R1 (handbrake) and R3 (mission) sit exactly
+    // where the on-foot ones do (they follow the on-foot control, so the player's layout edits to it carry over too).
+    {"id": "TRIANGLE_CAR", "shape": "disc", "size": 27, "buttons": ["TRIANGLE"], "when": ["vehicle"], "side": "right", "group": "actions",
+     "label": "EXIT", "symbol": true, "cluster": "car_diamond", "x": ["TRIANGLE", 0], "y": ["TRIANGLE", 0]},
+    {"id": "CIRCLE_CAR", "shape": "disc", "size": 27, "buttons": ["CIRCLE"], "when": ["vehicle"], "side": "right", "group": "actions",
+     "label": "FIRE", "symbol": true, "cluster": "car_diamond", "x": ["CIRCLE", 0], "y": ["CIRCLE", 0]},
+    {"id": "CROSS_CAR", "shape": "disc", "size": 27, "buttons": ["CROSS"], "when": ["vehicle"], "side": "right", "group": "actions",
+     "label": "GAS", "labels": {"aircraft": "THRUST"}, "symbol": true, "cluster": "car_diamond", "x": ["CROSS", 0], "y": ["CROSS", 0]},
+    {"id": "SQUARE_CAR", "shape": "disc", "size": 27, "buttons": ["SQUARE"], "when": ["vehicle"], "side": "right", "group": "actions",
+     "label": "BRAKE", "symbol": true, "cluster": "car_diamond", "x": ["SQUARE", 0], "y": ["SQUARE", 0]},
+
+
+    {"id": "AIM", "shape": "disc", "size": 22.14, "buttons": ["R1"], "when": ["on_foot"], "side": "right", "group": "corner",
+     "label": "AIM", "latch": true, "x": ["right", -22.14], "y": ["bottom", -22.14]},
+    {"id": "LOOK_BACK", "shape": "disc", "size": 20, "buttons": ["R3"], "when": ["on_foot"], "side": "right", "group": "corner",
+     "label": "BEHIND", "x": ["right", -74.28], "y": ["bottom", -20]},
+    {"id": "HANDBRAKE", "shape": "disc", "size": 22.14, "buttons": ["R1"], "when": ["vehicle"], "side": "right", "group": "corner",
+     "label": "H-BRAKE", "x": ["AIM", 0], "y": ["AIM", 0]},
+    {"id": "MISSION", "shape": "disc", "size": 20, "buttons": ["R3"], "when": ["vehicle"], "side": "right", "group": "corner",
+     "label": "MISSION", "x": ["LOOK_BACK", 0], "y": ["LOOK_BACK", 0]},
+    // Free drive-by aim in a car / on a bike (L1 held with a pistol or SMG; a tap holds it, the next lets go, like AIM on foot)
+    {"id": "AIM_CAR", "shape": "disc", "size": 22.14, "buttons": ["L1"], "when": ["car", "bike"], "side": "right", "group": "corner",
+     "label": "AIM", "latch": true, "x": ["right", -126], "y": ["bottom", -22.14]}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "settings": [
+    { "key": "glow", "label": "Glow", "type": "toggle", "default": true, "file": "GlowMod.ini", "ini_key": "Visual:Glow",
+      "help": "Reads and writes Glow= in the [Visual] section of GlowMod.ini." },
+    { "key": "strength", "label": "Glow strength", "type": "number", "min": 0, "max": 10, "step": 1, "default": 5, "file": "GlowMod.ini", "ini_key": "Visual:Strength" },
+    { "key": "menu", "label": "Menu key", "type": "key", "default": "F9", "file": "GlowMod.ini", "ini_key": "Keys:MenuKey",
+      "help": "Written as a key name; the mod's own ini decides how it reads it." }
+  ]
+}

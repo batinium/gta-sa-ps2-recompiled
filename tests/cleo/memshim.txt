@@ -1,0 +1,109 @@
+; PC-memory shim test (SA_CLEO_MEMSHIM, docs/CLEO.md): PC-style READ_MEMORY / GET_PED_POINTER reads compared with the game's
+; own commands. Assembled by tools/cleo_memshim_live.py (tools/cleo_asm.py). Results in CLEO shared variables (`cleo shared`):
+;   0 = player ped pointer (0A96)          1 = 0xB6F5F0 read (same value expected)
+;   2 = health float bits via +0x540        3 = GET_CHAR_HEALTH (int)
+;   4,5,6 = position via +0x14 -> matrix +0x30/34/38 (float bits)   7,8,9 = GET_CHAR_COORDINATES (float bits)
+;   10 = ped pool (0xB74490)                11 = its size (pool +8)
+;   12 = GET_PED_REF of the pointer         13 = the player handle (equal expected)
+;   14,15,16 = forced / new / old weather after FORCE_WEATHER_NOW 2 (2 expected)
+;   17 = a random ped found by 0AE1 (-1: none)   18 = its +0x484 created-by (1 expected: a game ped)
+;   19 = +0x484 of a ped this script created (2 expected: a mission ped)
+;   20 = GET_CHAR_ARMOUR after WRITE_MEMORY +0x548 = 50.0    21 = vehicle pool (0xB74494)
+;   30 = 4242 when every step ran; then a read of an unknown PC address stops the script (refused, logged)
+03A4 'CLEOMEM'
+0AB3 17 -1
+:wait_player
+0001 100
+00D6 0
+0256 0
+004D @wait_player
+0001 2000
+01F5 0 @0
+0A96 @0 @1
+0AB3 0 @1
+0A8D 0xB6F5F0 4 0 @2
+0AB3 1 @2
+; health
+0A8E @1 0x540 @3
+0A8D @3 4 0 @4
+0AB3 2 @4
+0226 @0 @5
+0AB3 3 @5
+; position through the matrix, then the game's own
+0A8E @1 0x14 @3
+0A8D @3 4 0 @6
+0A8E @6 0x30 @3
+0A8D @3 4 0 @7
+0AB3 4 @7
+0A8E @6 0x34 @3
+0A8D @3 4 0 @7
+0AB3 5 @7
+0A8E @6 0x38 @3
+0A8D @3 4 0 @7
+0AB3 6 @7
+00A0 @0 @8 @9 @10
+0AB3 7 @8
+0AB3 8 @9
+0AB3 9 @10
+; pools and handles
+0A8D 0xB74490 4 0 @11
+0AB3 10 @11
+0A8E @11 8 @3
+0A8D @3 4 0 @12
+0AB3 11 @12
+0AEA @1 @13
+0AB3 12 @13
+0AB3 13 @0
+0A8D 0xB74494 4 0 @11
+0AB3 21 @11
+; weather
+01B6 2
+0A8D 0xC81318 2 0 @12
+0AB3 14 @12
+0A8D 0xC8131C 2 0 @12
+0AB3 15 @12
+0A8D 0xC81320 2 0 @12
+0AB3 16 @12
+01B7
+; a random (game) ped near the player
+0006 @20 0
+:findped
+0001 250
+00A0 @0 @8 @9 @10
+00D6 0
+0AE1 @8 @9 @10 150.0 0 1 @14
+004D @noped
+0AB3 17 @14
+0A96 @14 @15
+0A8E @15 0x484 @3
+0A8D @3 1 0 @16
+0AB3 18 @16
+0002 @gotped
+:noped
+000A @20 1
+00D6 0
+0019 @20 40
+004D @findped
+:gotped
+; a mission ped (created here)
+0247 7
+038B
+00A0 @0 @8 @9 @10
+000B @8 3.0
+009A 4 7 @8 @9 @10 @17
+0A96 @17 @15
+0A8E @15 0x484 @3
+0A8D @3 1 0 @16
+0AB3 19 @16
+009B @17
+; armour write through the shim
+0A8E @1 0x548 @3
+0A8C @3 4 50.0 0
+04DD @0 @18
+0AB3 20 @18
+0A8C @3 4 0.0 0
+0AB3 30 4242
+0001 0
+0A8D 0xC378D4 4 0 @2
+0AB3 30 -1
+0A93

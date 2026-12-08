@@ -1,0 +1,155 @@
+{
+ "ok": false,
+ "min_sdk": 29,
+ "target_sdk": 35,
+ "items": [
+  {
+   "id": "jdk",
+   "name": "Java 17+ (JDK)",
+   "ok": true,
+   "detail": "openjdk version \"17.0.18\" 2026-01-20",
+   "fix": null
+  },
+  {
+   "id": "sdk",
+   "name": "Android SDK command-line tools",
+   "ok": true,
+   "detail": "/home/user/Library/Android/sdk",
+   "fix": null
+  },
+  {
+   "id": "sdk:platform-tools",
+   "name": "platform-tools",
+   "ok": true,
+   "detail": "installed",
+   "fix": null
+  },
+  {
+   "id": "sdk:platforms;android-35",
+   "name": "platforms;android-35",
+   "ok": true,
+   "detail": "installed",
+   "fix": null
+  },
+  {
+   "id": "sdk:build-tools;36.0.0",
+   "name": "build-tools;36.0.0",
+   "ok": true,
+   "detail": "installed",
+   "fix": null
+  },
+  {
+   "id": "sdk:ndk;28.2.13676358",
+   "name": "ndk;28.2.13676358",
+   "ok": true,
+   "detail": "installed",
+   "fix": null
+  },
+  {
+   "id": "sdk:cmake;3.31.5",
+   "name": "cmake;3.31.5",
+   "ok": true,
+   "detail": "installed",
+   "fix": null
+  },
+  {
+   "id": "licences",
+   "name": "Android SDK licences",
+   "ok": false,
+   "detail": "1 to accept",
+   "fix": {
+    "command": "python3 tools/android.py licences  (read them), then python3 tools/android.py accept-licences",
+    "download_mb": 0,
+    "needs_licence": false
+   }
+  },
+  {
+   "id": "gradle",
+   "name": "Gradle 8.14.3",
+   "ok": true,
+   "detail": "Gradle 8.14.3 (in ~/.gradle)",
+   "fix": null
+  },
+  {
+   "id": "deps",
+   "name": "Source dependencies at their pinned commits",
+   "ok": false,
+   "detail": "0 of 6 fetched",
+   "fix": {
+    "command": "python3 tools/android.py setup",
+    "download_mb": 40,
+    "needs_licence": false
+   }
+  },
+  {
+   "id": "git",
+   "name": "git",
+   "ok": true,
+   "detail": "/usr/bin/git",
+   "fix": null
+  },
+  {
+   "id": "sh_make",
+   "name": "POSIX sh and make (FFmpeg is built from source)",
+   "ok": true,
+   "detail": "found",
+   "fix": null
+  },
+  {
+   "id": "cmake_host",
+   "name": "A C++ compiler and CMake on this computer (builds the shader compiler once)",
+   "ok": true,
+   "detail": "/opt/homebrew/bin/cmake",
+   "fix": null
+  },
+  {
+   "id": "release_key",
+   "name": "Release key (only for an APK to hand out)",
+   "ok": false,
+   "optional": true,
+   "detail": "none yet: only needed for `build --release`",
+   "fix": {
+    "command": "python3 tools/android.py keygen --auto",
+    "download_mb": 0,
+    "needs_licence": false
+   }
+  }
+ ],
+ "missing": [
+  "licences",
+  "deps"
+ ],
+ "download_mb": 40,
+ "licences": {
+  "known": true,
+  "accepted": false,
+  "pending": [
+   {
+    "id": "android-sdk-license",
+    "title": "Terms and Conditions",
+    "length": 16960
+   }
+  ]
+ },
+ "phones": [
+  {
+   "serial": "PHONESERIAL0001",
+   "kind": "physical",
+   "state": "device",
+   "state_reason": "",
+   "model": "PNM-N49",
+   "android": "17",
+   "sdk": 37,
+   "abi": "arm64-v8a",
+   "vulkan": 4210688,
+   "gpu": "",
+   "verdict": {
+    "ok": true,
+    "text": "Can run the app (the app's own device check has the last word)"
+   }
+  }
+ ],
+ "sdk": "/home/user/Library/Android/sdk",
+ "os": "darwin",
+ "fix_all": "python3 tools/android.py setup --accept-licenses"
+}

@@ -1,0 +1,107 @@
+# --- Game files: NEVER commit. Users bring their own disc/ISO. ---
+*.iso
+*.ISO
+*.bin
+*.cue
+*.chd
+SLUS_*
+SLES_*
+SCUS_*
+/gamefiles/
+/disc/
+*.dtz
+*.DTZ
+*.anm
+
+# --- Generated from the user's own ELF: contains translated game code ---
+generated/
+# other generated code (tools/build.py --recompile: generated-sa/)
+generated-*/
+*.gzf
+build/analysis/
+ghidra/project/
+ghidra/export/
+
+# --- Build outputs ---
+build/
+build_*/
+# [sa] reports a game started from the repository root writes next to its sa.ini (docs/REPORTING.md)
+/logs/
+/crashes/
+/captures/
+/reports/
+out/
+.vs/
+.vscode/
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.obj
+__pycache__/
+
+# the build folder chosen elsewhere (tools/build_dir.py): this machine only
+.sa-build-dir
+
+# [android] Android build: the SDK path, Gradle caches and outputs (everything built goes to build/android/)
+/android/local.properties
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/app/.cxx/
+
+# --- [android] Signing keys: never in the repository (android/app/build.gradle reads SA_SIGN_* from the environment) ---
+*.jks
+*.keystore
+
+# --- [android] Packages, the player's game library and files players bring: never in the repository
+# (check `git ls-files` for anything of the kind before a push) ---
+*.apk
+*.aab
+*.idsig
+*.so
+[Ll]ossless.dll
+
+# memory cards and settings = user data: never commit
+mc0/
+mc1/
+*.mcd
+*.ps2
+sa.ini
+
+# the launcher (tools/build.py --launcher): built into the repository root, never committed
+/GTASALauncher
+/GTASALauncher.app
+/GTASALauncher.exe
+
+# screenshots and performance logs written next to the binary or in the working directory, local mods, editor / OS litter
+screenshots/
+captures/
+recordings/
+/mods/
+perf_*.csv
+*.log
+.DS_Store
+.idea/
+
+# release artifacts and the offline sources tools/deps.py fetch writes
+/deps/
+# [sa] the NVIDIA Streamline SDK (tools/deps.py streamline): never in git
+/deps-nvidia/
+*.dmg
+*.pkg
+*.sapack
+*.ipa
+*.xcarchive
+*.dmg.sha256
+
+# credentials and signing material (Apple Developer ID, notarization API keys, provisioning profiles, local environment files)
+.env
+.env.*
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+
+# [sa] data that is kept on the maintainer machine only (e.g. the Sony symbol table for ps2xAnalyzer, docs/ANALYZER_SYMBOLS.md)
+/internal/local-data/

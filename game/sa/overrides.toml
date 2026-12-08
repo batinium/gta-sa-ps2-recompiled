@@ -1,0 +1,97 @@
+# GTA: San Andreas (USA, SLUS-20946 v1.03; SYSTEM.CNF VER 1.03) - bring-up config, merged by
+# python tools/make_config.py --game sa --elf SLUS_209.46 --functions <map> - <analyzer.toml>
+
+drop_stubs = [
+  # Let SA run its own newlib malloc/free/sbrk from _end (0x008a5100) up to 0x01ffc000 so CMemoryMgr::Init (~23MB)
+  # uses guest RAM instead of colliding with runtime's compact guestMalloc heap (0x80000-0xC0000).
+  "sbrk@0x0053BEA0",
+  "_calloc_r@0x0054A408",
+  "_free_r@0x0054C408",
+  "_malloc_trim_r@0x0054C700",
+  "malloc@0x0054D7E0",
+  "free@0x0054D838",
+  "malloc_extend_top@0x0054D880",
+  "_malloc_r@0x0054DAD8",
+  "__malloc_lock@0x0054E628",
+  "__malloc_unlock@0x0054E6A8",
+  "_realloc_r@0x00550378",
+  # Keep newlib stdio in guest code so sscanf's stack-allocated FILE* (__svfscanf -> fread@0x54C2E8) and guest
+  # FILE structs don't hit host ps2_stubs (which only know host fopen handles).
+  "fclose@0x0054BA80",
+  "fflush@0x0054BB90",
+  "fgets@0x0054BCA8",
+  "_fopen_r@0x0054C138",
+  "fread@0x0054C2E8",
+  "fseek@0x0054C870",
+  "ftell@0x0054CD80",
+  "fwrite@0x0054D300",
+]
+
+stubs = [
+  # _lf_bind spins until the IOP ROM's LOADFILE RPC server (sid 0x80000006) answers; modules load via the runtime stub
+  "ret0@0x00543FA0",
+  # libcdvd calls that RPC the IOP ROM's cdvdfsv server, which doesn't exist here
+  "sceCdSearchFile@0x0051CC70",
+  "sceCdSearchFile@0x0051C970",  # sceCdLayerSearchFile(fp, name, layer): same args, layer ignored
+  "sceCdDiskReady@0x0051D480",   # sceCdDiskReady_old
+  # Kernel syscall wrappers (0x53B380..0x53BC10, mapped by syscall number)
+  "SetGsCrt@0x0053B3A0",             # syscall 2
+  "AddIntcHandler@0x0053B480",       # syscall 16
+  "AddIntcHandler@0x0053B490",       # syscall 16
+  "RemoveIntcHandler@0x0053B4A0",    # syscall 17
+  "AddDmacHandler@0x0053B4B0",       # syscall 18
+  "AddDmacHandler@0x0053B4C0",       # syscall 18
+  "RemoveDmacHandler@0x0053B4D0",    # syscall 19
+  "EnableIntc@0x0053B4E0",           # syscall 20
+  "DisableIntc@0x0053B4F0",          # syscall 21
+  "EnableDmac@0x0053B500",           # syscall 22
+  "DisableDmac@0x0053B510",          # syscall 23
+  "SetAlarm@0x0053B520",             # syscall 252
+  "ReleaseAlarm@0x0053B530",         # syscall 253
+  "iEnableIntc@0x0053B540",          # syscall -26
+  "iDisableIntc@0x0053B550",         # syscall -27
+  "iEnableDmac@0x0053B560",          # syscall -28
+  "iDisableDmac@0x0053B570",         # syscall -29
+  "iSetAlarm@0x0053B580",            # syscall -254
+  "iReleaseAlarm@0x0053B590",        # syscall -255
+  "CreateThread@0x0053B5A0",         # syscall 32
+  "DeleteThread@0x0053B5B0",         # syscall 33
+  "StartThread@0x0053B5C0",          # syscall 34
+  "ExitThread@0x0053B5D0",           # syscall 35
+  "ExitDeleteThread@0x0053B5E0",     # syscall 36
+  "TerminateThread@0x0053B5F0",      # syscall 37
+  "ChangeThreadPriority@0x0053B630", # syscall 41
+  "RotateThreadReadyQueue@0x0053B650", # syscall 43
+  "GetThreadId@0x0053B690",          # syscall 47
+  "ReferThreadStatus@0x0053B6A0",    # syscall 48
+  "SleepThread@0x0053B6C0",          # syscall 50
+  "WakeupThread@0x0053B6D0",         # syscall 51
+  "iWakeupThread@0x0053B6E0",        # syscall -52
+  "SuspendThread@0x0053B710",        # syscall 55
+  "ResumeThread@0x0053B730",         # syscall 57
+  "EndOfHeap@0x0053B780",            # syscall 62
+  "CreateSema@0x0053B7A0",           # syscall 64
+  "DeleteSema@0x0053B7B0",           # syscall 65
+  "SignalSema@0x0053B7C0",           # syscall 66
+  "iSignalSema@0x0053B7D0",          # syscall -67
+  "WaitSema@0x0053B7E0",             # syscall 68
+  "PollSema@0x0053B7F0",             # syscall 69
+  "SetOsdConfigParam@0x0053B840",    # syscall 74
+  "GetOsdConfigParam@0x0053B850",    # syscall 75
+  "FlushCache@0x0053BA20",           # syscall 100
+  "sceSifStopDma@0x0053BA70",        # syscall 107
+  "GsGetIMR@0x0053BAC0",             # syscall 112
+  "GsPutIMR@0x0053BAE0",             # syscall 113
+  "SetVSyncFlag@0x0053BB10",         # syscall 115
+  "SetSyscall@0x0053BB20",           # syscall 116
+  "sceSifDmaStat@0x0053BB40",        # syscall 118
+  "sceSifSetDma@0x0053BB60",         # syscall 119
+  "isceSifSetDma@0x0053BB70",        # syscall -119
+  "sceSifSetDChain@0x0053BB80",      # syscall 120
+  "isceSifSetDChain@0x0053BB90",     # syscall -120
+  "sceSifSetReg@0x0053BBA0",         # syscall 121
+  "sceSifGetReg@0x0053BBB0",         # syscall 122
+  "Deci2Call@0x0053BBD0",            # syscall 124
+  "GetMemorySize@0x0053BC00",        # syscall 127
+  "InitTLB@0x0053BC10",              # syscall 130
+]

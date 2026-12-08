@@ -1,0 +1,1525 @@
+# Português (Brasil)
+@code pt-BR
+@name Português (Brasil)
+(default)	(padrão)
+(in use)	(em uso)
+A download failed	Falha em um download
+A file is locked	Um arquivo está bloqueado
+A newer build is ready.	Há uma versão nova pronta.
+A path is too long	O caminho é longo demais
+A program used an instruction this processor doesn't have	Um programa usou uma instrução que este processador não tem
+A task	Uma tarefa
+A tool couldn't run	Uma ferramenta não rodou
+ABOUT	SOBRE
+ANDROID	ANDROID
+APK (built here)	APK (feito aqui)
+APK (prebuilt)	APK (pronto)
+APPEARANCE	APARÊNCIA
+Accept and download ({0} MB)	Aceitar e baixar ({0} MB)
+Add the Clang tools	Adicionar as ferramentas Clang
+All	Todos
+All files	Todos os arquivos
+All mods	Todos
+Allowed	Permitido
+Already building there	Já está compilando aí
+Always dark.	Sempre escuro.
+Always light.	Sempre claro.
+Android app (*.apk)	App Android (*.apk)
+Anims	Anim.
+App	App
+Apple's Command Line Tools aren't installed	As Command Line Tools da Apple não estão instaladas
+Author unknown	Autor desconhecido
+BACKUPS	BACKUPS
+BUILD TOOLS FOR ANDROID	FERRAMENTAS PARA ANDROID
+Back	Voltar
+Back up now	Fazer backup agora
+Back up the key	Fazer backup da chave
+Back up the key to	Fazer backup da chave em
+Backing up your saves	Fazendo backup dos seus saves
+Backing up your signing key	Fazendo backup da sua chave de assinatura
+Because {0}.	Porque {0}.
+Boot log	Log de boot
+Bug captures (F9)	Capturas de bug (F9)
+Build again	Compilar de novo
+Build folder	Pasta de build
+Build folder changed: {0}	Pasta de build alterada: {0}
+Build for iPhone / iPad	Compilar para iPhone / iPad
+Build here	Compilar aqui
+Build here?	Compilar aqui?
+Build information	Informações do build
+Build log	Log do build
+Build the app	Compilar o app
+Build the game	Compilar o jogo
+Build the release APK	Compilar o APK de lançamento
+Build tools	Ferramentas de build
+Building	Compilando
+Building GTA: San Andreas	Compilando GTA: San Andreas
+Building for iPhone / iPad	Compilando para iPhone / iPad
+Building the Android app	Compilando o app Android
+Building the release APK	Compilando o APK de lançamento
+Building...	Compilando...
+Built from this version ({0}). Press Play.	Compilado desta versão ({0}). Toque em Jogar.
+Built here: {0}	Compilado aqui: {0}
+Built just now	Compilado agora há pouco
+Built yesterday	Compilado ontem
+Built {0} day ago	Compilado há {0} dia
+Built {0} days ago	Compilado há {0} dias
+Built {0} hour ago	Compilado há {0} hora
+Built {0} hours ago	Compilado há {0} horas
+Built {0} minute ago	Compilado há {0} minuto
+Built {0} minutes ago	Compilado há {0} minutos
+Built, up to date	Compilado, atualizado
+Bundled with this release	Incluído nesta versão
+CHECKS	VERIFICAÇÕES
+CHOSEN	ESCOLHIDO
+CLEO scripts	Scripts CLEO
+CMake wasn't found and couldn't be downloaded	Não achei o CMake e não consegui baixá-lo
+CONFLICT	CONFLITO
+CONNECT YOUR PHONE	CONECTE SEU CELULAR
+Can't build there	Não dá para compilar aí
+Can't copy: {0}	Não deu para copiar: {0}
+Cancel	Cancelar
+Change build folder	Mudar pasta de build
+Changing the build folder	Mudando a pasta de build
+Check	Verificar
+Check again	Verificar de novo
+Check for updates	Buscar atualizações
+Check now	Verificar agora
+Checking	Verificando
+Checking Xcode, signing and the device	Verificando Xcode, assinatura e o aparelho
+Checking Xcode, signing and your device...	Verificando Xcode, assinatura e seu aparelho...
+Checking the Android tools and the phone...	Verificando as ferramentas Android e o celular...
+Checking the build tools	Verificando as ferramentas de build
+Checking the folder	Verificando a pasta
+Checking this computer for Android	Verificando este computador para Android
+Checking this computer...	Verificando este computador...
+Checking your setup failed	Falha ao verificar sua configuração
+Checking...	Verificando...
+Choose Build for iPhone / iPad first.	Escolha Compilar para iPhone / iPad primeiro.
+Choose DLSS as the upscaler to use it.	Escolha DLSS como upscaler para usá-lo.
+Choose Vulkan as the renderer: DLSS runs on Vulkan only.	Escolha Vulkan como renderizador: o DLSS só funciona com Vulkan.
+Choose a disc image	Escolher uma imagem de disco
+Choose another	Escolher outro
+Change folder	Mudar pasta
+Choose another folder for the build.	Escolha outra pasta para o build.
+Choose the APK file	Escolher o arquivo APK
+Choose the Android app (APK)	Escolher o app Android (APK)
+Choose where to build the game	Escolha onde compilar o jogo
+Choose your .iso	Escolher seu .iso
+Choose your GTA: San Andreas disc (PS2, USA, v1.03)	Escolha seu disco de GTA: San Andreas (PS2, EUA, v1.03)
+Choose your disc	Escolha seu disco
+Choose your disc first. The pack is made from it.	Escolha primeiro seu disco. O pacote é feito a partir dele.
+Choose your disc image first	Escolha a imagem do disco primeiro
+Chosen and checked	Escolhido e verificado
+Clear	Limpar
+Close	Fechar
+Close (Esc)	Fechar (Esc)
+Close a panel or dialog	Fechar um painel ou diálogo
+Close the launcher	Fechar o launcher
+Compiler	Compilador
+Computer ready	Computador pronto
+Configure log	Log de configuração
+Conflicts	Conflitos
+Connected and allowed: {0}, Android {1}	Conectado e permitido: {0}, Android {1}
+Contents	Conteúdo
+Continue	Continuar
+Continue setup	Continuar a configuração
+Copied	Copiado
+Copied to {0}	Copiado para {0}
+Copied to {0}.	Copiado para {0}.
+Copied. Paste it into your bug report.	Copiado. Cole no seu relatório de bug.
+Copy	Copiar
+Copy disc to device	Copiar disco para o aparelho
+Copy from a DVD drive	Copiar de um drive de DVD
+Copy log	Copiar o log
+Copy now	Copiar agora
+Copy path	Copiar caminho
+Copy summary	Copiar resumo
+Copy the APK to	Copiar o APK para
+Copy the APK to a folder	Copiar o APK para uma pasta
+Copy the app and the pack to	Copiar o app e o pacote para
+Copy the disc	Copiar o disco
+Copy the disc now	Copiar o disco agora
+Copy to a folder	Copiar para uma pasta
+Copy to .iso...	Copiar para .iso...
+Copying the app and the pack	Copiando o app e o pacote
+Copying the disc	Copiando o disco
+Copying the disc to the iPhone / iPad	Copiando o disco para o iPhone / iPad
+Couldn't check	Não deu para verificar
+Couldn't check for updates	Não deu para buscar atualizações
+Couldn't copy the game's source into {0}. Is the drive full?	Não deu para copiar o código-fonte do jogo para {0}. O disco está cheio?
+Couldn't copy: no clipboard.	Não deu para copiar: sem área de transferência.
+Couldn't do that: {0}	Não deu para fazer isso: {0}
+Couldn't export: {0}	Não deu para exportar: {0}
+Couldn't reach the clipboard.	Não deu para acessar a área de transferência.
+Couldn't write {0}. Is the folder read-only?	Não deu para gravar {0}. A pasta é somente leitura?
+Crash reports	Relatórios de travamento
+Create my signing key	Criar minha chave de assinatura
+Create the key	Criar a chave
+Create the provisioning profile...	Criar o perfil de provisionamento...
+Creating the app's provisioning profile	Criando o perfil de provisionamento do app
+Creating your signing key	Criando sua chave de assinatura
+D3D11 (default)	D3D11 (padrão)
+D3D11 is the default on Windows. DLSS needs Vulkan.	D3D11 é o padrão no Windows. O DLSS precisa de Vulkan.
+DEFAULT	PADRÃO
+DIDN'T WORK	NÃO FUNCIONOU
+DLSS	DLSS
+DLSS files downloaded: the build adds DLSS	Arquivos do DLSS baixados: a compilação adiciona o DLSS
+DLSS files missing	Faltam os arquivos do DLSS
+DONE	PRONTO
+Dark	Escuro
+Data	Dados
+Delete the selected profile	Apagar o perfil selecionado
+Deleted {0}	{0} apagado
+Developer Mode is off on the device	O Modo Desenvolvedor está desligado no aparelho
+Device	Aparelho
+Disable all	Desativar todos
+Disc	Disco
+Disc image (*.iso)	Imagem de disco (*.iso)
+Disc verified: {0}	Disco verificado: {0}
+Dismiss	Dispensar
+Done in {0}.	Pronto em {0}.
+Done in {0}. The game is ready.	Pronto em {0}. O jogo está preparado.
+Done. It applies at the next start.	Pronto. Vale a partir da próxima abertura.
+Downloads	Downloads
+Drop .zip, .7z, .rar files, folders or mod files here	Solte arquivos .zip, .7z, .rar, pastas ou arquivos de mod, quantos quiser
+Drop to install	Solte para instalar
+Drop to use it	Solte para usar
+Drop your .iso here	Solte seu .iso aqui
+ELF ONLY	SÓ ELF
+Earlier	Anteriores
+Enable all	Ativar todos
+Everything is ready	Tudo pronto
+Export / share	Exportar / compartilhar
+Export as one file	Exportar como um arquivo
+Export the boot log	Exportar o log de inicialização
+Export the report to	Exportar o relatório para
+Export to Desktop	Exportar para a Área de Trabalho
+Export to...	Exportar para...
+Export...	Exportar...
+Exported to {0}	Exportado para {0}
+Exported {0}	{0} exportado
+Fastest	Mais rápido
+File not found	Arquivo não encontrado
+File not found: {0}	Arquivo não encontrado: {0}
+Files	Arquivos
+Fingerprint {0}	Impressão digital {0}
+Folder	Pasta
+Follows your system (now dark).	Segue o sistema (agora escuro).
+Follows your system (now light).	Segue o sistema (agora claro).
+Free some space (a build needs about 3 GB), then build again.	Libere espaço (um build precisa de cerca de 3 GB) e compile de novo.
+Free space	Espaço livre
+GPU not checked	GPU não verificada
+GRAPHICS	GRÁFICOS
+Game	Jogo
+Get DLSS files...	Obter os arquivos do DLSS...
+Get Git	Obter o Git
+Getting the DLSS files	Obtendo os arquivos do DLSS
+Getting the DLSS files...	Obtendo os arquivos do DLSS...
+Git missing	Git ausente
+Have the file? Install manually	Já tem o arquivo? Instalar manualmente
+Heads up	Aviso
+Hide details	Ocultar detalhes
+I accept: install	Aceito: instalar
+IN PROGRESS	EM ANDAMENTO
+IPHONE AND IPAD	IPHONE E IPAD
+Import from the imports folder	Importar da pasta de importação
+Imported {0}	{0} importado
+In it:	Nele:
+In the game: bug capture	No jogo: captura de bug
+In the game: performance overlay	No jogo: overlay de desempenho
+In the game: record video	No jogo: gravar vídeo
+In the game: screenshot	No jogo: screenshot
+In the game: settings	No jogo: configurações
+In the game: trainer	No jogo: trainer
+Inbox	Entrada
+Include my saves	Incluir meus saves
+Include pre-releases	Incluir pré-lançamentos
+NVIDIA DLSS (OPTIONAL, RTX GPUS)	NVIDIA DLSS (OPCIONAL, GPUS RTX)
+NVIDIA RTX found	NVIDIA RTX encontrada
+NVIDIA Streamline SDK 2.14.16 (DLSS, optional, Windows)	NVIDIA Streamline SDK 2.14.16 (DLSS, opcional, Windows)
+Needs an NVIDIA RTX GPU	Precisa de uma GPU NVIDIA RTX
+Needs the Vulkan renderer	Precisa do renderizador Vulkan
+No graphics card was found.	Nenhuma placa de vídeo foi encontrada.
+Off	Desligado
+Open NVIDIA's licence	Abrir a licença da NVIDIA
+Optional: get the DLSS files before the build	Opcional: obtenha os arquivos do DLSS antes da compilação
+Read NVIDIA's DLSS licence	Ler a licença do DLSS da NVIDIA
+Read Streamline's licence	Ler a licença do Streamline
+Ready ({0}, DLSS files present)	Pronto ({0}, arquivos do DLSS presentes)
+Refresh	Atualizar
+Install a folder...	Instalar uma pasta...
+Install a mod: choose a .zip or a mod file	Instalar um mod: escolha um .zip ou um arquivo de mod
+Install a mod: choose its folder	Instalar um mod: escolha a pasta dele
+Install and open	Instalar e abrir
+Install on phone	Instalar no celular
+Install build tools	Instalar ferramentas de build
+Install files...	Instalar arquivos...
+Install in a terminal	Instalar em um terminal
+Install on the phone	Instalar no celular
+Install on {0}	Instalar em {0}
+Install packages	Instalar pacotes
+Install the Command Line Tools	Instalar as Command Line Tools
+Install all	Instalar tudo
+Installed	Instalado
+Installed on the phone. Open the app there.	Instalado no celular. Abra o app lá.
+Installed. Opening it on the device...	Instalado. Abrindo no aparelho...
+Installing	Instalando
+Installing Apple's Command Line Tools	Instalando as Command Line Tools da Apple
+Installing on the iPhone / iPad	Instalando no iPhone / iPad
+Installing on the phone	Instalando no celular
+Installing the Android build tools	Instalando as ferramentas de build do Android
+Installing the inbox	Instalando a caixa de entrada
+Installing the packages the build needs	Instalando os pacotes que o build precisa
+Installing {0}	Instalando {0}
+Installing {0} mods	Instalando {0} mods
+Interface	Interface
+It didn't end the usual way.	Não terminou do jeito de sempre.
+It returns when the game ends	Volta quando o jogo terminar
+It was moved or deleted. Back up again.	Foi movido ou apagado. Faça backup de novo.
+Java, the Android SDK and NDK are installed	Java e o SDK e NDK do Android estão instalados
+KEYS	TECLAS
+Keep going	Continuar
+Keep it running	Deixar rodando
+Keep the launcher open	Manter o launcher aberto
+LOGS	LOGS
+LOSES	PERDE
+Language	Idioma
+Last check	Última verificação
+Last report	Último relatório
+Later	Depois
+Libraries	Bibliotecas
+Light	Claro
+Listing backups	Listando backups
+Load order	Ordem de carga
+Loading...	Carregando...
+Loads later: it wins over the mods before it	Carrega depois: vence os mods anteriores
+Loads sooner: the mods after it win over it	Carrega antes: os mods seguintes vencem este
+Location	Local
+Logs	Logs
+Look again	Procurar de novo
+Look for the phone	Procurar o celular
+Looking for discs	Procurando discos
+Looking for iPhones and iPads	Procurando iPhones e iPads
+Looking for the phone	Procurando o celular
+MEMORY CARD	MEMORY CARD
+Made	Criada
+Make a report	Fazer um relatório
+Make it the default	Tornar padrão
+Making a report	Fazendo um relatório
+Making a report zip	Fazendo o zip do relatório
+Making the report...	Fazendo o relatório...
+Measuring...	Medindo...
+Memory	Memória
+Minimize the launcher	Minimizar o launcher
+Missing	Faltando
+Missing: {0}	Faltando: {0}
+Mobile	Celular
+Models	Modelos
+Mods	Mods
+Mods (*.zip, *.dff, *.txd, *.ide, *.dat, *.cfg, *.ifp, *.col, *.lua)	Mods (*.zip, *.dff, *.txd, *.ide, *.dat, *.cfg, *.ifp, *.col, *.lua)
+More than one device is connected	Há mais de um aparelho conectado
+Moving {0}	Movendo {0}
+NEEDS AN UPDATE	PRECISA DE ATUALIZAÇÃO
+NEEDS SCRIPT ACCESS	PRECISA DE ACESSO AOS SCRIPTS
+NEW	NOVO
+NOT AN ISO	NÃO É UM ISO
+NOT BUILT YET	AINDA NÃO COMPILADO
+NOT FOUND	NÃO ENCONTRADO
+NOT SUPPORTED	SEM SUPORTE
+Needs an update	Precisa de uma atualização
+Needs installing	Precisa instalar
+No .json files in {0}	Nenhum arquivo .json em {0}
+No DVD drive found on this computer.	Nenhum drive de DVD neste computador.
+No backups yet	Nenhum backup ainda
+No conflicts. None of your mods replace the same file.	Sem conflitos. Nenhum dos seus mods substitui o mesmo arquivo.
+No default profile	Nenhum perfil padrão
+No disc image yet	Nenhuma imagem de disco ainda
+No end recorded	Sem registro de término
+No memory card yet	Nenhum memory card ainda
+No mod matches your search.	Nenhum mod corresponde à busca.
+No password prompt could be shown	Não deu para mostrar o pedido de senha
+No phone found. Connect it with a cable.	Nenhum celular encontrado. Conecte-o com um cabo.
+No phone is connected yet.	Nenhum celular está conectado ainda.
+No phone or tablet found	Nenhum celular ou tablet encontrado
+No profile yet. Save the current settings to make one.	Nenhum perfil ainda. Salve as configurações atuais para criar um.
+No release has been published yet	Nenhuma versão foi publicada ainda
+No script mods.	Sem mods de script.
+None yet	Ainda nenhuma
+None yet.	Nenhum ainda.
+Not an .iso	Não é um .iso
+Not available in this mode.	Indisponível neste modo.
+Not built yet	Ainda não compilado
+Not checked yet.	Ainda não verificado.
+Not chosen yet	Ainda não escolhido
+Not enough free space	Sem espaço livre suficiente
+Not in it:	Fora dele:
+Not installed from here yet	Ainda não instalado a partir daqui
+Not known yet	Ainda desconhecido
+Not made yet. This takes a while, once.	Ainda não criado. Demora um pouco, uma única vez.
+Not now	Agora não
+Not supported	Sem suporte
+Not the right disc	Não é o disco certo
+Not written yet: {0}	Ainda não gravado: {0}
+Not yet, see above	Ainda não, veja acima
+Nothing has run yet.	Nada rodou ainda.
+Nothing the game loads	Nada que o jogo carregue
+Nothing yet. Save in the game and it shows up here.	Nada ainda. Salve no jogo e aparece aqui.
+Nothing yet: {0}	Nada ainda: {0}
+OFF	DESLIGADO
+OK	OK
+ON THE CARD	NO CARD
+Only for save problems: the card holds your progress.	Só para problemas com saves: o card guarda seu progresso.
+Open	Abrir
+Open in Explorer	Abrir no Explorer
+Inbox folder	Pasta de entrada
+Mods folder	Pasta de mods
+Open the app on the phone	Abrir o app no celular
+Open the backups folder	Abrir a pasta de backups
+Boot logs folder	Pasta dos logs
+Open the folder	Abrir a pasta
+Open the log	Abrir o log
+Open the log to see why, or make a report to get help.	Abra o log para ver o motivo ou faça um relatório para pedir ajuda.
+Open the release page	Abrir a página da versão
+Open these logs	Abrir estes logs
+Opening the app on the phone	Abrindo o app no celular
+Opening the game on the device	Abrindo o jogo no aparelho
+Or click to choose it, or copy it from a DVD.	Ou clique para escolher, ou copie de um DVD.
+Or click to choose it.	Ou clique para escolher.
+PC memory	Memória do PC
+PROFILES	PERFIS
+PS2 disc image (*.iso)	Imagem de disco do PS2 (*.iso)
+Pack	Pacote
+Packages the build needs are missing	Faltam pacotes que o build precisa
+Path copied	Caminho copiado
+Phone	Celular
+Phone (not allowed)	Celular (não permitido)
+Phone log	Log do celular
+Play	Jogar
+Playing  ·  {0}	Jogando  ·  {0}
+Prepare game pack	Preparar pacote do jogo
+Prepare the game pack	Preparar o pacote do jogo
+Prepare the game pack again	Preparar o pacote do jogo de novo
+Preparing the Android pack	Preparando o pacote Android
+Preparing the Android pack failed	Falha ao preparar o pacote Android
+Preparing the game and the phone pack	Preparando o jogo e o pacote do celular
+Preparing the pack...	Preparando o pacote...
+Priority {0}	Prioridade {0}
+Priority {0}  ·  position {1} of {2}	Prioridade {0}  ·  posição {1} de {2}
+Processor	Processador
+Processor too old	Processador antigo demais
+Python 3 wasn't found. Install Apple's Command Line Tools (xcode-select --install).	Python 3 não encontrado. Instale as Command Line Tools da Apple (xcode-select --install).
+Python 3 wasn't found. Install Python from python.org and tick "Add python.exe to PATH".	Python 3 não encontrado. Instale o Python de python.org e marque "Add python.exe to PATH".
+Python 3 wasn't found. Install your distribution's python3 package (Python 3.8 or newer).	Python 3 não encontrado. Instale o pacote python3 da sua distribuição (Python 3.8 ou mais novo).
+Python stopped with an error. Open the log.	O Python parou com um erro. Abra o log.
+Quick build	Build rápido
+Quit the game first: it keeps the memory card open.	Feche o jogo primeiro: ele mantém o memory card aberto.
+Quit the game to change it.	Feche o jogo para mudar isto.
+Quit the game to restore a backup.	Feche o jogo para restaurar um backup.
+REPORT A PROBLEM	REPORTAR UM PROBLEMA
+Read the licence	Ler a licença
+Reading the mods	Lendo os mods
+Reading the mods...	Lendo os mods...
+Reading...	Lendo...
+Ready	Pronto
+Ready to build	Pronto para compilar
+Ready-made APK: {0}	APK pronto: {0}
+Ready: {0}	Pronto: {0}
+Really remove it?	Remover mesmo?
+Recompiler log	Log do recompilador
+Recompiling the game failed	Falha ao recompilar o jogo
+Recordings (F12)	Gravações (F12)
+Reduce motion	Reduzir movimento
+Remembering the phone	Lembrando o celular
+Remove	Remover
+Removing {0}	Removendo {0}
+Renamed to {0}	Renomeado para {0}
+Renderer	Renderizador
+Replaces nothing another mod replaces	Não substitui nada que outro mod substitua
+Report made: {0}	Relatório feito: {0}
+Report zip made: {0}	Zip do relatório feito: {0}
+Requested: the game asks you when it starts	Pedido: o jogo pergunta ao abrir
+Restore	Restaurar
+Restore the latest settings backup	Restaurar o último backup das configurações
+Restore this backup?	Restaurar este backup?
+Restored {0}	{0} restaurado
+Restoring your saves	Restaurando seus saves
+Run logs	Logs de execução
+STEP BY STEP	PASSO A PASSO
+STEP {0} OF {1}	ETAPA {0} DE {1}
+STOPPED	PARADO
+Same as the system	Igual ao sistema
+Save current settings as {0}	Salvar as configurações atuais como {0}
+Save the disc image as	Salvar a imagem do disco como
+Saved {0}	{0} salvo
+Saved. It applies the next time the game starts.	Salvo. Vale a partir do próximo início do jogo.
+Saves	Saves
+Saves and mods	Saves e mods
+Saves backed up: {0}	Backup dos saves feito: {0}
+Saves restored. The card from before was backed up too.	Saves restaurados. O card anterior também foi salvo em backup.
+Saves restored. Your previous saves are in a backup too.	Saves restaurados. Seus saves anteriores também estão em um backup.
+Screenshots (F8)	Screenshots (F8)
+Script access	Acesso a scripts
+Scripts	Scripts
+Search again	Procurar de novo
+Search mods	Buscar mods
+Set up the Android tools	Configurar as ferramentas do Android
+Set up the Android tools (about {0} MB)	Configurar as ferramentas do Android (cerca de {0} MB)
+Setting up the Android tools	Configurando as ferramentas do Android
+Setting up the build failed	Falha ao preparar o build
+Settings	Configurações
+Setup	Configuração
+Shader compiler	Compilador de shaders
+Share your APK	Compartilhe seu APK
+Show details	Mostrar detalhes
+Show in Explorer	Mostrar no Explorer
+Show in Finder	Mostrar no Finder
+Show log	Mostrar o log
+Show the APK file	Mostrar o arquivo APK
+Show the file	Mostrar o arquivo
+Show the log file	Mostrar o arquivo de log
+Show the pack	Mostrar o pacote
+Show the report	Mostrar o relatório
+Signing isn't set up yet	A assinatura ainda não está configurada
+Signing key	Chave de assinatura
+Size	Tamanho
+Some files are dated in the future	Alguns arquivos têm data no futuro
+Some of the Android tools are missing	Faltam algumas ferramentas do Android
+Something went wrong	Algo deu errado
+Source folder	Pasta de origem
+Standard	Padrão
+Start again	Recomeçar
+Starting	Iniciando
+Stop	Parar
+Stop and close	Parar e fechar
+Stop and close?	Parar e fechar?
+Stop game	Parar o jogo
+Stop now?	Parar agora?
+Stopped. Start again to pick up where you left off.	Parado. Comece de novo para continuar de onde parou.
+Stopping...	Parando...
+Summary copied: version, system, last run. No names.	Resumo copiado: versão, sistema, última execução. Sem nomes.
+System	Sistema
+TASK LOGS	LOGS DAS TAREFAS
+THE APP	O APP
+THE GAME PACK	O PACOTE DO JOGO
+THE GAME'S SETTINGS	CONFIGURAÇÕES DO JOGO
+THE PHONE	O CELULAR
+Text (*.log)	Texto (*.log)
+That backup is gone	Esse backup não existe mais
+The 4 NVIDIA DLLs are not next to the game.	As 4 DLLs da NVIDIA não estão junto do jogo.
+The APK couldn't be copied there.	Não foi possível copiar o APK para lá.
+The Android NDK or its CMake is missing	Falta o Android NDK ou o CMake dele
+The Android SDK isn't installed	O Android SDK não está instalado
+The Android build tools are installed.	As ferramentas de build do Android estão instaladas.
+The C++ Clang tools are missing	Faltam as ferramentas C++ Clang
+The Command Line Tools didn't install	As Command Line Tools não foram instaladas
+The app and the pack are from the same version.	O app e o pacote são da mesma versão.
+The app and the pack are on the phone	O app e o pacote estão no celular
+The app and the pack don't fit together	O app e o pacote não combinam
+The app is starting on the phone.	O app está iniciando no celular.
+The app isn't built yet	O app ainda não foi compilado
+The build failed	A compilação falhou
+The build folder already there will be reused.	A pasta de build que já existe lá será reaproveitada.
+The build tools are installed.	As ferramentas de build estão instaladas.
+The check didn't finish. Try again.	A verificação não terminou. Tente de novo.
+The checks gave no answer.	As verificações não deram resposta.
+The computer ran out of memory	O computador ficou sem memória
+The current build stays in {0} until you delete it.	O build atual fica em {0} até você apagá-lo.
+The device doesn't trust your certificate yet	O aparelho ainda não confia no seu certificado
+The device is locked	O aparelho está bloqueado
+The disc image is gone	A imagem do disco sumiu
+The drive is full	O disco está cheio
+The game couldn't read the disc image. Was it moved, or is its drive gone?	O jogo não conseguiu ler a imagem do disco. Ela foi movida ou o drive sumiu?
+The game crashed (report {0})	O jogo travou (relatório {0})
+The game found no disc image. Choose your disc again.	O jogo não achou a imagem do disco. Escolha seu disco de novo.
+The game froze (report {0})	O jogo congelou (relatório {0})
+The game hasn't saved anything yet. Play and save first.	O jogo ainda não salvou nada. Jogue e salve primeiro.
+The game is running	O jogo está rodando
+The game is running. Changes apply the next time it starts.	O jogo está rodando. As mudanças valem na próxima abertura.
+The game starts with DLSS.	O jogo inicia com DLSS.
+The game stopped unexpectedly	O jogo parou do nada
+The game stopped with an error (code {0}). The log has the details.	O jogo parou com um erro (código {0}). O log tem os detalhes.
+The game was stopped from outside (signal {0}).	O jogo foi encerrado de fora (sinal {0}).
+The game's code isn't ready yet	O código do jogo ainda não está pronto
+The game's last run	Última execução do jogo
+The highlighted button (Play, Build...)	O botão em destaque (Jogar, Compilar...)
+The iPhone / iPad app is built and signed with Xcode, on a Mac.	O app de iPhone / iPad é compilado e assinado com o Xcode, em um Mac.
+The iPhone / iPad step failed	A etapa do iPhone / iPad falhou
+The iPhone / iPad's log	Log do iPhone / iPad
+The inbox	A caixa de entrada
+The inbox is empty.	A caixa de entrada está vazia.
+The key was copied. Keep that copy safe and private: {0}	A chave foi copiada. Guarde essa cópia em local seguro e privado: {0}
+The log of the running task	O log da tarefa em andamento
+The macOS version of the game is for Apple Silicon Macs (M1 and newer).	A versão do jogo para macOS é para Macs Apple Silicon (M1 em diante).
+The pack is made from your disc. Keep it to yourself.	O pacote é feito a partir do seu disco. Guarde só para você.
+The package manager didn't finish	O gerenciador de pacotes não terminou
+The password prompt was cancelled	O pedido de senha foi cancelado
+The phone hasn't allowed this computer	O celular não permitiu este computador
+The phone isn't answering	O celular não responde
+The phone's log	Log do celular
+The report is gone. Make it again.	O relatório sumiu. Faça de novo.
+The source changed since the last build	O código mudou desde o último build
+The task	A tarefa
+There is no release APK yet: build it first.	Ainda não há APK de lançamento: compile-o primeiro.
+There's no Desktop folder.	Não existe pasta Área de Trabalho.
+This Mac has an Intel processor	Este Mac tem processador Intel
+This PC has: {0}. FSR 1 works on every card.	Este PC tem: {0}. O FSR 1 funciona em qualquer placa.
+This computer may not use the phone	Este computador talvez não possa usar o celular
+This is the default, next to the source.	Este é o padrão, ao lado do código-fonte.
+This isn't a PS2 game disc (no SYSTEM.CNF).	Isto não é um disco de jogo de PS2 (sem SYSTEM.CNF).
+This isn't a disc image (.iso) or a PS2 executable.	Isto não é uma imagem de disco (.iso) nem um executável de PS2.
+This isn't a readable ISO image ({0}).	Isto não é uma imagem ISO legível ({0}).
+This isn't the right disc	Este não é o disco certo
+This one is an emulator, not a real phone.	Este é um emulador, não um celular de verdade.
+This processor is too old for the game	Este processador é antigo demais para o jogo
+This window comes back when the game ends.	Esta janela volta quando o jogo terminar.
+To install: {0}	Será instalado: {0}
+Try again	Tentar de novo
+Turning every mod off	Desativando todos os mods
+Turning every mod on	Ativando todos os mods
+Turning off {0}	Desativando {0}
+Turning on {0}	Ativando {0}
+UP TO DATE	ATUALIZADO
+UPDATES	ATUALIZAÇÕES
+USA v1.03, verified	EUA v1.03, verificado
+Unlock it and keep it unlocked while installing, then try again.	Desbloqueie e deixe desbloqueado durante a instalação. Depois tente de novo.
+Update Visual Studio	Atualizar o Visual Studio
+Update available: {0}	Atualização disponível: {0}
+Update it (Visual Studio, or Xcode's Command Line Tools).	Atualize (Visual Studio ou as Command Line Tools do Xcode).
+Update the build	Atualizar o build
+Update the selected profile with current settings	Atualizar o perfil selecionado com as configurações atuais
+Updating takes a few minutes: only what changed is rebuilt.	Atualizar leva alguns minutos: só o que mudou é recompilado.
+Upscaler	Upscaler
+Use Vulkan	Usar Vulkan
+Use a ready-made APK	Usar um APK pronto
+Use the default	Usar o padrão
+Use the selected profile	Usar o perfil selecionado
+Use {0}	Usar {0}
+Using {0}	Usando {0}
+VERIFIED	VERIFICADO
+Version	Versão
+Visual Studio has no C++ tools	O Visual Studio não tem ferramentas C++
+Visual Studio's C++ tools aren't installed	As ferramentas C++ do Visual Studio não estão instaladas
+WHEN THE GAME STARTS	QUANDO O JOGO ABRE
+WHICH PHONE?	QUAL CELULAR?
+WINS	VENCE
+Wait for "{0}" to finish, then drop the mods again.	Espere "{0}" terminar e solte os mods de novo.
+Where the game goes	Para onde vai o jogo
+Worth fixing	Vale corrigir
+Xcode couldn't create the profile	O Xcode não conseguiu criar o perfil
+Xcode has no iOS platform	O Xcode não tem a plataforma iOS
+Xcode isn't installed	O Xcode não está instalado
+YOUR DATA	SEUS DADOS
+Yes (team {0})	Sim (equipe {0})
+Yes, create the profile	Sim, criar o perfil
+Yes, install on {0}	Sim, instalar em {0}
+You can't use that folder	Não dá para usar essa pasta
+You haven't accepted Xcode's licence yet	Você ainda não aceitou a licença do Xcode
+You need a Mac with Xcode to build for iOS	Você precisa de um Mac com Xcode para compilar para iOS
+You need the .iso	Você precisa do .iso
+You're up to date	Você está em dia
+Your compiler is too old	Seu compilador é antigo demais
+Your data was copied to {0}. Nothing was deleted.	Seus dados foram copiados para {0}. Nada foi apagado.
+Your default profile was applied to this install.	Seu perfil padrão foi aplicado a esta instalação.
+Your disc	Seu disco
+Your report is ready	Seu relatório está pronto
+a European (PAL) release	uma versão europeia (PAL)
+aborted	abortado
+about 6 GB	cerca de 6 GB
+about {0} left in this step	cerca de {0} restantes nesta etapa
+adb is missing. It comes with the Android SDK's platform-tools.	Falta o adb. Ele vem nas platform-tools do Android SDK.
+another game	outro jogo
+arithmetic error	erro aritmético
+bundled	incluído
+bus error	erro de barramento
+by {0}	por {0}
+found automatically	achado automaticamente
+glslang, built by this project	glslang, compilado por este projeto
+glslang: {0}	glslang: {0}
+glslangValidator isn't installed	O glslangValidator não está instalado
+iOS builds need a Mac	Builds para iOS precisam de um Mac
+illegal instruction: built for a newer processor?	instrução ilegal: compilado para um processador mais novo?
+installed	instalado
+installs when the game starts	instala quando o jogo abre
+killed: out of memory?	encerrado: sem memória?
+less than a minute left in this step	menos de um minuto restante nesta etapa
+missing	ausente
+not chosen yet	ainda não escolhido
+{0} on one large file (that's normal)	{0} num arquivo grande (é normal)
+one long step: optimising the whole game	uma etapa longa: otimizando o jogo
+segmentation fault	falha de segmentação
+signal {0}	sinal {0}
+taking longer than last time	está demorando mais que da última vez
+unknown	desconhecido
+with your memory card	com seu memory card
+{0}  ·  iOS {1}	{0}  ·  iOS {1}
+{0} GB	{0} GB
+{0} MB	{0} MB
+{0} change applies at the next start	{0} mudança vale na próxima abertura
+{0} changes apply at the next start	{0} mudanças valem na próxima abertura
+{0} failed	{0} falhou
+{0} file	{0} arquivo
+{0} file: PC plug-ins can't run	{0} arquivo: plug-ins de PC não rodam
+{0} files	{0} arquivos
+{0} files: PC plug-ins can't run	{0} arquivos: plug-ins de PC não rodam
+{0} free	{0} livres
+{0} free on that drive  (a build needs about {1})	{0} livres nesse disco  (um build precisa de cerca de {1})
+{0} free on that drive.	{0} livres nesse disco.
+{0} is the default profile	{0} é o perfil padrão
+{0} isn't there. Build the game first.	{0} não está lá. Compile o jogo primeiro.
+{0} of {1} on	{0} de {1} ativados
+{0} of {1} steps	{0} de {1} etapas
+{0} of {1} ready	{0} de {1} prontas
+{0} so far	{0} até agora
+{0} stopped (exit code {1})	{0} parou (código de saída {1})
+{0} thing to check	{0} coisa para verificar
+{0} things to check	{0} coisas para verificar
+{0} waiting in the inbox	{0} esperando na caixa de entrada
+{0} will replace your memory card. Your current card is backed up first.	{0} vai substituir seu memory card. O card atual é salvo em backup antes.
+{0}. {1}	{0}. {1}
+{0}: updating rebuilds the game.	{0}: atualizar recompila o jogo.
+{0}h {1}m	{0}h {1}min
+{0}m {1}s	{0}min {1}s
+{0}s	{0}s
+No mods yet. Press Install files and choose a .zip.	Ainda não há mods. Toque em Instalar arquivos e escolha um .zip.
+The app	O app
+Another pack format	Outro formato de pacote
+Back to the disc	Voltar ao disco
+Choose a game pack	Escolher um pacote do jogo
+Choose the .sapack file the launcher made on your computer.	Escolha o arquivo .sapack que o launcher criou no seu computador.
+Choose the game pack	Escolher o pacote do jogo
+Choose the game pack first.	Escolha primeiro o pacote do jogo.
+Choose the pack	Escolher o pacote
+Choose the phone to use below.	Escolha abaixo o celular a usar.
+Couldn't read the pack	Não foi possível ler o pacote
+Couldn't store the pack	Não foi possível salvar o pacote
+Game pack	Pacote do jogo
+Game pack (*.sapack)	Pacote do jogo (*.sapack)
+Game pack imported	Pacote do jogo importado
+Made for another version	Feito para outra versão
+Made for another version of the app. Prepare it again.	Feito para outra versão do app. Prepare-o de novo.
+Made from another disc	Feito de outro disco
+NOT USABLE	INUTILIZÁVEL
+No game pack yet	Ainda sem pacote do jogo
+Not a game pack	Não é um pacote do jogo
+OLD PACK	PACOTE ANTIGO
+Pack for another game	Pacote de outro jogo
+Pack has no description	O pacote não tem descrição
+Prepared with {0}	Preparado com {0}
+Ready: {0} MB	Pronto: {0} MB
+The game didn't start.	O jogo não iniciou.
+The game's code is out of date	O código do jogo está desatualizado
+The pack can't be used	O pacote não pode ser usado
+The pack is damaged	O pacote está danificado
+This device can't start the game from here yet.	Este dispositivo ainda não consegue iniciar o jogo daqui.
+DEVICE	DISPOSITIVO
+Device check	Verificação do dispositivo
+GPU driver	Driver da GPU
+Last problem	Último problema
+Show the check	Ver a verificação
+AT START-UP	NA INICIALIZAÇÃO
+Skip the intro movies	Pular os vídeos de abertura
+  ·  tap Trust on it	  ·  toque em Confiar nele
+A source library couldn't be fetched	Não foi possível baixar uma biblioteca de código-fonte
+An Android tool didn't install	Uma ferramenta do Android não foi instalada
+Choose a connected iPhone or iPad instead.	Escolha um iPhone ou iPad conectado.
+Google's licences	Licenças do Google
+Google's licences aren't accepted yet	As licenças do Google ainda não foram aceitas
+Install the app first and open it once, then copy the pack.	Instale primeiro o app e abra uma vez; depois copie o pacote.
+Looking for your signing key	Procurando sua chave de assinatura
+Looking up the phone you chose	Procurando o celular que você escolheu
+No provisioning profile for this app	Nenhum perfil de provisionamento para este app
+No signing key yet	Ainda não há chave de assinatura
+Open the log to see what the phone said, then try again.	Abra o log para ver o que o celular disse e tente de novo.
+Open the log to see why. Nothing was changed on an existing key.	Abra o log para ver o motivo. Nada foi alterado em uma chave existente.
+Phone (can't run the game)	Celular (não consegue rodar o jogo)
+Remembering the device	Memorizando o aparelho
+Source libraries	Bibliotecas de código-fonte
+That's a simulator, not a device	Isso é um simulador, não um aparelho
+The app has no folder on the phone yet	O app ainda não tem pasta no celular
+The game can't run on this phone	O jogo não roda neste celular
+The licences couldn't be accepted	Não foi possível aceitar as licenças
+The pack didn't arrive whole	O pacote não chegou inteiro
+The phone didn't accept that	O celular não aceitou isso
+The phone isn't in normal mode	O celular não foi iniciado normalmente
+The phone is still connecting	O celular ainda está conectando
+The phone is waiting for you	O celular está esperando por você
+The phone tool (adb) isn't installed	A ferramenta do celular (adb) não está instalada
+The signing key step failed	A etapa da chave de assinatura falhou
+There is no game pack yet	Ainda não há pacote do jogo
+Wait a moment and try again.	Espere um momento e tente de novo.
+ready	pronto
+CUT OFF	INCOMPLETO
+Couldn't delete it: {0}	Não deu para apagar: {0}
+Delete this file	Apagar este arquivo
+Really delete it? This can't be undone.	Apagar mesmo? Isso não pode ser desfeito.
+This file can't be deleted from here.	Este arquivo não pode ser apagado daqui.
+Choose where to send the report.	Escolha para onde enviar o relatório.
+Collecting and scrubbing the files...	Reunindo e limpando os arquivos...
+Copied: version, system, GPU and the last error. No names.	Copiado: versão, sistema, GPU e o último erro. Sem nomes.
+Copy a short summary	Copiar um resumo curto
+Copy the path	Copiar o caminho
+Crash or freeze report	Relatório de falha ou travamento
+Device and system	Dispositivo e sistema
+GTA San Andreas Recompiled: problem report	GTA San Andreas Recompiled: relatório de problema
+Game logs	Logs do jogo
+It will be about {0}.	Terá cerca de {0}.
+Make it again	Criar de novo
+Make the report	Criar o relatório
+Mods list	Lista de mods
+My saves (memory card)	Meus saves (cartão de memória)
+No crash, freeze or F9 capture is saved.	Nenhuma falha, travamento ou captura F9 salvos.
+No game run is saved on this device yet.	Nenhuma execução do jogo foi salva neste dispositivo ainda.
+No recording	Sem gravação
+No recordings yet. F12 in the game records the screen and the sound.	Ainda não há gravações. F12 no jogo grava a tela e o som.
+No screenshots yet. Press F8 in the game to take one.	Ainda não há capturas. Pressione F8 no jogo para tirar uma.
+None chosen.	Nenhuma escolhida.
+Nothing has run in the launcher yet.	Nada foi executado no launcher ainda.
+Nothing leaves this device unless you send it	Nada sai deste dispositivo a menos que você envie
+Nothing to share: the file is gone.	Nada para compartilhar: o arquivo não está lá.
+Open the issue page	Abrir a página de issues
+Put it in the report	Colocar no relatório
+RECORDINGS	GRAVAÇÕES
+Report	Relatar
+Report a problem	Relatar um problema
+Report a problem...	Relatar um problema...
+Report this problem	Relatar este problema
+SCREENSHOTS	CAPTURAS
+SEND IT	ENVIAR
+Share	Compartilhar
+Share it by itself, next to the report	Compartilhar separadamente, junto ao relatório
+Show in folder	Mostrar na pasta
+THE REPORT	O RELATÓRIO
+Task logs	Logs de tarefas
+The launcher can't open that page.	Esta página não é uma que o launcher abre.
+The folder is open and the file's path is copied.	A pasta está aberta e o caminho do arquivo foi copiado.
+The folder is open.	A pasta está aberta.
+The names of your mods only, never their files.	Só os nomes dos seus mods, nunca os arquivos.
+The newest: {0}	O mais recente: {0}
+The path is copied.	O caminho foi copiado.
+Couldn't make the report.	Não foi possível criar o relatório.
+Couldn't make the report: {0}	Não foi possível criar o relatório: {0}
+Couldn't start the report.	Não foi possível iniciar o relatório.
+Couldn't open the share sheet. The report is still in its folder.	Não foi possível abrir o menu de compartilhar. O relatório continua na pasta.
+WHAT HAPPENED?	O QUE ACONTECEU?
+WHAT TO INCLUDE	O QUE INCLUIR
+You choose what goes in: logs, screenshots, a recording, your own words.	Você escolhe o que entra: logs, capturas, uma gravação, suas próprias palavras.
+and {0} more (MANIFEST.txt lists them all)	e mais {0} (MANIFEST.txt lista todos)
+sa.ini and launcher.ini, without the disc's path.	sa.ini e launcher.ini, sem o caminho do disco.
+{0} chosen ({1})	{0} escolhidas ({1})
+{0} · {1} files. Nothing was uploaded.	{0} · {1} arquivos. Nada foi enviado.
+3. Open the app. It asks for your disc: choose the .iso in Files.	3. Abra o app. Ele pede o seu disco: escolha o .iso em Arquivos.
+After the install	Depois da instalação
+Android	Android
+Choose your disc first: it is the file that is copied.	Escolha primeiro o seu disco: é o arquivo que é copiado.
+Computer	Computador
+Connect and choose your iPhone or iPad first.	Conecte e escolha primeiro o seu iPhone ou iPad.
+Copy the disc to the device over the cable (advanced)	Copiar o disco para o dispositivo pelo cabo (avançado)
+DEVELOPER MODE	MODO DE DESENVOLVEDOR
+Got it	Entendi
+Hide	Ocultar
+Install	Instalar
+Install again	Instalar de novo
+Installed on the device	Instalado no dispositivo
+It runs	Executa
+Next	Avançar
+None found. Connect it with a cable.	Nenhum encontrado. Conecte com um cabo.
+Not checked yet	Ainda não verificado
+Nothing to open yet: install the app first.	Ainda não há nada para abrir: instale o app primeiro.
+Open Setup	Abrir a configuração
+Open the Logs page	Abrir a página Logs
+Open the app on the device	Abrir o app no dispositivo
+Optimised (recommended)	Otimizada (recomendado)
+Overview	Visão geral
+Quick	Rápida
+Show the log files	Mostrar os arquivos de log
+Signing	Assinatura
+Signing is set up	A assinatura está configurada
+Signing is set up (team {0})	A assinatura está configurada (equipe {0})
+Step by step	Passo a passo
+Taken care of	Resolvido
+The Android tools are missing. Set them up first.	Faltam as ferramentas do Android. Configure-as primeiro.
+The app is built	O app está compilado
+The game pack	O pacote do jogo
+This takes a while	Isso demora um pouco
+Unlock it and tap Trust on its screen.	Desbloqueie e toque em Confiar na tela.
+Xcode	Xcode
+Couldn't check Xcode.	Não foi possível verificar o Xcode.
+Xcode is installed	O Xcode está instalado
+Xcode needs a look first.	O Xcode precisa de uma olhada primeiro.
+You choose it in the app, on the device	Você a escolhe no app, no dispositivo
+Your Apple ID	Seu ID Apple
+Your Mac	Seu Mac
+Your computer	Seu computador
+Your iPhone / iPad	Seu iPhone / iPad
+Your phone	Seu celular
+iPhone / iPad	iPhone / iPad
+iPhone / iPad builds need a Mac	Compilações para iPhone / iPad precisam de um Mac
+{0} is ready	{0} está pronto
+Show the readme	Mostrar o leia-me
+Hide the readme	Ocultar o leia-me
+From the readme: {0}	Do leia-me: {0}
+Written from what the mod changes	Escrito a partir do que o mod altera
+Edited by you	Editado por você
+The readme is long. Only the start is shown.	O leia-me é longo. Só o começo é mostrado.
+ready to install	pronto para instalar
+Checking the download	Verificando o download
+Checking this copy	Verificando esta cópia
+Checking this copy...	Verificando esta cópia...
+Close the game first.	Feche o jogo primeiro.
+Commit	Commit
+Couldn't go back: {0}	Não foi possível voltar: {0}
+Delete the old copy	Excluir a cópia antiga
+Downloading the new source	Baixando o código novo
+Go back to the previous version	Voltar à versão anterior
+Install without a checksum	Instalar sem soma de verificação
+Latest main	Último main
+Latest main needs the main branch checked out.	"Último main" precisa da ramificação main ativa.
+Press again: go back (the launcher restarts)	Toque de novo: voltar (o launcher reinicia)
+Published releases only (the default).	Somente versões publicadas (o padrão).
+Release page	Página da versão
+Releases	Versões
+Replacing the source (your data stays)	Substituindo o código (seus dados ficam)
+Restarting to rebuild the launcher	Reiniciando para recompilar o launcher
+The download doesn't match its checksum	O download não corresponde à soma de verificação
+The download failed	O download falhou
+The download was refused	O download foi recusado
+The launcher couldn't restart itself	O launcher não conseguiu reiniciar
+The newest commit has no checksum to check against.	O commit mais recente não tem soma de verificação para comparar.
+The newest commit of the main branch (for testers)	O commit mais recente da ramificação main (para testadores)
+The source couldn't be replaced	Não foi possível substituir o código
+This computer can't build yet	Este computador ainda não consegue compilar
+This computer can't build yet: {0}	Este computador ainda não consegue compilar: {0}
+This copy can't be updated from here	Esta cópia não pode ser atualizada daqui
+This is a git checkout, but git isn't installed.	Este é um checkout do git, mas o git não está instalado.
+This release has no notes.	Esta versão não tem notas.
+This release lists no checksum	Esta versão não informa uma soma de verificação
+This release lists no checksum, so the download can't be checked.	Esta versão não informa uma soma de verificação, então o download não pode ser conferido.
+Unpacking	Descompactando
+Update	Atualizar
+Update...	Atualizar...
+Updated. The launcher restarts to rebuild itself.	Atualizado. O launcher reinicia para se recompilar.
+Updates from	Atualizações de
+Updating	Atualizando
+Updating with git	Atualizando com o git
+View on GitHub	Ver no GitHub
+WHAT'S NEW	NOVIDADES
+What's new	Novidades
+an earlier version	uma versão anterior
+git couldn't update this copy	O git não conseguiu atualizar esta cópia
+the build tools are missing	faltam as ferramentas de compilação
+Automatic	Automático
+Couldn't save the choice. Is sa.ini read-only?	Não foi possível salvar a escolha. O sa.ini é somente leitura?
+Game language	Idioma do jogo
+The game's own choice (its Menu > Language)	A escolha do próprio jogo (seu menu > Idioma)
+The language of the game's text	O idioma do texto do jogo
+A download was blocked: save the files by hand	Um download foi bloqueado: salve os arquivos à mão
+A name for the mods that are on now	Um nome para os mods que estão ativos agora
+A newer version of the game (release page)	Uma versão mais nova do jogo (página de versões)
+A profile name is 1 to 80 characters.	O nome do perfil tem de 1 a 80 caracteres.
+ANDROID BUILD TOOLS (ONLY TO BUILD THE PHONE APP)	FERRAMENTAS DE BUILD DO ANDROID (SÓ PARA COMPILAR O APP DO CELULAR)
+Active	Ativo
+All ({0})	Todos ({0})
+All {0}	Todos {0}
+Also in the folder: {0}	Também na pasta: {0}
+Android NDK 28.2.13676358, CMake 3.31.5 and platform tools	Android NDK 28.2.13676358, CMake 3.31.5 e platform tools
+Android command-line tools	Ferramentas de linha de comando do Android
+Android phones and tablets	Celulares e tablets Android
+Anyone who wants to update while GitHub is blocked	Quem quer atualizar com o GitHub bloqueado
+Anything you want to remember about it	O que você quiser lembrar sobre ele
+Audio	Áudio
+BUG CAPTURE	CAPTURA DE BUG
+BUILD TOOLS	FERRAMENTAS DE BUILD
+Back to how it was before	Voltar a como estava antes
+Install manually	Instalar manualmente
+Bug capture	Captura de bug
+Bug captures ({0})	Capturas de bug ({0})
+Bugs {0}	Bugs {0}
+CAPTURE	CAPTURA
+CMake 4.4.5 (Linux ARM64)	CMake 4.4.5 (Linux ARM64)
+CMake 4.4.5 (Linux x86-64)	CMake 4.4.5 (Linux x86-64)
+CMake 4.4.5 (Windows)	CMake 4.4.5 (Windows)
+CMake 4.4.5 (macOS)	CMake 4.4.5 (macOS)
+Cars	Carros
+Category	Categoria
+Check all	Verificar tudo
+Checked.	Verificado.
+Copy address	Copiar endereço
+Copy folder path	Copiar caminho da pasta
+DEBUG	DEPURAÇÃO
+DOWNLOADS	DOWNLOADS
+DOWNLOADS BLOCKED	DOWNLOADS BLOQUEADOS
+Debug overlay	Overlay de depuração
+Delete	Apagar
+Delete the profile {0}? The mods are not changed.	Apagar o perfil {0}? Os mods não mudam.
+Delete this capture and everything in its folder? This can't be undone.	Apagar esta captura e tudo o que está na pasta dela? Não dá para desfazer.
+Delete this photo? This can't be undone.	Apagar esta foto? Não dá para desfazer.
+Delete this screenshot? This can't be undone.	Apagar esta screenshot? Não dá para desfazer.
+Delete this video? This can't be undone.	Apagar este vídeo? Não dá para desfazer.
+Deleted.	Apagado.
+Details	Detalhes
+Display name	Nome exibido
+Do it by hand	Fazer à mão
+Doesn't match	Não confere
+Done	Pronto
+Downloads blocked? Install manually	Downloads bloqueados? Instale manualmente
+Each press shows the next page: performance, target, info, boxes	Cada aperto mostra a próxima página: desempenho, alvo, info, caixas
+Edit name, category and note	Editar nome, categoria e nota
+Edit {0}	Editar {0}
+Empty: the mod's own name	Vazio: o nome do próprio mod
+Export mod names and profiles	Exportar nomes de mods e perfis
+Exported to {0} (names and profiles, no mod files)	Exportado para {0} (nomes e perfis, sem arquivos de mod)
+Ctrl+Shift+F8 in the game takes a screenshot	Ctrl+Shift+F8 no jogo tira uma screenshot
+FFmpeg 7.1 (prebuilt, Windows)	FFmpeg 7.1 (pré-compilado, Windows)
+FFmpeg 7.1.2 (source, macOS)	FFmpeg 7.1.2 (código-fonte, macOS)
+File found, not checked yet	Arquivo encontrado, ainda não verificado
+Gallery	Galeria
+Game keys	Teclas do jogo
+Gradle 8.14.3	Gradle 8.14.3
+Gradle and the Android tools run on Java 17.	O Gradle e as ferramentas do Android rodam no Java 17.
+Import mod names and profiles	Importar nomes de mods e perfis
+Import...	Importar...
+Imported: {0} mods, {1} new and {2} replaced profiles	Importado: {0} mods, {1} perfis novos e {2} substituídos
+Java 17 (Eclipse Temurin JDK)	Java 17 (Eclipse Temurin JDK)
+Keep	Manter
+Keys	Teclas
+LIBRARIES THE BUILD COMPILES	BIBLIOTECAS QUE O BUILD COMPILA
+MENUS	MENUS
+Manual setup	Configuração manual
+Manual setup...	Configuração manual...
+Maps	Mapas
+Maps / World	Mapas / Mundo
+Media	Mídia
+Misc	Outros
+Mod names and profiles (*.json)	Nomes de mods e perfis (*.json)
+New profile	Novo perfil
+Ninja 1.13.2 (Linux ARM64)	Ninja 1.13.2 (Linux ARM64)
+Ninja 1.13.2 (Linux x86-64)	Ninja 1.13.2 (Linux x86-64)
+Ninja 1.13.2 (Windows)	Ninja 1.13.2 (Windows)
+Ninja 1.13.2 (macOS)	Ninja 1.13.2 (macOS)
+No pictures yet	Nenhuma imagem ainda
+None yet: save the mods that are on now as a profile.	Nenhum ainda: salve os mods que estão ativos agora como um perfil.
+Note	Nota
+Nothing here is required on this system	Nada aqui é necessário neste sistema
+Nothing of this kind yet.	Nada deste tipo ainda.
+Only for building the Android app (optional)	Só para compilar o app Android (opcional)
+Open folder	Abrir pasta
+Open page	Abrir página
+Open the guide	Abrir o guia
+Or a new category	Ou uma nova categoria
+Other	Outros
+PHOTO	FOTO
+Peds / Skins	Pedestres / Skins
+Peds / skins	Pedestres / skins
+Photos (camera)	Fotos (câmera)
+Photos ({0})	Fotos ({0})
+Photos {0}	Fotos {0}
+Press again to stop	Aperte de novo para parar
+Profile	Perfil
+Profile {0} deleted	Perfil {0} apagado
+Profile {0} saved	Perfil {0} salvo
+Profile {0} saved: the mods that are on now	Perfil {0} salvo: os mods que estão ativos agora
+Put it in: {0}	Coloque em: {0}
+Record video	Gravar vídeo
+Rename	Renomear
+Report page	Página de relatório
+SCREENSHOT	SCREENSHOT
+SDL release-3.4.18 (Android source)	SDL release-3.4.18 (código-fonte Android)
+SDL release-3.4.18 (iPhone / iPad build)	SDL release-3.4.18 (build de iPhone / iPad)
+SDL3 release-3.4.18	SDL3 release-3.4.18
+Save	Salvar
+Save profile	Salvar perfil
+Save as: {0}  ({1})	Salvar como: {0}  ({1})
+Save the mods that are on	Salvar os mods ativos
+Screenshot	Screenshot
+Screenshots ({0})	Screenshots ({0})
+Screenshots, photos, videos and bug captures: open the Media page	Screenshots, fotos, vídeos e capturas de bug: abra a página Mídia
+Scripts / CLEO	Scripts / CLEO
+Shots {0}	Screenshots {0}
+Show	Mostrar
+Show in {0}	Mostrar em {0}
+Story, no HD	História, sem HD
+Switch to it	Mudar para ele
+Switch to the profile? {0} mod changes.	Mudar para o perfil? {0} mod muda.
+Switch to the profile? {0} mods change.	Mudar para o perfil? {0} mods mudam.
+Switch to {0}	Mudar para {0}
+Switched to {0}	Mudou para {0}
+Tags	Tags
+Tags (a comma between them)	Tags (separadas por vírgula)
+Textures / HD	Texturas / HD
+That did not work: {0}	Não deu certo: {0}
+That isn't a .json export of mod names and profiles.	Esse arquivo não é um .json exportado de nomes de mods e perfis.
+That mod is no longer in the mods folder.	Esse mod não está mais na pasta de mods.
+That profile is gone. Press Refresh.	Esse perfil não existe mais. Toque em Atualizar.
+The Android app (APK)	O app Android (APK)
+The address is copied.	Endereço copiado.
+The file is gone.	O arquivo não está mais lá.
+The folder's path is copied.	Caminho da pasta copiado.
+The frames around the press and the game's state	Os quadros em volta do momento em que você apertou e o estado do jogo
+The game's options: display, controls, sound	As opções do jogo: tela, controles, som
+The new name	O novo nome
+The newest {0} are shown. Older ones are in the folders above.	Os {0} mais novos aparecem aqui. Os mais antigos estão nas pastas acima.
+The window as you see it, in Media	A janela do jeito que você vê, em Mídia
+There is already a profile with that name.	Já existe um perfil com esse nome.
+Trainer	Trainer
+UI / Textures	Interface / Texturas
+Undo: {0}	Desfazer: {0}
+VIDEO	VÍDEO
+Vehicles	Veículos
+Videos (F12)	Vídeos (F12)
+Videos ({0})	Vídeos ({0})
+Videos {0}	Vídeos {0}
+VulkanHeaders vulkan-sdk-1.4.350.1	VulkanHeaders vulkan-sdk-1.4.350.1
+VulkanMemoryAllocator v3.3.0	VulkanMemoryAllocator v3.3.0
+Weapons	Armas
+What F2, F5, F8 ... do in the game	O que F2, F5, F8 ... fazem no jogo
+Your category	Sua categoria
+about	cerca de
+elfio Release_3.12	elfio Release_3.12
+fmt 12.1.0	fmt 12.1.0
+freetype VER-2-13-3 (Android source)	freetype VER-2-13-3 (código-fonte Android)
+glen-park, night	glen-park, noite
+glslang vulkan-sdk-1.4.350.1	glslang vulkan-sdk-1.4.350.1
+imgui v1.92.7-docking	imgui v1.92.7-docking
+imgui v1.92.7-docking (Android source)	imgui v1.92.7-docking (código-fonte Android)
+libadrenotools (Android, optional)	libadrenotools (Android, opcional)
+libdwarf v2.2.0	libdwarf v2.2.0
+llvm-mingw 20261020 (the Windows compiler)	llvm-mingw 20261020 (o compilador do Windows)
+nlohmann/json v3.11.3	nlohmann/json v3.11.3
+rabbitizer 1.14.3	rabbitizer 1.14.3
+size not listed	tamanho não informado
+spirv_cross vulkan-sdk-1.4.350.1	spirv_cross vulkan-sdk-1.4.350.1
+sse2neon v1.9.1	sse2neon v1.9.1
+sse2neon v1.9.1 (Android source)	sse2neon v1.9.1 (código-fonte Android)
+toml11 v4.4.0	toml11 v4.4.0
+volk vulkan-sdk-1.4.350.1	volk vulkan-sdk-1.4.350.1
+zlib v1.3.1	zlib v1.3.1
+zlib v1.3.1 (Android source)	zlib v1.3.1 (código-fonte Android)
+{0} ({1})	{0} ({1})
+{0} frames	{0} quadros
+{0} in all	{0} no total
+{0} of {1} needed files are in place	{0} de {1} arquivos necessários estão no lugar
+{0}: done.	{0}: pronto.
+{0}: not there yet.	{0}: ainda não está lá.
+{0}: the file doesn't match.	{0}: o arquivo não confere.
+{0}: the launcher can't tell; follow the steps.	{0}: o launcher não consegue saber; siga os passos.
+Frame generation	Geração de quadros
+MetalFX temporal	MetalFX temporal
+Applies at the next start	Vale no próximo início
+Asks for script access	Pede acesso a scripts
+Can't run here	Não funciona aqui
+Clear filters	Limpar filtros
+Filters	Filtros
+Install, inbox, profiles, boot log	Instalar, caixa de entrada, perfis, log de início
+Loses to {0}	Perde para {0}
+Loses to {0} mods	Perde para {0} mods
+Script access refused	Acesso a scripts negado
+Tap a mod to see what it changes.	Toque num mod para ver o que ele muda.
+Wins over {0}	Ganha de {0}
+{0} part needs a look	{0} parte precisa de atenção
+{0} parts need a look	{0} partes precisam de atenção
+{0} shown	{0} visíveis
+A text file is there: it is replaced	Há um arquivo de texto aí: ele é substituído
+Add a language	Adicionar um idioma
+Add a language: choose its .gxt text file	Adicionar um idioma: escolha o arquivo de texto .gxt
+Add a language: choose the folder with its text file	Adicionar um idioma: escolha a pasta com o arquivo de texto
+Add the language	Adicionar o idioma
+Choose a folder...	Escolher uma pasta...
+Choose a text file...	Escolher um arquivo de texto...
+Choose one of the four slots.	Escolha um dos quatro espaços.
+Couldn't write the file to the languages folder.	Não foi possível gravar o arquivo na pasta de idiomas.
+File: {0}	Arquivo: {0}
+Free	Livre
+From your languages folder	Da sua pasta de idiomas
+Its name, e.g. Português (empty: the slot's name)	O nome, p. ex. Português (vazio: o nome do espaço)
+Language added. Choose it above.	Idioma adicionado. Escolha-o acima.
+More than one .gxt file in that folder: choose the file itself.	Há mais de um arquivo .gxt nessa pasta: escolha o próprio arquivo.
+No .gxt text file in that folder.	Nenhum arquivo de texto .gxt nessa pasta.
+No text file yet: add one below	Ainda sem arquivo de texto: adicione um abaixo
+Remove {0}	Remover {0}
+Text files (*.gxt)	Arquivos de texto (*.gxt)
+That isn't a GXT text file.	Isso não é um arquivo de texto GXT.
+Your disc has it: never replaced	Seu disco tem: nunca é substituído
+Your disc has this language itself: it is never replaced.	Seu disco já tem este idioma: ele nunca é substituído.
+IMPORT AND EXPORT	IMPORTAR E EXPORTAR
+Import a save file	Importar um arquivo de save
+Import a save folder	Importar uma pasta de save
+Export my saves (zip)	Exportar meus saves (zip)
+Choose a save, a zip or a memory card image	Escolha um save, um zip ou uma imagem de memory card
+Choose the save folder (or the memory card folder)	Escolha a pasta do save (ou do memory card)
+Export the saves to	Exportar os saves para
+Importing a save	Importando um save
+Exporting your saves	Exportando seus saves
+GTA San Andreas Recompiled: your saves	GTA San Andreas Recompiled: seus saves
+That did not work.	Isso não funcionou.
+That file can't be read or is too big to be Lossless.dll.	Esse arquivo não pode ser lido ou é grande demais para ser o Lossless.dll.
+Choose your Lossless.dll	Escolha seu Lossless.dll
+Lossless.dll	Lossless.dll
+Lossless.dll chosen. Turn frame generation on below.	Lossless.dll escolhido. Ative a geração de quadros abaixo.
+FRAME GENERATION (LOSSLESS SCALING)	GERAÇÃO DE QUADROS (LOSSLESS SCALING)
+No Lossless.dll chosen yet.	Nenhum Lossless.dll escolhido ainda.
+Lossless.dll: {0}, {1}, SHA-1 {2}{3}	Lossless.dll: {0}, {1}, SHA-1 {2}{3}
+(not a Windows DLL)	(não é uma DLL do Windows)
+Choose another Lossless.dll...	Trocar Lossless.dll...
+Choose Lossless.dll...	Escolher Lossless.dll...
+Remove the copy	Remover a cópia
+Lossless.dll removed. Your original file is untouched.	Lossless.dll removido. Seu arquivo original não foi alterado.
+On	Ligado
+The image is incomplete ({0} of {1}). Copy the whole file again.	A imagem está incompleta ({0} de {1}). Copie o arquivo inteiro de novo.
+This disc is {0} ({1}). You need the PS2 USA version, v1.03.	Este disco é {0} ({1}). Você precisa da versão USA de PS2, v1.03.
+This file isn't in the app's folder, so delete it yourself.	Este arquivo não está na pasta do app; apague você mesmo.
+Convert the .chd to .iso first: chdman extractdvd -i game.chd -o game.iso	Converta o .chd para .iso: chdman extractdvd -i game.chd -o game.iso
+Wrong program file (sha1 {0}). Only USA v1.03 works.	Executável errado (sha1 {0}). Só a USA v1.03 funciona.
+Decompress this {0} file to .iso first.	Descompacte este arquivo {0} para .iso.
+Convert this {0} image to .iso first. Renaming a .bin to .iso often works.	Converta esta imagem {0} para .iso. Renomear um .bin para .iso costuma bastar.
+Extract the .iso from this archive first.	Extraia primeiro o .iso deste arquivo.
+Wrong game version (sha1 {0}). Only an unmodified v1.03 works.	Versão errada (sha1 {0}). Só uma v1.03 sem alterações funciona.
+Choose the whole disc image (.iso), not just SLUS_209.46.	Escolha a imagem inteira (.iso), não só o SLUS_209.46.
+Downloads the missing Android build tools into this app's folder. You accept Google's licence first.	Baixa as ferramentas Android que faltam para a pasta do app. Antes você aceita a licença do Google.
+Build the app here, or use a ready-made APK.	Compile o app aqui ou use um APK pronto.
+Install CMake and Ninja: brew install cmake ninja	Instale CMake e Ninja: brew install cmake ninja
+Connect and unlock the phone, then follow these steps.	Conecte e desbloqueie o celular e siga estes passos.
+Choose your team in Xcode > Settings > Accounts, then check again.	Escolha sua equipe em Xcode > Settings > Accounts e verifique de novo.
+On the phone, tap Allow for USB debugging, then try again.	No celular, permita a depuração USB e tente de novo.
+Installs the app and copies the game pack. Saves on the phone stay.	Instala o app e copia o pacote. Os saves do celular ficam.
+The app asks for your disc, so put the .iso in the phone's Downloads first.	O app pede seu disco: copie antes o .iso para Downloads no celular.
+Xcode still has to make the permission to install on your device.	O Xcode ainda precisa criar a permissão para instalar no seu aparelho.
+Accept the question on the phone, then look again.	Aceite o aviso no celular e procure de novo.
+Unplug the phone, unlock it and plug it in again.	Desconecte, desbloqueie e conecte o celular de novo.
+Restart the phone normally, then look again.	Reinicie o celular normalmente e procure de novo.
+Make the app and the game pack first, using the main button.	Crie primeiro o app e o pacote com o botão principal.
+Check the cable and choose File transfer on the phone.	Confira o cabo e escolha Transferência de arquivos no celular.
+Made once from your disc. It takes a while. Never share it.	Feito uma vez a partir do seu disco e demora um pouco. Nunca compartilhe.
+Download the newest APK to update the app.	Baixe o APK mais novo para atualizar o app.
+Only for DLSS in the Windows game. NVIDIA's licences are inside the download.	Só para DLSS no jogo de Windows. As licenças da NVIDIA vêm no download.
+Open the page on the phone, install the newest .apk and choose Update. Your data stays.	Abra a página no celular, instale o .apk mais novo e escolha Atualizar. Seus dados ficam.
+Download the newest release and install it as you did before. Your saves, mods and settings stay.	Baixe a versão mais nova e instale como da primeira vez. Saves, mods e configurações ficam.
+Unpack it and move the contents of its inner folder here.	Descompacte e mova para cá o conteúdo da pasta interna.
+Unzip it here and keep the folder it makes.	Descompacte aqui e mantenha a pasta criada.
+A library the build needs.	Uma biblioteca que o build precisa.
+Only needed if this computer doesn't have it.	Só é preciso se este computador não tiver.
+Needed on Linux	Necessário no Linux
+Needed on Windows	Necessário no Windows
+Needed on macOS	Necessário no macOS
+Needed to build the game	Necessário para compilar o jogo
+Optional, for custom GPU drivers on Adreno phones.	Opcional, para drivers de GPU próprios no Adreno.
+Only for building the Android app	Só para compilar o app Android
+Plays the game's movies and radio.	Toca os vídeos e o rádio do jogo.
+The C++ compiler for the Windows game.	O compilador C++ para Windows.
+The Android compiler and build tools, about 800 MB.	Compilador e ferramentas Android, cerca de 800 MB.
+SDL source for the iPhone and iPad app.	Código do SDL para o app de iPhone e iPad.
+Get the newest release by hand if GitHub is blocked.	Baixe a versão nova à mão se o GitHub estiver bloqueado.
+The game pack is ready. Press Play.	O pacote está pronto. Toque em Jogar.
+Make the pack on a computer (Mobile > Prepare game pack), copy the .sapack file here and choose it.	Crie o pacote no computador (Celular > Preparar pacote), copie o .sapack para cá e escolha-o.
+This pack is from another version. Prepare it again with a matching launcher.	O pacote é de outra versão. Prepare-o de novo com o launcher correspondente.
+Add your Apple ID in Xcode > Settings > Accounts, then check again.	Adicione seu Apple ID em Xcode > Settings > Accounts e verifique de novo.
+Check your internet connection and try again.	Verifique sua internet e tente de novo.
+The game will be built in the new folder. You can then delete {0}	O jogo será compilado na pasta nova. Depois você pode apagar {0}
+Connect and unlock it. On Android allow USB debugging; on iPhone tap Trust and turn on Developer Mode.	Conecte e desbloqueie. No Android permita a depuração USB; no iPhone toque em Confiar e ative o modo de desenvolvedor.
+Free some space on the computer or phone, then try again.	Libere espaço no computador ou celular e tente de novo.
+Add NDK 28.2.13676358 and CMake 3.31.5 in Android Studio's SDK Manager.	Adicione NDK 28.2.13676358 e CMake 3.31.5 no SDK Manager do Android Studio.
+In the Visual Studio Installer, add "Desktop development with C++" and "C++ Clang tools for Windows".	No Visual Studio Installer, adicione "Desktop development with C++" e "C++ Clang tools for Windows".
+Install Apple's Command Line Tools or Xcode, then check again.	Instale as Command Line Tools da Apple ou o Xcode e verifique de novo.
+It needs a 64-bit phone with Android 10 and Vulkan 1.3.	Precisa de um celular 64 bits com Android 10 e Vulkan 1.3.
+Build again so it matches this computer's processor.	Compile de novo para o processador deste computador.
+Nothing was changed. If it keeps happening, tell us on GitHub.	Nada foi alterado. Se continuar, avise no GitHub.
+The old version is still in place. Close anything using the folder and try again.	A versão anterior continua. Feche o que usa a pasta e tente de novo.
+Antivirus or cloud sync often causes this. Build again, or move the folder.	Costuma ser antivírus ou sincronização. Compile de novo ou mova a pasta.
+Install the Android tools on the Mobile page.	Instale as ferramentas Android na página Celular.
+On the device, trust your Apple ID in Settings > General > VPN & Device Management.	No aparelho, confie no seu Apple ID em Ajustes > Geral > VPN e Gerenciamento.
+Turn on Developer Mode in Settings > Privacy & Security, then install again.	Ative o modo de desenvolvedor em Privacidade e Segurança e instale de novo.
+Another update may be running. Try again later, or use "Install in a terminal".	Talvez outra atualização esteja rodando. Tente depois ou use "Instalar no terminal".
+Check your computer's clock and time zone, then build again.	Confira o relógio e o fuso e compile de novo.
+Your game code is out of date. Prepare the game pack again.	O código do jogo está desatualizado. Prepare o pacote de novo.
+The first build downloads some libraries. Check your connection and try again.	O primeiro build baixa bibliotecas. Confira a conexão e tente de novo.
+The game crashed ({0}). Make a report from the Logs page.	O jogo travou ({0}). Crie um relatório na página Logs.
+The game didn't close normally. It may have hung or been killed.	O jogo não fechou normalmente. Pode ter travado ou sido encerrado.
+Install Visual Studio with the C++ and Clang tools, then check again.	Instale o Visual Studio com as ferramentas C++ e Clang e verifique de novo.
+Close the launcher and run start.sh (start-windows.bat on Windows).	Feche o launcher e execute start.sh (start-windows.bat no Windows).
+Install glslang (brew install glslang, or your Linux package), then try again.	Instale o glslang (brew install glslang ou o pacote do Linux) e tente de novo.
+Prepare the pack again, or use the app from the same release.	Prepare o pacote de novo ou use o app da mesma versão.
+Update it the same way you installed it. Nothing was changed.	Atualize do mesmo jeito que instalou. Nada foi alterado.
+Updating needs the build tools. Install them in Setup first.	Atualizar exige as ferramentas de build. Instale-as primeiro em Configurar.
+Use "Install the Command Line Tools" in Setup, then check again.	Use "Instalar as Command Line Tools" em Configurar e verifique de novo.
+Back up your signing key now. Without it, your app can't be updated.	Faça backup da chave agora. Sem ela, o app não pode ser atualizado.
+{0} can't find the game's source. Keep it in the project folder, or use the packaged app. Started from {1}.	{0} não encontra o código-fonte. Deixe-o na pasta do projeto ou use o app empacotado. Iniciado de {1}.
+Run xcode-select --install to get Apple's Command Line Tools, then restart the launcher.	Execute xcode-select --install para as ferramentas da Apple e reabra o launcher.
+Files are missing from {0} ({1}). Update the folder or build the launcher again.	Faltam arquivos em {0} ({1}). Atualize a pasta ou recompile o launcher.
+Now on version {0}. Use "Update the build" on Home.	Agora na versão {0}. Use "Atualizar o build" no Início.
+Downloads NVIDIA Streamline {0} ({1} MB) from {2} and copies its DLLs next to the game.	Baixa o NVIDIA Streamline {0} ({1} MB) de {2} e copia as DLLs ao lado do jogo.
+How a smaller picture is scaled up. DLSS needs a game restart.	Como a imagem menor é ampliada. O DLSS pede reiniciar o jogo.
+How a smaller picture is scaled up. MetalFX temporal is sharpest.	Como a imagem menor é ampliada. MetalFX temporal é o mais nítido.
+If frame rate drops, set Render resolution to 67 % in the game (F2 > Display).	Se os FPS caírem, ponha a resolução de render em 67 % no jogo (F2 > Tela).
+Only {0} of {1} frame generation files are there. Download the DLSS files again.	Só há {0} de {1} arquivos de geração de quadros. Baixe o DLSS de novo.
+Adds a frame between two game frames. Needs macOS 26; best at 45 FPS or more.	Insere um quadro entre dois do jogo. Exige macOS 26; melhor com 45 FPS ou mais.
+The game is running. Change these after you quit it.	O jogo está aberto. Mude depois de fechar.
+Applies the next time the game starts.	Vale na próxima vez que o jogo abrir.
+These are NVIDIA's files, under NVIDIA's licences. Download only if you accept them.	São arquivos da NVIDIA, sob as licenças dela. Baixe só se aceitar.
+Best at 60 FPS or more. 3x and 4x need an RTX 50 card.	Melhor com 60 FPS ou mais. 3x e 4x exigem uma RTX 50.
+Logs, screenshots and notes in one zip	Logs, capturas e notas em um zip
+Built from your own disc to run on this computer	Feito do seu disco para este computador
+Built from your own disc to run on this device	Feito do seu disco para este aparelho
+The download is checked first, and the previous version is kept so you can go back.	O download é verificado e a versão anterior fica guardada para voltar.
+The download is checked against the release's checksum.	O download é conferido com o checksum da versão.
+This app includes its source. Install the new release instead.	Este app já traz o código. Instale a versão nova.
+You have changes in this git folder. Commit them or update with git yourself.	Há alterações suas nesta pasta git. Faça commit ou atualize você mesmo.
+This git folder is updated with git.	Esta pasta git é atualizada com git.
+The newest commit may be unfinished. It's meant for testers.	O commit mais novo pode estar incompleto. É para testadores.
+You have {0}. Updating rebuilds the launcher. Your disc, saves, mods and settings stay.	Você tem a {0}. Atualizar recompila o launcher. Disco, saves, mods e configurações ficam.
+Newest first. Everything stays on this computer.	Mais novos primeiro. Tudo fica neste computador.
+Nothing yet. In the game, press F8 for a screenshot or F12 for a video.	Nada ainda. No jogo, aperte F8 para captura ou F12 para vídeo.
+3. Connect the phone with a data cable and choose File transfer.	3. Conecte o celular com um cabo de dados e escolha Transferência de arquivos.
+4. On the phone, tick Always allow and tap Allow.	4. No celular, marque Sempre permitir e toque em Permitir.
+5. Choose Look again. Wireless debugging also works.	5. Escolha Procurar de novo. A depuração sem fio também funciona.
+A free Apple ID's app stops after 7 days. Install it again; saves stay.	Com Apple ID grátis o app para após 7 dias. Reinstale; os saves ficam.
+Builds much faster, but the game runs a bit slower.	Compila bem mais rápido, mas o jogo fica um pouco mais lento.
+A ready-made APK from a release skips the build.	Um APK pronto de uma versão dispensa o build.
+This installs Google's Android tools into this app's folder. It means accepting Google's licences.	Instala as ferramentas Android do Google na pasta do app. Isso aceita as licenças do Google.
+Builds the app from your disc and signs it with your Apple ID.	Compila o app do seu disco e assina com seu Apple ID.
+Choose a real iPhone or iPad for the app.	Escolha um iPhone ou iPad de verdade para o app.
+Copies your disc ({0}) to the device. It needs that much free space.	Copia o disco ({0}) para o aparelho. Precisa desse espaço livre.
+Turn on Developer Mode on the device later: Settings > Privacy & Security.	Depois ative o modo de desenvolvedor: Ajustes > Privacidade e Segurança.
+Put your .iso on the device (AirDrop, iCloud Drive or Files). The app asks for it.	Coloque o .iso no aparelho (AirDrop, iCloud Drive ou Arquivos). O app vai pedir.
+Google's licences to accept: {0}. They cover the Android SDK and NDK.	Licenças do Google a aceitar: {0}. Cobrem o SDK e o NDK do Android.
+If something fails, make a report from the Logs page.	Se algo falhar, crie um relatório na página Logs.
+Copies your 4.5 GB disc to the device. If you stop halfway, the game can't read it until you copy it again.	Copia o disco de 4,5 GB. Se parar no meio, o jogo só o lê depois de copiar de novo.
+No USB? Copy both files to the phone and import the pack in the app.	Sem USB? Copie os dois arquivos para o celular e importe o pacote no app.
+Connect and unlock your iPhone or iPad, tap Trust and turn on Developer Mode.	Conecte e desbloqueie o aparelho, toque em Confiar e ative o modo de desenvolvedor.
+The disc isn't in the app. Choose it there from Files or a USB drive.	O disco não vai no app. Escolha-o lá em Arquivos ou num USB.
+Build the game in Setup first, then come back.	Compile o jogo em Configurar e depois volte.
+The app is built from your disc with Xcode, on a Mac. Don't share it.	O app é compilado do seu disco com o Xcode, num Mac. Não compartilhe.
+Xcode creates the permission to install the app on your device.	O Xcode cria a permissão para instalar o app no aparelho.
+Add your Apple ID in Xcode. With a free one, the app stops after 7 days.	Adicione seu Apple ID no Xcode. Com um grátis, o app para após 7 dias.
+Folder: {0}. Only the name shown here changes.	Pasta: {0}. Só muda o nome mostrado aqui.
+Moves the mod to mods-removed. Nothing is deleted.	Move o mod para mods-removed. Nada é apagado.
+No boot logs yet. Each game start writes one.	Nenhum log ainda. Cada início do jogo cria um.
+No mods yet. Drop a .zip here or press Install files.	Nenhum mod ainda. Solte um .zip aqui ou aperte Instalar arquivos.
+Experimental. PC plugins (.asi, .dll) don't run.	Experimental. Plugins de PC (.asi, .dll) não rodam.
+Archives put here are installed when the game starts, or press "{0}".	Os arquivos daqui são instalados ao abrir o jogo, ou aperte "{0}".
+Zips here install when the game starts.	Zips daqui são instalados ao abrir o jogo.
+Both have {0} of the same file names. Higher priority wins.	Os dois têm {0} nomes de arquivo iguais. Vence a maior prioridade.
+Downloads blocked? Save these files in a browser and put them in the folders shown.	Downloads bloqueados? Baixe os arquivos no navegador e coloque-os nas pastas indicadas.
+To update the app, open the address in the phone's browser.	Para atualizar o app, abra o endereço no navegador do celular.
+There is nothing to put here on this device.	Neste aparelho não há nada para colocar aqui.
+The report has logs and settings, never game files or saves. Nothing is sent for you.	O relatório tem logs e configurações, nunca arquivos do jogo ou saves. Nada é enviado.
+The game is built again there. Settings and disc come along.	O jogo é compilado de novo lá. Configurações e disco vão junto.
+{0} is still running. Closing stops it, and it can resume later.	{0} ainda está rodando. Fechar interrompe; dá para retomar.
+{0} will stop now. It can resume later.	{0} vai parar. Dá para retomar depois.
+Computer model, system and graphics card. No serial numbers.	Modelo, sistema e placa de vídeo. Sem números de série.
+Add one only if the problem is easier to see than describe.	Anexe só se for mais fácil ver do que descrever.
+Only for save problems. It holds your progress.	Só para problemas com saves. Contém seu progresso.
+Describe the problem and drag the zip into the issue. You need a GitHub account.	Descreva o problema e arraste o zip para a issue. Precisa de conta no GitHub.
+What did you do, and what happened?	O que você fez e o que aconteceu?
+The newest game run	A última execução do jogo
+The newest {0} game runs	As {0} últimas execuções
+The newest launcher task	A última tarefa do launcher
+The newest {0} launcher tasks	As {0} últimas tarefas
+Attach the zip to your message yourself.	Anexe o zip à mensagem você mesmo.
+This is large ({0}). Share the recording on its own.	É grande ({0}). Compartilhe a gravação à parte.
+Your name, folders and device ids are removed from the text. Check screenshots yourself. Your disc and mod files are never included.	Seu nome, pastas e ids são removidos do texto. Confira as capturas. O disco e os mods nunca vão junto.
+Your built game, settings, saves, mods and logs. Your disc stays where it is.	Jogo compilado, configurações, saves, mods e logs. O disco fica onde está.
+Insert the disc. It's copied to a 4.5 GB .iso.	Insira o disco. Ele vira um .iso de 4,5 GB.
+The first build takes longest. A stopped build resumes.	O primeiro build é o mais demorado. Se parar, continua.
+Pick another drive if space is tight.	Escolha outro disco se faltar espaço.
+The game is built on this computer with free tools. The game itself is never downloaded.	O jogo é compilado aqui com ferramentas gratuitas. Ele nunca é baixado.
+Bring the game pack from your computer and choose it here.	Traga o pacote do computador e escolha-o aqui.
+Your disc's code is compiled into {0}.	O código do seu disco é compilado em {0}.
+The launcher's scripts and the source code.	Os scripts do launcher e o código-fonte.
+The launcher and recompiled code. Move the whole folder to move it.	O launcher e o código recompilado. Para mover, mova a pasta toda.
+Delete this file, then copy the whole disc image again.	Apague este arquivo e copie a imagem inteira de novo.
+Replace this file with a complete copy, or choose another disc.	Troque o arquivo por uma cópia completa ou escolha outro disco.
+Choose your own PS2 disc image of GTA: San Andreas (USA, v1.03).	Escolha sua própria imagem de GTA: San Andreas de PS2 (USA, v1.03).
+{0}. Install them below; you'll be asked for your password. Command: {1}	{0}. Instale abaixo; sua senha será pedida. Comando: {1}
+{0}. Open Apple's installer below, then check again.	{0}. Abra abaixo o instalador da Apple e verifique de novo.
+{0}. Run Microsoft's installer below. Windows asks permission first.	{0}. Execute abaixo o instalador da Microsoft. O Windows pede permissão.
+"Automatic" keeps what your save already uses.	"Automático" mantém o que seu save já usa.
+Shows extra frames between game frames. Lower detail costs less GPU.	Mostra quadros extras. Menos detalhe gasta menos GPU.
+Downloads failing? Manual setup lists every file you need.	Downloads falhando? A instalação manual lista cada arquivo.
+A profile is a copy of your settings that you can share. It holds no saves or personal details.	Um perfil é uma cópia compartilhável das configurações, sem saves nem dados pessoais.
+Player, vehicles, teleport, mods and more (also Insert)	Jogador, veículos, teleporte, mods e mais (também Insert)
+Import a PS2 or emulator save: a save file, folder, .zip or memory card image. Your saves are backed up first and never overwritten.	Importe saves de PS2 ou emulador: arquivo, pasta, .zip ou imagem de cartão. Há backup antes e nada é sobrescrito.
+Copies the disc ({0}) into the data folder ({1} free). The original stays.	Copia o disco ({0}) para a pasta de dados ({1} livres). O original fica.
+Copies {0} of your data to {1} ({2} free). Nothing is deleted.	Copia {0} dos seus dados para {1} ({2} livres). Nada é apagado.
+The newest 20 logs are kept. Send one when something fails.	Os 20 logs mais novos ficam. Envie um se algo falhar.
+Your game, settings, saves, mods and logs live here.	Seu jogo, configurações, saves, mods e logs ficam aqui.
+Add your own .gxt translation to a spare slot. Pick the slot that has your accents.	Adicione sua tradução .gxt a um espaço livre. Escolha o que tem seus acentos.
+If downloads are blocked, you can save the files by hand.	Se os downloads forem bloqueados, salve os arquivos à mão.
+One zip with logs, settings and any crash report. No disc or mod files, no user name. You send it yourself.	Um zip com logs, configurações e relatório de falha. Sem disco, mods ou nome. Você envia.
+No phone found. Connect it by USB with USB debugging on.	Nenhum celular. Conecte por USB com a depuração ativada.
+Android needs the app and a game pack made from your disc on this computer.	O Android precisa do app e de um pacote feito aqui do seu disco.
+Checks GitHub once a day and sends nothing about you. Updates only install when you press Update.	Consulta o GitHub uma vez por dia sem enviar seus dados. Só atualiza quando você manda.
+Checks GitHub once a day and sends nothing about you. Nothing is installed.	Consulta o GitHub uma vez por dia sem enviar seus dados. Nada é instalado.
+To share your build, sign it with your own key. Back the key up and never share it.	Para compartilhar o build, assine com sua chave. Faça backup e nunca a compartilhe.
+Graphics, sound and controls are in the game's pause menu.	Gráficos, som e controles ficam no menu de pausa.
+Graphics, sound and controls are in the game: press F2.	Gráficos, som e controles ficam no jogo: aperte F2.
+Skips the logos and intro video.	Pula os logos e o vídeo de abertura.
+The USA disc is English only. For other languages, add your own text file.	O disco USA só tem inglês. Para outros idiomas, adicione seu arquivo de texto.
+Languages folder (you can also copy FRENCH.GXT, GERMAN.GXT and so on here):	Pasta de idiomas (você também pode copiar FRENCH.GXT, GERMAN.GXT etc. aqui):
+For testers: the newest code, which may be unfinished.	Para testadores: o código mais novo, talvez incompleto.
+You can change most of these in the game (F2 > Keyboard & mouse).	Dá para mudar a maioria no jogo (F2 > Teclado e mouse).
+Turns off animations.	Desativa as animações.
+Your game and settings are inside the source folder. Copy them to the data folder? Nothing is deleted.	Seu jogo e configurações estão na pasta do código. Copiar para a pasta de dados? Nada é apagado.
+Back up this key and never share it. Without it you can't update your app, and users would lose their saves reinstalling.	Faça backup da chave e nunca compartilhe. Sem ela não há atualização, e reinstalar apagaria os saves.
+Unofficial, GPL-3.0. Grand Theft Auto belongs to Rockstar Games / Take-Two. No game code or data is included.	Não oficial, GPL-3.0. Grand Theft Auto é da Rockstar Games / Take-Two. Sem código ou dados do jogo.
+Uses Lossless.dll from your own copy of Lossless Scaling. Choose it, then turn this on.	Usa a Lossless.dll da sua cópia do Lossless Scaling. Escolha-a e ative.
+Checked each time the launcher starts.	Conferido sempre que o launcher abre.
+Rebuilds and updates never touch your saves.	Builds e atualizações não mexem nos seus saves.
+Started. If it doesn't open, trust your Apple ID in Settings > General > VPN & Device Management.	Iniciado. Se não abrir, confie no Apple ID em Geral > VPN e Gerenciamento.
+The Android app is built. It has no game code, so you can share it.	O app Android está pronto. Sem código do jogo, pode compartilhar.
+The pack is ready. Copy it to your phone and import it in the app. Don't share it.	O pacote está pronto. Copie para o celular e importe no app. Não compartilhe.
+A download was blocked. You can save the file by hand instead.	Um download foi bloqueado. Salve o arquivo à mão.
+Updated. The launcher restarts, then rebuild the game from Home.	Atualizado. O launcher reinicia; depois recompile o jogo no Início.
+Build the game again to add DLSS.	Compile o jogo de novo para incluir o DLSS.
+Several devices are connected. Choose one.	Há vários aparelhos conectados. Escolha um.
+Build the app or use a ready-made APK.	Compile o app ou use um APK pronto.
+Made from your own disc. Nothing is uploaded.	Feito do seu disco. Nada é enviado.
+Only GTA: San Andreas PS2 USA v1.03 works.	Só GTA: San Andreas PS2 USA v1.03 funciona.
+Free some space and try again.	Libere espaço e tente de novo.
+Choose File transfer on the phone, then try again.	Escolha Transferência de arquivos no celular e tente de novo.
+Choose your disc again on the Disc step.	Escolha o disco de novo na etapa Disco.
+Add "C++ Clang tools for Windows" in the Visual Studio Installer.	Adicione "C++ Clang tools for Windows" no Visual Studio Installer.
+Install Xcode from the App Store and open it once.	Instale o Xcode pela App Store e abra uma vez.
+Restart it normally, then try again.	Reinicie normalmente e tente de novo.
+Accept USB debugging on the phone, then try again.	Aceite a depuração USB no celular e tente de novo.
+Open Xcode and accept its licence, then try again.	Abra o Xcode, aceite a licença e tente de novo.
+The game needs a newer processor (SSE4.2 or Apple Silicon).	O jogo exige um processador mais novo (SSE4.2 ou Apple Silicon).
+Try again. Check your internet connection and free space.	Tente de novo. Confira a internet e o espaço livre.
+Unplug the phone, plug it in again and retry.	Reconecte o celular e tente de novo.
+Use "Install packages" or "Install in a terminal" in Setup.	Use "Instalar pacotes" ou "Instalar no terminal" em Configurar.
+The new version didn't build, so the previous one is back.	A versão nova não compilou; a anterior voltou.
+1. In Settings > General > VPN & Device Management, trust your Apple ID.	1. Em Geral > VPN e Gerenciamento, confie no seu Apple ID.
+2. Turn on Developer Mode in Settings > Privacy & Security.	2. Ative o modo de desenvolvedor em Privacidade e Segurança.
+Install the app and pack on {0}? Your saves stay.	Instalar o app e o pacote em {0}? Os saves ficam.
+You may need to trust your certificate on the device. The last step shows how.	Talvez seja preciso confiar no certificado. O último passo mostra como.
+Install Xcode and its command line tools on this Mac.	Instale o Xcode e as ferramentas neste Mac.
+The newest task logs are on the Logs page.	Os logs mais novos estão na página Logs.
+Built. It contains your game code, so don't share it.	Compilado. Contém o código do seu jogo; não compartilhe.
+Your data is copied. The old folders are untouched.	Dados copiados. As pastas antigas continuam iguais.
+Choose the data folder	Escolha a pasta de dados
+Move my data to the data folder	Mover meus dados para a pasta de dados
+Copy the disc to the data folder	Copiar o disco para a pasta de dados
+The data folder is {0}	A pasta de dados é {0}
+Copying your data	Copiando seus dados
+Changing the data folder	Trocando a pasta de dados
+Data folder	Pasta de dados
+Game status and a problem report	Estado do jogo e relatório
+In the game: report page	No jogo: página de relatório
+Only for DLSS on Windows	Só para DLSS no Windows
+This build doesn't include DLSS	Este build não inclui DLSS
+This folder is read-only.	Esta pasta é somente leitura.
+Nothing was changed. The log says why.	Nada foi alterado. O log diz por quê.
+Choose your disc first.	Escolha o disco primeiro.
+Choose your disc, then build again.	Escolha o disco e compile de novo.
+The copy stopped. Check the cable and retry.	A cópia parou. Confira o cabo e tente de novo.
+mods_meta.json was damaged. A copy is kept as .corrupt.	mods_meta.json estava danificado. Cópia salva como .corrupt.
+Versions differ. Prepare the pack or rebuild the app.	Versões diferentes. Refaça o pacote ou o app.
+1. In Settings > About phone, tap Build number seven times.	1. Em Configurações > Sobre o telefone, toque sete vezes no número da versão.
+Create the key first.	Crie a chave primeiro.
+Loaded {0}. Your old settings are backed up.	{0} carregado. As configurações antigas têm backup.
+The download isn't safe to use. Nothing was changed.	O download não é seguro. Nada foi alterado.
+The pack is damaged. Copy it here again.	O pacote está danificado. Copie de novo.
+Profile switched ({0} change).	Perfil trocado ({0} mudança).
+Profile switched ({0} changes).	Perfil trocado ({0} mudanças).
+The phone tool (adb) isn't installed.	Falta a ferramenta do celular (adb).
+The report is ready. No game files or saves.	Relatório pronto. Sem arquivos do jogo ou saves.
+Keep the device unlocked and plugged in.	Mantenha o aparelho desbloqueado e conectado.
+Try "Install packages" again and enter your password.	Use "Instalar pacotes" de novo e digite sua senha.
+Set up the Android tools on the Mobile page.	Instale as ferramentas Android em Celular.
+Not chosen yet.	Ainda não escolhido.
+Move the folder to a short path like C:\\Games\\SA.	Mova a pasta para um caminho curto como C:\\Games\\SA.
+Needs about 1 to 3 GB.	Precisa de 1 a 3 GB.
+Builds the Android app.	Compila o app Android.
+Couldn't make the report. See the task log.	Não foi possível criar o relatório. Veja o log.
+Create the provisioning profile on the Mobile page first.	Crie antes o perfil na página Celular.
+2. Turn on USB debugging under Developer options.	2. Ative a depuração USB nas Opções do desenvolvedor.
+Install CMake (brew install cmake ninja), then build again.	Instale o CMake (brew install cmake ninja) e compile de novo.
+Set up the Android tools and accept the licences.	Instale as ferramentas Android e aceite as licenças.
+Missing tools? Run xcode-select --install.	Faltam ferramentas? Execute xcode-select --install.
+mods_meta.json is newer. Update the launcher.	mods_meta.json é mais novo. Atualize o launcher.
+{0}. Attach the zip to your bug report.	{0}. Anexe o zip ao seu relato.
+Google's installer for the Android SDK.	O instalador do SDK Android.
+Tap the ones that show the problem.	Toque nas que mostram o problema.
+The disc is copied to the data folder.	O disco foi copiado para a pasta de dados.
+No San Andreas .iso found yet.	Nenhum .iso do San Andreas encontrado.
+Close other programs and build again.	Feche outros programas e compile de novo.
+The previous version ({0}) is kept beside this one.	A versão anterior ({0}) fica ao lado.
+The game couldn't start graphics or sound.	O jogo não conseguiu iniciar vídeo ou som.
+Nothing to build	Nada para compilar
+Set up the Android tools first.	Instale as ferramentas Android primeiro.
+Installed. Do these once on the device.	Instalado. Faça isto uma vez no aparelho.
+Build again to check for DLSS.	Compile de novo para verificar o DLSS.
+Tick "Install without a checksum" to go on anyway.	Marque "Instalar sem checksum" para continuar.
+The next build adds Vulkan.	O próximo build adiciona Vulkan.
+Create your signing key first.	Crie antes sua chave de assinatura.
+Prepare the pack again: versions differ.	Prepare o pacote de novo: versões diferentes.
+Game language saved.	Idioma do jogo salvo.
+glslang is built at the first Android build	O glslang é compilado no primeiro build Android
+Update this git folder yourself.	Atualize esta pasta git você mesmo.
+Only for the iPhone / iPad app	Só para o app de iPhone / iPad
+Install iOS in Xcode > Settings > Components.	Instale o iOS em Xcode > Settings > Components.
+Optional. Also in Settings > Graphics.	Opcional. Também em Configurações > Gráficos.
+Slower to build, best for playing.	Compila mais devagar, ideal para jogar.
+There is no game pack yet.	Ainda não há pacote do jogo.
+Done here. Continue on the phone.	Pronto aqui. Continue no celular.
+Log copied, without your name or device ids.	Log copiado, sem seu nome ou ids.
+Prepare the game pack on the Mobile page.	Prepare o pacote na página Celular.
+{0} of 4 NVIDIA DLLs are missing.	Faltam {0} de 4 DLLs da NVIDIA.
+The recording is a separate file.	A gravação vai num arquivo separado.
+An update was interrupted. The previous version is back.	Uma atualização foi interrompida. A versão anterior voltou.
+{0} is missing. The copy may be damaged.	{0} está faltando. A cópia pode estar danificada.
+The disc is on the device.	O disco está no aparelho.
+Installed. Open the app on your phone.	Instalado. Abra o app no celular.
+Keep a backup of your key on another drive.	Guarde uma cópia da chave em outro disco.
+INTERFACE SIZE	TAMANHO DA INTERFACE
+Help	Ajuda
+Mods guide	Guia de mods
+Put the file here without unpacking it, run python tools/deps.py streamline, then build with DLSS (docs/UPSCALING.md).	Coloque o arquivo aqui sem descompactar, rode python tools/deps.py streamline e compile com DLSS (docs/UPSCALING.md).
+Unzip it here. Then download https://github.com/bylaws/linkernsbypass/archive/aa3975893d83ef1bc84c321ec60c65fbf1287887.zip and put its contents in lib/linkernsbypass inside the new folder.	Descompacte aqui. Depois baixe https://github.com/bylaws/linkernsbypass/archive/aa3975893d83ef1bc84c321ec60c65fbf1287887.zip e coloque o conteúdo em lib/linkernsbypass, dentro da nova pasta.
+In Android Studio's SDK Manager, install NDK 28.2.13676358, CMake 3.31.5, Platform-Tools, Platform 35 and Build-Tools 36.0.0. Then set ANDROID_HOME to the SDK folder.	No SDK Manager do Android Studio, instale NDK 28.2.13676358, CMake 3.31.5, Platform-Tools, Platform 35 e Build-Tools 36.0.0. Depois, aponte ANDROID_HOME para a pasta do SDK.
+Put the file in this folder without unpacking it.	Coloque o arquivo nesta pasta sem descompactar.
+The disc image can't be opened. Choose it again.	Não dá para abrir a imagem do disco. Escolha de novo.
+This phone can't run the game. See Settings > Device.	Este celular não roda o jogo. Veja Configurações > Dispositivo.
+Only {0} MB free: saving may fail.	Só {0} MB livres: salvar pode falhar.
+Building the game pack	Criando o pacote do jogo
+Game pack built. Open the app.	Pacote pronto. Abra o app.
+Game pack build stopped	Criação interrompida
+Start building	Começar a criar
+Download and build	Baixar e criar
+Build on this phone	Criar neste celular
+Your disc stays on the phone. Takes about an hour: keep the charger in.	Seu disco fica no celular. Leva cerca de uma hora: deixe carregando.
+You can leave the app or turn the screen off.	Você pode sair do app ou apagar a tela.
+First it downloads the build tools: about {0} MB from {1} (Termux, a free software project). Mobile data may cost money.	Primeiro baixa as ferramentas: cerca de {0} MB de {1} (Termux, um projeto de software livre). Dados móveis podem custar dinheiro.
+Rather use a computer? Make the pack there and choose the file.	Prefere um computador? Crie o pacote lá e escolha o arquivo.
+Translate the game	Traduzir o jogo
+Compile	Compilar
+Make the pack	Criar o pacote
+Downloading the programs that build the game.	Baixando os programas que montam o jogo.
+Unpacking those programs.	Descompactando esses programas.
+Rewriting the game's PS2 code so this phone can build it.	Reescrevendo o código de PS2 para este celular poder compilar.
+Getting the compiler ready.	Preparando o compilador.
+Building the game piece by piece. This is the long part.	Montando o jogo peça por peça. É a parte demorada.
+Joining the pieces into your game pack.	Juntando as peças no seu pacote do jogo.
+Checking your disc.	Verificando seu disco.
+{0} of {1} MB	{0} de {1} MB
+{0} of {1}	{0} de {1}
+under a minute	menos de 1 min
+{0} min	{0} min
+{0} h {1} min	{0} h {1} min
+Time so far: {0}	Tempo até agora: {0}
+about {0} left	faltam cerca de {0}
+Paused: the phone is hot. It goes on by itself once it cools.	Pausado: o celular está quente. Continua sozinho quando esfriar.
+Stopped by you. Continue picks up where it was.	Você parou. Continuar retoma de onde estava.
+The phone closed the build. Continue picks up where it was.	O celular encerrou o processo. Continuar retoma de onde estava.
+Not enough space: free {0} GB, then press Continue.	Falta espaço: libere {0} GB e toque em Continuar.
+No internet. Check it, then press Continue: what arrived is kept.	Sem internet. Verifique e toque em Continuar: o que chegou fica salvo.
+The compiler is being updated on the server. Press Continue later.	O compilador está sendo atualizado no servidor. Toque em Continuar mais tarde.
+The build tools did not arrive in one piece. Press Continue to try again.	As ferramentas não chegaram inteiras. Toque em Continuar para tentar de novo.
+The build did not finish. Continue tries again from this step.	A criação não terminou. Continuar tenta de novo a partir desta etapa.
+Not installed: this device can't unpack it.	Não instalado: este aparelho não consegue descompactar.
+Not installed: {0}	Não instalado: {0}
+A .zip always works: unpack it on a computer, repack it as a .zip and add that.	Um .zip sempre funciona: descompacte num computador, compacte de novo como .zip e adicione esse.
+It may not unpack here. A .zip always works.	Talvez não descompacte aqui. Um .zip sempre funciona.
+waiting	aguardando
+{0} not installed	{0} não instalado(s)
+This may not unpack here	Talvez não descompacte aqui
+{0} is waiting. Phones and tablets can't unpack every .rar or .7z file. The game tries when you press Play.	{0} está aguardando. Celulares e tablets não descompactam todo .rar ou .7z. O jogo tenta quando você toca em Jogar.

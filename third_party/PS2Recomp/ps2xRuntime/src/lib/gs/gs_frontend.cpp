@@ -1,0 +1,2643 @@
+#include "runtime/gs/gs_frontend.h"
+#include "runtime/gs/gs_draw_source.h" // [gta-recomp]
+#include "runtime/gs/gs_gpu.h"
+#include "runtime/gs/gs_cpu_backend.h"
+#include "runtime/gs/gs_hw.h"            // [gta-recomp] the upload source handed to the GS stage
+#include "runtime/ps2_render_worker.h"   // [gta-recomp] the GS stage
+#include "ps2_log.h"
+#include "runtime/ps2_memory.h"
+#include <atomic>
+#include <chrono>
+#include <map>
+#include <vector>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <iostream>
+#include <sstream>
+
+namespace
+{
+    static constexpr uint32_t kHostFrameWidth = 640u;
+
+    GSPrimReg decodePrimRegister(uint64_t value)
+    {
+        GSPrimReg prim{};
+        prim.type = static_cast<GSPrimType>(value & 0x7u);
+        prim.iip = ((value >> 3) & 1u) != 0u;
+        prim.tme = ((value >> 4) & 1u) != 0u;
+        prim.fge = ((value >> 5) & 1u) != 0u;
+        prim.abe = ((value >> 6) & 1u) != 0u;
+        prim.aa1 = ((value >> 7) & 1u) != 0u;
+        prim.fst = ((value >> 8) & 1u) != 0u;
+        prim.ctxt = ((value >> 9) & 1u) != 0u;
+        prim.fix = ((value >> 10) & 1u) != 0u;
+        return prim;
+    }
+
+    static inline uint64_t loadLE64(const uint8_t *p)
+    {
+        uint64_t v;
+        std::memcpy(&v, p, 8);
+        return v;
+    }
+
+    struct PackedGifPacketTag
+    {
+        uint64_t lo = 0u;
+        uint64_t hi = 0u;
+        uint32_t payloadOffset = 0u;
+        uint32_t nloop = 0u;
+        uint32_t nreg = 0u;
+        uint8_t regs[16]{};
+    };
+
+    template <typename Visitor>
+    bool visitPackedGifPacket(const uint8_t *data, uint32_t sizeBytes, Visitor &&visitor)
+    {
+        uint32_t offset = 0u;
+        while (offset + 16u <= sizeBytes)
+        {
+            PackedGifPacketTag tag{};
+            tag.lo = loadLE64(data + offset);
+            tag.hi = loadLE64(data + offset + 8u);
+
+            const uint8_t flg = static_cast<uint8_t>((tag.lo >> 58u) & 0x3u);
+            if (flg != GIF_FMT_PACKED)
+                return false;
+
+            tag.nloop = static_cast<uint32_t>(tag.lo & 0x7FFFu);
+            tag.nreg = static_cast<uint32_t>((tag.lo >> 60u) & 0xFu);
+            if (tag.nreg == 0u)
+                tag.nreg = 16u;
+
+            const uint64_t payloadBytes64 =
+                static_cast<uint64_t>(tag.nloop) * static_cast<uint64_t>(tag.nreg) * 16ull;
+            if (payloadBytes64 > 0xFFFFFFFFull)
+                return false;
+
+            offset += 16u;
+            const uint32_t payloadBytes = static_cast<uint32_t>(payloadBytes64);
+            if (payloadBytes > sizeBytes - offset)
+                return false;
+
+            tag.payloadOffset = offset;
+            for (uint32_t i = 0u; i < tag.nreg; ++i)
+                tag.regs[i] = static_cast<uint8_t>((tag.hi >> (i * 4u)) & 0xFu);
+
+            if (!visitor(tag))
+                return false;
+
+            offset += payloadBytes;
+        }
+
+        return offset == sizeBytes;
+    }
+
+    bool validatePackedGifPacket(const uint8_t *data, uint32_t sizeBytes)
+    {
+        return visitPackedGifPacket(data, sizeBytes, [](const PackedGifPacketTag &)
+                                    { return true; });
+    }
+
+    std::atomic<uint32_t> s_debugGifPacketCount{0};
+    std::atomic<uint32_t> s_debugGsRegisterCount{0};
+    std::atomic<uint32_t> s_debugGsPackedVertexCount{0};
+    std::atomic<uint32_t> s_debugGsVertexKickCount{0};
+    std::atomic<uint32_t> s_debugCopyRegCount{0};
+    std::atomic<uint32_t> s_debugTexaWriteCount{0};
+    std::atomic<uint32_t> s_debugCvFontUploadCount{0};
+    std::atomic<uint32_t> s_debugLocalCopyCount{0};
+}
+
+
+GS::GS()
+    : m_backend(std::make_unique<GSCpuBackend>())
+{
+    reset();
+}
+
+namespace
+{
+    thread_local uint8_t g_currentGifPath = 3u; // [gta-recomp]
+
+    // GS::uploadImageNative as the GIF traffic the GS would have seen: the transfer registers, then an IMAGE packet.
+    void gpuUploadImage(GSGpuRenderer &gpu, uint64_t bitbltbuf, uint64_t trxpos, uint64_t trxreg, uint64_t trxdir,
+                        const uint8_t *data, uint32_t sizeBytes)
+    {
+        gpu.reg(GS_REG_BITBLTBUF, bitbltbuf);
+        gpu.reg(GS_REG_TRXPOS, trxpos);
+        gpu.reg(GS_REG_TRXREG, trxreg);
+        gpu.reg(GS_REG_TRXDIR, trxdir);
+        const uint32_t qwords = sizeBytes / 16u;
+        uint32_t done = 0u;
+        thread_local std::vector<uint8_t> packet;
+        while (done < qwords)
+        {
+            const uint32_t n = std::min<uint32_t>(qwords - done, 0x7FFFu);
+            packet.resize(16u + size_t(n) * 16u);
+            const uint64_t tagLo = uint64_t(n) | (uint64_t(done + n == qwords) << 15u) | (2ull << 58u);
+            const uint64_t tagHi = 0u;
+            std::memcpy(packet.data(), &tagLo, 8);
+            std::memcpy(packet.data() + 8, &tagHi, 8);
+            std::memcpy(packet.data() + 16, data + size_t(done) * 16u, size_t(n) * 16u);
+            gpu.gif(3u, packet.data(), static_cast<uint32_t>(packet.size()));
+            done += n;
+        }
+    }
+}
+
+void gsSetCurrentGifPath(uint8_t path)
+{
+    g_currentGifPath = path;
+}
+
+namespace
+{
+    thread_local uint32_t g_path1Producer = 0u; // [gta-recomp] runtime/gs/gs_draw_source.h
+}
+
+void gsSetPath1Producer(uint32_t vu1StartPc, bool native)
+{
+    g_path1Producer = ((vu1StartPc & 0xFFFFu) << 16) | (native ? 4u : 0u);
+}
+
+namespace
+{
+    std::atomic<uint64_t> g_zbufNow[2] = {{~0ull}, {~0ull}}; // [sa] SEETHRU2: ZBUF_1 / ZBUF_2 as last written (gsZbufReport)
+    std::atomic<uint64_t> g_zbuf2Prev{~0ull}, g_zbuf2Changes{0};
+    std::atomic<uint32_t> g_zbuf2LastSrc{0};
+}
+
+std::string gsZbufReport() // [sa] SEETHRU2
+{
+    auto one = [](uint64_t v) {
+        if (v == ~0ull)
+            return std::string("unset");
+        char b[64];
+        std::snprintf(b, sizeof(b), "zbp %u psm %x zmsk %u", unsigned(v & 0x1FF), unsigned(((v >> 24) & 0xF) | 0x30), unsigned((v >> 32) & 1));
+        return std::string(b);
+    };
+    const uint32_t src = g_zbuf2LastSrc.load(std::memory_order_relaxed);
+    char tail[96];
+    std::snprintf(tail, sizeof(tail), "; ZBUF_2 changes %llu, last by path %u prog %04x%s",
+                  (unsigned long long)g_zbuf2Changes.load(std::memory_order_relaxed), gsDrawSourcePath(src), gsDrawSourceProgram(src),
+                  gsDrawSourceNative(src) ? " (native)" : "");
+    return "zbuf: ZBUF_1 " + one(g_zbufNow[0].load(std::memory_order_relaxed)) + "; ZBUF_2 " + one(g_zbufNow[1].load(std::memory_order_relaxed)) + tail;
+}
+
+uint32_t gsCurrentDrawSource()
+{
+    const uint32_t path = g_currentGifPath & 3u;
+    return path == 1u ? (path | g_path1Producer) : path;
+}
+
+namespace
+{
+    // [gta-recomp] The GS stage (runtime/ps2_render_worker.h): GS calls the render worker makes run on the stage's thread,
+    // in order, with their data copied and the worker's thread-locals (GIF path, PATH1 producer, upload source) as they
+    // were. What the worker needs back is answered here: submitPackedKick's fallback runs on the stage, submitNative's
+    // refusal is the backend's AcceptsNative.
+    enum GsStageCommand : uint32_t
+    {
+        kGsGif = 1,
+        kGsPackedKick = 2,
+        kGsNative = 3,
+        kGsRegister = 4,
+        kGsImage = 5, // [gta-recomp] an interned IMAGE payload: a = GSImageBytes * (one reference)
+        kGsMeshRelease = 6, // [sa] SA_WORLD_MESH_HINT: payload = the keys (uint64_t each), GSRasterBackend::ReleaseWorldMeshes
+        kGsKeepContext1 = 7,    // [sa] GS::keepContext1
+        kGsRestoreContext1 = 8, // [sa] GS::restoreContext1: payload = seen ALPHA_1, ZBUF_1; a = what | 0x100 exact
+    };
+    std::atomic<uint64_t> g_ctx1Restores{0}, g_ctx1StaleAlpha{0}, g_ctx1StaleZbuf{0}, g_ctx1TexRestores{0}, g_ctx1TexChanged{0}; // [sa] GS::context1Stats
+    std::atomic<uint64_t> g_ctx1KeptNoZTest{0}; // [sa] WHEELZ: exact TEST_1 restores whose kept value had no hiding depth test
+    std::atomic<uint64_t> g_ctx1KeptNoZWrite{0}; // [sa] DOORSEE: exact ZBUF_1 restores whose kept value had depth writes off
+    GS *g_stageGs = nullptr;
+
+    // [gta-recomp] The GS stage keeps the state lock across a run of records (at most gsHoldRecords; dropped when the ring
+    // is empty and before a work item - setGsPauseHandler - so nothing that waits on the stage waits on the lock too):
+    // LCS sends ~50k records a frame, each one GS call taking and dropping the lock - ~8% of the GS stage in Fort
+    // Staunton in SRW lock acquire / release. The calls inside take it recursively (an owner check, no atomic). Other
+    // threads wait at most one run. PS2X_GS_HOLD=<n> records per run (default 32); 0 or 1: per record, as before.
+    uint32_t gsHoldRecords()
+    {
+        static const uint32_t n = [] {
+            const char *e = std::getenv("PS2X_GS_HOLD");
+            return e && *e ? static_cast<uint32_t>(std::strtoul(e, nullptr, 10)) : 32u;
+        }();
+        return n;
+    }
+    bool g_stageHeld = false;    // the GS stage thread only
+    uint32_t g_stageHeldRun = 0; // records in the current run
+
+    void gsStagePause()
+    {
+        if (g_stageHeld)
+        {
+            g_stageHeld = false;
+            g_stageGs->unlockStateForStage();
+        }
+    }
+
+    void gsStageHandler(const ps2_render_worker::GsCommand &c, const uint8_t *payload)
+    {
+        g_currentGifPath = static_cast<uint8_t>(c.gifPath);
+        g_path1Producer = c.producer;
+        if (c.uploadBytes)
+            gsHwSetUploadSource(c.uploadAddress, c.uploadBytes);
+        GS &gs = *g_stageGs;
+        if (gsHoldRecords() > 1u)
+        {
+            if (!g_stageHeld)
+            {
+                gs.lockStateForStage();
+                g_stageHeld = true;
+                g_stageHeldRun = 0;
+            }
+            else if (++g_stageHeldRun >= gsHoldRecords())
+            {
+                gs.unlockStateForStage(); // a turn for anyone waiting
+                gs.lockStateForStage();
+                g_stageHeldRun = 0;
+            }
+        }
+        switch (c.type)
+        {
+        case kGsGif:
+            gs.processGIFPacket(payload, c.bytes);
+            break;
+        case kGsPackedKick:
+            if (!gs.submitPackedKick(payload, c.bytes))
+                gs.processGIFPacket(payload, c.bytes);
+            break;
+        case kGsNative:
+        {
+            GSNativeDraw draw;
+            std::memcpy(&draw, payload, sizeof(draw));
+            draw.vertices = c.a ? payload + sizeof(GSNativeDraw) : nullptr;
+            gs.submitNative(c.b, draw);
+            break;
+        }
+        case kGsRegister:
+            gs.writeRegister(static_cast<uint8_t>(c.a), c.b);
+            break;
+        case kGsMeshRelease:
+            gs.releaseWorldMeshes(reinterpret_cast<const uint64_t *>(payload), c.bytes / sizeof(uint64_t));
+            break;
+        case kGsKeepContext1: // [sa]
+            gs.keepContext1();
+            break;
+        case kGsRestoreContext1: // [sa]
+        {
+            uint64_t seen[2] = {};
+            if (c.bytes >= sizeof(seen))
+                std::memcpy(seen, payload, sizeof(seen));
+            gs.restoreContext1(seen[0], seen[1], static_cast<uint32_t>(c.a & 0xFFu), (c.a & 0x100u) != 0);
+            break;
+        }
+        case kGsImage:
+            gs.processImageShared(reinterpret_cast<GSImageBytes *>(static_cast<uintptr_t>(c.a)));
+            break;
+        default:
+            break;
+        }
+    }
+
+    // On the worker: the command and its data to the GS stage. false: too large for the queue (the stage has been
+    // drained - the caller does the work itself).
+    bool toGsStage(uint32_t type, const void *data, uint32_t bytes, uint64_t a, uint64_t b, const void *extra = nullptr,
+                   uint32_t extraBytes = 0u)
+    {
+        ps2_render_worker::GsCommand c;
+        c.type = type;
+        c.bytes = bytes + extraBytes;
+        c.a = a;
+        c.b = b;
+        c.gifPath = g_currentGifPath;
+        c.producer = g_path1Producer;
+        gsHwTakeUploadSource(c.uploadAddress, c.uploadBytes);
+        uint8_t *p = ps2_render_worker::gsReserve(c);
+        if (!p)
+        {
+            if (c.uploadBytes)
+                gsHwSetUploadSource(c.uploadAddress, c.uploadBytes);
+            return false;
+        }
+        if (bytes)
+            std::memcpy(p, data, bytes);
+        if (extraBytes)
+            std::memcpy(p + bytes, extra, extraBytes);
+        ps2_render_worker::gsSend();
+        return true;
+    }
+}
+
+void gsSubmitImageShared(GSImageBytes *image)
+{
+    if (g_stageGs)
+        g_stageGs->submitImageShared(image);
+    else
+        image->release();
+}
+
+void GS::submitImageShared(GSImageBytes *image)
+{
+    if (m_gpu) // the GPU renderer takes packets: as one (IMAGE tag, the pixels)
+    {
+        std::vector<uint8_t> packet(16u + image->bytes.size());
+        const uint64_t tag = (uint64_t(image->bytes.size() / 16u) & 0x7FFFu) | (1ull << 15) | (uint64_t(GIF_FMT_IMAGE) << 58);
+        std::memset(packet.data(), 0, 16u);
+        std::memcpy(packet.data(), &tag, sizeof(tag));
+        std::memcpy(packet.data() + 16u, image->bytes.data(), image->bytes.size());
+        image->release();
+        processGIFPacket(packet.data(), static_cast<uint32_t>(packet.size()));
+        return;
+    }
+    if (ps2_render_worker::gsStage() && toGsStage(kGsImage, nullptr, 0u, reinterpret_cast<uintptr_t>(image), 0u))
+        return;
+    processImageShared(image);
+}
+
+void GS::processImageShared(GSImageBytes *image)
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (!m_backend)
+    {
+        image->release();
+        return;
+    }
+    m_backend->UploadImageShared(image);
+}
+
+void GS::setGpuRenderer(GSGpuRenderer *gpu, bool gpuOnly)
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    m_gpu = gpu;
+    m_gpuOnly = gpu && gpuOnly;
+}
+
+void GS::init(uint8_t *vram, uint32_t vramSize, GSRegisters *privRegs)
+{
+    g_stageGs = this; // [gta-recomp] the GS stage runs its commands on this GS
+    ps2_render_worker::setGsHandler(&gsStageHandler);
+    ps2_render_worker::setGsPauseHandler(&gsStagePause); // [gta-recomp] (gsHoldRecords)
+    m_localMemoryStorage = vram;
+    m_localMemorySize = vramSize;
+    m_privRegs = privRegs;
+    if (!m_backend)
+        m_backend = std::make_unique<GSCpuBackend>();
+    m_backend->Initialize(vram, vramSize);
+    reset();
+}
+
+void GS::reset()
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (m_gpu)
+        m_gpu->reset();
+    std::memset(m_ctx, 0, sizeof(m_ctx));
+    m_prim = {};
+    m_primRegister = {};
+    m_prmodeRegister = {};
+    m_curR = 0x80;
+    m_curG = 0x80;
+    m_curB = 0x80;
+    m_curA = 0x80;
+    m_curQ = 1.0f;
+    m_curS = 0.0f;
+    m_curT = 0.0f;
+    m_curU = 0;
+    m_curV = 0;
+    m_curFog = 0;
+    m_fogR = 0;
+    m_fogG = 0;
+    m_fogB = 0;
+    m_prmodecont = true;
+    m_pabe = false;
+    m_scanmsk = 0u;
+    m_dimx = 0u;
+    m_dthe = 0u;
+    m_colclamp = 0u;
+    m_texa = {0u, false, 0u};
+    m_texclut = {0u, 0u, 0u};
+    m_bitbltbuf = {};
+    m_trxpos = {};
+    m_trxreg = {};
+    m_trxdir = 3;
+    m_vtxCount = 0;
+    m_vtxIndex = 0;
+    m_preferredDisplaySourceFrame = {};
+    m_preferredDisplayDestFbp = 0;
+    m_hasPreferredDisplaySource = false;
+    if (m_backend)
+    {
+        m_backend->Flush();
+        m_backend->Sync(GSSyncReason::Reset);
+        m_backend->Reset();
+    }
+    {
+        std::lock_guard<std::mutex> presentationLock(m_presentationMutex);
+        m_hostPresentationFrame.clear();
+        m_hostPresentationWidth = 0u;
+        m_hostPresentationHeight = 0u;
+        m_hostPresentationDisplayFbp = 0u;
+        m_hostPresentationSourceFbp = 0u;
+        m_hostPresentationUsedPreferred = false;
+        m_hasHostPresentationFrame = false;
+    }
+
+    m_debugHistoryWrite = 0;
+    m_debugHistoryCount = 0;
+    m_debugNextSeq = 1;
+    m_debugFrameIndex = 0;
+    m_debugLastVsyncTick = UINT64_MAX;
+
+    for (int i = 0; i < 2; ++i)
+    {
+        m_ctx[i].frame.fbw = 10;
+        m_ctx[i].scissor = {0, 639, 0, 447};
+        m_ctx[i].xyoffset = {0, 0};
+    }
+}
+
+GSContext &GS::activeContext()
+{
+    return m_ctx[m_prim.ctxt ? 1 : 0];
+}
+
+void GS::snapshotVRAM()
+{
+    // Presentation/debug snapshots run outside m_stateMutex so the EE can keep
+    // feeding the GS while a backend performs host-side conversion. Keep the
+    // selected backend alive and unswappable for the duration of the call.
+    std::lock_guard<std::mutex> backendLock(m_backendLifetimeMutex);
+    if (!m_backend)
+        return;
+    std::vector<uint8_t> snapshot;
+    m_backend->Sync(GSSyncReason::DebugReadback);
+    m_backend->SnapshotVram(snapshot);
+    std::lock_guard<std::mutex> lock(m_snapshotMutex);
+    m_displaySnapshot.swap(snapshot);
+}
+
+const uint8_t *GS::lockDisplaySnapshot(uint32_t &outSize)
+{
+    m_snapshotMutex.lock();
+    if (m_displaySnapshot.empty())
+    {
+        outSize = 0;
+        return nullptr;
+    }
+
+    outSize = static_cast<uint32_t>(m_displaySnapshot.size());
+    return m_displaySnapshot.data();
+}
+
+GSDebugSnapshot GS::getDebugSnapshot() const
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+
+    GSDebugSnapshot snapshot{};
+    snapshot.ctx[0] = m_ctx[0];
+    snapshot.ctx[1] = m_ctx[1];
+    snapshot.prim = m_prim;
+    snapshot.texa = m_texa;
+    snapshot.texclut = m_texclut;
+    snapshot.scanmsk = m_scanmsk;
+    snapshot.dimx = m_dimx;
+    snapshot.dthe = m_dthe;
+    snapshot.colclamp = m_colclamp;
+    snapshot.bitbltbuf = m_bitbltbuf;
+    snapshot.trxpos = m_trxpos;
+    snapshot.trxreg = m_trxreg;
+    const GSTransferSnapshot transfer = m_backend ? m_backend->GetTransferSnapshot() : GSTransferSnapshot{};
+    snapshot.trxdir = transfer.direction;
+    snapshot.transferX = transfer.x;
+    snapshot.transferY = transfer.y;
+    snapshot.transferTotalPixels = transfer.totalPixels;
+    snapshot.transferCopiedPixels = transfer.copiedPixels;
+    snapshot.lastDisplayBaseBytes = m_lastDisplayBaseBytes;
+    snapshot.preferredDisplaySourceFrame = m_preferredDisplaySourceFrame;
+    snapshot.preferredDisplayDestFbp = m_preferredDisplayDestFbp;
+    snapshot.hasPreferredDisplaySource = m_hasPreferredDisplaySource;
+    {
+        std::lock_guard<std::mutex> presentationLock(m_presentationMutex);
+        snapshot.hostPresentationWidth = m_hostPresentationWidth;
+        snapshot.hostPresentationHeight = m_hostPresentationHeight;
+        snapshot.hostPresentationDisplayFbp = m_hostPresentationDisplayFbp;
+        snapshot.hostPresentationSourceFbp = m_hostPresentationSourceFbp;
+        snapshot.hostPresentationUsedPreferred = m_hostPresentationUsedPreferred;
+        snapshot.hasHostPresentationFrame = m_hasHostPresentationFrame;
+    }
+    snapshot.localToHostPendingBytes = transfer.localToHostPendingBytes;
+    return snapshot;
+}
+
+std::vector<GSDebugHistoryEntry> GS::getDebugHistory() const
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+
+    std::vector<GSDebugHistoryEntry> out;
+    out.reserve(m_debugHistoryCount);
+    const size_t first = (m_debugHistoryWrite + kDebugHistoryCapacity - m_debugHistoryCount) % kDebugHistoryCapacity;
+    for (size_t i = 0; i < m_debugHistoryCount; ++i)
+    {
+        out.push_back(m_debugHistory[(first + i) % kDebugHistoryCapacity]);
+    }
+    return out;
+}
+
+void GS::clearDebugHistory()
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    m_debugHistoryWrite = 0;
+    m_debugHistoryCount = 0;
+    m_debugNextSeq = 1;
+    m_debugFrameIndex = 0;
+    m_debugLastVsyncTick = UINT64_MAX;
+}
+
+bool GS::isDebugHistoryPaused() const
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    return m_debugHistoryPaused;
+}
+
+void GS::setDebugHistoryPaused(bool paused)
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    m_debugHistoryPaused = paused;
+}
+
+GSDebugHistoryEntry GS::makeDebugEventUnlocked(GSDebugEventKind kind) const
+{
+    GSDebugHistoryEntry entry{};
+    entry.kind = kind;
+    entry.prim = m_prim;
+    const uint32_t ci = m_prim.ctxt ? 1u : 0u;
+    entry.frame = m_ctx[ci].frame;
+    entry.zbuf = m_ctx[ci].zbuf;
+    entry.tex0 = m_ctx[ci].tex0;
+    entry.scissor = m_ctx[ci].scissor;
+    entry.test = m_ctx[ci].test;
+    entry.alpha = m_ctx[ci].alpha;
+    entry.bitbltbuf = m_bitbltbuf;
+    entry.trxpos = m_trxpos;
+    entry.trxreg = m_trxreg;
+    const GSTransferSnapshot transfer = m_backend ? m_backend->GetTransferSnapshot() : GSTransferSnapshot{};
+    entry.trxdir = transfer.direction;
+    entry.transferPixels = transfer.totalPixels;
+    return entry;
+}
+
+void GS::recordDebugEventUnlocked(GSDebugHistoryEntry entry)
+{
+    if (m_debugHistoryPaused)
+    {
+        return;
+    }
+
+    const uint64_t tick = m_privRegs ? m_privRegs->vsyncTick.load(std::memory_order_acquire) : 0u;
+    if (m_debugLastVsyncTick == UINT64_MAX)
+    {
+        m_debugLastVsyncTick = tick;
+    }
+    else if (tick != m_debugLastVsyncTick)
+    {
+        ++m_debugFrameIndex;
+        m_debugLastVsyncTick = tick;
+    }
+
+    entry.seq = m_debugNextSeq++;
+    entry.vsyncTick = tick;
+    entry.frameIndex = m_debugFrameIndex;
+
+    m_debugHistory[m_debugHistoryWrite] = entry;
+    m_debugHistoryWrite = (m_debugHistoryWrite + 1u) % kDebugHistoryCapacity;
+    if (m_debugHistoryCount < kDebugHistoryCapacity)
+    {
+        ++m_debugHistoryCount;
+    }
+}
+
+void GS::recordGifTagDebugEventUnlocked(uint32_t sizeBytes, uint32_t nloop, uint8_t flg, uint32_t nreg)
+{
+    if (m_debugHistoryPaused)
+    {
+        return;
+    }
+
+    GSDebugHistoryEntry entry = makeDebugEventUnlocked(GSDebugEventKind::GifTag);
+    entry.gifSizeBytes = sizeBytes;
+    entry.gifNloop = nloop;
+    entry.gifFlg = flg;
+    entry.gifNreg = static_cast<uint8_t>(std::min<uint32_t>(nreg, 16u));
+    recordDebugEventUnlocked(entry);
+}
+
+void GS::recordRegisterDebugEventUnlocked(uint8_t regAddr, uint64_t value)
+{
+    if (m_debugHistoryPaused)
+    {
+        return;
+    }
+
+    switch (regAddr)
+    {
+    case GS_REG_PRIM:
+    case GS_REG_TEX0_1:
+    case GS_REG_TEX0_2:
+    case GS_REG_TEX2_1:
+    case GS_REG_TEX2_2:
+    case GS_REG_TEXA:
+    case GS_REG_TEXCLUT:
+    case GS_REG_FRAME_1:
+    case GS_REG_FRAME_2:
+    case GS_REG_ZBUF_1:
+    case GS_REG_ZBUF_2:
+    case GS_REG_ALPHA_1:
+    case GS_REG_ALPHA_2:
+    case GS_REG_TEST_1:
+    case GS_REG_TEST_2:
+    case GS_REG_SCISSOR_1:
+    case GS_REG_SCISSOR_2:
+    case GS_REG_XYOFFSET_1:
+    case GS_REG_XYOFFSET_2:
+    case GS_REG_BITBLTBUF:
+    case GS_REG_TRXPOS:
+    case GS_REG_TRXREG:
+    case GS_REG_TRXDIR:
+        break;
+    default:
+        return;
+    }
+
+    GSDebugHistoryEntry entry = makeDebugEventUnlocked(GSDebugEventKind::Register);
+    entry.reg = regAddr;
+    entry.regValue = value;
+    recordDebugEventUnlocked(entry);
+}
+
+void GS::recordDrawDebugEventUnlocked(int vertexCount)
+{
+    if (m_debugHistoryPaused)
+    {
+        return;
+    }
+
+    if (vertexCount <= 0)
+    {
+        return;
+    }
+
+    GSDebugHistoryEntry entry = makeDebugEventUnlocked(GSDebugEventKind::Draw);
+    entry.vertexCount = static_cast<uint32_t>(vertexCount);
+
+    const int count = std::min(vertexCount, kMaxVerts);
+    entry.xMin = entry.xMax = m_vtxQueue[0].x;
+    entry.yMin = entry.yMax = m_vtxQueue[0].y;
+    entry.zMin = entry.zMax = m_vtxQueue[0].z;
+    entry.aMin = entry.aMax = m_vtxQueue[0].a;
+
+    for (int i = 1; i < count; ++i)
+    {
+        const GSVertex &v = m_vtxQueue[i];
+        entry.xMin = std::min(entry.xMin, v.x);
+        entry.xMax = std::max(entry.xMax, v.x);
+        entry.yMin = std::min(entry.yMin, v.y);
+        entry.yMax = std::max(entry.yMax, v.y);
+        entry.zMin = std::min(entry.zMin, v.z);
+        entry.zMax = std::max(entry.zMax, v.z);
+        entry.aMin = std::min(entry.aMin, v.a);
+        entry.aMax = std::max(entry.aMax, v.a);
+    }
+
+    recordDebugEventUnlocked(entry);
+}
+
+void GS::recordTransferDebugEventUnlocked()
+{
+    if (m_debugHistoryPaused)
+    {
+        return;
+    }
+
+    GSDebugHistoryEntry entry = makeDebugEventUnlocked(GSDebugEventKind::Transfer);
+    entry.transferPixels = m_backend ? m_backend->GetTransferSnapshot().totalPixels : 0u;
+    recordDebugEventUnlocked(entry);
+}
+
+void GS::recordPresentDebugEventUnlocked(uint32_t displayFbp, uint32_t sourceFbp, uint32_t width, uint32_t height, bool usedPreferred)
+{
+    if (m_debugHistoryPaused)
+    {
+        return;
+    }
+
+    GSDebugHistoryEntry entry = makeDebugEventUnlocked(GSDebugEventKind::Present);
+    entry.displayFbp = displayFbp;
+    entry.sourceFbp = sourceFbp;
+    entry.width = width;
+    entry.height = height;
+    entry.usedPreferred = usedPreferred;
+    recordDebugEventUnlocked(entry);
+}
+
+bool GS::getPreferredDisplaySource(GSFrameReg &outSource, uint32_t &outDestFbp) const
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (!m_hasPreferredDisplaySource)
+    {
+        outSource = {};
+        outDestFbp = 0u;
+        return false;
+    }
+
+    outSource = m_preferredDisplaySourceFrame;
+    outDestFbp = m_preferredDisplayDestFbp;
+    return true;
+}
+
+void GS::unlockDisplaySnapshot()
+{
+    m_snapshotMutex.unlock();
+}
+
+uint32_t GS::getLastDisplayBaseBytes() const
+{
+    return m_lastDisplayBaseBytes;
+}
+
+void GS::refreshDisplaySnapshot()
+{
+    snapshotVRAM();
+}
+
+GSPresentationRequest GS::buildPresentationRequestUnlocked() const
+{
+    GSPresentationRequest request{};
+    if (!m_privRegs)
+        return request;
+    request.pmode = m_privRegs->pmode;
+    request.smode2 = m_privRegs->smode2;
+    request.dispfb1 = m_privRegs->dispfb1;
+    request.display1 = m_privRegs->display1;
+    request.dispfb2 = m_privRegs->dispfb2;
+    request.display2 = m_privRegs->display2;
+    request.bgcolor = m_privRegs->bgcolor;
+    request.vsyncTick = m_privRegs->vsyncTick.load(std::memory_order_acquire);
+    request.contextFrames[0] = m_ctx[0].frame;
+    request.contextFrames[1] = m_ctx[1].frame;
+    request.preferredSource = m_preferredDisplaySourceFrame;
+    request.preferredDestFbp = m_preferredDisplayDestFbp;
+    request.hasPreferredSource = m_hasPreferredDisplaySource;
+    return request;
+}
+
+void GS::latchHostPresentationFrame()
+{
+    GSPresentationRequest request{};
+    {
+        std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+        if (!m_backend || !m_privRegs)
+        {
+            std::lock_guard<std::mutex> presentationLock(m_presentationMutex);
+            m_hostPresentationFrame.clear();
+            m_hasHostPresentationFrame = false;
+            m_hostPresentationWidth = m_hostPresentationHeight = 0u;
+            return;
+        }
+        request = buildPresentationRequestUnlocked();
+    }
+
+    PresentationFrame frame{};
+    {
+        std::lock_guard<std::mutex> backendLock(m_backendLifetimeMutex);
+        if (m_backend)
+        {
+            m_backend->Flush();
+            m_backend->Sync(GSSyncReason::Presentation);
+            frame = m_backend->Present(request);
+        }
+    }
+
+    const bool hasFrame = static_cast<bool>(frame);
+    const uint32_t displayFbp = frame.displayFbp;
+    const uint32_t sourceFbp = frame.sourceFbp;
+    const uint32_t width = frame.width;
+    const uint32_t height = frame.height;
+    const bool usedPreferred = frame.usedPreferred;
+    {
+        std::lock_guard<std::mutex> presentationLock(m_presentationMutex);
+        m_hostPresentationFrame = std::move(frame.pixels);
+        m_hostPresentationWidth = width;
+        m_hostPresentationHeight = height;
+        m_hostPresentationDisplayFbp = displayFbp;
+        m_hostPresentationSourceFbp = sourceFbp;
+        m_hostPresentationUsedPreferred = usedPreferred;
+        m_hasHostPresentationFrame = hasFrame;
+    }
+
+    if (hasFrame)
+    {
+        std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+        recordPresentDebugEventUnlocked(displayFbp, sourceFbp, width, height, usedPreferred);
+    }
+}
+
+bool GS::copyLatchedHostPresentationFrame(std::vector<uint8_t> &outPixels,
+                                          uint32_t &outWidth,
+                                          uint32_t &outHeight,
+                                          uint32_t *outDisplayFbp,
+                                          uint32_t *outSourceFbp,
+                                          bool *outUsedPreferred) const
+{
+    std::lock_guard<std::mutex> lock(m_presentationMutex);
+    if (!m_hasHostPresentationFrame || m_hostPresentationFrame.empty())
+    {
+        outPixels.clear();
+        outWidth = 0u;
+        outHeight = 0u;
+        if (outDisplayFbp)
+            *outDisplayFbp = 0u;
+        if (outSourceFbp)
+            *outSourceFbp = 0u;
+        if (outUsedPreferred)
+            *outUsedPreferred = false;
+        return false;
+    }
+
+    outWidth = m_hostPresentationWidth;
+    outHeight = m_hostPresentationHeight;
+    if (outDisplayFbp)
+        *outDisplayFbp = m_hostPresentationDisplayFbp;
+    if (outSourceFbp)
+        *outSourceFbp = m_hostPresentationSourceFbp;
+    if (outUsedPreferred)
+        *outUsedPreferred = m_hostPresentationUsedPreferred;
+
+    const size_t packedRowBytes = static_cast<size_t>(outWidth) * 4u;
+    outPixels.resize(packedRowBytes * static_cast<size_t>(outHeight));
+    if (outWidth != 0u && outHeight != 0u)
+    {
+        const size_t sourceRowBytes = static_cast<size_t>(kHostFrameWidth) * 4u;
+        for (uint32_t y = 0; y < outHeight; ++y)
+        {
+            const size_t srcOffset = static_cast<size_t>(y) * sourceRowBytes;
+            const size_t dstOffset = static_cast<size_t>(y) * packedRowBytes;
+            if (srcOffset + packedRowBytes > m_hostPresentationFrame.size() ||
+                dstOffset + packedRowBytes > outPixels.size())
+            {
+                outPixels.clear();
+                outWidth = 0u;
+                outHeight = 0u;
+                if (outDisplayFbp)
+                    *outDisplayFbp = 0u;
+                if (outSourceFbp)
+                    *outSourceFbp = 0u;
+                if (outUsedPreferred)
+                    *outUsedPreferred = false;
+                return false;
+            }
+
+            std::memcpy(outPixels.data() + dstOffset,
+                        m_hostPresentationFrame.data() + srcOffset,
+                        packedRowBytes);
+        }
+    }
+    return true;
+}
+
+// [gta-recomp] PS2X_HW_FRONT_DRAW_LOG=<n>: the first n draws the front end makes from GS primitives, with the GIF packet
+// they came from (path, tags, registers) - to find what still takes the register-by-register way
+std::atomic<int> g_saTexLogRearm{0}; // [sa] diagnostics (PS2X_HW_FRONT_TEX_LOG)
+SaVu1Snapshot g_saVu1Snap;
+namespace
+{
+    thread_local const uint8_t *t_frontPacket = nullptr;
+    thread_local uint32_t t_frontPacketBytes = 0;
+}
+
+void GS::processGIFPacket(const uint8_t *data, uint32_t sizeBytes)
+{
+    if (ps2_render_worker::gsStage() && data && sizeBytes >= 16u && toGsStage(kGsGif, data, sizeBytes, 0u, 0u)) // [gta-recomp]
+        return;
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (!data || sizeBytes < 16 || !m_backend)
+        return;
+    if (m_gpu)
+    {
+        m_gpu->gif(g_currentGifPath, data, sizeBytes & ~15u);
+        if (m_gpuOnly)
+            return;
+    }
+
+    if (tryProcessNativeImageUploadPacket(data, sizeBytes))
+        return;
+
+    // [gta-recomp] PATH2 Im2D packets (one PACKED ST / RGBAQ / XYZ2 tag: every PATH2 packet VCS draws with) recorded whole,
+    // without the vertex-by-vertex front end, as the C++ reproductions' packets are (NATIVE_RENDERER.md "Packed draws").
+    // PS2X_HW_PATH2_PACKED=0: through the front end.
+    static const bool path2Packed = [] {
+        const char *e = std::getenv("PS2X_HW_PATH2_PACKED");
+        return !(e && e[0] == '0');
+    }();
+    if (path2Packed && (g_currentGifPath & 3u) == 2u && submitPackedKick(data, sizeBytes))
+        return;
+
+    PS2_IF_AGRESSIVE_LOGS({
+        const uint32_t packetIndex = s_debugGifPacketCount.fetch_add(1, std::memory_order_relaxed);
+        if (packetIndex < 48u)
+        {
+            const uint64_t tagLo = loadLE64(data);
+            const uint32_t nloop = static_cast<uint32_t>(tagLo & 0x7FFFu);
+            const uint8_t flg = static_cast<uint8_t>((tagLo >> 58) & 0x3u);
+            uint32_t nreg = static_cast<uint32_t>((tagLo >> 60) & 0xFu);
+            if (nreg == 0u)
+                nreg = 16u;
+            RUNTIME_LOG("[gs:gif] idx=" << packetIndex
+                                        << " size=" << sizeBytes
+                                        << " nloop=" << nloop
+                                        << " flg=" << static_cast<uint32_t>(flg)
+                                        << " nreg=" << nreg
+                                        << " ctx0fbp=" << m_ctx[0].frame.fbp
+                                        << " ctx1fbp=" << m_ctx[1].frame.fbp
+                                        << std::endl);
+        }
+    });
+
+    t_frontPacket = data;
+    t_frontPacketBytes = sizeBytes;
+    struct ClearPacket
+    {
+        ~ClearPacket() { t_frontPacket = nullptr; }
+    } clearPacket;
+    uint32_t offset = 0;
+    while (offset + 16 <= sizeBytes)
+    {
+        uint64_t tagLo = loadLE64(data + offset);
+        uint64_t tagHi = loadLE64(data + offset + 8);
+        offset += 16;
+
+        m_curQ = 1.0f;
+
+        uint32_t nloop = static_cast<uint32_t>(tagLo & 0x7FFF);
+        uint8_t flg = static_cast<uint8_t>((tagLo >> 58) & 0x3);
+        uint32_t nreg = static_cast<uint32_t>((tagLo >> 60) & 0xF);
+        if (nreg == 0)
+            nreg = 16;
+
+        recordGifTagDebugEventUnlocked(sizeBytes, nloop, flg, nreg);
+
+        bool pre = ((tagLo >> 46) & 1) != 0;
+        if (pre)
+        {
+            writeRegisterUnlocked(GS_REG_PRIM, (tagLo >> 47) & 0x7FF);
+        }
+
+        uint8_t regs[16];
+        for (uint32_t i = 0; i < nreg; ++i)
+            regs[i] = static_cast<uint8_t>((tagHi >> (i * 4)) & 0xF);
+
+        if (flg == GIF_FMT_PACKED)
+        {
+            for (uint32_t loop = 0; loop < nloop; ++loop)
+            {
+                for (uint32_t r = 0; r < nreg; ++r)
+                {
+                    if (offset + 16 > sizeBytes)
+                        return;
+                    uint64_t lo = loadLE64(data + offset);
+                    uint64_t hi = loadLE64(data + offset + 8);
+                    offset += 16;
+                    writeRegisterPacked(regs[r], lo, hi);
+                }
+            }
+        }
+        else if (flg == GIF_FMT_REGLIST)
+        {
+            for (uint32_t loop = 0; loop < nloop; ++loop)
+            {
+                for (uint32_t r = 0; r < nreg; ++r)
+                {
+                    if (offset + 8 > sizeBytes)
+                        return;
+                    writeRegisterUnlocked(regs[r], loadLE64(data + offset));
+                    offset += 8;
+                }
+            }
+            if ((nloop * nreg) & 1)
+                offset += 8;
+        }
+        else if (flg == GIF_FMT_IMAGE)
+        {
+            uint32_t imageBytes = nloop * 16;
+            if (offset + imageBytes > sizeBytes)
+                imageBytes = sizeBytes - offset;
+            processImageData(data + offset, imageBytes);
+            offset += imageBytes;
+        }
+    }
+}
+
+bool GS::processNativePackedGIFPacket(const uint8_t *data, uint32_t sizeBytes)
+{
+    if (ps2_render_worker::gsStage()) // [gta-recomp] in order with the GS stage
+        ps2_render_worker::gsDrain();
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (!data || sizeBytes < 16u || !m_backend)
+        return false;
+    if (m_gpuOnly)
+    {
+        m_gpu->gif(g_currentGifPath, data, sizeBytes & ~15u);
+        return true;
+    }
+
+    if (!validatePackedGifPacket(data, sizeBytes))
+        return false;
+
+    const bool processed = visitPackedGifPacket(data, sizeBytes, [&](const PackedGifPacketTag &tag)
+                                                {
+        m_curQ = 1.0f;
+
+        recordGifTagDebugEventUnlocked(sizeBytes, tag.nloop, GIF_FMT_PACKED, tag.nreg);
+
+        const bool pre = ((tag.lo >> 46u) & 1u) != 0u;
+        if (pre)
+            writeRegisterUnlocked(GS_REG_PRIM, (tag.lo >> 47u) & 0x7FFu);
+
+        uint32_t offset = tag.payloadOffset;
+        for (uint32_t loop = 0u; loop < tag.nloop; ++loop)
+        {
+            for (uint32_t r = 0u; r < tag.nreg; ++r)
+            {
+                const uint64_t lo = loadLE64(data + offset);
+                const uint64_t hi = loadLE64(data + offset + 8u);
+                offset += 16u;
+                writeRegisterPacked(tag.regs[r], lo, hi);
+            }
+        }
+
+        return true; });
+
+    if (!processed)
+        return false;
+
+    ++m_nativePackedGIFPacketCount;
+    return true;
+}
+
+bool GS::submitPackedKick(const uint8_t *data, uint32_t sizeBytes) // [gta-recomp]
+{
+    if (ps2_render_worker::gsStage() && data && toGsStage(kGsPackedKick, data, sizeBytes, 0u, 0u)) // the fallback runs on
+        return true;                                                                            // the GS stage
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (!data || sizeBytes < 16u || !m_backend || m_gpu)
+        return false;
+    const uint64_t tagLo = loadLE64(data), tagHi = loadLE64(data + 8);
+    const uint32_t nloop = static_cast<uint32_t>(tagLo & 0x7FFFu);
+    const uint8_t flg = static_cast<uint8_t>((tagLo >> 58) & 0x3u);
+    const uint32_t nreg = static_cast<uint32_t>((tagLo >> 60) & 0xFu);
+    const bool pre = ((tagLo >> 46) & 1u) != 0u;
+    const uint32_t regs = static_cast<uint32_t>(tagHi & 0xFFFu);
+    thread_local std::vector<GSVertex> vertices;
+    thread_local std::vector<uint8_t> kicks;
+    vertices.clear();
+    kicks.clear();
+    bool continued = false; // an A+D run with no PRIM of its own: the current PRIM, the queue's vertices first
+    static const bool imLines = [] { // PS2X_HW_PATH2_LINES=0: Im2D's lines through the front end
+        const char *e = std::getenv("PS2X_HW_PATH2_LINES");
+        return !(e && e[0] == '0');
+    }();
+    static const bool continuedOn = [] {
+        const char *e = std::getenv("PS2X_HW_PATH2_CONTINUED");
+        return !(e && e[0] == '0');
+    }();
+    auto continuedRuns = [] { return continuedOn; };
+    auto isVertexWrite = [](uint32_t reg) {
+        return reg == GS_REG_RGBAQ || reg == GS_REG_ST || reg == GS_REG_UV || reg == GS_REG_XYZ2 || reg == GS_REG_XYZ3;
+    };
+    // the A+D state writes a packet may make before its PRIM (pure register state: XYOFFSET, TEST, SCISSOR, ALPHA, FRAME,
+    // ZBUF, TEX1, CLAMP, FBA, PABE, DTHE, COLCLAMP, TEXA, FOGCOL, TEXFLUSH, PRMODECONT - not TEX0 / TEX2, whose writes
+    // may load a CLUT); PS2X_HW_PATH2_LEAD=0: none
+    static const bool leadOn = [] {
+        const char *e = std::getenv("PS2X_HW_PATH2_LEAD");
+        return !(e && e[0] == '0');
+    }();
+    auto isStateWrite = [](uint32_t reg) {
+        switch (reg)
+        {
+        case 0x08: case 0x09: case 0x14: case 0x15: case 0x18: case 0x19: case 0x1A: case 0x3B: case 0x3D: case 0x3F:
+        case 0x40: case 0x41: case 0x42: case 0x43: case 0x45: case 0x46: case 0x47: case 0x48: case 0x49: case 0x4A:
+        case 0x4B: case 0x4C: case 0x4D: case 0x4E: case 0x4F:
+            return true;
+        default:
+            return false;
+        }
+    };
+    auto leadStates = [&](const uint8_t *d, uint32_t n) {
+        uint32_t i = 0;
+        while (leadOn && i < n && isStateWrite(static_cast<uint32_t>(loadLE64(d + 24u + i * 16u) & 0xFFu)))
+            ++i;
+        return i;
+    };
+    auto verticesOnly = [&](const uint8_t *d, uint32_t n, uint32_t from) {
+        for (uint32_t i = from; i < n; ++i)
+            if (!isVertexWrite(static_cast<uint32_t>(loadLE64(d + 24u + i * 16u) & 0xFFu)))
+                return false;
+        return true;
+    };
+    float s = m_curS, t = m_curT, q = 1.0f;
+    uint8_t r = m_curR, g = m_curG, b = m_curB, a = m_curA;
+    uint16_t u = m_curU, v = m_curV;
+    uint64_t prim = 0;
+    auto isTriangles = [](uint64_t p) {
+        const uint32_t type = static_cast<uint32_t>(p & 7u);
+        return type == GS_PRIM_TRIANGLE || type == GS_PRIM_TRISTRIP || type == GS_PRIM_TRIFAN;
+    };
+    // ST (2), RGBAQ (1), XYZF2 (4) - the C++ reproductions - or XYZ2 (5) - the game's Im2D packets (PATH2, FUN_002FB690);
+    // one tag filling the packet
+    const bool xyz2 = regs == 0x512u;
+    // (2026-10-26: Im2D's line strips / lines too - the flyover draws one a frame)
+    const uint32_t tagPrimType = static_cast<uint32_t>((tagLo >> 47) & 7u);
+    if (flg == GIF_FMT_PACKED && pre && nreg == 3u && (regs == 0x412u || xyz2) && sizeBytes == 16u + nloop * 48u &&
+        (isTriangles((tagLo >> 47) & 0x7FFu) || (xyz2 && imLines && (tagPrimType == GS_PRIM_LINE || tagPrimType == GS_PRIM_LINESTRIP))))
+    {
+        prim = (tagLo >> 47) & 0x7FFu;
+        vertices.resize(nloop);
+        kicks.resize(nloop);
+        // as writeRegisterPacked does it, Q from 1.0 at the tag
+        for (uint32_t i = 0; i < nloop; ++i)
+        {
+            const uint8_t *p = data + 16u + i * 48u;
+            const uint64_t stLo = loadLE64(p), stHi = loadLE64(p + 8), cLo = loadLE64(p + 16), cHi = loadLE64(p + 24);
+            const uint64_t xLo = loadLE64(p + 32), xHi = loadLE64(p + 40);
+            const uint32_t sBits = static_cast<uint32_t>(stLo), tBits = static_cast<uint32_t>(stLo >> 32), qBits = static_cast<uint32_t>(stHi);
+            std::memcpy(&s, &sBits, 4);
+            std::memcpy(&t, &tBits, 4);
+            std::memcpy(&q, &qBits, 4);
+            if (q == 0.0f)
+                q = 1.0f;
+            r = static_cast<uint8_t>(cLo & 0xFF);
+            g = static_cast<uint8_t>((cLo >> 32) & 0xFF);
+            b = static_cast<uint8_t>(cHi & 0xFF);
+            a = static_cast<uint8_t>((cHi >> 32) & 0xFF);
+            GSVertex &vx = vertices[i];
+            vx = GSVertex{};
+            vx.x = static_cast<float>(static_cast<uint16_t>(xLo & 0xFFFF)) / 16.0f;
+            vx.y = static_cast<float>(static_cast<uint16_t>((xLo >> 32) & 0xFFFF)) / 16.0f;
+            // XYZF2: Z in bits 4..27, F in 36..43; XYZ2: a 32-bit Z, fog from the FOG register (writeRegisterPacked)
+            vx.z = xyz2 ? static_cast<float>(static_cast<uint32_t>(xHi)) : static_cast<float>(static_cast<uint32_t>((xHi >> 4) & 0xFFFFFF));
+            vx.r = r;
+            vx.g = g;
+            vx.b = b;
+            vx.a = a;
+            vx.q = q;
+            vx.s = s;
+            vx.t = t;
+            vx.u = u;
+            vx.v = v;
+            vx.fog = xyz2 ? m_curFog : static_cast<uint8_t>((xHi >> 36) & 0xFF);
+            kicks[i] = ((xHi >> 47) & 1u) ? 0u : 1u;
+        }
+    }
+    // A+D: PRIM, then vertices as register writes - RGBAQ / ST / UV, then XYZ2 (kick) or XYZ3 (no kick); the game's own
+    // full-screen effect strips (PATH2). Any other register: the front end takes the packet. FULLY_NATIVE.md 5e
+    // (2026-10-26): also a run with no PRIM of its own - the reflection map's copies into FBP 420 and the sky's self-copy
+    // send PRIM with their state in an earlier packet - drawn with the current PRIM; the vertices already in the queue
+    // (a strip / fan the earlier packet began) go first, without a kick of their own, as the front end has them.
+    else if (flg == GIF_FMT_PACKED && nreg == 1u && (regs & 0xFu) == 0xEu && nloop >= 1u && sizeBytes == 16u + nloop * 16u &&
+             // [gta-recomp] (2026-11-17) a packet of state writes only: leadStates is nloop and the PRIM read below would be
+             // 8 bytes past the packet - a crash when the packet ended at a page edge (the end of the boot cutscene, Android)
+             ((leadStates(data, nloop) < nloop && (loadLE64(data + 24u + leadStates(data, nloop) * 16u) & 0xFFu) == GS_REG_PRIM &&
+               nloop >= leadStates(data, nloop) + 2u && isTriangles(loadLE64(data + 16u + leadStates(data, nloop) * 16u) & 0x7FFu) &&
+               verticesOnly(data, nloop, leadStates(data, nloop) + 1u)) ||
+              (continuedRuns() && isVertexWrite(static_cast<uint32_t>(loadLE64(data + 24) & 0xFFu)) &&
+               isTriangles(static_cast<uint64_t>(m_prim.type)))))
+    {
+        // (2026-10-26) state writes before PRIM - the sky's copy sets XYOFFSET / TEST / SCISSOR first: the whole packet was
+        // checked above (state, PRIM, vertex writes only), so they are written now, as the front end would, and the run
+        // after PRIM is drawn packed
+        const uint32_t lead = leadStates(data, nloop);
+        const bool own = (loadLE64(data + 24u + lead * 16u) & 0xFFu) == GS_REG_PRIM;
+        uint32_t first = 1;
+        if (own)
+        {
+            for (uint32_t i = 0; i < lead; ++i)
+                writeRegisterUnlocked(static_cast<uint8_t>(loadLE64(data + 24u + i * 16u) & 0xFFu), loadLE64(data + 16u + i * 16u));
+            prim = loadLE64(data + 16u + lead * 16u) & 0x7FFu; // (Q starts at 1.0 at the tag, as for any GIFtag)
+            first = lead + 1u;
+        }
+        else
+        {
+            first = 0;
+            continued = true;
+            for (int i = 0; i < m_vtxCount && i < 3; ++i) // the queue's vertices, as the next kick would use them
+            {
+                vertices.push_back(m_vtxQueue[i]);
+                kicks.push_back(0u);
+            }
+        }
+        for (uint32_t i = first; i < nloop; ++i)
+        {
+            const uint64_t value = loadLE64(data + 16u + i * 16u);
+            const uint32_t reg = static_cast<uint32_t>(loadLE64(data + 24u + i * 16u) & 0xFFu);
+            if (reg == GS_REG_RGBAQ) // as writeRegister
+            {
+                r = static_cast<uint8_t>(value & 0xFF);
+                g = static_cast<uint8_t>((value >> 8) & 0xFF);
+                b = static_cast<uint8_t>((value >> 16) & 0xFF);
+                a = static_cast<uint8_t>((value >> 24) & 0xFF);
+                const uint32_t qBits = static_cast<uint32_t>(value >> 32);
+                std::memcpy(&q, &qBits, 4);
+                if (q == 0.0f)
+                    q = 1.0f;
+            }
+            else if (reg == GS_REG_ST)
+            {
+                const uint32_t sBits = static_cast<uint32_t>(value), tBits = static_cast<uint32_t>(value >> 32);
+                std::memcpy(&s, &sBits, 4);
+                std::memcpy(&t, &tBits, 4);
+            }
+            else if (reg == GS_REG_UV)
+            {
+                u = static_cast<uint16_t>(value & 0x3FFFu);
+                v = static_cast<uint16_t>((value >> 16) & 0x3FFFu);
+            }
+            else if (reg == GS_REG_XYZ2 || reg == GS_REG_XYZ3)
+            {
+                GSVertex vx{};
+                vx.x = static_cast<float>(value & 0xFFFF) / 16.0f;
+                vx.y = static_cast<float>((value >> 16) & 0xFFFF) / 16.0f;
+                vx.z = static_cast<double>((value >> 32) & 0xFFFFFFFF);
+                vx.r = r;
+                vx.g = g;
+                vx.b = b;
+                vx.a = a;
+                vx.q = q;
+                vx.s = s;
+                vx.t = t;
+                vx.u = u;
+                vx.v = v;
+                vx.fog = m_curFog;
+                vertices.push_back(vx);
+                kicks.push_back(reg == GS_REG_XYZ2 ? 1u : 0u);
+            }
+            else
+                return false; // nothing written yet
+        }
+        if (vertices.empty() || (continued && std::count(kicks.begin(), kicks.end(), uint8_t(1)) == 0))
+            return false; // (no draw in it: the front end)
+    }
+    else
+    {
+        // [gta-recomp] PS2X_HW_PACKED_LOG=<n>: the first n PATH2 packets the front end takes (A+D packets only when they
+        // carry a vertex), by their GIF tags
+        static const long logRefused = std::getenv("PS2X_HW_PACKED_LOG") ? std::atol(std::getenv("PS2X_HW_PACKED_LOG")) : 0;
+        static long logged = 0;
+        bool adOnly = flg == GIF_FMT_PACKED && nreg == 1u && (regs & 0xFu) == 0xEu && sizeBytes == 16u + nloop * 16u;
+        for (uint32_t i = 0; adOnly && i < nloop; ++i) // (A+D with a vertex in it is logged)
+        {
+            const uint32_t r = static_cast<uint32_t>(loadLE64(data + 24u + i * 16u) & 0xFFu);
+            if (r == GS_REG_XYZ2 || r == GS_REG_XYZ3 || r == GS_REG_XYZF2 || r == GS_REG_XYZF3)
+                adOnly = false;
+        }
+        if (logged < logRefused && !adOnly) // (packets of A+D writes alone are state: the front end's anyway)
+        {
+            ++logged;
+            std::fprintf(stderr, "[gs-packed] refused %u bytes:", sizeBytes);
+            for (uint32_t at = 0, tags = 0; at + 16u <= sizeBytes && tags < 6u; ++tags)
+            {
+                const uint64_t lo = loadLE64(data + at), hi = loadLE64(data + at + 8);
+                const uint32_t n = static_cast<uint32_t>(lo & 0x7FFFu), f = static_cast<uint32_t>((lo >> 58) & 3u);
+                const uint32_t nr = static_cast<uint32_t>((lo >> 60) & 0xFu) ? static_cast<uint32_t>((lo >> 60) & 0xFu) : 16u;
+                std::fprintf(stderr, " | tag nloop %u flg %u nreg %u regs %llx pre %u prim %llx eop %u", n, f, nr,
+                             static_cast<unsigned long long>(hi & ((nr >= 16u) ? ~0ull : ((1ull << (nr * 4u)) - 1u))),
+                             static_cast<unsigned>((lo >> 46) & 1u), static_cast<unsigned long long>((lo >> 47) & 0x7FFu),
+                             static_cast<unsigned>((lo >> 15) & 1u));
+                if (f == GIF_FMT_PACKED && nr == 1u && (hi & 0xFu) == 0xEu)
+                    for (uint32_t i = 0; i < n && i < 12u && at + 32u + i * 16u <= sizeBytes; ++i)
+                        std::fprintf(stderr, " %02x", static_cast<unsigned>(loadLE64(data + at + 24u + i * 16u) & 0xFFu));
+                const uint32_t body = f == GIF_FMT_PACKED ? n * nr * 16u : f == 1u ? (n * nr * 8u + 15u) / 16u * 16u : n * 16u;
+                at += 16u + body;
+            }
+            std::fprintf(stderr, "\n");
+        }
+        return false;
+    }
+    const uint32_t count = static_cast<uint32_t>(vertices.size());
+    const uint32_t type = continued ? static_cast<uint32_t>(m_prim.type) : static_cast<uint32_t>(prim & 7u);
+    if (!continued)
+        writeRegisterUnlocked(GS_REG_PRIM, prim);
+    const GSPrimitiveBatch batch = buildDrawBatch(0);
+    if (!m_backend->SubmitPacked(batch.state, vertices.data(), kicks.data(), count))
+        return false; // processGIFPacket writes PRIM again
+    updatePreferredDisplaySourceForDraw(batch);
+    // the registers and the vertex queue as the vertex kicks leave them (attributes written after the last vertex too)
+    m_curQ = q;
+    m_curS = s;
+    m_curT = t;
+    m_curU = u;
+    m_curV = v;
+    m_curR = r;
+    m_curG = g;
+    m_curB = b;
+    m_curA = a;
+    m_vtxIndex += static_cast<int>(count) - (continued ? m_vtxCount : 0); // (the queue's own were counted already)
+    if (type == GS_PRIM_LINE || type == GS_PRIM_LINESTRIP) // as vertexKick leaves the queue
+    {
+        m_vtxCount = type == GS_PRIM_LINE ? static_cast<int>(count % 2u) : (count ? 1 : 0);
+        if (m_vtxCount)
+            m_vtxQueue[0] = vertices[count - 1u];
+    }
+    else if (type == GS_PRIM_TRIANGLE)
+    {
+        m_vtxCount = static_cast<int>(count % 3u);
+        for (int i = 0; i < m_vtxCount; ++i)
+            m_vtxQueue[i] = vertices[count - static_cast<uint32_t>(m_vtxCount) + static_cast<uint32_t>(i)];
+    }
+    else
+    {
+        m_vtxCount = static_cast<int>(std::min<uint32_t>(count, 2u));
+        if (count == 1u)
+            m_vtxQueue[0] = vertices[0];
+        else if (count >= 2u)
+        {
+            m_vtxQueue[0] = type == GS_PRIM_TRIFAN ? vertices[0] : vertices[count - 2u];
+            m_vtxQueue[1] = vertices[count - 1u];
+        }
+    }
+    return true;
+}
+
+void GS::uploadImageNative(uint64_t bitbltbuf,
+                           uint64_t trxpos,
+                           uint64_t trxreg,
+                           uint64_t trxdir,
+                           const uint8_t *data,
+                           uint32_t sizeBytes)
+{
+    if (ps2_render_worker::gsStage()) // [gta-recomp] in order with the GS stage
+        ps2_render_worker::gsDrain();
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (m_gpu && data && sizeBytes)
+    {
+        gpuUploadImage(*m_gpu, bitbltbuf, trxpos, trxreg, trxdir, data, sizeBytes);
+        if (m_gpuOnly)
+            return;
+    }
+    uploadImageNativeUnlocked(bitbltbuf, trxpos, trxreg, trxdir, data, sizeBytes);
+}
+
+void GS::uploadImageNativeUnlocked(uint64_t bitbltbuf,
+                                   uint64_t trxpos,
+                                   uint64_t trxreg,
+                                   uint64_t trxdir,
+                                   const uint8_t *data,
+                                   uint32_t sizeBytes)
+{
+    if (!data || sizeBytes == 0 || !m_backend)
+        return;
+
+    writeRegisterUnlocked(GS_REG_BITBLTBUF, bitbltbuf);
+    writeRegisterUnlocked(GS_REG_TRXPOS, trxpos);
+    writeRegisterUnlocked(GS_REG_TRXREG, trxreg);
+    writeRegisterUnlocked(GS_REG_TRXDIR, trxdir);
+    processImageData(data, sizeBytes);
+    ++m_nativeImageUploadCount;
+}
+
+bool GS::tryProcessNativeImageUploadPacket(const uint8_t *data, uint32_t sizeBytes)
+{
+    constexpr uint32_t kSetupRegisters = 4u;
+    constexpr uint32_t kPackedAdPayloadBytes = kSetupRegisters * 16u;
+    constexpr uint64_t kPackedAdDescriptor = 0x0Eull;
+
+    if (!data || sizeBytes < 16u + kPackedAdPayloadBytes + 16u)
+        return false;
+
+    const uint64_t setupTagLo = loadLE64(data);
+    const uint64_t setupTagHi = loadLE64(data + 8u);
+    const uint32_t setupNloop = static_cast<uint32_t>(setupTagLo & 0x7FFFu);
+    const uint8_t setupFlg = static_cast<uint8_t>((setupTagLo >> 58u) & 0x3u);
+    uint32_t setupNreg = static_cast<uint32_t>((setupTagLo >> 60u) & 0xFu);
+    if (setupNreg == 0u)
+        setupNreg = 16u;
+
+    if (setupNloop != kSetupRegisters ||
+        setupFlg != GIF_FMT_PACKED ||
+        setupNreg != 1u ||
+        (setupTagHi & 0xFull) != kPackedAdDescriptor)
+    {
+        return false;
+    }
+
+    uint64_t regs[kSetupRegisters] = {};
+    uint32_t offset = 16u;
+    constexpr uint8_t expectedRegs[kSetupRegisters] = {
+        GS_REG_BITBLTBUF,
+        GS_REG_TRXPOS,
+        GS_REG_TRXREG,
+        GS_REG_TRXDIR,
+    };
+
+    for (uint32_t i = 0; i < kSetupRegisters; ++i)
+    {
+        regs[i] = loadLE64(data + offset);
+        const uint64_t reg = loadLE64(data + offset + 8u);
+        if ((reg & 0xFFu) != expectedRegs[i])
+            return false;
+        offset += 16u;
+    }
+
+    const uint32_t trxdirMode = static_cast<uint32_t>(regs[3] & 0x3ull);
+    const uint32_t rrw = static_cast<uint32_t>(regs[2] & 0xFFFull);
+    const uint32_t rrh = static_cast<uint32_t>((regs[2] >> 32u) & 0xFFFull);
+    if (trxdirMode != 0u || rrw == 0u || rrh == 0u)
+        return false;
+
+    if (offset + 16u > sizeBytes)
+        return false;
+
+    const uint64_t imageTagLo = loadLE64(data + offset);
+    const uint8_t imageFlg = static_cast<uint8_t>((imageTagLo >> 58u) & 0x3u);
+    const uint32_t imageNloop = static_cast<uint32_t>(imageTagLo & 0x7FFFu);
+    if (imageFlg != GIF_FMT_IMAGE || imageNloop == 0u)
+        return false;
+
+    offset += 16u;
+    const uint64_t imageBytes64 = static_cast<uint64_t>(imageNloop) * 16ull;
+    if (imageBytes64 > 0xFFFFFFFFull)
+        return false;
+    const uint32_t imageBytes = static_cast<uint32_t>(imageBytes64);
+    if (offset + imageBytes != sizeBytes)
+        return false;
+
+    uploadImageNativeUnlocked(regs[0], regs[1], regs[2], regs[3], data + offset, imageBytes);
+    return true;
+}
+
+void GS::writeRegisterPacked(uint8_t regDesc, uint64_t lo, uint64_t hi)
+{
+    switch (regDesc)
+    {
+    case 0x00:
+        writeRegisterUnlocked(GS_REG_PRIM, lo & 0x7FF);
+        break;
+    case 0x01:
+        m_curR = static_cast<uint8_t>(lo & 0xFF);
+        m_curG = static_cast<uint8_t>((lo >> 32) & 0xFF);
+        m_curB = static_cast<uint8_t>(hi & 0xFF);
+        m_curA = static_cast<uint8_t>((hi >> 32) & 0xFF);
+        break;
+    case 0x02:
+    {
+        uint32_t sBits = static_cast<uint32_t>(lo & 0xFFFFFFFF);
+        uint32_t tBits = static_cast<uint32_t>((lo >> 32) & 0xFFFFFFFF);
+        uint32_t qBits = static_cast<uint32_t>(hi & 0xFFFFFFFF);
+        std::memcpy(&m_curS, &sBits, 4);
+        std::memcpy(&m_curT, &tBits, 4);
+        std::memcpy(&m_curQ, &qBits, 4);
+        if (m_curQ == 0.0f)
+            m_curQ = 1.0f;
+        break;
+    }
+    case 0x03:
+        m_curU = static_cast<uint16_t>(lo & 0x3FFFu);
+        m_curV = static_cast<uint16_t>((lo >> 32) & 0x3FFFu);
+        break;
+    case 0x04:
+    {
+        uint16_t x = static_cast<uint16_t>(lo & 0xFFFF);
+        uint16_t y = static_cast<uint16_t>((lo >> 32) & 0xFFFF);
+        uint32_t z = static_cast<uint32_t>((hi >> 4) & 0xFFFFFF);
+        uint8_t f = static_cast<uint8_t>((hi >> 36) & 0xFF);
+        bool adk = ((hi >> 47) & 1) != 0;
+        PS2_IF_AGRESSIVE_LOGS({
+            const uint32_t debugIndex = s_debugGsPackedVertexCount.fetch_add(1, std::memory_order_relaxed);
+            if (debugIndex < 64u)
+            {
+                RUNTIME_LOG("[gs:packed-xyzf] idx=" << debugIndex
+                                                    << " x=" << x
+                                                    << " y=" << y
+                                                    << " z=0x" << std::hex << z
+                                                    << std::dec
+                                                    << " fog=" << static_cast<uint32_t>(f)
+                                                    << " kick=" << static_cast<uint32_t>(!adk ? 1u : 0u)
+                                                    << " prim=" << static_cast<uint32_t>(m_prim.type)
+                                                    << std::endl);
+            }
+        });
+        GSVertex &vtx = m_vtxQueue[m_vtxCount % kMaxVerts];
+        vtx.x = static_cast<float>(x) / 16.0f;
+        vtx.y = static_cast<float>(y) / 16.0f;
+        vtx.z = static_cast<float>(z);
+        vtx.r = m_curR;
+        vtx.g = m_curG;
+        vtx.b = m_curB;
+        vtx.a = m_curA;
+        vtx.q = m_curQ;
+        vtx.s = m_curS;
+        vtx.t = m_curT;
+        vtx.u = m_curU;
+        vtx.v = m_curV;
+        vtx.fog = f;
+        vertexKick(!adk);
+        break;
+    }
+    case 0x05:
+    {
+        uint16_t x = static_cast<uint16_t>(lo & 0xFFFF);
+        uint16_t y = static_cast<uint16_t>((lo >> 32) & 0xFFFF);
+        uint32_t z = static_cast<uint32_t>(hi & 0xFFFFFFFF);
+        bool adk = ((hi >> 47) & 1) != 0;
+        PS2_IF_AGRESSIVE_LOGS({
+            const uint32_t debugIndex = s_debugGsPackedVertexCount.fetch_add(1, std::memory_order_relaxed);
+            if (debugIndex < 64u)
+            {
+                RUNTIME_LOG("[gs:packed-xyz] idx=" << debugIndex
+                                                   << " x=" << x
+                                                   << " y=" << y
+                                                   << " z=0x" << std::hex << z
+                                                   << std::dec
+                                                   << " kick=" << static_cast<uint32_t>(!adk ? 1u : 0u)
+                                                   << " prim=" << static_cast<uint32_t>(m_prim.type)
+                                                   << std::endl);
+            }
+        });
+        GSVertex &vtx = m_vtxQueue[m_vtxCount % kMaxVerts];
+        vtx.x = static_cast<float>(x) / 16.0f;
+        vtx.y = static_cast<float>(y) / 16.0f;
+        vtx.z = static_cast<float>(z);
+        vtx.r = m_curR;
+        vtx.g = m_curG;
+        vtx.b = m_curB;
+        vtx.a = m_curA;
+        vtx.q = m_curQ;
+        vtx.s = m_curS;
+        vtx.t = m_curT;
+        vtx.u = m_curU;
+        vtx.v = m_curV;
+        vtx.fog = m_curFog;
+        vertexKick(!adk);
+        break;
+    }
+    case 0x0A:
+        m_curFog = static_cast<uint8_t>((hi >> 36) & 0xFF);
+        break;
+    case 0x0C:
+    {
+        PS2_IF_AGRESSIVE_LOGS({
+            const uint32_t debugIndex = s_debugGsPackedVertexCount.fetch_add(1, std::memory_order_relaxed);
+            if (debugIndex < 64u)
+            {
+                RUNTIME_LOG("[gs:packed-xyzf3] idx=" << debugIndex
+                                                     << " x=" << static_cast<uint32_t>(lo & 0xFFFFu)
+                                                     << " y=" << static_cast<uint32_t>((lo >> 32) & 0xFFFFu)
+                                                     << " kick=0"
+                                                     << " prim=" << static_cast<uint32_t>(m_prim.type)
+                                                     << std::endl);
+            }
+        });
+        GSVertex &vtx = m_vtxQueue[m_vtxCount % kMaxVerts];
+        vtx.x = static_cast<float>(lo & 0xFFFF) / 16.0f;
+        vtx.y = static_cast<float>((lo >> 32) & 0xFFFF) / 16.0f;
+        vtx.z = static_cast<float>((hi >> 4) & 0xFFFFFF);
+        vtx.r = m_curR;
+        vtx.g = m_curG;
+        vtx.b = m_curB;
+        vtx.a = m_curA;
+        vtx.q = m_curQ;
+        vtx.s = m_curS;
+        vtx.t = m_curT;
+        vtx.u = m_curU;
+        vtx.v = m_curV;
+        vtx.fog = static_cast<uint8_t>((hi >> 36) & 0xFF);
+        vertexKick(false);
+        break;
+    }
+    case 0x0D:
+    {
+        PS2_IF_AGRESSIVE_LOGS({
+            const uint32_t debugIndex = s_debugGsPackedVertexCount.fetch_add(1, std::memory_order_relaxed);
+            if (debugIndex < 64u)
+            {
+                RUNTIME_LOG("[gs:packed-xyz3] idx=" << debugIndex
+                                                    << " x=" << static_cast<uint32_t>(lo & 0xFFFFu)
+                                                    << " y=" << static_cast<uint32_t>((lo >> 32) & 0xFFFFu)
+                                                    << " kick=0"
+                                                    << " prim=" << static_cast<uint32_t>(m_prim.type)
+                                                    << std::endl);
+            }
+        });
+        GSVertex &vtx = m_vtxQueue[m_vtxCount % kMaxVerts];
+        vtx.x = static_cast<float>(lo & 0xFFFF) / 16.0f;
+        vtx.y = static_cast<float>((lo >> 32) & 0xFFFF) / 16.0f;
+        vtx.z = static_cast<float>(hi & 0xFFFFFFFF);
+        vtx.r = m_curR;
+        vtx.g = m_curG;
+        vtx.b = m_curB;
+        vtx.a = m_curA;
+        vtx.q = m_curQ;
+        vtx.s = m_curS;
+        vtx.t = m_curT;
+        vtx.u = m_curU;
+        vtx.v = m_curV;
+        vtx.fog = m_curFog;
+        vertexKick(false);
+        break;
+    }
+    case 0x0E:
+    {
+        uint8_t addr = static_cast<uint8_t>(hi & 0xFF);
+        writeRegisterUnlocked(addr, lo);
+        break;
+    }
+    case 0x0F:
+        break;
+    default:
+        writeRegisterUnlocked(regDesc, lo);
+        break;
+    }
+}
+
+void GS::writeRegister(uint8_t regAddr, uint64_t value)
+{
+    if (ps2_render_worker::gsStage() && toGsStage(kGsRegister, nullptr, 0u, regAddr, value)) // [gta-recomp]
+        return;
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (m_gpu)
+    {
+        m_gpu->reg(regAddr, value);
+        if (m_gpuOnly)
+            return;
+    }
+    writeRegisterUnlocked(regAddr, value);
+}
+
+void GS::writeRegisterUnlocked(uint8_t regAddr, uint64_t value)
+{
+    const bool interestingReg =
+        regAddr == GS_REG_PRIM ||
+        regAddr == GS_REG_RGBAQ ||
+        regAddr == GS_REG_ST ||
+        regAddr == GS_REG_UV ||
+        regAddr == GS_REG_XYZ2 ||
+        regAddr == GS_REG_XYZ3 ||
+        regAddr == GS_REG_XYZF2 ||
+        regAddr == GS_REG_XYZF3 ||
+        regAddr == GS_REG_TEX0_1 ||
+        regAddr == GS_REG_TEX0_2 ||
+        regAddr == GS_REG_TEX2_1 ||
+        regAddr == GS_REG_TEX2_2 ||
+        regAddr == GS_REG_TEXCLUT ||
+        regAddr == GS_REG_TEXA ||
+        regAddr == GS_REG_XYOFFSET_1 ||
+        regAddr == GS_REG_XYOFFSET_2 ||
+        regAddr == GS_REG_SCISSOR_1 ||
+        regAddr == GS_REG_SCISSOR_2 ||
+        regAddr == GS_REG_FRAME_1 ||
+        regAddr == GS_REG_FRAME_2 ||
+        regAddr == GS_REG_ALPHA_1 ||
+        regAddr == GS_REG_ALPHA_2 ||
+        regAddr == GS_REG_TEST_1 ||
+        regAddr == GS_REG_TEST_2 ||
+        regAddr == GS_REG_BITBLTBUF ||
+        regAddr == GS_REG_TRXPOS ||
+        regAddr == GS_REG_TRXREG ||
+        regAddr == GS_REG_TRXDIR;
+
+    PS2_IF_AGRESSIVE_LOGS({
+        if (interestingReg)
+        {
+            const uint32_t debugIndex = s_debugGsRegisterCount.fetch_add(1, std::memory_order_relaxed);
+            if (debugIndex < 128u)
+            {
+                RUNTIME_LOG("[gs:reg] idx=" << debugIndex
+                                            << " reg=0x" << std::hex << static_cast<uint32_t>(regAddr)
+                                            << " value=0x" << value
+                                            << std::dec
+                                            << std::endl);
+            }
+        }
+    });
+
+    const bool isCopyRelevantReg =
+        regAddr == GS_REG_PRIM ||
+        regAddr == GS_REG_TEX0_2 ||
+        regAddr == GS_REG_TEX1_2 ||
+        regAddr == GS_REG_ALPHA_2 ||
+        regAddr == GS_REG_TEST_2 ||
+        regAddr == GS_REG_PABE ||
+        regAddr == GS_REG_FRAME_2 ||
+        regAddr == GS_REG_XYOFFSET_2 ||
+        regAddr == GS_REG_SCISSOR_2;
+    PS2_IF_AGRESSIVE_LOGS({
+        if (isCopyRelevantReg &&
+            s_debugCopyRegCount.fetch_add(1u, std::memory_order_relaxed) < 64u)
+        {
+            RUNTIME_LOG("[gs:copy-reg] reg=0x"
+                        << std::hex << static_cast<uint32_t>(regAddr)
+                        << " value=0x" << value
+                        << std::dec
+                        << " primCtxt=" << static_cast<uint32_t>(m_prim.ctxt)
+                        << " ctx0fbp=" << m_ctx[0].frame.fbp
+                        << " ctx1fbp=" << m_ctx[1].frame.fbp
+                        << std::endl);
+        }
+    });
+
+    switch (regAddr)
+    {
+    case GS_REG_PRIM:
+    {
+        m_primRegister = decodePrimRegister(value);
+        if (m_prmodecont)
+        {
+            m_prim = m_primRegister;
+        }
+        else
+        {
+            // PRIM always selects the primitive topology. With AC=0, all
+            // rendering attributes remain sourced from PRMODE.
+            m_prim.type = m_primRegister.type;
+        }
+        m_vtxCount = 0;
+        m_vtxIndex = 0;
+        break;
+    }
+    case GS_REG_RGBAQ:
+    {
+        m_curR = static_cast<uint8_t>(value & 0xFF);
+        m_curG = static_cast<uint8_t>((value >> 8) & 0xFF);
+        m_curB = static_cast<uint8_t>((value >> 16) & 0xFF);
+        m_curA = static_cast<uint8_t>((value >> 24) & 0xFF);
+        uint32_t qBits = static_cast<uint32_t>((value >> 32) & 0xFFFFFFFF);
+        std::memcpy(&m_curQ, &qBits, 4);
+        if (m_curQ == 0.0f)
+            m_curQ = 1.0f;
+        break;
+    }
+    case GS_REG_ST:
+    {
+        uint32_t sBits = static_cast<uint32_t>(value & 0xFFFFFFFF);
+        uint32_t tBits = static_cast<uint32_t>((value >> 32) & 0xFFFFFFFF);
+        std::memcpy(&m_curS, &sBits, 4);
+        std::memcpy(&m_curT, &tBits, 4);
+        break;
+    }
+    case GS_REG_UV:
+    {
+        m_curU = static_cast<uint16_t>(value & 0x3FFFu);
+        m_curV = static_cast<uint16_t>((value >> 16) & 0x3FFFu);
+        break;
+    }
+    case GS_REG_XYZF2:
+    case GS_REG_XYZF3:
+    {
+        GSVertex &vtx = m_vtxQueue[m_vtxCount % kMaxVerts];
+        vtx.x = static_cast<float>(value & 0xFFFF) / 16.0f;
+        vtx.y = static_cast<float>((value >> 16) & 0xFFFF) / 16.0f;
+        vtx.z = static_cast<double>((value >> 32) & 0xFFFFFF);
+        vtx.fog = static_cast<uint8_t>((value >> 56) & 0xFF);
+        vtx.r = m_curR;
+        vtx.g = m_curG;
+        vtx.b = m_curB;
+        vtx.a = m_curA;
+        vtx.q = m_curQ;
+        vtx.s = m_curS;
+        vtx.t = m_curT;
+        vtx.u = m_curU;
+        vtx.v = m_curV;
+        vertexKick(regAddr == GS_REG_XYZF2);
+        break;
+    }
+    case GS_REG_XYZ2:
+    case GS_REG_XYZ3:
+    {
+        GSVertex &vtx = m_vtxQueue[m_vtxCount % kMaxVerts];
+        vtx.x = static_cast<float>(value & 0xFFFF) / 16.0f;
+        vtx.y = static_cast<float>((value >> 16) & 0xFFFF) / 16.0f;
+        vtx.z = static_cast<double>((value >> 32) & 0xFFFFFFFF);
+        vtx.r = m_curR;
+        vtx.g = m_curG;
+        vtx.b = m_curB;
+        vtx.a = m_curA;
+        vtx.q = m_curQ;
+        vtx.s = m_curS;
+        vtx.t = m_curT;
+        vtx.u = m_curU;
+        vtx.v = m_curV;
+        vtx.fog = m_curFog;
+        vertexKick(regAddr == GS_REG_XYZ2);
+        break;
+    }
+    case GS_REG_TEX0_1:
+    case GS_REG_TEX0_2:
+    {
+        int ci = (regAddr == GS_REG_TEX0_2) ? 1 : 0;
+        auto &t = m_ctx[ci].tex0;
+        t.tbp0 = static_cast<uint32_t>(value & 0x3FFF);
+        t.tbw = static_cast<uint8_t>((value >> 14) & 0x3F);
+        t.psm = static_cast<uint8_t>((value >> 20) & 0x3F);
+        t.tw = static_cast<uint8_t>((value >> 26) & 0xF);
+        t.th = static_cast<uint8_t>((value >> 30) & 0xF);
+        t.tcc = static_cast<uint8_t>((value >> 34) & 0x1);
+        t.tfx = static_cast<uint8_t>((value >> 35) & 0x3);
+        t.cbp = static_cast<uint32_t>((value >> 37) & 0x3FFF);
+        t.cpsm = static_cast<uint8_t>((value >> 51) & 0xF);
+        t.csm = static_cast<uint8_t>((value >> 55) & 0x1);
+        t.csa = static_cast<uint8_t>((value >> 56) & 0x1F);
+        t.cld = static_cast<uint8_t>((value >> 61) & 0x7);
+        m_backend->LoadClut(t, m_texclut);
+        break;
+    }
+    case GS_REG_CLAMP_1:
+    case GS_REG_CLAMP_2:
+    {
+        int ci = (regAddr == GS_REG_CLAMP_2) ? 1 : 0;
+        m_ctx[ci].clamp = value;
+        break;
+    }
+    case GS_REG_FOG:
+        m_curFog = static_cast<uint8_t>((value >> 56) & 0xFF);
+        break;
+    case GS_REG_TEX1_1:
+    case GS_REG_TEX1_2:
+    {
+        int ci = (regAddr == GS_REG_TEX1_2) ? 1 : 0;
+        m_ctx[ci].tex1 = value;
+        break;
+    }
+    case GS_REG_TEX2_1:
+    case GS_REG_TEX2_2:
+    {
+        int ci = (regAddr == GS_REG_TEX2_2) ? 1 : 0;
+        auto &t = m_ctx[ci].tex0;
+        t.psm = static_cast<uint8_t>((value >> 20) & 0x3F);
+        t.cbp = static_cast<uint32_t>((value >> 37) & 0x3FFF);
+        t.cpsm = static_cast<uint8_t>((value >> 51) & 0xF);
+        t.csm = static_cast<uint8_t>((value >> 55) & 0x1);
+        t.csa = static_cast<uint8_t>((value >> 56) & 0x1F);
+        t.cld = static_cast<uint8_t>((value >> 61) & 0x7);
+        m_backend->LoadClut(t, m_texclut);
+        break;
+    }
+    case GS_REG_XYOFFSET_1:
+    case GS_REG_XYOFFSET_2:
+    {
+        int ci = (regAddr == GS_REG_XYOFFSET_2) ? 1 : 0;
+        m_ctx[ci].xyoffset.ofx = static_cast<uint16_t>(value & 0xFFFF);
+        m_ctx[ci].xyoffset.ofy = static_cast<uint16_t>((value >> 32) & 0xFFFF);
+        break;
+    }
+    case GS_REG_PRMODECONT:
+    {
+        { // [gta-recomp] PS2X_TRACE_PRMODE=1: PRMODECONT changes (attributes from PRIM vs PRMODE)
+            static const bool trace = std::getenv("PS2X_TRACE_PRMODE") != nullptr;
+            static int logged = 0;
+            if (trace && ((value & 1) != 0) != m_prmodecont && logged++ < 200)
+                std::fprintf(stderr, "[gs] PRMODECONT %d -> %d (PRMODE ctxt=%d, PRIM ctxt=%d)\n", m_prmodecont ? 1 : 0,
+                             static_cast<int>(value & 1), m_prmodeRegister.ctxt ? 1 : 0, m_primRegister.ctxt ? 1 : 0);
+        }
+        m_prmodecont = (value & 1) != 0;
+        const GSPrimType type = m_primRegister.type;
+        m_prim = m_prmodecont ? m_primRegister : m_prmodeRegister;
+        m_prim.type = type;
+        break;
+    }
+    case GS_REG_PRMODE:
+    {
+        m_prmodeRegister = decodePrimRegister(value);
+        if (!m_prmodecont)
+        {
+            const GSPrimType type = m_primRegister.type;
+            m_prim = m_prmodeRegister;
+            m_prim.type = type;
+        }
+        break;
+    }
+    case GS_REG_TEXCLUT:
+        m_texclut.cbw = static_cast<uint8_t>(value & 0x3Fu);
+        m_texclut.cou = static_cast<uint8_t>((value >> 6) & 0x3Fu);
+        m_texclut.cov = static_cast<uint16_t>((value >> 12) & 0x3FFu);
+        break;
+    case GS_REG_SCISSOR_1:
+    case GS_REG_SCISSOR_2:
+    {
+        int ci = (regAddr == GS_REG_SCISSOR_2) ? 1 : 0;
+        m_ctx[ci].scissor.x0 = static_cast<uint16_t>(value & 0x7FF);
+        m_ctx[ci].scissor.x1 = static_cast<uint16_t>((value >> 16) & 0x7FF);
+        m_ctx[ci].scissor.y0 = static_cast<uint16_t>((value >> 32) & 0x7FF);
+        m_ctx[ci].scissor.y1 = static_cast<uint16_t>((value >> 48) & 0x7FF);
+        break;
+    }
+    case GS_REG_ALPHA_1:
+    case GS_REG_ALPHA_2:
+    {
+        int ci = (regAddr == GS_REG_ALPHA_2) ? 1 : 0;
+        m_ctx[ci].alpha = value;
+        break;
+    }
+    case GS_REG_TEST_1:
+    case GS_REG_TEST_2:
+    {
+        int ci = (regAddr == GS_REG_TEST_2) ? 1 : 0;
+        m_ctx[ci].test = value;
+        break;
+    }
+    case GS_REG_FRAME_1:
+    case GS_REG_FRAME_2:
+    {
+        int ci = (regAddr == GS_REG_FRAME_2) ? 1 : 0;
+        m_ctx[ci].frame.fbp = static_cast<uint32_t>(value & 0x1FF);
+        m_ctx[ci].frame.fbw = static_cast<uint32_t>((value >> 16) & 0x3F);
+        m_ctx[ci].frame.psm = static_cast<uint8_t>((value >> 24) & 0x3F);
+        m_ctx[ci].frame.fbmsk = static_cast<uint32_t>((value >> 32) & 0xFFFFFFFF);
+        break;
+    }
+    case GS_REG_ZBUF_1:
+    case GS_REG_ZBUF_2:
+    {
+        int ci = (regAddr == GS_REG_ZBUF_2) ? 1 : 0;
+        { // [sa] SEETHRU2: ZBUF_2 is written once at start-up by the game; every later change is counted for gsZbufReport
+            g_zbufNow[ci].store(value, std::memory_order_relaxed);
+            if (ci == 1 && value != g_zbuf2Prev.exchange(value, std::memory_order_relaxed))
+            {
+                g_zbuf2Changes.fetch_add(1, std::memory_order_relaxed);
+                g_zbuf2LastSrc.store(gsCurrentDrawSource(), std::memory_order_relaxed);
+            }
+        }
+        { // [sa] SEETHRU2: SA_ZBUF_LOG=1 logs each new (context, ZBUF value, draw source) the GS sees, the first time (diagnostics)
+            static const bool zlog = [] { const char *e = std::getenv("SA_ZBUF_LOG"); return e && e[0] == '1'; }();
+            static uint64_t s_last[2] = {~0ull, ~0ull};
+            static std::vector<uint64_t> s_seen;
+            const uint32_t src = zlog ? gsCurrentDrawSource() : 0u;
+            const uint64_t seenKey = (value & 0x10F0001FFull) ^ (uint64_t(src) << 33) ^ uint64_t(ci) << 63;
+            if (zlog && value != s_last[ci] && s_seen.size() < 400 && std::find(s_seen.begin(), s_seen.end(), seenKey) == s_seen.end())
+            {
+                s_seen.push_back(seenKey);
+                std::fprintf(stderr, "[zbuf] ZBUF_%d <- zbp %u psm %x zmsk %u (was %016llx) path %u prog %04x native %u\n", ci + 1,
+                             unsigned(value & 0x1FF), unsigned(((value >> 24) & 0xF) | 0x30), unsigned((value >> 32) & 1),
+                             (unsigned long long)s_last[ci], gsDrawSourcePath(src), gsDrawSourceProgram(src), gsDrawSourceNative(src) ? 1u : 0u);
+            }
+            s_last[ci] = value;
+        }
+        m_ctx[ci].zbuf.zbp = value & 0x1FF;
+        m_ctx[ci].zbuf.psm = ((value >> 24) & 0xF) | 0x30;
+        m_ctx[ci].zbuf.zmask = (value >> 32) & 1;
+        break;
+    }
+    case GS_REG_FBA_1:
+    case GS_REG_FBA_2:
+    {
+        int ci = (regAddr == GS_REG_FBA_2) ? 1 : 0;
+        m_ctx[ci].fba = value;
+        break;
+    }
+    case GS_REG_BITBLTBUF:
+    {
+        m_bitbltbuf.sbp = static_cast<uint32_t>(value & 0x3FFF);
+        m_bitbltbuf.sbw = static_cast<uint8_t>((value >> 16) & 0x3F);
+        m_bitbltbuf.spsm = static_cast<uint8_t>((value >> 24) & 0x3F);
+        m_bitbltbuf.dbp = static_cast<uint32_t>((value >> 32) & 0x3FFF);
+        m_bitbltbuf.dbw = static_cast<uint8_t>((value >> 48) & 0x3F);
+        m_bitbltbuf.dpsm = static_cast<uint8_t>((value >> 56) & 0x3F);
+        break;
+    }
+    case GS_REG_TRXPOS:
+    {
+        m_trxpos.ssax = static_cast<uint16_t>(value & 0x7FF);
+        m_trxpos.ssay = static_cast<uint16_t>((value >> 16) & 0x7FF);
+        m_trxpos.dsax = static_cast<uint16_t>((value >> 32) & 0x7FF);
+        m_trxpos.dsay = static_cast<uint16_t>((value >> 48) & 0x7FF);
+        m_trxpos.dir = static_cast<uint8_t>((value >> 59) & 0x3);
+        break;
+    }
+    case GS_REG_TRXREG:
+    {
+        m_trxreg.rrw = static_cast<uint16_t>(value & 0xFFF);
+        m_trxreg.rrh = static_cast<uint16_t>((value >> 32) & 0xFFF);
+        break;
+    }
+    case GS_REG_TRXDIR:
+    {
+        m_trxdir = static_cast<uint32_t>(value & 0x3);
+
+        if (m_backend)
+        {
+            GSTransferCommand command{};
+            command.bitbltbuf = m_bitbltbuf;
+            command.trxpos = m_trxpos;
+            command.trxreg = m_trxreg;
+            command.direction = m_trxdir;
+            m_backend->BeginTransfer(command);
+        }
+        recordTransferDebugEventUnlocked();
+        break;
+    }
+    case GS_REG_HWREG:
+    {
+        uint8_t buf[8];
+        std::memcpy(buf, &value, 8);
+        processImageData(buf, 8);
+        break;
+    }
+    case GS_REG_PABE:
+        m_pabe = (value & 1u) != 0u;
+        break;
+    case GS_REG_FOGCOL:
+        m_fogR = static_cast<uint8_t>(value & 0xFFu);
+        m_fogG = static_cast<uint8_t>((value >> 8) & 0xFFu);
+        m_fogB = static_cast<uint8_t>((value >> 16) & 0xFFu);
+        break;
+    case GS_REG_TEXFLUSH:
+        if (m_backend)
+            m_backend->TextureFlush();
+        break;
+    case GS_REG_SCANMSK:
+        m_scanmsk = value;
+        break;
+    case GS_REG_DIMX:
+        m_dimx = value;
+        break;
+    case GS_REG_DTHE:
+        m_dthe = value;
+        break;
+    case GS_REG_COLCLAMP:
+        m_colclamp = value;
+        break;
+    case GS_REG_MIPTBP1_1:
+    case GS_REG_MIPTBP1_2:
+    {
+        const int ci = (regAddr == GS_REG_MIPTBP1_2) ? 1 : 0;
+        m_ctx[ci].miptbp1 = value;
+        break;
+    }
+    case GS_REG_MIPTBP2_1:
+    case GS_REG_MIPTBP2_2:
+    {
+        const int ci = (regAddr == GS_REG_MIPTBP2_2) ? 1 : 0;
+        m_ctx[ci].miptbp2 = value;
+        break;
+    }
+    case GS_REG_TEXA:
+    {
+        m_texa.ta0 = static_cast<uint8_t>(value & 0xFFu);
+        m_texa.aem = ((value >> 15) & 0x1u) != 0u;
+        m_texa.ta1 = static_cast<uint8_t>((value >> 32) & 0xFFu);
+        PS2_IF_AGRESSIVE_LOGS({
+            const uint32_t texaIndex = s_debugTexaWriteCount.fetch_add(1u, std::memory_order_relaxed);
+            if (texaIndex < 24u)
+            {
+                RUNTIME_LOG("[gs:texa] idx=" << texaIndex
+                                             << " value=0x" << std::hex << value
+                                             << " ta0=0x" << ((value >> 0) & 0xFFu)
+                                             << " aem=" << ((value >> 15) & 0x1u)
+                                             << " ta1=0x" << ((value >> 32) & 0xFFu)
+                                             << std::dec
+                                             << std::endl);
+            }
+        });
+        break;
+    }
+    case GS_REG_SIGNAL:
+    {
+        if (m_privRegs)
+        {
+            uint32_t id = static_cast<uint32_t>(value & 0xFFFFFFFF);
+            uint32_t mask = static_cast<uint32_t>(value >> 32);
+            uint32_t lo = static_cast<uint32_t>(m_privRegs->siglblid & 0xFFFFFFFF);
+            lo = (lo & ~mask) | (id & mask);
+            m_privRegs->siglblid = (m_privRegs->siglblid & 0xFFFFFFFF00000000ULL) | lo;
+            m_privRegs->csr.fetch_or(0x1);
+        }
+        break;
+    }
+    case GS_REG_FINISH:
+    {
+        if (m_backend)
+        {
+            m_backend->Flush();
+            m_backend->Sync(GSSyncReason::Finish);
+        }
+        if (m_privRegs)
+            m_privRegs->csr.fetch_or(0x2);
+        break;
+    }
+    case GS_REG_LABEL:
+    {
+        if (m_privRegs)
+        {
+            uint32_t id = static_cast<uint32_t>(value & 0xFFFFFFFF);
+            uint32_t mask = static_cast<uint32_t>(value >> 32);
+            uint32_t hi = static_cast<uint32_t>(m_privRegs->siglblid >> 32);
+            hi = (hi & ~mask) | (id & mask);
+            m_privRegs->siglblid = (static_cast<uint64_t>(hi) << 32) | (m_privRegs->siglblid & 0xFFFFFFFF);
+        }
+        break;
+    }
+    case 0x59:
+        if (m_privRegs)
+            m_privRegs->dispfb1 = value;
+        break;
+    case 0x5a:
+        if (m_privRegs)
+            m_privRegs->display1 = value;
+        break;
+    case 0x5b:
+        if (m_privRegs)
+            m_privRegs->dispfb2 = value;
+        break;
+    case 0x5c:
+        if (m_privRegs)
+            m_privRegs->display2 = value;
+        break;
+    case 0x5f:
+        if (m_privRegs)
+            m_privRegs->bgcolor = value;
+        break;
+    default:
+        break;
+    }
+
+    recordRegisterDebugEventUnlocked(regAddr, value);
+}
+
+void GS::vertexKick(bool drawing)
+{
+    ++m_vtxCount;
+    ++m_vtxIndex;
+
+    PS2_IF_AGRESSIVE_LOGS({
+        const uint32_t debugIndex = s_debugGsVertexKickCount.fetch_add(1, std::memory_order_relaxed);
+        if (debugIndex < 96u)
+        {
+            RUNTIME_LOG("[gs:kick] idx=" << debugIndex
+                                         << " drawing=" << static_cast<uint32_t>(drawing ? 1u : 0u)
+                                         << " prim=" << static_cast<uint32_t>(m_prim.type)
+                                         << " vtxCount=" << m_vtxCount
+                                         << std::endl);
+        }
+    });
+
+    int needed = 0;
+    switch (m_prim.type)
+    {
+    case GS_PRIM_POINT:
+        needed = 1;
+        break;
+    case GS_PRIM_LINE:
+        needed = 2;
+        break;
+    case GS_PRIM_LINESTRIP:
+        needed = 2;
+        break;
+    case GS_PRIM_TRIANGLE:
+        needed = 3;
+        break;
+    case GS_PRIM_TRISTRIP:
+        needed = 3;
+        break;
+    case GS_PRIM_TRIFAN:
+        needed = 3;
+        break;
+    case GS_PRIM_SPRITE:
+        needed = 2;
+        break;
+    default:
+        return;
+    }
+
+    if (m_vtxCount < needed)
+        return;
+
+    if (drawing && m_backend)
+    {
+        GSPrimitiveBatch batch = buildDrawBatch(needed);
+        updatePreferredDisplaySourceForDraw(batch);
+        static const long frontLog = std::getenv("PS2X_HW_FRONT_DRAW_LOG") ? std::atol(std::getenv("PS2X_HW_FRONT_DRAW_LOG")) : 0;
+        static std::atomic<long> frontLogged{0};
+        if (frontLog > 0 && (g_currentGifPath & 3u) != 1u && frontLogged.fetch_add(1) < frontLog)
+        {
+            const GSContext &c = activeContext();
+            std::fprintf(stderr, "[gs-front] draw prim %u path %u fbp 0x%x tbp 0x%x tme %u, packet %s %u bytes:", unsigned(m_prim.type),
+                         unsigned(g_currentGifPath & 3u), unsigned(c.frame.fbp), unsigned(c.tex0.tbp0), unsigned(m_prim.tme),
+                         t_frontPacket ? "GIF" : "(none: register writes)", t_frontPacket ? t_frontPacketBytes : 0u);
+            for (uint32_t q = 0; t_frontPacket && q < t_frontPacketBytes && q < 24u * 16u; q += 16u)
+                std::fprintf(stderr, " %016llx:%016llx", (unsigned long long)loadLE64(t_frontPacket + q + 8),
+                             (unsigned long long)loadLE64(t_frontPacket + q));
+            std::fprintf(stderr, "\n");
+        }
+        // [sa] PS2X_HW_FRONT_TEX_LOG=psm,twlog2,thlog2,n (diagnostics): the GIF packets of the first n draws with that texture, any
+        // path, with this draw's vertices (the shadow's packets: which RGBAQ / ST the VU program sent)
+        static const std::array<long, 4> texLog = [] {
+            std::array<long, 4> v{-1, -1, -1, 0};
+            if (const char *e = std::getenv("PS2X_HW_FRONT_TEX_LOG"))
+                std::sscanf(e, "%ld,%ld,%ld,%ld", &v[0], &v[1], &v[2], &v[3]);
+            return v;
+        }();
+        static std::atomic<long> texLogged{0};
+        if (texLog[3] > 0 && m_prim.tme)
+        {
+            const GSContext &c = activeContext();
+            if (g_saTexLogRearm.exchange(0) > 0) // [sa] control command "texlog": log the next n draws again
+                texLogged = 0;
+            if (c.tex0.psm == texLog[0] && c.tex0.tw == texLog[1] && c.tex0.th == texLog[2] && texLogged.fetch_add(1) < texLog[3])
+            {
+                const long index = texLogged.load() - 1;
+                std::fprintf(stderr, "[gs-tex] #%ld src %08x draw prim %u path %u vtx", index, gsCurrentDrawSource(), unsigned(m_prim.type),
+                             unsigned(g_currentGifPath & 3u));
+                // [sa] SA_TEXLOG_DIR=<dir>: VU1 data memory as it was at the last MSCAL / MSCNT and as it is now
+                if (const char *dir = std::getenv("SA_TEXLOG_DIR"); dir && dir[0] && g_saVu1Snap.data && (g_currentGifPath & 3u) == 1u)
+                {
+                    char name[512];
+                    std::snprintf(name, sizeof(name), "%s/tl_%03ld_mscal_%04x_%03x_%03x.bin", dir, index, g_saVu1Snap.pc, g_saVu1Snap.top, g_saVu1Snap.itop);
+                    if (FILE *f = std::fopen(name, "wb")) { std::fwrite(g_saVu1Snap.snap, 1, sizeof(g_saVu1Snap.snap), f); std::fclose(f); }
+                    std::snprintf(name, sizeof(name), "%s/tl_%03ld_now.bin", dir, index);
+                    if (FILE *f = std::fopen(name, "wb")) { std::fwrite(g_saVu1Snap.data, 1, sizeof(g_saVu1Snap.snap), f); std::fclose(f); }
+                    if (t_frontPacket)
+                    {
+                        std::snprintf(name, sizeof(name), "%s/tl_%03ld_packet.bin", dir, index);
+                        if (FILE *f = std::fopen(name, "wb")) { std::fwrite(t_frontPacket, 1, t_frontPacketBytes, f); std::fclose(f); }
+                    }
+                }
+                for (int k = 0; k < needed; ++k)
+                    std::fprintf(stderr, " (%.1f,%.1f rgba %02x%02x%02x%02x st %.4f %.4f q %.4f)", batch.vertices[k].x, batch.vertices[k].y,
+                                 batch.vertices[k].r, batch.vertices[k].g, batch.vertices[k].b, batch.vertices[k].a, batch.vertices[k].s,
+                                 batch.vertices[k].t, batch.vertices[k].q);
+                std::fprintf(stderr, " packet %u bytes:", t_frontPacket ? t_frontPacketBytes : 0u);
+                for (uint32_t q = 0; t_frontPacket && q < t_frontPacketBytes && q < 64u * 16u; q += 16u)
+                    std::fprintf(stderr, " %016llx:%016llx", (unsigned long long)loadLE64(t_frontPacket + q + 8),
+                                 (unsigned long long)loadLE64(t_frontPacket + q));
+                std::fprintf(stderr, "\n");
+            }
+        }
+        m_backend->Submit(batch);
+        recordDrawDebugEventUnlocked(needed);
+    }
+
+    switch (m_prim.type)
+    {
+    case GS_PRIM_LINE:
+    case GS_PRIM_TRIANGLE:
+    case GS_PRIM_SPRITE:
+    case GS_PRIM_POINT:
+        m_vtxCount = 0;
+        break;
+    case GS_PRIM_LINESTRIP:
+        m_vtxQueue[0] = m_vtxQueue[1];
+        m_vtxCount = 1;
+        break;
+    case GS_PRIM_TRISTRIP:
+        m_vtxQueue[0] = m_vtxQueue[1];
+        m_vtxQueue[1] = m_vtxQueue[2];
+        m_vtxCount = 2;
+        break;
+    case GS_PRIM_TRIFAN:
+        m_vtxQueue[1] = m_vtxQueue[2];
+        m_vtxCount = 2;
+        break;
+    default:
+        m_vtxCount = 0;
+        break;
+    }
+}
+
+void GS::processImageData(const uint8_t *data, uint32_t sizeBytes)
+{
+    if (m_backend)
+        m_backend->UploadImage(data, sizeBytes);
+}
+
+
+bool GS::clearFramebufferContext(uint32_t contextIndex, uint32_t rgba)
+{
+    if (ps2_render_worker::gsStage()) // [gta-recomp] in order with the GS stage
+        ps2_render_worker::gsDrain();
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    return m_backend && m_backend->ClearFramebuffer(m_ctx[(contextIndex != 0u) ? 1 : 0], rgba);
+}
+
+bool GS::clearActiveFramebuffer(uint32_t rgba)
+{
+    if (ps2_render_worker::gsStage()) // [gta-recomp] in order with the GS stage
+        ps2_render_worker::gsDrain();
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    return m_backend && m_backend->ClearFramebuffer(activeContext(), rgba);
+}
+
+uint32_t GS::consumeLocalToHostBytes(uint8_t *dst, uint32_t maxBytes)
+{
+    if (ps2_render_worker::gsStage()) // [gta-recomp] in order with the GS stage
+        ps2_render_worker::gsDrain();
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (m_gpuOnly)
+        return m_gpu->readTransfer(dst, maxBytes);
+    return m_backend ? m_backend->ConsumeLocalToHostBytes(dst, maxBytes) : 0u;
+}
+
+void GS::setRasterBackend(std::unique_ptr<GSRasterBackend> backend)
+{
+    if (!backend)
+        backend = std::make_unique<GSCpuBackend>();
+
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    std::lock_guard<std::mutex> backendLock(m_backendLifetimeMutex);
+    if (m_backend)
+    {
+        m_backend->Flush();
+        m_backend->Sync(GSSyncReason::Reset);
+
+        // The external 4 MiB GS allocation is the backend hand-off format.
+        // This keeps hot backend replacement deterministic even when a future
+        // GPU backend keeps a private/mirrored local-memory representation.
+        if (m_localMemoryStorage && m_localMemorySize != 0u)
+        {
+            std::vector<uint8_t> localMemory;
+            m_backend->SnapshotVram(localMemory);
+            const size_t bytes = std::min<size_t>(localMemory.size(), m_localMemorySize);
+            if (bytes != 0u)
+                std::memcpy(m_localMemoryStorage, localMemory.data(), bytes);
+        }
+    }
+
+    m_backend = std::move(backend);
+    m_backend->Initialize(m_localMemoryStorage, m_localMemorySize);
+}
+
+uint32_t GS::ReadVram(uint32_t psm, uint32_t base, uint32_t bw, uint32_t x, uint32_t y) const
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    return m_backend ? m_backend->ReadVram(psm, base, bw, x, y) : 0u;
+}
+
+void GS::WriteVram(uint32_t psm, uint32_t base, uint32_t bw, uint32_t x, uint32_t y, uint32_t value)
+{
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (m_backend)
+        m_backend->WriteVram(psm, base, bw, x, y, value);
+}
+
+bool GS::submitNative(uint64_t prim, const GSNativeDraw &draw)
+{
+    if (ps2_render_worker::gsStage()) // [gta-recomp] PRIM written either way, as below
+    {
+        if (!m_backend || m_gpuOnly)
+            return false;
+        if (!m_backend->AcceptsNative(draw))
+        {
+            if (!toGsStage(kGsRegister, nullptr, 0u, GS_REG_PRIM, prim))
+                writeRegister(GS_REG_PRIM, prim);
+            return false;
+        }
+        const uint32_t vertexBytes = draw.vertices ? draw.vertexCount * draw.vertexStride : 0u;
+        if (toGsStage(kGsNative, &draw, sizeof(GSNativeDraw), draw.vertices ? 1u : 0u, prim, draw.vertices, vertexBytes))
+            return true;
+    }
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (!m_backend || m_gpuOnly)
+        return false;
+    writeRegisterUnlocked(GS_REG_PRIM, prim);
+    const GSPrimitiveBatch batch = buildDrawBatch(0);
+    return m_backend->SubmitNative(batch.state, draw);
+}
+
+void GS::releaseWorldMeshes(const uint64_t *keys, size_t count)
+{
+    if (!count)
+        return;
+    if (ps2_render_worker::gsStage() && !ps2_render_worker::onGsStage())
+    {
+        if (toGsStage(kGsMeshRelease, keys, static_cast<uint32_t>(count * sizeof(uint64_t)), 0u, 0u))
+            return;
+    }
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    if (m_backend)
+        m_backend->ReleaseWorldMeshes(keys, count);
+}
+
+void GS::keepContext1() // [sa]
+{
+    if (ps2_render_worker::gsStage() && toGsStage(kGsKeepContext1, nullptr, 0u, 0u, 0u))
+        return;
+    std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+    const GSPrimReg &p = m_primRegister;
+    const uint64_t prim = uint64_t(p.type) | (uint64_t(p.iip) << 3) | (uint64_t(p.tme) << 4) | (uint64_t(p.fge) << 5) |
+                          (uint64_t(p.abe) << 6) | (uint64_t(p.aa1) << 7) | (uint64_t(p.fst) << 8) | (uint64_t(p.ctxt) << 9) |
+                          (uint64_t(p.fix) << 10);
+    if (m_kept1.size() < 64u)
+    {
+        const GSContext &c = m_ctx[0];
+        const GSTex0Reg &t = c.tex0;
+        const uint64_t tex0 = uint64_t(t.tbp0 & 0x3FFFu) | (uint64_t(t.tbw & 0x3Fu) << 14) | (uint64_t(t.psm & 0x3Fu) << 20) |
+                              (uint64_t(t.tw & 0xFu) << 26) | (uint64_t(t.th & 0xFu) << 30) | (uint64_t(t.tcc & 1u) << 34) |
+                              (uint64_t(t.tfx & 3u) << 35) | (uint64_t(t.cbp & 0x3FFFu) << 37) | (uint64_t(t.cpsm & 0xFu) << 51) |
+                              (uint64_t(t.csm & 1u) << 55) | (uint64_t(t.csa & 0x1Fu) << 56) | (uint64_t(t.cld & 7u) << 61);
+        m_kept1.push_back({getContextAlpha(0), getContextZbuf(0), prim, tex0, c.tex1, c.clamp, c.miptbp1, c.miptbp2, c.test});
+    }
+    else
+        m_kept1Overflow++; // [sa] its restore pops nothing
+}
+
+void GS::restoreContext1(uint64_t seenAlpha, uint64_t seenZbuf, uint32_t what, bool exact) // [sa]
+{
+    if (ps2_render_worker::gsStage())
+    {
+        const uint64_t seen[2] = {seenAlpha, seenZbuf};
+        if (toGsStage(kGsRestoreContext1, seen, sizeof(seen), what | (exact ? 0x100u : 0u), 0u))
+            return;
+    }
+    uint64_t alpha = seenAlpha, zb = seenZbuf, prim = 0;
+    bool havePrim = false;
+    Kept1 keptTex{};
+    {
+        std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+        g_ctx1Restores.fetch_add(1, std::memory_order_relaxed);
+        if (m_kept1Overflow)
+            m_kept1Overflow--; // the matching keep was not stored (nesting past 64)
+        else if (!m_kept1.empty())
+        {
+            const Kept1 k = m_kept1.back();
+            m_kept1.pop_back();
+            if ((what & kRestoreAlpha) && k.alpha != seenAlpha)
+                g_ctx1StaleAlpha.fetch_add(1, std::memory_order_relaxed);
+            if ((what & kRestoreZbuf) && k.zbuf != seenZbuf)
+                g_ctx1StaleZbuf.fetch_add(1, std::memory_order_relaxed);
+            if ((what & kRestoreZbuf) && exact && (k.zbuf & (1ull << 32)))
+                g_ctx1KeptNoZWrite.fetch_add(1, std::memory_order_relaxed);
+            if ((what & kRestoreTest) && exact)
+            {
+                const uint64_t ztst = (k.test >> 17) & 3u; // 0 NEVER, 1 ALWAYS, 2 GEQUAL, 3 GREATER
+                if (!((k.test >> 16) & 1u) || ztst < 2u)
+                    g_ctx1KeptNoZTest.fetch_add(1, std::memory_order_relaxed);
+            }
+            if (exact)
+            {
+                alpha = k.alpha;
+                zb = k.zbuf;
+                prim = k.prim;
+                havePrim = true;
+                keptTex = k;
+            }
+        }
+    }
+    if (what & kRestoreZbuf)
+        writeRegister(GS_REG_ZBUF_1, zb);
+    if (what & kRestoreAlpha)
+        writeRegister(GS_REG_ALPHA_1, alpha);
+    if ((what & kRestoreTest) && havePrim) // [sa] WHEELZ: only the kept value (exact)
+        writeRegister(GS_REG_TEST_1, keptTex.test);
+    if ((what & kRestoreTex) && havePrim)
+    {
+        g_ctx1TexRestores.fetch_add(1, std::memory_order_relaxed);
+        bool changed = false;
+        {
+            std::lock_guard<ps2x::RecursiveMutex> lock(m_stateMutex);
+            const GSContext &c = m_ctx[0];
+            const GSTex0Reg &t = c.tex0;
+            // the GS's texture bind at this point (in stage order) against the one kept: differs = the host draws changed it
+            changed = t.tbp0 != uint32_t(keptTex.tex0 & 0x3FFFu) || t.cbp != uint32_t((keptTex.tex0 >> 37) & 0x3FFFu) || c.tex1 != keptTex.tex1 ||
+                      c.clamp != keptTex.clamp || c.miptbp1 != keptTex.mip1 || c.miptbp2 != keptTex.mip2 || t.tw != uint8_t((keptTex.tex0 >> 26) & 0xFu) ||
+                      t.th != uint8_t((keptTex.tex0 >> 30) & 0xFu) || t.psm != uint8_t((keptTex.tex0 >> 20) & 0x3Fu) ||
+                      t.tbw != uint8_t((keptTex.tex0 >> 14) & 0x3Fu) || t.tcc != uint8_t((keptTex.tex0 >> 34) & 1u) ||
+                      t.tfx != uint8_t((keptTex.tex0 >> 35) & 3u) || t.cpsm != uint8_t((keptTex.tex0 >> 51) & 0xFu) ||
+                      t.csm != uint8_t((keptTex.tex0 >> 55) & 1u) || t.csa != uint8_t((keptTex.tex0 >> 56) & 0x1Fu);
+        }
+        if (changed)
+            g_ctx1TexChanged.fetch_add(1, std::memory_order_relaxed);
+        const uint32_t psm = uint32_t((keptTex.tex0 >> 20) & 0x3Fu);
+        const bool paletted = psm == GS_PSM_T8 || psm == GS_PSM_T4 || psm == GS_PSM_T8H || psm == GS_PSM_T4HL || psm == GS_PSM_T4HH;
+        uint64_t tex0 = keptTex.tex0;
+        if (paletted && ((tex0 >> 61) & 7u) == 0u)
+            tex0 |= 1ull << 61; // CLD 1: the CLUT at CBP loaded again (the host drawer's state packet loaded another)
+        if (changed)
+        {
+            writeRegister(GS_REG_TEX1_1, keptTex.tex1);
+            writeRegister(GS_REG_CLAMP_1, keptTex.clamp);
+            writeRegister(GS_REG_MIPTBP1_1, keptTex.mip1);
+            writeRegister(GS_REG_MIPTBP2_1, keptTex.mip2);
+            writeRegister(GS_REG_TEX0_1, tex0);
+        }
+    }
+    if ((what & kRestorePrim) && havePrim)
+        writeRegister(GS_REG_PRIM, prim);
+}
+
+void GS::context1Stats(uint64_t &restores, uint64_t &staleAlpha, uint64_t &staleZbuf, uint64_t *texRestores, uint64_t *texChanged) // [sa]
+{
+    if (texRestores)
+        *texRestores = g_ctx1TexRestores.load(std::memory_order_relaxed);
+    if (texChanged)
+        *texChanged = g_ctx1TexChanged.load(std::memory_order_relaxed);
+    restores = g_ctx1Restores.load(std::memory_order_relaxed);
+    staleAlpha = g_ctx1StaleAlpha.load(std::memory_order_relaxed);
+    staleZbuf = g_ctx1StaleZbuf.load(std::memory_order_relaxed);
+}
+
+uint64_t GS::context1KeptNoZTest() // [sa] WHEELZ
+{
+    return g_ctx1KeptNoZTest.load(std::memory_order_relaxed);
+}
+
+uint64_t GS::context1KeptNoZWrite() // [sa] DOORSEE
+{
+    return g_ctx1KeptNoZWrite.load(std::memory_order_relaxed);
+}
+
+GSPrimitiveBatch GS::buildDrawBatch(int vertexCount) const
+{
+    GSPrimitiveBatch batch{};
+    batch.vertexCount = static_cast<uint8_t>(std::min(vertexCount, 3));
+    for (int i = 0; i < batch.vertexCount; ++i)
+        batch.vertices[static_cast<size_t>(i)] = m_vtxQueue[i];
+    batch.state.context = m_ctx[m_prim.ctxt ? 1 : 0];
+    batch.state.prim = m_prim;
+    batch.state.texa = m_texa;
+    batch.state.texclut = m_texclut;
+    batch.state.pabe = m_pabe;
+    batch.state.scanmsk = m_scanmsk;
+    batch.state.dimx = m_dimx;
+    batch.state.dthe = m_dthe;
+    batch.state.colclamp = m_colclamp;
+    batch.state.fogR = m_fogR;
+    batch.state.fogG = m_fogG;
+    batch.state.fogB = m_fogB;
+    batch.state.textureWidth = static_cast<uint16_t>(1u << std::min<uint32_t>(batch.state.context.tex0.tw, 10u));
+    batch.state.textureHeight = static_cast<uint16_t>(1u << std::min<uint32_t>(batch.state.context.tex0.th, 10u));
+    const uint64_t tex1 = batch.state.context.tex1;
+    const uint8_t mmag = static_cast<uint8_t>((tex1 >> 5u) & 0x1u);
+    const uint8_t mmin = static_cast<uint8_t>((tex1 >> 6u) & 0x7u);
+    batch.state.linearFilter = mmag != 0u || mmin == 1u || (mmin & 0x4u) != 0u;
+    batch.state.noMips = ((tex1 >> 2u) & 7u) == 0u || mmin < 2u;
+    batch.state.mipK = static_cast<int16_t>(static_cast<int32_t>(((tex1 >> 32u) & 0xFFFu) ^ 0x800u) - 0x800); // 12-bit signed
+    // [sa] PS2X_TEX1_LOG=1: what the game sets in TEX1 (LCM, MXL, MMAG, MMIN, L, K) for textured draws - the GS picks a mip level
+    // from these; the hardware path ignores them. A count per (state, texture size) every 5 s on stderr
+    static const bool tex1Log = std::getenv("PS2X_TEX1_LOG") != nullptr;
+    if (tex1Log && batch.state.prim.tme)
+    {
+        static std::map<uint64_t, uint64_t> hist;
+        static uint64_t total = 0;
+        static auto last = std::chrono::steady_clock::now();
+        const uint64_t lcm = tex1 & 1u, mxl = (tex1 >> 2u) & 7u, l = (tex1 >> 19u) & 3u, k = (tex1 >> 32u) & 0xFFFu;
+        const uint64_t key = lcm | (mxl << 1) | (uint64_t(mmag) << 4) | (uint64_t(mmin) << 5) | (l << 8) | (k << 10) |
+                             (uint64_t(batch.state.context.tex0.tw) << 24) | (uint64_t(batch.state.context.tex0.th) << 28) |
+                             (uint64_t(batch.state.context.miptbp1 != 0u ? 1u : 0u) << 32) |
+                             (uint64_t(batch.state.prim.fst ? 1u : 0u) << 33) | (uint64_t(((batch.state.context.test >> 16u) & 1u) ? 1u : 0u) << 34);
+        ++hist[key];
+        ++total;
+        if (std::chrono::steady_clock::now() - last > std::chrono::seconds(5))
+        {
+            last = std::chrono::steady_clock::now();
+            std::vector<std::pair<uint64_t, uint64_t>> v(hist.begin(), hist.end());
+            std::sort(v.begin(), v.end(), [](auto &a, auto &b) { return a.second > b.second; });
+            std::fprintf(stderr, "[tex1] %llu textured draws; lcm mxl mmag mmin L K(raw12) tw th miptbp1 fst zte : count\n", (unsigned long long)total);
+            for (size_t i = 0; i < v.size() && i < 24; ++i)
+            {
+                const uint64_t q = v[i].first;
+                std::fprintf(stderr, "[tex1]   %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu : %llu\n", (unsigned long long)(q & 1),
+                             (unsigned long long)((q >> 1) & 7), (unsigned long long)((q >> 4) & 1), (unsigned long long)((q >> 5) & 7),
+                             (unsigned long long)((q >> 8) & 3), (unsigned long long)((q >> 10) & 0xFFF), (unsigned long long)(1u << ((q >> 24) & 15)),
+                             (unsigned long long)(1u << ((q >> 28) & 15)), (unsigned long long)((q >> 32) & 1), (unsigned long long)((q >> 33) & 1),
+                             (unsigned long long)((q >> 34) & 1), (unsigned long long)v[i].second);
+            }
+            hist.clear();
+            total = 0;
+        }
+    }
+    return batch;
+}
+
+void GS::updatePreferredDisplaySourceForDraw(const GSPrimitiveBatch &batch)
+{
+    const GSDrawState &state = batch.state;
+    const GSContext &ctx = state.context;
+    if (m_hasPreferredDisplaySource && ctx.frame.fbp == m_preferredDisplayDestFbp)
+        m_hasPreferredDisplaySource = false;
+    if (state.prim.type != GS_PRIM_SPRITE || batch.vertexCount < 2u)
+        return;
+
+    const GSVertex &v0 = batch.vertices[0];
+    const GSVertex &v1 = batch.vertices[1];
+    int x0 = static_cast<int>(v0.x) - (ctx.xyoffset.ofx >> 4);
+    int y0 = static_cast<int>(v0.y) - (ctx.xyoffset.ofy >> 4);
+    int x1 = static_cast<int>(v1.x) - (ctx.xyoffset.ofx >> 4);
+    int y1 = static_cast<int>(v1.y) - (ctx.xyoffset.ofy >> 4);
+    if (x0 > x1) std::swap(x0, x1);
+    if (y0 > y1) std::swap(y0, y1);
+    const int xEnd = x0 + std::max(1, x1 - x0) - 1;
+    const int yEnd = y0 + std::max(1, y1 - y0) - 1;
+    const uint8_t alphaMode = static_cast<uint8_t>(ctx.alpha & 0xFFu);
+    const uint8_t alphaFix = static_cast<uint8_t>((ctx.alpha >> 32u) & 0xFFu);
+    const bool displayCopy = state.prim.tme && state.prim.abe && state.prim.fst && state.prim.ctxt &&
+                             ctx.frame.fbp != ctx.tex0.tbp0 && alphaMode == 0x64u &&
+                             (alphaFix == 0x60u || alphaFix == 0x80u) &&
+                             x0 <= 0 && y0 <= 0 && xEnd >= 639 && yEnd >= 447;
+    if (displayCopy)
+    {
+        m_preferredDisplaySourceFrame = {ctx.tex0.tbp0, ctx.tex0.tbw, ctx.tex0.psm, 0u};
+        m_preferredDisplayDestFbp = ctx.frame.fbp;
+        m_hasPreferredDisplaySource = true;
+    }
+}

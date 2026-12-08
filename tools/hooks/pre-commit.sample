@@ -1,0 +1,6 @@
+#!/bin/sh
+# The platform rules (docs/PLATFORM_RULES.md) before every commit: cp tools/hooks/pre-commit.sample .git/hooks/pre-commit
+python3 "$(git rev-parse --show-toplevel)/tools/check_platform_rules.py" || {
+    echo "pre-commit: the platform rules failed (docs/PLATFORM_RULES.md); commit with --no-verify to override"
+    exit 1
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [android] Debug builds only: the build service can be started from adb (am start-foreground-service), and may fetch
+     from a test server on the computer over plain HTTP (adb reverse). A release build has neither. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:usesCleartextTraffic="true">
+        <service
+            android:name=".BuildService"
+            android:exported="true"
+            tools:replace="android:exported" />
+    </application>
+</manifest>

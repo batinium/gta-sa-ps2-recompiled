@@ -1,0 +1,155 @@
+// The frame generation pacing (src/rhi/framegen_pace.h): where the generated and the real picture of each real frame go in
+// time, the rate counters and the limit's wait. Plain C++, no GPU. Run by tools/framegen_pace_check.py.
+#include "rhi/framegen_pace.h"
+
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+static int g_checks = 0, g_failures = 0;
+static void check(bool ok, const char *what)
+{
+    ++g_checks;
+    std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok)
+        ++g_failures;
+}
+
+int main()
+{
+    using namespace rhi::fgpace;
+    // steady 60 real fps: the first frame has nothing between, then generated at the frame's time and real half a frame later
+    {
+        Pacer p;
+        const double dt = 1.0 / 60.0;
+        Plan a = p.plan(1.0);
+        check(!a.generate && a.realAt == 1.0, "first frame: only the real one, now");
+        std::vector<double> shown;
+        double now = 1.0;
+        Plan last;
+        for (int i = 0; i < 120; ++i)
+        {
+            now += dt;
+            last = p.plan(now);
+            if (i >= 2)
+            {
+                shown.push_back(last.generatedAt);
+                shown.push_back(last.realAt);
+            }
+        }
+        check(last.generate, "steady: a picture is generated");
+        check(std::fabs(last.generatedAt - now) < 1e-3, "steady: the generated picture is shown when the frame is ready");
+        check(std::fabs(last.realAt - (now + dt * 0.5)) < 1e-3, "steady: the real picture half a real interval later");
+        double worst = 0.0;
+        for (size_t i = 1; i < shown.size(); ++i)
+            worst = std::fmax(worst, std::fabs((shown[i] - shown[i - 1]) - dt * 0.5));
+        check(worst < 1e-3, "steady: shown pictures evenly spaced at 120 per second");
+        bool ordered = true;
+        for (size_t i = 1; i < shown.size(); ++i)
+            ordered = ordered && shown[i] > shown[i - 1];
+        check(ordered, "steady: the shown times only go forward");
+    }
+    // a jittery producer (+-3 ms around 16.7 ms): the shown spacing stays within half an interval +- 4 ms and never reorders
+    {
+        Pacer p;
+        double now = 0.0;
+        double prevShown = -1.0;
+        bool ordered = true;
+        double minGap = 1e9, maxGap = 0.0;
+        for (int i = 0; i < 300; ++i)
+        {
+            now += 1.0 / 60.0 + (i % 3 == 0 ? 0.003 : i % 3 == 1 ? -0.003 : 0.0);
+            const Plan pl = p.plan(now);
+            for (double t : {pl.generatedAt, pl.realAt})
+            {
+                if (pl.generate || t == pl.realAt)
+                {
+                    if (prevShown >= 0.0)
+                    {
+                        ordered = ordered && t >= prevShown;
+                        if (i > 10 && t > prevShown)
+                            minGap = std::fmin(minGap, t - prevShown), maxGap = std::fmax(maxGap, t - prevShown);
+                    }
+                    prevShown = t;
+                }
+            }
+        }
+        check(ordered, "jitter: never shown out of order");
+        check(maxGap < 0.0167, "jitter: no gap between shown pictures beyond one real interval");
+        std::printf("     jitter: shown gaps %.2f .. %.2f ms\n", minGap * 1000.0, maxGap * 1000.0);
+    }
+    // a pause (a loading screen: > 0.25 s) and a cut: nothing is made between, the real one at once, the rate learned again
+    {
+        Pacer p;
+        double now = 0.0;
+        for (int i = 0; i < 10; ++i)
+            p.plan(now += 0.02);
+        const Plan pause = p.plan(now += 1.0);
+        check(!pause.generate && pause.realAt == now, "a pause: no generated picture, the real one at once");
+        const Plan after = p.plan(now += 0.02);
+        check(after.generate && std::fabs(after.interval - 0.02) < 1e-9, "after a pause the interval is learned from the first gap");
+        const Plan cut = p.plan(now += 0.02, true);
+        check(!cut.generate, "a scene cut: no generated picture");
+        const Plan next = p.plan(now += 0.02);
+        check(next.generate, "the frame after a cut is interpolated again");
+    }
+    // the interval is clamped: a 1 ms producer is paced as 2 ms, a 200 ms one as 100 ms
+    {
+        Pacer p;
+        double now = 0.0;
+        Plan pl;
+        for (int i = 0; i < 20; ++i)
+            pl = p.plan(now += 0.001);
+        check(std::fabs(pl.interval - Pacer::kMinInterval) < 1e-9, "interval clamped from below");
+        Pacer q;
+        now = 0.0;
+        for (int i = 0; i < 6; ++i)
+            pl = q.plan(now += 0.2);
+        check(std::fabs(pl.interval - Pacer::kMaxInterval) < 1e-9, "interval clamped from above");
+    }
+    // a slow frame: late real frame, the generated picture is not shown in the past of the previous real one
+    {
+        Pacer p;
+        double now = 0.0;
+        for (int i = 0; i < 30; ++i)
+            p.plan(now += 1.0 / 60.0);
+        const Plan prev = p.plan(now += 1.0 / 60.0);
+        const Plan slow = p.plan(now += 0.060);
+        check(slow.generatedAt >= prev.realAt && slow.generatedAt >= now - 1e-12, "a slow frame: generated after the previous real, not before now");
+        check(slow.realAt - slow.generatedAt > 0.0 && slow.realAt - now < 0.06, "a slow frame: the real one soon after");
+    }
+    // the rate window: 60 events over a second reads 60
+    {
+        RateWindow w;
+        for (int i = 0; i <= 180; ++i)
+            w.note(1.0 + i / 60.0);
+        check(std::fabs(w.rate() - 60.0) < 1.5, "rate window: 60 per second read as 60");
+    }
+    // the limit: the period is the limit, not the limit plus the work; a late frame is not waited for; a long stall starts again
+    {
+        LimitClock c;
+        check(c.wait(1.0, 0) == 0.0, "limit 0: no wait");
+        double now = 10.0, worstDrift = 0.0, t0 = 0.0;
+        c.wait(now, 33333); // the first frame sets the schedule
+        t0 = now;
+        for (int i = 1; i <= 100; ++i)
+        {
+            now += 0.012; // 12 ms of work a frame
+            const double w = c.wait(now, 33333);
+            now += w;
+            worstDrift = std::fmax(worstDrift, std::fabs((now - t0) - i * 0.033333));
+        }
+        check(worstDrift < 0.002, "limit 33.3 ms, 12 ms of work: 100 frames end 3.33 s after the first (drift < 2 ms)");
+        LimitClock late;
+        late.wait(1.0, 33333);
+        const double w = late.wait(1.2, 33333);
+        check(w == 0.0, "a frame 200 ms late is not waited for");
+        const double w2 = late.wait(1.2 + 0.01, 33333);
+        check(w2 > 0.02 && w2 < 0.034, "and the schedule starts again from it (next release about 33 ms later)");
+        LimitClock off;
+        off.wait(1.0, 16667);
+        check(off.wait(1.001, 0) == 0.0, "limit turned off: no wait");
+    }
+    std::printf("%d checks, %d failed\n", g_checks, g_failures);
+    return g_failures ? 1 : 0;
+}

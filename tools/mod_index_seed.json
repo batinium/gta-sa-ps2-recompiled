@@ -1,0 +1,732 @@
+{
+ "1189002124_Express Train": {
+  "author": "Elionn (readme, v2.0, 2007)",
+  "category": "vehicle",
+  "display": "Express Train (DUPLICATE copy)",
+  "flag": "DUPLICATE of 'Express Train' (identical file hashes). Download-ID prefix 1189002124_.",
+  "notes": "Doc: the lead coach looked raised and pitched against the rails in a 2026-11-27 capture (cause unproven, not fixed in the notes I read).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Replaces the Streak train engine and carriage models (streak, streakc) with the 150,000-face Aveeng Express (readme); the readme also lists a handling.cfg line."
+ },
+ "1214297423_SRT8_Police.rar": {
+  "author": "IKEY07 (readme); original EA Need for Speed Carbon",
+  "category": "vehicle",
+  "display": "SRT8 Police (Charger SRT8)",
+  "flag": "Download-ID prefix 1214297423_. Not installed in the user's mods root.",
+  "notes": "Docs: first failed to install (RAR with filters); the installer now falls back to unar/7zz/7z/unrar/bsdtar (not re-run on this mod there); in a later test set it installed and booted. Conflicts with sawa_cars on copcarsf (SRT8 wins).",
+  "state": "downloads only",
+  "status": "works with caveat",
+  "summary": "Replaces the copcarsf model + texture with a Charger SRT8 police car; readme gives carcols, handling and vehicles.ide lines."
+ },
+ "1451319592_Awesome_IFP_v1_by_Gedimas.rar": {
+  "author": "Gedimas (readme; includes work by others)",
+  "category": "animation",
+  "display": "Awesome IFP v1",
+  "flag": "Download-ID prefix 1451319592_.",
+  "notes": "Not run. Replaces ped.ifp like YK22: use one animation pack at a time.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "Realistic ped animations (some GTA IV style) in ped.ifp, plus fight_e, python, rifle and shotgun .ifp for gta3.img; built for SA-MP role play (readme)."
+ },
+ "1492949100_105627": {
+  "author": "Conversion by Rence Alfonso (readme); skins by others",
+  "category": "ped/skin",
+  "display": "GTA SA Android/iOS new HD peds (converted)",
+  "flag": "Download-ID folder name 1492949100_105627.",
+  "notes": "Not run. It ships .dff + .png and no .txd (file list), so it is not a drop-in pack. Download-ID folder name.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "23 HD ped models with 102 png textures, converted from mobile; the readme gives a TXD Workshop + IMG Tool install by hand."
+ },
+ "1528150477_GPS_no_Radar.7z": {
+  "author": "DK22Pac (readme)",
+  "category": "HUD/UI",
+  "display": "GPS (route line on the radar)",
+  "flag": "Download-ID prefix 1528150477_. Not installed in the user's mods root.",
+  "notes": "Docs: NOT SUPPORTED: the installer refuses it ('no mod files found', ASI only); a Lua/host GPS would be needed.",
+  "state": "downloads only",
+  "status": "broken",
+  "summary": "A single SA_GPS.asi: marks the route when a radar location is set and you are in a car (readme)."
+ },
+ "1621535734_nextgen-remaster-weapons.7z": {
+  "author": "Ezekiel (readme)",
+  "category": "weapon",
+  "display": "NeXtGen Remaster Weapons (2021)",
+  "flag": "",
+  "notes": "Not run. Download-ID prefix 1621535734_.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "Replaces weapons, pickups and weapon sounds for gameplay and cutscenes: 98 models, 95 textures, 116 wav; the Audio folder is optional (readme)."
+ },
+ "AH 64D Longbow Apache": {
+  "author": "Converted/edited by SkylineGTRFreak; original Eagle Dynamics (DCS A-10C), Microsoft (FSX), Apache Air Assault (readme)",
+  "category": "aircraft",
+  "display": "AH-64D Apache helicopter (replaces Hunter)",
+  "flag": "",
+  "notes": "Docs: body drawn, rotor blades render as flat tan triangles, Israel.txd paint skin unused (no paint-job support); about 258k triangles, 116 MB. A live swap between this and Kamov (both 'hunter') crashed once in moddraw (fixed on suspicion, not reproduced). Readme says not to modify or re-release.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Replaces the Hunter with an AH-64D Apache: detailed cockpit, openable door, 5 loadouts, US Army and Israeli skins, custom LOD/shadow/collision (readme)."
+ },
+ "Better Character Pack V2.1": {
+  "author": "unknown",
+  "category": "ped/skin",
+  "display": "Better Character Pack V2.1",
+  "flag": "",
+  "notes": "Docs: installed in a test set (gameplay and cutscene parts, 161 MB) but never boot-tested enabled. Like the Android pack it has .dff + .png and no .txd (file list).",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "32 story-character models (Ryder, Sweet, Smoke...) with 287 png textures; no readme."
+ },
+ "DBTransform Mod v3.8 r20150819 By Anthsalmo": {
+  "author": "Anthsalmo (adapting work by Kool15, Diego4fun, Jhardy2010, Phillip-kun, arielnmz, t3ok1m, Oliviera, Boertjie; readme credits)",
+  "category": "player model",
+  "display": "Dragon Ball: CJ turns into Goku/Vegeta/Gohan",
+  "flag": "Bundles tools identical to Franklin House 'Cosas'.",
+  "notes": "Docs: used to hang on the loading screen because its default.dat replaced DATA/DEFAULT.DAT; a mod default.dat is now refused and all 23 installed mods then reached gameplay (11-24); the mod's own effects were not verified. Wants cleo_globals script permission. Its bundled Mod Loader files are identical to Franklin House 'Cosas'.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Lets CJ become Goku, Vegeta or Teen Gohan with their transformations (readme); 4 models, 10 CLEO scripts, anims, sounds, 3 model archives, a gtaroot tree with Mod Loader / ASI files, and 2 optional .rar extras (ENB, HUD radar)."
+ },
+ "Diverse Timecyc": {
+  "author": "unknown",
+  "category": "timecycle/weather",
+  "display": "Diverse Timecyc",
+  "flag": "Overlaps improved-timecycle (both replace timecyc.dat).",
+  "notes": "Docs: not installed on purpose in the test set ('one timecycle only'); conflicts with Improved Timecycle on timecyc.dat if both were on.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "A data/timecyc.dat plus a leveldes/seabed.ipl map file. No readme, so the exact content is unknown."
+ },
+ "Express Train": {
+  "author": "Elionn (readme, v2.0, 2007)",
+  "category": "vehicle",
+  "display": "Express Train: Aveeng Express replaces the Streak train",
+  "flag": "DUPLICATE of '1189002124_Express Train'.",
+  "notes": "Same note as the prefixed copy. Both copies hold the same 6 content files (md5 compared). The streak/streakc file names are also in the HD GTA Vehicles pack and in sawa_cars (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Same content as '1189002124_Express Train': replaces the Streak train engine and carriage models (streak, streakc)."
+ },
+ "FirstPerson_v3": {
+  "author": "BoPoH (readme)",
+  "category": "tool/misc",
+  "display": "First-person camera (PC plug-in, NOT supported)",
+  "flag": "",
+  "notes": "Docs: NOT SUPPORTED: only native Hooks.asi/.dll files and data; installs as an empty mod called 'Paste in san root folder'. A first-person camera API would be needed.",
+  "state": "installed",
+  "status": "broken",
+  "summary": "A first-person camera plug-in (ASI, not CLEO) with a config, font and GUI file; readme lists car-bumper replacement and cutscene support."
+ },
+ "Franklin House _Vinewood_ - Cosas": {
+  "author": "unknown (the bundled tools carry their own authors: ThirteenAG, Silent, LINK/2012, Seemann)",
+  "category": "junk",
+  "display": "Franklin House: PC loader files (junk)",
+  "flag": "JUNK: PC loader tools only.",
+  "notes": "Nothing usable here. Several of its Mod Loader files are identical to those in DBTransform's gtaroot.",
+  "state": "installed",
+  "status": "untested",
+  "summary": "Holds only Mod Loader, ASI loader and limit-adjuster files plus a Spanish readme (installer: 'Nothing this loader can use was found in it')."
+ },
+ "Franklin House _Vinewood_ - Frk_vine": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Franklin's house in Vinewood (map) - HANGS the game",
+  "flag": "Part of a 2-folder pack.",
+  "notes": "Tested 2026-11-29: the game stops a few seconds into the start (freeze watchdog, thread in fn 0x18DA40) with or without script access. Its LA/LAhills.ide (disc models re-pointed to the mod's own Pl_Mich_Frank dictionary) together with Parts/ hangs; either alone, Ho_vine alone and the scripts alone run. Workaround: delete the LA folder.",
+  "state": "installed",
+  "status": "broken",
+  "summary": "Adds a Franklin-style house in Vinewood: 35 models, 8 textures, IDE/IPL/COL via Loader.txt, and 2 CLEO scripts (save.cs, Buffalo.cs)."
+ },
+ "Fulmicotone_s Weapon Pack I": {
+  "author": "unknown (the folder name credits Fulmicotone)",
+  "category": "weapon",
+  "display": "Fulmicotone weapon pack (14 guns)",
+  "flag": "Overlaps the 'Weapons - N' folders and M950.",
+  "notes": "Docs: WORKS (seen in hand and as pickups); HUD icon from each .txd not applied (disc icon stays); muzzle flash is the disc's; no weapon.dat inside. Shares mp5lng with M950 (the later by name wins). File names also in the Weapons - 1 to 5 folders (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "14 PC weapon models + textures: AK-47, M4, Desert Eagle, chromegun, sawn-off, SPAS-12, silenced pistol, Micro Uzi, MP5, Tec-9, country rifle, sniper, knife, grenade. No readme."
+ },
+ "Gravity Gun": {
+  "author": "James Ricafrente (readme)",
+  "category": "script (CLEO/.cs)",
+  "display": "Gravity Gun (CLEO, NOT supported)",
+  "flag": "",
+  "notes": "Docs: NOT SUPPORTED: it reads a PC memory variable and PC exe addresses (0A8D) and stops at its first command; the 11-24 notes say it stops after 5 instructions. Wants cleo_globals.",
+  "state": "installed",
+  "status": "broken",
+  "summary": "A CLEO script (ggun.cs); right click plus scroll uses it (readme)."
+ },
+ "Grove Street New Generation": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Grove Street New Generation (map edit + script)",
+  "flag": "",
+  "notes": "Docs: wants cleo_globals (workaround: add it under [allow] in modmanager.ini); conflicts with LS Property Pack on LAe2.IPL; the project notes name it a borderline case for the verdict sweep. It was disabled during a camera-jitter sweep. Tested alone 2026-11-29 (hidden run, LTO 9403fe67, ~45 s: teleport, weapon, car, drive): no fault.",
+  "state": "installed",
+  "status": "works",
+  "summary": "A CLEO script (grove_street_new_generation.cs) with replacement LAe2 IDE/IPL. No readme, so what it changes in Grove Street is unknown."
+ },
+ "Gta San Andreas stunt map in Los Santos": {
+  "author": "unknown (readme unsigned)",
+  "category": "map/interior",
+  "display": "Stunt ramps in Los Santos (map)",
+  "flag": "Shares LAn2.ide with LS Property Pack.",
+  "notes": "Docs: verified in game after the id remap; before that its PC ids stopped the boot. Its LAn2.ide is byte-identical to the one in LS Property Pack.",
+  "state": "installed",
+  "status": "works",
+  "summary": "A stunt map: replacement LAe and LAn2 IDE/IPL files (German readme: first stunt map)."
+ },
+ "HD Universe GTA Vehicles - GTA V tuning parts": {
+  "author": "unknown",
+  "category": "vehicle",
+  "display": "HD Universe 6/7: GTA V-style tuning parts",
+  "flag": "",
+  "notes": "Docs (2026-11-23 test, not re-run in the notes): the pack alone crashed the game in 2 of 3 runs with the drawer on, always the generic JALR-target-0 fault (hypothesis: the drawer makes the known spawn fault more frequent); a tuning sequence (spawn Elegy, tuning on/off, eject) crashed with the pack, not without it. Tested alone 2026-11-29 (hidden run, LTO 9403fe67, ~45 s: teleport, weapon, car, drive): no fault.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "46 tuning-part models (spoilers, wheels, exhausts, nitro) and veh_mods.ide."
+ },
+ "HD Universe GTA Vehicles - GTA VEHICLE SOUNDS": {
+  "author": "unknown",
+  "category": "sound",
+  "display": "HD Universe 7/7: vehicle engine sounds",
+  "flag": "",
+  "notes": "Docs: loaded in the 11-23 survey; the project notes say car and weapon sound mods work well in play (the manager's verdict chip said 'unsupported', which was wrong).",
+  "state": "installed",
+  "status": "works",
+  "summary": "187 wav files for GENRL sound banks (folder Cars bikes sounds, Bank_001 to Bank_132 folders)."
+ },
+ "HD Universe GTA Vehicles - HD GTA Aircraft": {
+  "author": "unknown",
+  "category": "aircraft",
+  "display": "HD Universe 3/7: HD planes + helicopters",
+  "flag": "",
+  "notes": "Docs: the HD aircraft/bike packs were not run in the 11-23 survey. Shares the 'hunter' model name with AH-64D, Kamov and Misterix (file lists). Tested alone 2026-11-29 (hidden run, LTO 9403fe67, ~45 s: teleport, weapon, car, drive): no fault.",
+  "state": "installed",
+  "status": "works",
+  "summary": "22 aircraft models (hunter, cargobob, sparrow, rustler, nevada, hydra, dodo, leviathan and others), RC models, 27 textures and 6 CLEO scripts. A subfolder named '1DELETE THIS FOLDER IF GAME CRASHES after loading or ng...' holds 2 scripts."
+ },
+ "HD Universe GTA Vehicles - HD GTA Bikes": {
+  "author": "unknown",
+  "category": "bike",
+  "display": "HD Universe 4/7: HD motorbikes",
+  "flag": "",
+  "notes": "Docs: not run in the 11-23 survey. 12 of its .dff names are also in sawa_cars (file lists). Tested alone 2026-11-29 (hidden run, LTO 9403fe67, ~45 s: teleport, weapon, car, drive): no fault.",
+  "state": "installed",
+  "status": "works",
+  "summary": "14 bike models (bf400, fcr900, pcj600, nrg500, freeway, sanchez, quad, bmx and others), 14 textures, 3 bike animation files, .fxt names."
+ },
+ "HD Universe GTA Vehicles - HD GTA Vehicles": {
+  "author": "unknown (no readme in the folder)",
+  "category": "vehicle",
+  "display": "HD Universe 1/7: HD cars (285 models, 730 MB)",
+  "flag": "Part of a 7-folder pack (HD Universe).",
+  "notes": "Docs: car models draw in place of the disc cars; HD ambulance paint duller than disc (paint/remap gap); part flicker (bonnet, doors, wheels) seen 11-28, fix merged to main (HD car parts no longer dropped as cross-chain duplicates, SA_MODDRAW_DUPCHAIN=0 old); animtrain1.1.cs refused (opcode 0AE2). The user switched this pack off (11-28 checkpoint). Heavy: models of 50,000-200,000 triangles.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "285 HD car models and 231 textures, with per-car .fxt names and 2 CLEO scripts (one is animtrain1.1.cs)."
+ },
+ "HD Universe GTA Vehicles - HD vehiclestxd": {
+  "author": "unknown",
+  "category": "vehicle",
+  "display": "HD Universe 2/7: car data + shared car textures",
+  "flag": "",
+  "notes": "Docs: loads (checked with the other HD parts); effect not separately verified. Touches whole-game data files (handling, carcols, carmods, vehicles.ide), not only the HD cars.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Data for the HD cars: carcols.dat, carmods.dat, handling.cfg, vehicles.ide, vehicle.txd, and 4 fixed animation files (fixedanims)."
+ },
+ "HD Universe GTA Vehicles - HQ Cutscenes cars": {
+  "author": "unknown",
+  "category": "vehicle",
+  "display": "HD Universe 5/7: cutscene-only cars",
+  "flag": "Partly overlaps HD GTA Vehicles (3 identical .txd).",
+  "notes": "Not run in any report I read. 3 of its .txd files are byte-identical to ones in the HD GTA Vehicles folder. Tested alone 2026-11-29 (hidden run, LTO 9403fe67, ~45 s: teleport, weapon, car, drive): no fault.",
+  "state": "installed",
+  "status": "works",
+  "summary": "18 high-quality cutscene car models (cs* names) with 19 textures."
+ },
+ "Iron Man Mod Pack - Hulk Attack Mod": {
+  "author": "DragonGhost88 (readme)",
+  "category": "script (CLEO/.cs)",
+  "display": "Hulk boss fight at Area 69 (CLEO)",
+  "flag": "Part of a 2-folder pack.",
+  "notes": "Docs: PARTIAL: 'trainer newped hulk' spawns the Hulk (not seen on a screenshot). Its bmycg file is also in Originals skins (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "A CLEO fight against the Hulk at the Area 69 entrance (bmycg replaced by the Hulk) plus a Hulk ped for playing as him."
+ },
+ "Iron Man Mod Pack - Iron Man Mod": {
+  "author": "unknown",
+  "category": "script (CLEO/.cs)",
+  "display": "Iron Man suits + flying (CLEO menu)",
+  "flag": "Part of a 2-folder pack.",
+  "notes": "Docs: PARTIAL: new peds added (trainer ids 20000+), menu and scripts run; armour .im files, .fxt text and the 15 CLEO mp3 effects are not used. Wants cleo_globals.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Iron Man armours: 18 models, 23 textures, a CLEO menu script, animations and 15 sound effects; HUD files and a Setup folder come with it."
+ },
+ "JeffersonRetextured": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Jefferson neighbourhood retexture (map)",
+  "flag": "",
+  "notes": "Docs: houses keep low-LOD textures and fences are invisible (user report 11-27, 'graphical mod, not now'); 230 MB archive, meshes of 242/205 MB; a 10-minute soak tour with it on passed (wide-id switch report); the ground-shake report was not reproduced with it off.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Retextures Jefferson (Los Santos): 67 models, 35 textures, 7 .col, replaces LAe.ide/LAe.IPL and object.dat; Mod Loader Loader.txt."
+ },
+ "Kamov Ka-50 Black Shark by boy3510817": {
+  "author": "Original A-Christ, converted/edited by boy3510817 (readme, 2006)",
+  "category": "aircraft",
+  "display": "Kamov Ka-50 helicopter (replaces Hunter)",
+  "flag": "",
+  "notes": "Docs: drawn by the drawer (29.6k triangles); screenshot too dark to judge the rotors.",
+  "state": "installed",
+  "status": "works",
+  "summary": "Replaces the Hunter with a Kamov Ka-50 (readme lists reflection, collision and propeller changes)."
+ },
+ "LS Property Pack": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Los Santos property pack (houses to buy, map)",
+  "flag": "Shares LAn2.ide with the stunt map.",
+  "notes": "Docs: map mods work after the 11-24 id remap (verified in game); binary stream IPLs stay out (disc streams stay). Wants cleo_globals. Conflicts with Grove Street New Generation on LAe2.IPL; its LAn2.ide is byte-identical to the stunt map's. Installing it into a running game froze the game once (new-model packs need a restart).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Los Santos property additions: 36 models, 25 IPL files, 4 IDE, 7 .col, a CLEO script (LSApart.cs) and an .fxt text."
+ },
+ "M950": {
+  "author": "Credits AVA Development; copyright Vindicator Defense (readme)",
+  "category": "weapon",
+  "display": "Calico M950 (replaces MP5)",
+  "flag": "Overlaps Fulmicotone MP5.",
+  "notes": "Docs: WORKS; same file name as the Fulmicotone MP5 and 'Weapons - 3.SMG', the later in load order wins.",
+  "state": "installed",
+  "status": "works",
+  "summary": "Replaces the MP5 model (mp5lng.dff/.txd, 2.4k triangles) with a Calico M950."
+ },
+ "Misterix 3 v3.1": {
+  "author": "unknown (readme names no author)",
+  "category": "script (CLEO/.cs)",
+  "display": "Myths & legends hunt: Bigfoot, ghosts, UFOs (CLEO)",
+  "flag": "",
+  "notes": "Docs: works once script access is allowed (33/33 scripts alive); PC main.scm/script.img refused by default; GXT text, mp3 streams, weapon/melee balance files, unlock progress and loading screens do not work; night scenes very dark. Myths verified at their spots (e.g. Red County Killer, Shadow People, Yeti). Its models include hunter, overlapping AH-64/Kamov (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Cryptid/myth hunt: 66 CLEO script files (33 .cs + 33 .csa), 32 models incl. new peds, 35 sounds/mp3, text, optional cars, a replacement main.scm and loading screens."
+ },
+ "Mount Chilard": {
+  "author": "svob (readme)",
+  "category": "map/interior",
+  "display": "Mount Chiliad summit: houses, restaurant, jump tower",
+  "flag": "Two identical archives in mods/.installed.",
+  "notes": "No test of its own in the reports I read (it was in the user's active set for several freeze and ground tests). mods/.installed keeps two identical copies of its archive. Tested alone 2026-11-29 (hidden run, LTO 9403fe67, ~45 s: teleport, weapon, car, drive): no fault.",
+  "state": "installed",
+  "status": "works",
+  "summary": "Adds to the Mount Chiliad summit (the mod spells it Chilard) two houses, a restaurant, food stands and a jump tower (German readme); countryS IDE + IPL."
+ },
+ "Nissan Skyline GTR-R34 engine sound by Matthew": {
+  "author": "Matthew from NH (readme)",
+  "category": "sound",
+  "display": "Skyline R34 engine sound",
+  "flag": "",
+  "notes": "Docs: 5 files active, loaded but not heard; the Infernus does not use these banks in the test.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "5 wav files for GENRL banks 1 and 2 (engine sound; the readme describes replacing them with Alci's SAAT)."
+ },
+ "Originals skins": {
+  "author": "unknown (its only text file, GAMEVID.RU.txt, is empty)",
+  "category": "ped/skin",
+  "display": "Higher-quality street peds and gangs (296 skins)",
+  "flag": "Overlaps navetsea SAHP SkinTweak (lapdm1).",
+  "notes": "Docs: drawn by the host drawer; a skeleton/palette bug (arms splayed, mouth open) was fixed on main (not yet in the build tested); the skins use the disc skeleton. Disabled by an agent on 11-28 until a build with the fix (checkpoint note). Its lapdm1.dff is byte-identical to the one in 'navetsea SAHP SkinTweak'; the Hulk Attack Mod also holds a bmycg file (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "296 PC ped models + textures covering the street peds and gang members (names like ballas1, bfyst, lapd1)."
+ },
+ "Peugeot 405 Mi16": {
+  "author": "Model by KvH-DeSiGn, conversion by ryder35 (readme)",
+  "category": "vehicle",
+  "display": "Peugeot 405 Mi16 (replaces Nebula)",
+  "flag": "",
+  "notes": "Docs: drawn by the host drawer in place of the disc car (nebula, id 516 via the trainer).",
+  "state": "installed",
+  "status": "works",
+  "summary": "Replaces the Nebula (nebula.dff/.txd) with a Peugeot 405 Mi16."
+ },
+ "Project Props": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Project Props: 626 extra map objects",
+  "flag": "",
+  "notes": "Docs: verified in game after the id remap (11-24); uses 317 new object ids (394 free in the disc's id space).",
+  "state": "installed",
+  "status": "works",
+  "summary": "Adds a props archive (ProjectProps.img, 626 entries), its IDE and an optional Graffiti IPL; Mod Loader gtadat.txt names them."
+ },
+ "REAL WEAPON SOUNDS": {
+  "author": "unknown",
+  "category": "sound",
+  "display": "Real weapon sounds",
+  "flag": "",
+  "notes": "Docs: WORKS (shots start replaced files; checked by key-on log, not by ear); 4 files (Bank_137 sounds 86-89) match no disc sound; replacement levels are capped +3 dB over the disc.",
+  "state": "installed",
+  "status": "works",
+  "summary": "85 wav files for weapon sounds: 81 in GENRL Bank_137 and 4 in Bank_046."
+ },
+ "Random_Hunter_Vanilla_Release": {
+  "author": "MASTER SAYED (readme)",
+  "category": "script (CLEO/.cs)",
+  "display": "Random Hunter: a ped stalks CJ (CLEO)",
+  "flag": "",
+  "notes": "Docs: script runs (no stop); its F7 toggle key is also the trainer's CLEO tab key. Wants cleo_globals.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "A CLEO script: a random hunter with an original-game ped skin stalks and attacks CJ; F7 toggles it (readme)."
+ },
+ "Real Cop System - Hide from Cops v1.2-2588-v1-2-1644088936.zip": {
+  "author": "Mohit Robinson (readme)",
+  "category": "script (CLEO/.cs)",
+  "display": "Real Cop System: Hide from Cops v1.2",
+  "flag": "Name carries id suffix -2588-v1-2-1644088936.",
+  "notes": "Not run in any report I read.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "CLEO scripts that make evading police possible (staying out of sight, tip-offs, shooting distraction, status display); csystem.ini; needs CLEO+ (readme)."
+ },
+ "Real Ped Overhaul": {
+  "author": "unknown (readme not quoted)",
+  "category": "script (CLEO/.cs)",
+  "display": "Real Ped Overhaul",
+  "flag": "In 'risky_native_code'.",
+  "notes": "Docs (11-28 review): every script hits Deny opcodes (0A8D READ_MEMORY, 0A96, 0AE1) and stops at start; 4 .ifp are new packs (not supported); nothing useful runs.",
+  "state": "downloads only",
+  "status": "broken",
+  "summary": "8 CLEO scripts (bag, briefcase, cane, newspaper, taxi, real peds), props with models, 4 .ifp, mp3 files, a Loader.txt/IDE, and the native RepairGTA.SA.asi."
+ },
+ "SKATE_SHIT - Do not touch": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Glen Park skate park 1/2: textures + collision",
+  "flag": "Part 1 of 2 of 'SkatePark Remastered Iron Version'.",
+  "notes": "Docs: loaded without errors, the park itself was not looked at in the survey (test scene too dark). Names are the original authors'.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Replaces glenpark7_lae.txd and lae_5.col (Glen Park); also a PNG note from the author."
+ },
+ "SKATE_SHIT - Other shit": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Glen Park skate park 2/2: models",
+  "flag": "Part 2 of 2 of 'SkatePark Remastered Iron Version'.",
+  "notes": "Same survey note as the other part (not looked at). Names are the original authors'.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "5 Glen Park models (laeskateparkla, laeskatep_alphas, laeskateparktrans, laeskatetube1, graffiti01_lae)."
+ },
+ "SleekMovement 3128 1.1.1 2026-11-09T21-19Z YBR4XUfY6.zip": {
+  "author": "pedrowav (readme)",
+  "category": "tool/misc",
+  "display": "SleekMovement 1.1.1",
+  "flag": "",
+  "notes": "Native .asi: files of this kind are skipped by this port's loader (docs). Not run.",
+  "state": "downloads only",
+  "status": "broken",
+  "summary": "Native ASI movement plug-in: lean, pitch, aim blends, foot IK, shoulder camera and camera-shake options (readme/ini); needs GTA SA 1.0 US and an ASI loader."
+ },
+ "Speedometer_by_LinkinDark": {
+  "author": "Original script Yelmi; new textures by Darecki aka LinkinDark (readme)",
+  "category": "HUD/UI",
+  "display": "Speedometer + fuel (CLEO, NOT supported)",
+  "flag": "",
+  "notes": "Docs: NOT SUPPORTED: gasoline.cs writes a global (needs cleo_globals), draws its gauge with PC sprite textures (.bmp radar icons are only planned) and uses PC memory.",
+  "state": "installed",
+  "status": "broken",
+  "summary": "Adds an analog and digital speedometer (km/h and mph) and fuel with petrol stations; replaces radar_impound textures (readme)."
+ },
+ "TVR Sagaris": {
+  "author": "unknown (readme links the blog ekipebestgta.blogspot.com)",
+  "category": "vehicle",
+  "display": "TVR Sagaris (replaces Cadrona)",
+  "flag": "",
+  "notes": "Docs: draws in place of the disc car day and night; loses the disc car's head-lamp glare.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Replaces the Cadrona (cadrona.dff/.txd) with a TVR Sagaris; the readme gives handling and ide lines."
+ },
+ "The_lost_island_by_falenone": {
+  "author": "falenone (readme)",
+  "category": "map/interior",
+  "display": "The Lost Island (new island near Santa Maria Beach)",
+  "flag": "",
+  "notes": "Docs: verified in game after the id remap. Readme: no editing or re-release without permission.",
+  "state": "installed",
+  "status": "works",
+  "summary": "An island near Santa Marina beach: 6 IPLs plus gta.dat (readme). images.rar inside is screenshots."
+ },
+ "Tofas_2007": {
+  "author": "unknown",
+  "category": "vehicle",
+  "display": "Tofas 2007 (replaces Primo)",
+  "flag": "",
+  "notes": "Docs: draws in place of the disc primo day and night; body rendered very dark next to the disc car.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Replaces the Primo (primo.dff/.txd). No readme in the folder, so what the car is beyond the file name is unknown."
+ },
+ "Weapons - 1.Pistols": {
+  "author": "unknown",
+  "category": "weapon",
+  "display": "SA Stories guns 1/6: pistols",
+  "flag": "Folder is part 1 of 6 from one archive.",
+  "notes": "Docs (test set 11-28): booted with it on (the report lists fire and switch checks for colt45, Desert Eagle); the PC Weapons.ide ('weap' sections) was deleted from the Colt 45 folder because the game crashed at boot reading it, the copy can be restored after a later build. 'Muzzle always on' was reported; a fix was merged (commit 'PC weapon gunflash follows game flash alpha'). Same file names as Fulmicotone pack.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Part 1 of the 'San Andreas Stories Guns Pack': colt45, silenced and Desert Eagle models + textures (Colt 45 and a scope variant subfolders)."
+ },
+ "Weapons - 2.Shotguns": {
+  "author": "unknown",
+  "category": "weapon",
+  "display": "SA Stories guns 2/6: shotguns",
+  "flag": "Part 2 of 6.",
+  "notes": "Docs (test set 11-28): booted with it on; Weapons.ide deleted from the Itchaca 37 folder for the same boot-crash reason as part 1; muzzle note as part 1.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Part 2: sawnoff, chromegun, shotgspa models + textures (Itchaca 37, SPAS-12, pump variants)."
+ },
+ "Weapons - 3.SMG": {
+  "author": "unknown",
+  "category": "weapon",
+  "display": "SA Stories guns 3/6: SMGs",
+  "flag": "Part 3 of 6.",
+  "notes": "Docs (test set 11-28): booted with it on; a fastman92 limit-adjuster parameter text in the UZI Carbine folder is not used; muzzle note as part 1. mp5lng also in M950 and Fulmicotone (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Part 3: Micro Uzi, MP5, Tec-9, Uzi models + textures (UZI Carbine, Scorpion, MP5k, Micro Uzi variants)."
+ },
+ "Weapons - 4.Rifles": {
+  "author": "unknown",
+  "category": "weapon",
+  "display": "SA Stories guns 4/6: rifles",
+  "flag": "Part 4 of 6.",
+  "notes": "Docs (test set 11-28): booted with it on; a later muzzle test held an M4 with these mods on; muzzle note as part 1. ak47 and m4 also in the Fulmicotone pack (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Part 4: ak47 and m4 models + textures (AKM, M16 A2 folders)."
+ },
+ "Weapons - 5.Sniper": {
+  "author": "unknown",
+  "category": "weapon",
+  "display": "SA Stories guns 5/6: sniper",
+  "flag": "Part 5 of 6.",
+  "notes": "Docs (test set 11-28): the .asi is ignored (never run); sniper is on the report's fire list. sniper also in the Fulmicotone pack (file lists).",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Part 5: sniper and laser models + textures (Laser Scope, Sniper folders), plus a PC plug-in LaserScoperDotSA.SA.asi and its ini."
+ },
+ "Weapons - 6.Heavy": {
+  "author": "unknown",
+  "category": "weapon",
+  "display": "SA Stories guns 6/6: heavy",
+  "flag": "Part 6 of 6.",
+  "notes": "Docs (test set 11-28): M60 and M202 have no disc model to match (ignored, never run); not part of the fire test list.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Part 6: minigun, flame, m60, rocketla (M60, M202, Minigun, Flame folders), with fastman92 limit-adjuster parameter texts."
+ },
+ "White_CJ_HD.rar": {
+  "author": "White CJ texture Navetsea; HD edit Dragonan, Junior_Djjr, Jessica Natalia, damiann69 (readme)",
+  "category": "player model",
+  "display": "White CJ (HD)",
+  "flag": "",
+  "notes": "Docs: control test: CJ is built from clothing pieces and a PC player.dff is not drawn, so no visible change is expected.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "HD CJ texture set (392 textures) with reworked tattoos (shopping.dat) for the modloader."
+ },
+ "YK22 Animations Pack + Fix - YK22 Animations Pack": {
+  "author": "YK22 (named in the archive; no readme in the installed copy)",
+  "category": "animation",
+  "display": "YK22 animations (new walk, aim, weapon poses)",
+  "flag": "Part of a 2-folder pack.",
+  "notes": "Docs: ped.ifp merged by name (294 animations, 98 differ), 25 more .ifp replace the disc's blocks; WORKS (loaded, not seen in the survey). It changes CJ's stance and weapon-idle poses (user note 11-28; a muzzle report shows YK22 weapon idles); YK22 alone breaks no peds. Not to be combined with Project Re Anims. The 'simplified falling animation' folder is overridden by the main one.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Replaces ped.ifp (anim/ped.ifp) plus 26 other .ifp files (gta3/ folder: sword, colt45, quad, carry, swim, bikes and others). The installed copy has no readme."
+ },
+ "YK22 Animations Pack + Fix - simplified falling animation": {
+  "author": "YK22 (named in the archive)",
+  "category": "animation",
+  "display": "YK22 add-on: simpler falling (variant)",
+  "flag": "Variant of the YK22 main part; conflicts on ped.ifp.",
+  "notes": "Docs: overridden by the main YK22 part (PEDBROKEN report: this copy 'wins whole' in one session). Both parts are currently on.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "A single ped.ifp variant with a simplified falling animation."
+ },
+ "YK22 Animations Repacked v1.3.1": {
+  "author": "Modified and repacked by yuikawa22 (readme)",
+  "category": "animation",
+  "display": "YK22 Animations Repacked v1.3.1",
+  "flag": "Newer relative of the installed YK22 Animations Pack + Fix.",
+  "notes": "Docs (test set 11-28): run/walk/fall/crouch/punch changed; 294 anims merged (200 differ), 5 dropped; works best with a slim CJ; not combined with Project Re Anims. Its ped.ifp differs from the installed YK22 Pack + Fix (md5 compared).",
+  "state": "downloads only",
+  "status": "works with caveat",
+  "summary": "Repack of the YK22 pack: anim/ped.ifp plus gta3img .ifp files and an Extras folder of alternate ped.ifp variants."
+ },
+ "_X-Tech_Reventon_The_Speed_Enforcer": {
+  "author": "[ITC] SDK_DDT and [ITC] RR_LXD (readme); original EA Games",
+  "category": "vehicle",
+  "display": "Lamborghini Reventon police car (LV cop car)",
+  "flag": "",
+  "notes": "Docs: WORKS, drawn by the host drawer in place of the disc's copcarvg. sa65_police_pack also holds a copcarvg file (file lists), so only one of them wins.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Lamborghini Reventon police car on the copcarvg model (converted from Need for Speed Shift)."
+ },
+ "cdcp-complete-definitive-cars-pack_1795812742_15920.rar": {
+  "author": "unknown (not read)",
+  "category": "vehicle",
+  "display": "CDCP: Complete Definitive Cars Project",
+  "flag": "Bundled PC plug-ins. Download-ID in name.",
+  "notes": "Never run. Contains .asi/.dll/.cleo native files that this port skips.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "A large car pack (216 models, 298 textures, 118 .dat, many IDE/IPL/.ped); its 'Move To Game Folder' also holds fastman92 limit adjuster, CLEO+ and other PC plug-ins, RZL-Trainer files and CLEO scripts."
+ },
+ "dragon ball mod": {
+  "author": "assuefazione (readme, copyright 2007/2008)",
+  "category": "player model",
+  "display": "Dragon Ball skins + flying (old PC mod)",
+  "flag": "DUPLICATE: 'dragon ball mod-2' has the same content (md5 compared).",
+  "notes": "No report on this mod. Docs say a PC main.scm / script.img replacement is refused by default (SA_MODS_MAINSCM=1 forces it; a boot fault was seen with another mod's main.scm) and that PC player.dff-style CJ replacement is not drawn.",
+  "state": "installed",
+  "status": "untested",
+  "summary": "Player-model files (gimp* and afro models, Vegeta-named bitmaps) for PLAYER.IMG, a flying ability through a replacement MAIN.SCM/SCRIPT.IMG, and superstrength.gsi (readme)."
+ },
+ "dragon ball mod-2": {
+  "author": "assuefazione (readme, copyright 2007/2008)",
+  "category": "player model",
+  "display": "Dragon Ball skins + flying (DUPLICATE copy)",
+  "flag": "DUPLICATE of 'dragon ball mod'.",
+  "notes": "See 'dragon ball mod'.",
+  "state": "installed",
+  "status": "untested",
+  "summary": "Same content as 'dragon ball mod' (21 files, identical hashes); mod.ini sets name=dragon ball mod."
+ },
+ "hawaii islands v1": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Hawaii Islands v1",
+  "flag": "",
+  "notes": "Docs: installed in a test set but never boot-tested enabled; likely does nothing or is unsafe with PC ids.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "An island expansion far off Los Santos with restaurants and added vehicles; 7 CLEO scripts (copy to cleo), LAw.IPL, a model, and an IMG edit step (readme)."
+ },
+ "immersive-weapons-pack_1789852919_315203.7z": {
+  "author": "unknown (credits files per weapon)",
+  "category": "weapon",
+  "display": "Immersive Weapons Pack 2.5.1",
+  "flag": "Download-ID in name.",
+  "notes": "Docs (test set 11-28): enabling it never reached free roam (stuck for 300 s) plus a guest fault after wpanims.ide; left installed, off. Contains .asi/.dll files.",
+  "state": "downloads only",
+  "status": "broken",
+  "summary": "A large modloader weapon pack: 112 models, 98 textures, 258 wav, 23 .ifp, with option variants and EarShot (OpenAL sound ASI); needs Essentials Pack and limit adjusters (readme)."
+ },
+ "improved-timecycle_1793998729_629934": {
+  "author": "unknown",
+  "category": "timecycle/weather",
+  "display": "Improved sky colours (timecycle)",
+  "flag": "Name carries id suffix _1793998729_629934.",
+  "notes": "Docs (test set 11-28): 184 timecyc lines changed, 0 conflicts; not visually reviewed in the report. Docs: PC timecyc.dat (58 columns) is converted to the console layout.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Replaces data/timecyc.dat (sky, sunrise/sunset and fog colours)."
+ },
+ "navetsea SAHP SkinTweak": {
+  "author": "Navetsea (readme)",
+  "category": "ped/skin",
+  "display": "Better motorbike cop skin (lapdm1)",
+  "flag": "Overlaps Originals skins (identical lapdm1.dff).",
+  "notes": "Docs: showed files=0 in one test (applied nothing); conflicts with 'Originals skins' on lapdm1 where Originals wins, so no visible effect while Originals is on.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Better face texture, clothing, helmet and glasses for the LAPDM1 motorcycle cop; 512 px texture (readme)."
+ },
+ "project-re-anims-v-my-custom-ped-ifp_1780918147_214486.rar": {
+  "author": "JB Re Anims (readme)",
+  "category": "animation",
+  "display": "Project Re Anims V (custom ped.ifp)",
+  "flag": "Download-ID in name.",
+  "notes": "Docs: replaces ped.ifp and conflicts with YK22 (use one). Never run enabled.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "Modloader pack with a ped.ifp base, 13 .ifp files, animgrp.dat and melee.dat, and a manual 'gun stand fix'."
+ },
+ "realnyjj-trafik-fiks-v2-2-beta_1650377394_318908": {
+  "author": "Junior_Djjr (readme)",
+  "category": "tool/misc",
+  "display": "Real Traffic Fix v2.2 beta",
+  "flag": "EN and PT folders are the same plug-in. Download-ID in name.",
+  "notes": "Docs (11-28 review): 100 percent native code inside the PC exe; no popcycle/cargrp/handling data to merge; nothing to run. PT folder is a duplicate of EN.",
+  "state": "downloads only",
+  "status": "broken",
+  "summary": "Native traffic-behaviour plug-in (RealTrafficFix.SA.asi + ini); folders EN and PT hold the same files."
+ },
+ "sa65_police_pack": {
+  "author": "JVT / Jvt-Design (readme)",
+  "category": "vehicle",
+  "display": "SA65 police cars (LS, SF, LV, rural)",
+  "flag": "",
+  "notes": "Docs: LA and SF cars seen in game. copcarvg is also in Reventon, copcarsf also in sawa_cars (file lists).",
+  "state": "installed",
+  "status": "works",
+  "summary": "Replaces the police cars copcarla, copcarsf, copcarvg and copcarru."
+ },
+ "san-andreas-map-evolution-1-0_1779645863_450638.rar": {
+  "author": "SA-MEX (site named in the readme)",
+  "category": "map/interior",
+  "display": "San Andreas Map Evolution 1.0",
+  "flag": "",
+  "notes": "Docs: never boot-tested enabled; PC and PS2 map ids differ, expect partial or none. Download-ID in name.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "Adds objects to Los Santos, San Fierro and Las Venturas: gta.dat plus SAME IDE/IPL files; the readme (PDF) lists 3067/2137/976 objects and wants Open Limit Adjuster and an ASI loader."
+ },
+ "san-andreas-stories-weapons-pack_1746022634_310578.rar": {
+  "author": "unknown",
+  "category": "HUD/UI",
+  "display": "SAS HUD (ClassicHud), misnamed as a weapons pack",
+  "flag": "MISNAMED: name matches the weapons pack 1742968059_971241 but holds a HUD.",
+  "notes": "Native ASI plug-in; this port has its own HUD. The archive name says 'san-andreas-stories-weapons-pack' like the real weapons pack but the content is different (md5 differs).",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "Not weapons: a ClassicHud ASI with HUD style data (iii, iv, lcs, sa, ug, vc, vcs) and 41 textures."
+ },
+ "sawa_cars": {
+  "author": "qrtrq per the project's research notes (not stated in the folder)",
+  "category": "vehicle",
+  "display": "SA-style car pack: all cars redone, vanilla look (381)",
+  "flag": "Archive name is '-sa-style-car-pack-_...'.",
+  "notes": "Docs: spawned in tests (e.g. admiral, alpha, banshee, taxi); many alternate-variant files report 'no match, ignored' (expected). Conflicted with SRT8_Police on copcarsf in a test set (SRT8 won). 246 of its .dff file names are also in the HD GTA Vehicles pack (file lists), so enabling both makes them compete. Folder name is the archive's inner folder, not the pack name.",
+  "state": "installed",
+  "status": "works with caveat",
+  "summary": "Vanilla-style car replacements: 381 models and 290 textures, plus alternate variants (.rar and .bak files inside). The readme says to place DFF, TXD and FXT files in modloader."
+ },
+ "sbornik-avtomobilejj-iz-starykh_1774359176_76132": {
+  "author": "unknown",
+  "category": "vehicle",
+  "display": "Old-car collection 'sbornik' (Liberty/Vice City import, police update v0.2)",
+  "flag": "Download-ID in name.",
+  "notes": "Never run. Per the test-bundle README it mixes a fastman92 ini and CLEO files. Download-ID in folder name.",
+  "state": "downloads only",
+  "status": "untested",
+  "summary": "Police and service vehicles imported from Liberty/Vice City: FBI, LSPD, SAPD, SFPD, LVPD, metro police, prison bus, security car, SWAT; 47 models, data files, ModelVariations ini, a CLEO name text and a fastman92 ini."
+ }
+}

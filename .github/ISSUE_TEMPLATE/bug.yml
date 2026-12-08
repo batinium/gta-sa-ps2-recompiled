@@ -1,0 +1,61 @@
+name: Game bug
+description: Crash, freeze or something wrong while playing
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Windows, macOS, Linux, Android, iPhone / iPad]
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Model, chip or graphics card, and system version.
+      placeholder: "Laptop, RTX 4060, Windows 11"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release number or commit.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: "Also what you expected instead."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: "Where you were, which mission, what you did just before."
+    validations:
+      required: true
+  - type: textarea
+    id: mods
+    attributes:
+      label: Mods and changed settings
+      description: "Does it still happen with all mods off?"
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report zip
+      description: "Launcher > Logs > Make a report, then drag the zip here. Look inside first if you want; nothing is sent by itself."
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send
+      options:
+        - label: I attach no disc image, game files or anything built from them.
+          required: true

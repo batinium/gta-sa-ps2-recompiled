@@ -1,0 +1,54 @@
+name: Setup or build problem
+description: The launcher, the build or the install failed
+title: "[Setup] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Windows, macOS, Linux, Android, iPhone / iPad]
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Model, chip or graphics card, and system version.
+      placeholder: "Laptop, RTX 4060, Windows 11"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release number or commit.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: step
+    attributes:
+      label: Which step failed
+      description: "Disc check, tool download, build, game pack, install on phone..."
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: "Copy the last lines the launcher showed."
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report zip
+      description: "Launcher > Logs > Make a report, then drag the zip here. Look inside first if you want; nothing is sent by itself."
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send
+      options:
+        - label: I attach no disc image, game files or anything built from them.
+          required: true

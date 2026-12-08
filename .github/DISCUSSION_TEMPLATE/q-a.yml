@@ -1,0 +1,22 @@
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you already tried
+  - type: textarea
+    id: system
+    attributes:
+      label: Platform and device
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send
+      options:
+        - label: I attach no disc image, game files or anything built from them.
+          required: true

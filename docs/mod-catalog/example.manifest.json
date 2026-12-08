@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "example-hello-lua",
+  "name": "Example: Hello Lua (not a real mod)",
+  "author": "Example Author",
+  "license": "MIT",
+  "version": "1.0.0",
+  "category": "Scripts / CLEO",
+  "summary": "Fake example data. Shows a toast at start and spawns a car on F7.",
+  "download": {
+    "url": "https://example.invalid/example-hello-lua-1.0.0.zip",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "size": 2048
+  },
+  "replaces": [
+    { "kind": "script", "name": "new" }
+  ],
+  "game_api": "0.2",
+  "game_build": "example-build",
+  "permissions": [],
+  "requires": [],
+  "conflicts": [],
+  "readme": "https://example.invalid/example-hello-lua/README.md",
+  "source": "https://example.invalid/example-hello-lua"
+}

@@ -1,0 +1,20 @@
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you made
+      description: "A mod, a script, a screenshot or a video."
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How others can try it
+      description: "Link to your own download. Share only work you made or may share."
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send
+      options:
+        - label: I attach no disc image, game files or anything built from them.
+          required: true

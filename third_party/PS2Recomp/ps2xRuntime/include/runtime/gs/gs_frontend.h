@@ -1,0 +1,330 @@
+#ifndef PS2_GS_FRONTEND_H
+#define PS2_GS_FRONTEND_H
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "runtime/gs/gs_backend.h"
+#include "runtime/ps2_host_std.h"
+
+struct GSDebugSnapshot
+{
+    GSContext ctx[2]{};
+    GSPrimReg prim{};
+    GSTexaReg texa{};
+    GSTexClutReg texclut{};
+    uint64_t scanmsk = 0;
+    uint64_t dimx = 0;
+    uint64_t dthe = 0;
+    uint64_t colclamp = 0;
+    GSBitBltBuf bitbltbuf{};
+    GSTrxPos trxpos{};
+    GSTrxReg trxreg{};
+    uint32_t trxdir = 0;
+    uint32_t transferX = 0;
+    uint32_t transferY = 0;
+    uint32_t transferTotalPixels = 0;
+    uint32_t transferCopiedPixels = 0;
+    uint32_t lastDisplayBaseBytes = 0;
+    GSFrameReg preferredDisplaySourceFrame{};
+    uint32_t preferredDisplayDestFbp = 0;
+    bool hasPreferredDisplaySource = false;
+    uint32_t hostPresentationWidth = 0;
+    uint32_t hostPresentationHeight = 0;
+    uint32_t hostPresentationDisplayFbp = 0;
+    uint32_t hostPresentationSourceFbp = 0;
+    bool hostPresentationUsedPreferred = false;
+    bool hasHostPresentationFrame = false;
+    size_t localToHostPendingBytes = 0;
+};
+
+enum class GSDebugEventKind : uint8_t
+{
+    GifTag = 0,
+    Register = 1,
+    Draw = 2,
+    Transfer = 3,
+    Present = 4,
+};
+
+struct GSDebugHistoryEntry
+{
+    uint64_t seq = 0;
+    uint64_t vsyncTick = 0;
+    uint32_t frameIndex = 0;
+    GSDebugEventKind kind = GSDebugEventKind::Register;
+
+    uint8_t reg = 0;
+    uint64_t regValue = 0;
+
+    uint32_t gifSizeBytes = 0;
+    uint32_t gifNloop = 0;
+    uint8_t gifFlg = 0;
+    uint8_t gifNreg = 0;
+
+    GSPrimReg prim{};
+    GSFrameReg frame{};
+    GSZbufReg zbuf{};
+    GSTex0Reg tex0{};
+    GSScissorReg scissor{};
+    uint64_t test = 0;
+    uint64_t alpha = 0;
+
+    uint32_t vertexCount = 0;
+    float xMin = 0.0f;
+    float xMax = 0.0f;
+    float yMin = 0.0f;
+    float yMax = 0.0f;
+    double zMin = 0.0;
+    double zMax = 0.0;
+    uint8_t aMin = 0;
+    uint8_t aMax = 0;
+
+    GSBitBltBuf bitbltbuf{};
+    GSTrxPos trxpos{};
+    GSTrxReg trxreg{};
+    uint32_t trxdir = 0;
+    uint32_t transferPixels = 0;
+
+    uint32_t displayFbp = 0;
+    uint32_t sourceFbp = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool usedPreferred = false;
+};
+
+class GSGpuRenderer; // [gta-recomp] runtime/gs/gs_gpu.h
+
+// [gta-recomp] Which GIF path the packet being handed to GS::processGIFPacket came from
+// (the GIF arbiter and VU1 XGKICK set it). paraLLEl-GS keeps GIF tag state per path.
+void gsSetCurrentGifPath(uint8_t path);
+// [sa] diagnostics for PS2X_HW_FRONT_TEX_LOG: re-arm counter (control command "texlog") and the VU1 data memory as it was at the
+// last MSCAL / MSCNT (filled only while SA_TEXLOG_DIR is set; read with PS2X_GS_THREAD=0 PS2X_RENDER_THREAD=0)
+extern std::atomic<int> g_saTexLogRearm;
+struct SaVu1Snapshot
+{
+    uint8_t snap[16384];
+    const uint8_t *data = nullptr;
+    uint32_t pc = 0, top = 0, itop = 0;
+};
+extern SaVu1Snapshot g_saVu1Snap;
+// [gta-recomp] an interned image upload's pixels (the chain walker's kVifChainImage) to the GS (GS::submitImageShared): takes
+// the reference
+void gsSubmitImageShared(GSImageBytes *image);
+// [sa] SEETHRU2: the ZBUF_1 / ZBUF_2 values the GS holds now, how often ZBUF_2 changed and the draw source of its last change
+// (`gsdraws`, F9 state.txt). One line: "zbuf: ZBUF_1 zbp .. ZBUF_2 zbp .. changes .. last ..."
+std::string gsZbufReport();
+
+class GS
+{
+public:
+    GS();
+    ~GS() = default;
+
+    void init(uint8_t *vram, uint32_t vramSize, struct GSRegisters *privRegs = nullptr);
+    void reset();
+    void setRasterBackend(std::unique_ptr<GSRasterBackend> backend);
+    // [gta-recomp] Mirror the raw GS input to a GPU renderer. gpuOnly: skip the CPU decode/rasterizer entirely.
+    void setGpuRenderer(GSGpuRenderer *gpu, bool gpuOnly);
+    GSGpuRenderer *gpuRenderer() const { return m_gpu; }
+    bool gpuOnly() const { return m_gpu && m_gpuOnly; }
+
+    void processGIFPacket(const uint8_t *data, uint32_t sizeBytes);
+    // [gta-recomp] the GS stage: an interned image upload's pixels (submitImageShared); takes the reference
+    void processImageShared(GSImageBytes *image);
+    // [gta-recomp] the worker: an interned image upload's pixels (gsSubmitImageShared) to the GS stage, or here
+    void submitImageShared(GSImageBytes *image);
+    bool processNativePackedGIFPacket(const uint8_t *data, uint32_t sizeBytes);
+    // [gta-recomp] One GIF packet of the shape the C++ reproductions of VU1 programs send (a single PACKED tag with PRE,
+    // NREG 3 = ST RGBAQ XYZF2, a triangle / strip / fan) drawn at once through GSRasterBackend::SubmitPacked instead of
+    // register by register; the GS registers end as processGIFPacket leaves them. false: not that shape, or the backend
+    // declined - send it with processGIFPacket.
+    bool submitPackedKick(const uint8_t *data, uint32_t sizeBytes);
+    void uploadImageNative(uint64_t bitbltbuf,
+                           uint64_t trxpos,
+                           uint64_t trxreg,
+                           uint64_t trxdir,
+                           const uint8_t *data,
+                           uint32_t sizeBytes);
+    void writeRegister(uint8_t regAddr, uint64_t value);
+    // [gta-recomp] Packet-level HLE: write PRIM as the skipped kick's GIFtag would, then hand the draw to the backend.
+    // False when the backend cannot draw it (nothing changed then).
+    bool submitNative(uint64_t prim, const GSNativeDraw &draw);
+    // [sa] SA_WORLD_MESH_HINT: in order with the draws, GSRasterBackend::ReleaseWorldMeshes
+    void releaseWorldMeshes(const uint64_t *keys, size_t count);
+    // [sa] ALPHA_1 / ZBUF_1 kept and put back IN ORDER with the draws (a host drawer changing the blend between the game's
+    // draws). getContextAlpha / getContextZbuf read the state the GS stage has reached, which on the render worker is some
+    // packets behind what the worker already sent: putting that value back restored an older blend over the game's newer
+    // one (HD vehicle packs: additive foliage, square coronas, white peds, broken shadows until the game set ALPHA again).
+    // keepContext1(): the values the GS holds when it reaches this point (ALPHA_1, ZBUF_1, PRIM; pairs nest).
+    // restoreContext1(): the registers in `what` (kRestore*) written back - the kept ones (exact) or the caller's `seen`
+    // values (as before; PRIM only when exact). Any thread.
+    // kRestoreTex: TEX0_1 / TEX1_1 / CLAMP_1 / MIPTBP1_1 / MIPTBP2_1 (the texture bind; a paletted TEX0 is written with CLD 1 so the
+    // game's CLUT is loaded again: a host drawer's replayed console state packet had loaded its own). Needs `exact`.
+    // [sa] WHEELZ kRestoreTest: TEST_1 as kept (needs `exact`; a host drawer that set its own depth test).
+    static constexpr uint32_t kRestoreAlpha = 1u, kRestoreZbuf = 2u, kRestorePrim = 4u, kRestoreTex = 8u, kRestoreTest = 16u;
+    void keepContext1();
+    void restoreContext1(uint64_t seenAlpha, uint64_t seenZbuf, uint32_t what, bool exact);
+    // restores done, and how many of them found the caller's read value differing from the kept one (stale reads)
+    static void context1Stats(uint64_t &restores, uint64_t &staleAlpha, uint64_t &staleZbuf, uint64_t *texRestores = nullptr, uint64_t *texChanged = nullptr);
+    // [sa] DOORSEE: exact ZBUF_1 restores (kRestoreZbuf) whose kept value - the game's, in GS order - had depth writes off
+    static uint64_t context1KeptNoZWrite();
+    // [sa] WHEELZ: exact TEST_1 restores (kRestoreTest) whose kept value - the game's, in GS order - had no depth test that
+    // hides what lies behind (ZTE 0, or ZTST ALWAYS / NEVER)
+    static uint64_t context1KeptNoZTest();
+    // [gta-recomp] the GS stage takes / drops the state lock around a run of its records (gs_frontend.cpp, stageHold)
+    void lockStateForStage() { m_stateMutex.lock(); }
+    void unlockStateForStage() { m_stateMutex.unlock(); }
+
+    const uint8_t *lockDisplaySnapshot(uint32_t &outSize);
+    void unlockDisplaySnapshot();
+    uint32_t getLastDisplayBaseBytes() const;
+    uint64_t getContextAlpha(int index) const { return m_ctx[(index != 0) ? 1 : 0].alpha; } // [sa] ALPHA_1 / _2 as last written
+    uint64_t getContextZbuf(int index) const // [sa] ZBUF_1 / _2 as last written (vehicle light glow: depth writes off)
+    {
+        const GSZbufReg &z = m_ctx[(index != 0) ? 1 : 0].zbuf;
+        return uint64_t(z.zbp) | (uint64_t(z.psm & 0xFu) << 24) | (uint64_t(z.zmask ? 1u : 0u) << 32);
+    }
+    uint64_t getContextTest(int index) const { return m_ctx[(index != 0) ? 1 : 0].test; } // [sa] TEST_1 / _2 as last written
+    const GSFrameReg &getContextFrame(int index) const
+    {
+        return m_ctx[(index != 0) ? 1 : 0].frame;
+    }
+    GSDebugSnapshot getDebugSnapshot() const;
+    std::vector<GSDebugHistoryEntry> getDebugHistory() const;
+    void clearDebugHistory();
+    bool isDebugHistoryPaused() const;
+    void setDebugHistoryPaused(bool paused);
+    bool getPreferredDisplaySource(GSFrameReg &outSource, uint32_t &outDestFbp) const;
+    void latchHostPresentationFrame();
+    bool copyLatchedHostPresentationFrame(std::vector<uint8_t> &outPixels,
+                                          uint32_t &outWidth,
+                                          uint32_t &outHeight,
+                                          uint32_t *outDisplayFbp = nullptr,
+                                          uint32_t *outSourceFbp = nullptr,
+                                          bool *outUsedPreferred = nullptr) const;
+    bool clearFramebufferContext(uint32_t contextIndex, uint32_t rgba);
+    bool clearActiveFramebuffer(uint32_t rgba);
+    uint64_t nativeImageUploadCount() const { return m_nativeImageUploadCount; }
+    uint64_t nativePackedGIFPacketCount() const { return m_nativePackedGIFPacketCount; }
+
+    uint32_t consumeLocalToHostBytes(uint8_t *dst, uint32_t maxBytes);
+
+    void refreshDisplaySnapshot();
+
+    void WriteVram(uint32_t psm, uint32_t base, uint32_t bw, uint32_t x, uint32_t y, uint32_t value);
+    uint32_t ReadVram(uint32_t psm, uint32_t base, uint32_t bw, uint32_t x, uint32_t y) const;
+
+private:
+    void snapshotVRAM();
+    void writeRegisterUnlocked(uint8_t regAddr, uint64_t value);
+    void writeRegisterPacked(uint8_t regDesc, uint64_t lo, uint64_t hi);
+    void uploadImageNativeUnlocked(uint64_t bitbltbuf,
+                                   uint64_t trxpos,
+                                   uint64_t trxreg,
+                                   uint64_t trxdir,
+                                   const uint8_t *data,
+                                   uint32_t sizeBytes);
+    void vertexKick(bool drawing);
+
+    void recordDebugEventUnlocked(GSDebugHistoryEntry entry);
+    GSDebugHistoryEntry makeDebugEventUnlocked(GSDebugEventKind kind) const;
+    void recordGifTagDebugEventUnlocked(uint32_t sizeBytes, uint32_t nloop, uint8_t flg, uint32_t nreg);
+    void recordRegisterDebugEventUnlocked(uint8_t regAddr, uint64_t value);
+    void recordDrawDebugEventUnlocked(int vertexCount);
+    void recordTransferDebugEventUnlocked();
+    void recordPresentDebugEventUnlocked(uint32_t displayFbp, uint32_t sourceFbp, uint32_t width, uint32_t height, bool usedPreferred);
+
+    void processImageData(const uint8_t *data, uint32_t sizeBytes);
+    bool tryProcessNativeImageUploadPacket(const uint8_t *data, uint32_t sizeBytes);
+    GSPrimitiveBatch buildDrawBatch(int vertexCount) const;
+    void updatePreferredDisplaySourceForDraw(const GSPrimitiveBatch &batch);
+    GSPresentationRequest buildPresentationRequestUnlocked() const;
+
+
+    GSContext &activeContext();
+
+    uint8_t *m_localMemoryStorage = nullptr;
+    uint32_t m_localMemorySize = 0u;
+    struct GSRegisters *m_privRegs = nullptr;
+    mutable ps2x::RecursiveMutex m_stateMutex; // [gta-recomp] (runtime/ps2_host_std.h)
+    GSGpuRenderer *m_gpu = nullptr; // [gta-recomp]
+    bool m_gpuOnly = false;
+    mutable std::mutex m_backendLifetimeMutex;
+    mutable std::mutex m_presentationMutex;
+
+    GSContext m_ctx[2];
+    struct Kept1
+    {
+        uint64_t alpha, zbuf, prim;
+        uint64_t tex0, tex1, clamp, mip1, mip2;
+        uint64_t test; // [sa] WHEELZ
+    };
+    std::vector<Kept1> m_kept1; // [sa] keepContext1 (GS stage order)
+    uint32_t m_kept1Overflow = 0; // keeps past 64 deep (not stored; their restores pop nothing)
+    GSPrimReg m_prim{};
+    GSPrimReg m_primRegister{};
+    GSPrimReg m_prmodeRegister{};
+
+    uint8_t m_curR = 0x80, m_curG = 0x80, m_curB = 0x80, m_curA = 0x80;
+    float m_curQ = 1.0f;
+    float m_curS = 0.0f, m_curT = 0.0f;
+    uint16_t m_curU = 0, m_curV = 0;
+    uint8_t m_curFog = 0;
+    uint8_t m_fogR = 0, m_fogG = 0, m_fogB = 0;
+
+    bool m_prmodecont = true;
+    bool m_pabe = false;
+    uint64_t m_scanmsk = 0;
+    uint64_t m_dimx = 0;
+    uint64_t m_dthe = 0;
+    uint64_t m_colclamp = 0;
+    GSTexaReg m_texa{0u, false, 0u};
+    GSTexClutReg m_texclut{0u, 0u, 0u};
+
+    GSBitBltBuf m_bitbltbuf{};
+    GSTrxPos m_trxpos{};
+    GSTrxReg m_trxreg{};
+    uint32_t m_trxdir = 3;
+
+
+    static constexpr int kMaxVerts = 6;
+    GSVertex m_vtxQueue[kMaxVerts];
+    int m_vtxCount = 0;
+    int m_vtxIndex = 0;
+
+    std::vector<uint8_t> m_displaySnapshot;
+    std::mutex m_snapshotMutex;
+    uint32_t m_lastDisplayBaseBytes = 0;
+    GSFrameReg m_preferredDisplaySourceFrame{};
+    uint32_t m_preferredDisplayDestFbp = 0;
+    bool m_hasPreferredDisplaySource = false;
+    std::vector<uint8_t> m_hostPresentationFrame;
+    uint32_t m_hostPresentationWidth = 0;
+    uint32_t m_hostPresentationHeight = 0;
+    uint32_t m_hostPresentationDisplayFbp = 0;
+    uint32_t m_hostPresentationSourceFbp = 0;
+    bool m_hostPresentationUsedPreferred = false;
+    bool m_hasHostPresentationFrame = false;
+    uint64_t m_nativeImageUploadCount = 0;
+    uint64_t m_nativePackedGIFPacketCount = 0;
+
+    static constexpr size_t kDebugHistoryCapacity = 512;
+    std::array<GSDebugHistoryEntry, kDebugHistoryCapacity> m_debugHistory{};
+    size_t m_debugHistoryWrite = 0;
+    size_t m_debugHistoryCount = 0;
+    uint64_t m_debugNextSeq = 1;
+    uint32_t m_debugFrameIndex = 0;
+    uint64_t m_debugLastVsyncTick = UINT64_MAX;
+    bool m_debugHistoryPaused = true;
+
+    std::unique_ptr<GSRasterBackend> m_backend;
+};
+
+#endif

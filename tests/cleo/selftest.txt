@@ -1,0 +1,76 @@
+; Self-test of the CLEO layer (assembled with tools/cleo_asm.py into selftest.cs).
+; Results go to CLEO shared variables (`cleo shared`): slot = check, value = result.
+;   0 = 12 (game maths)      1 = 42 (host maths)        2 = 42 (CLEO_CALL / CLEO_RETURN)
+;   3 = 99 (GOSUB / RETURN)  4 = 1 (ANDOR with host + game conditions)
+;   5 = player ped handle (GET_PLAYER_CHAR)  6 = global $12 (the main script's player ped: same value expected)
+;   7 = TIMERA after a 500 ms wait (>= 500)  8 = 31 (frames counted by a WAIT 0 loop)
+;   10 = 1 when the player holds weapon 22 after GIVE_WEAPON_TO_CHAR
+;   9 = 4242 at the end (-1: a condition failed)
+0002 @+start                ; positive offset (header style): must stay inside this file
+:start
+03A4 'CLEOTST'
+0001 0
+:wait_player
+0001 100
+00D6 0
+0256 0
+004D @wait_player
+; game maths on locals
+0006 @0 7
+000A @0 5
+0AB3 0 @0
+; host maths
+0A8E @0 30 @1
+0AB3 1 @1
+; CLEO call: @2 = 6 * 7
+0AB1 @mul 2 6 7 @2 END
+0AB3 2 @2
+; GOSUB
+0050 @sub
+0AB3 3 @3
+; ANDOR: two conditions, one host (IS_GAME_VERSION_ORIGINAL) one game (@0 == 12)
+00D6 1
+0AA9
+0039 @0 12
+004D @fail
+0AB3 4 1
+; player handles
+01F5 0 @4
+0AB3 5 @4
+008B @5 $12
+0AB3 6 @5
+; weapon 22 (pistol) with 50 rounds, then the check
+01B2 @4 22 50
+01B9 @4 22
+0001 100
+00D6 0
+02D8 @4 22
+004D @noweapon
+0AB3 10 1
+:noweapon
+; timers
+0006 @32 0
+0001 500
+0AB3 7 @32
+; text through the host
+0ACA "CLEO self-test running"
+; a WAIT 0 loop: 31 frames
+0006 @6 0
+:loop
+0001 0
+000A @6 1
+0019 @6 30
+004D @loop
+0AB3 8 @6
+0AB3 9 4242
+0AD1 "CLEO self-test passed: %d %d %d" 2000 @0 @1 @2 END
+0A93
+:fail
+0AB3 9 -1
+0A93
+:mul
+0A90 @0 @1 @2
+0AB2 1 @2 END
+:sub
+0006 @3 99
+0051

@@ -1,0 +1,510 @@
+cmake_minimum_required(VERSION 3.21)
+project(sa_recomp LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Generated C++ from the user's own SLUS_209.46 (tools/recompile.py). Never committed.
+set(SA_GENERATED_DIR "${CMAKE_SOURCE_DIR}/generated/ee" CACHE PATH "Recompiled EE code")
+set(SA_GAME "sa" CACHE STRING "The game: sa")
+set_property(CACHE SA_GAME PROPERTY STRINGS sa)
+
+set(PS2X_LTO "THIN" CACHE STRING "Link-time optimisation for the game: THIN (default, the game to play), OFF (quick dev builds), FULL")
+set(PS2X_PGO "" CACHE STRING "Profile-guided optimisation: empty (off), GEN (instrumented), or a .profdata path (tools/build.py --opt)")
+set(PS2X_CPU "AVX2" CACHE STRING "The CPU the build runs on: AVX2 (Haswell / Zen and newer, the default), AVX (Sandy / Ivy Bridge, Bulldozer) or SSE4 (no AVX); tools/build.py picks it from this PC")
+set_property(CACHE PS2X_CPU PROPERTY STRINGS AVX2 AVX SSE4)
+option(SA_BUILD_TOOLS "Build the PS2Recomp recompiler/analyzer" ON)
+# [android] The recompiler and analyzer are host tools: an Android build (the NDK's toolchain, android/) never makes them
+if(ANDROID)
+    set(SA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+endif()
+# [ios] iPhone / iPad (docs/IOS.md, tools/ios.py: CMAKE_SYSTEM_NAME=iOS): no host tools either. SA_IOS marks the
+# iOS-only code (src/ios, and a few guarded lines elsewhere); the desktop and Android builds are unchanged.
+if(IOS)
+    set(SA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    add_compile_definitions(SA_IOS=1)
+endif()
+
+set(PS2X_BUILD_RECOMP ${SA_BUILD_TOOLS} CACHE BOOL "" FORCE)
+set(PS2X_BUILD_ANALYZER ${SA_BUILD_TOOLS} CACHE BOOL "" FORCE)
+option(PS2X_BUILD_TEST "Build ps2xTest" OFF)
+set(PS2X_BUILD_STUDIO OFF CACHE BOOL "" FORCE)
+
+# Linux (docs/LINUX.md) and Windows' llvm-mingw: clang 19+ only - the same compiler as
+# clang-cl, and PS2_GUEST_CC needs its preserve_none. Linked with lld (ThinLTO).
+# macOS (docs/MACOS.md): Apple's clang (AppleClang 17+ is LLVM 19) and Apple's linker (ld64; Xcode has no lld).
+if(APPLE)
+    enable_language(OBJC OBJCXX) # the Metal backend (src/rhi/metal)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS 17)
+        message(FATAL_ERROR "The game needs Apple clang 17 or newer (found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}): "
+                            "the Xcode Command Line Tools (xcode-select --install); python3 tools/build.py picks it up")
+    endif()
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_REQUIRED_FLAGS "-Werror")
+    check_cxx_source_compiles("__attribute__((preserve_none)) void f(); int main() { return 0; }" SA_HAVE_PRESERVE_NONE)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(NOT SA_HAVE_PRESERVE_NONE)
+        message(FATAL_ERROR "This clang has no preserve_none calling convention (PS2_GUEST_CC): update the Command Line Tools")
+    endif()
+elseif(NOT MSVC)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_VERSION VERSION_LESS 19)
+        message(FATAL_ERROR "The game needs clang 19 or newer (found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}). "
+                            "python tools/build.py picks it up (docs/LINUX.md; Windows: llvm-mingw, downloaded)")
+    endif()
+    add_link_options(-fuse-ld=lld)
+endif()
+# llvm-mingw: mingw-w64's headers default to Windows 7, the Windows SDK's to Windows 10 - the same APIs as clang-cl's
+# build. Every program is linked -static: libc++, libunwind and winpthread inside, only the system's UCRT left.
+if(MINGW)
+    add_compile_definitions(_WIN32_WINNT=0x0A00 WINVER=0x0A00)
+    add_link_options(-static)
+endif()
+# Linux and macOS: compile and ThinLTO jobs follow the memory - a unity batch of generated code takes up to ~2 GB to compile.
+if(NOT WIN32)
+    cmake_host_system_information(RESULT _sa_mem_mb QUERY TOTAL_PHYSICAL_MEMORY)
+    cmake_host_system_information(RESULT _sa_cores QUERY NUMBER_OF_LOGICAL_CORES)
+    math(EXPR _sa_jobs "${_sa_mem_mb} / 2048")
+    if(_sa_jobs LESS 1)
+        set(_sa_jobs 1)
+    endif()
+    if(_sa_jobs GREATER _sa_cores)
+        set(_sa_jobs ${_sa_cores})
+    endif()
+    set(SA_COMPILE_JOBS ${_sa_jobs} CACHE STRING "Parallel compile jobs (default: one per 2 GB of memory, at most one per core)")
+    set(PS2X_LTO_JOBS ${_sa_jobs} CACHE STRING "Parallel ThinLTO backend jobs at the game's link")
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS sa_compile=${SA_COMPILE_JOBS})
+    set(CMAKE_JOB_POOL_COMPILE sa_compile)
+    message(STATUS "${CMAKE_SYSTEM_NAME} build: ${SA_COMPILE_JOBS} compile jobs, ${PS2X_LTO_JOBS} ThinLTO jobs (${_sa_mem_mb} MB memory)")
+endif()
+
+set(SA_HAVE_GENERATED OFF)
+if(EXISTS "${SA_GENERATED_DIR}/register_functions.cpp")
+    set(SA_HAVE_GENERATED ON)
+endif()
+# [android] The runtime / game pack split (docs/ANDROID.md "The game pack"): the APK's libmain.so is the runtime with no
+# code from the disc, and the recompiled code is a library of its own, libsa_game.so (the pack, target ps2GameLibrary),
+# built only when generated code is there and opened by the app at start. SA_ANDROID_PERSONAL: the old single library
+# (the recompiled code inside libmain.so, tools/android.py build --personal). The desktop builds never split.
+option(SA_ANDROID_PERSONAL "Android: the recompiled code inside libmain.so (a personal APK) instead of a game pack" OFF)
+set(SA_SPLIT OFF)
+if(ANDROID AND NOT SA_ANDROID_PERSONAL)
+    set(SA_SPLIT ON)
+endif()
+set(SA_BUILD_GAME_RUNNER ${SA_HAVE_GENERATED})
+if(SA_SPLIT)
+    set(SA_BUILD_GAME_RUNNER ON) # the runtime needs no generated code
+    # The pack's interface id (src/android/pack_abi.h): a hash of the runtime's headers, which fix the layout of everything
+    # the recompiled code touches, and of the pack's own interface. Both libraries get it; the app refuses a pack built
+    # from other headers. Written to sa_pack_abi.txt for tools/android.py (the APK's and the pack's metadata).
+    file(GLOB_RECURSE _sa_abi_files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/third_party/PS2Recomp/ps2xRuntime/include/*")
+    list(APPEND _sa_abi_files "${CMAKE_SOURCE_DIR}/src/android/pack_abi.h")
+    list(SORT _sa_abi_files)
+    set(_sa_abi_text "")
+    foreach(_f IN LISTS _sa_abi_files)
+        file(READ "${_f}" _content)
+        string(REPLACE "\r\n" "\n" _content "${_content}") # a CRLF checkout is the same source
+        string(SHA1 _h "${_content}")
+        file(RELATIVE_PATH _rel "${CMAKE_SOURCE_DIR}" "${_f}")
+        string(APPEND _sa_abi_text "${_rel} ${_h}\n")
+    endforeach()
+    string(SHA1 _sa_abi "${_sa_abi_text}")
+    string(SUBSTRING "${_sa_abi}" 0 16 SA_PACK_ABI)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_sa_abi_files})
+    file(WRITE "${CMAKE_BINARY_DIR}/sa_pack_abi.txt" "${SA_PACK_ABI}\n")
+    message(STATUS "Android: runtime / game pack split, pack interface ${SA_PACK_ABI}")
+    set(SA_PACK_ELF_SHA1 "" CACHE STRING "The pack: sha1 of the executable the generated code was recompiled from (tools/android.py pack)")
+    set(SA_PACK_SOURCE "" CACHE STRING "The pack: the source version it was built from (tools/android.py pack)")
+endif()
+set(PS2X_RUNNER_SHARED OFF CACHE BOOL "" FORCE)
+set(PS2X_BUILD_RUNTIME ${SA_BUILD_GAME_RUNNER} CACHE BOOL "" FORCE)
+set(PS2X_SPLIT_RUNTIME ${SA_SPLIT} CACHE BOOL "" FORCE)
+
+file(GLOB_RECURSE SA_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/src/*.cpp"
+)
+list(REMOVE_ITEM SA_SOURCES "${CMAKE_SOURCE_DIR}/src/main.cpp")
+# The platform layer, RHI and renderer are their own libraries (src/*/CMakeLists.txt), linked into the runtime.
+list(FILTER SA_SOURCES EXCLUDE REGEX "/src/(platform|rhi|render)/")
+# [android] src/android: the Android-only pieces (logcat, the entry point, the graphics test), added below for Android only
+list(FILTER SA_SOURCES EXCLUDE REGEX "/src/android/")
+# [ios] src/ios: the iOS app shell, added below for iOS only
+list(FILTER SA_SOURCES EXCLUDE REGEX "/src/ios/")
+# VU1 microprograms compiled to C++ by tools/vu1_recomp.py (from the user's ELF; see game/sa/vu1_uploads.txt)
+# (next to the EE code: generated/vu1 for generated/ee)
+get_filename_component(SA_GENERATED_ROOT "${SA_GENERATED_DIR}" DIRECTORY)
+set(SA_VU1_COMPILED "${SA_GENERATED_ROOT}/vu1/vu1_compiled.cpp")
+# the tables and registration are vu1_compiled.cpp; the code itself is in vu1_compiled_partNN.cpp (about 2 MB each, so they compile in parallel)
+file(GLOB _sa_vu1_parts CONFIGURE_DEPENDS "${SA_GENERATED_ROOT}/vu1/vu1_compiled_part*.cpp")
+set(SA_VU1_SOURCES "")
+if(EXISTS "${SA_VU1_COMPILED}")
+    # the last parts hold the big untimed programs, the slowest files of the build: listed first, so they start first
+    list(REVERSE _sa_vu1_parts)
+    set(SA_VU1_SOURCES ${_sa_vu1_parts} "${SA_VU1_COMPILED}")
+endif()
+# [android] the split build: the generated sources go to the pack, never into libmain.so
+set(SA_PACK_SOURCES "")
+if(SA_VU1_SOURCES)
+    if(SA_SPLIT)
+        list(APPEND SA_PACK_SOURCES ${SA_VU1_SOURCES})
+    else()
+        list(INSERT SA_SOURCES 0 ${SA_VU1_SOURCES})
+    endif()
+endif()
+# [sa] Recompiled .NM code overlays (generated-sa/overlays/*.cpp)
+set(_sa_overlay_registry "${SA_GENERATED_ROOT}/overlays/sa_overlay_registry.cpp")
+if(EXISTS "${_sa_overlay_registry}")
+    file(GLOB _sa_overlay_sources CONFIGURE_DEPENDS "${SA_GENERATED_ROOT}/overlays/*.cpp")
+    if(SA_SPLIT)
+        list(APPEND SA_PACK_SOURCES ${_sa_overlay_sources})
+    else()
+        list(APPEND SA_SOURCES ${_sa_overlay_sources})
+    endif()
+endif()
+
+if(SA_SPLIT)
+    # libmain.so: no generated code (an empty runner folder); the pack: the EE code, VU1, overlays and its entry point
+    set(_sa_no_generated "${CMAKE_BINARY_DIR}/sa-no-generated")
+    file(MAKE_DIRECTORY "${_sa_no_generated}")
+    set(PS2X_RUNNER_SOURCE_DIR "${_sa_no_generated}" CACHE PATH "" FORCE)
+    if(SA_HAVE_GENERATED)
+        file(GLOB _sa_generated_ee CONFIGURE_DEPENDS "${SA_GENERATED_DIR}/*.cpp")
+        list(APPEND SA_PACK_SOURCES ${_sa_generated_ee} "${CMAKE_SOURCE_DIR}/src/android/pack_entry.cpp")
+    else()
+        set(SA_PACK_SOURCES "")
+    endif()
+    set(PS2X_GAME_LIBRARY_SOURCES "${SA_PACK_SOURCES}" CACHE STRING "" FORCE)
+    set(PS2X_GAME_LIBRARY_SOURCE_DIR "${SA_GENERATED_DIR}" CACHE PATH "" FORCE)
+else()
+    set(PS2X_RUNNER_SOURCE_DIR "${SA_GENERATED_DIR}" CACHE PATH "" FORCE)
+    set(PS2X_GAME_LIBRARY_SOURCES "" CACHE STRING "" FORCE)
+endif()
+# [sa] F5 > Mods > Profile: the launcher's mods_meta.json model (the same file as tools/mod_profiles.py) is the game's too, not a second copy
+list(APPEND SA_SOURCES "${CMAKE_SOURCE_DIR}/launcher/model/mod_meta.cpp")
+set(PS2X_RUNNER_EXTRA_SOURCES "${SA_SOURCES}" CACHE STRING "" FORCE)
+set(PS2X_RUNNER_MAIN "${CMAKE_SOURCE_DIR}/src/main.cpp" CACHE FILEPATH "" FORCE)
+
+set(PS2X_PARALLEL_GS_DIR "${CMAKE_SOURCE_DIR}/third_party/parallel-gs" CACHE PATH "" FORCE)
+# [android] The APK's native libraries (docs/ANDROID.md), one loaded per run by SDL's Java activity (SAActivity):
+# libsmoke.so, the graphics test on the platform layer, the Vulkan RHI and the presenter (always), and libmain.so, the
+# game (below, with the generated code). SDL3 is linked whole into each: its JNI entry points are only reached from Java.
+if(ANDROID)
+    add_subdirectory(src/platform)
+    add_subdirectory(src/rhi)
+    add_subdirectory(src/render)
+    add_library(smoke SHARED src/android/smoke_main.cpp src/android/android_log.cpp)
+    target_include_directories(smoke PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(smoke PRIVATE sa_render sa_platform "$<LINK_LIBRARY:WHOLE_ARCHIVE,SDL3::SDL3-static>" android log)
+    # libsaprobe.so: the launcher's device check (src/android/probe/vk_probe.cpp), run in a process of its own so a GPU
+    # driver that crashes can't take the launcher with it. Vulkan through the NDK's headers and dlopen; no SDL.
+    add_library(saprobe SHARED src/android/probe/vk_probe.cpp)
+    target_link_libraries(saprobe PRIVATE log ${CMAKE_DL_LIBS})
+    if(TARGET adrenotools)
+        target_link_libraries(saprobe PRIVATE adrenotools)
+        target_compile_definitions(saprobe PRIVATE SA_HAVE_ADRENOTOOLS=1)
+    endif()
+endif()
+if(SA_BUILD_GAME_RUNNER)
+    if(NOT ANDROID) # [android] added above
+        add_subdirectory(src/platform)
+        add_subdirectory(src/rhi)
+        add_subdirectory(src/render)
+    endif()
+    add_library(sa_host INTERFACE)
+    target_link_libraries(sa_host INTERFACE sa_platform sa_render)
+    set(PS2X_HOST_PLATFORM_TARGET sa_host CACHE STRING "" FORCE)
+endif()
+add_subdirectory(third_party/PS2Recomp)
+if(TARGET ps2x_tests)
+    target_sources(ps2x_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/debug/watch.cpp")
+endif()
+
+if(SA_BUILD_GAME_RUNNER)
+    set_target_properties(ps2EntryRunner PROPERTIES OUTPUT_NAME "sa")
+    # The main build tree (build/release) puts sa.exe, its DLLs and sa.ini at the top of build/ instead of
+    # build/release/third_party/PS2Recomp/ps2xRuntime; other trees (PGO training's build/pgo-gen) keep theirs.
+    # SA_GAME_DIR: the build folder chosen elsewhere (tools/toolchain.py passes it for the main tree).
+    set(SA_GAME_DIR "" CACHE PATH "Where sa.exe, its DLLs and sa.ini go (empty: build/ for build/release)")
+    string(TOLOWER "${CMAKE_BINARY_DIR}" _sa_binary_dir)
+    string(TOLOWER "${CMAKE_SOURCE_DIR}/build/release" _sa_main_tree)
+    if(SA_GAME_DIR)
+        set_target_properties(ps2EntryRunner PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${SA_GAME_DIR}")
+    elseif(_sa_binary_dir STREQUAL _sa_main_tree)
+        set_target_properties(ps2EntryRunner PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/build")
+    endif()
+    target_include_directories(ps2EntryRunner PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    # [sa] DLSS (src/rhi/CMakeLists.txt SA_STREAMLINE): NVIDIA's signed DLLs next to sa.exe, loaded only when DLSS is chosen
+    if(SA_STREAMLINE_DLLS)
+        list(TRANSFORM SA_STREAMLINE_DLLS PREPEND "${SA_STREAMLINE_BIN}/" OUTPUT_VARIABLE _sa_sl_files)
+        add_custom_target(sa_streamline_dlls
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_sa_sl_files} "$<TARGET_FILE_DIR:ps2EntryRunner>"
+            VERBATIM)
+        add_dependencies(ps2EntryRunner sa_streamline_dlls)
+    endif()
+    # [sa] wide ids stage 0: where the recompiled code reads the model-info table (tools/relocate_tables.py rewrote it; the
+    # generated folder's relocate_tables.json says where). 0x7A8780 = the PS2 game's own address (no relocation pass).
+    set(SA_MODELINFO_PTRS_BASE "0x007A8780" CACHE STRING "Guest address of CModelInfo::ms_modelInfoPtrs in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_MODELINFO_PTRS_BASE=${SA_MODELINFO_PTRS_BASE}u")
+    set(SA_STREAMINFO_BASE "0x007C3C70" CACHE STRING "Guest address of CStreamingInfo[] in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_STREAMINFO_BASE=${SA_STREAMINFO_BASE}u")
+    set(SA_CARGEN_BASE "0x007BC770" CACHE STRING "Guest address of CTheCarGenerators::CarGeneratorArray in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARGEN_BASE=${SA_CARGEN_BASE}u")
+    set(SA_CARGEN_CAPACITY "400" CACHE STRING "Capacity of CTheCarGenerators::CarGeneratorArray (400 unrelocated, 1000 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARGEN_CAPACITY=${SA_CARGEN_CAPACITY}u")
+    set(SA_IMAGE_BASE "0x007FE850" CACHE STRING "Guest address of CStreaming::ms_files in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_IMAGE_BASE=${SA_IMAGE_BASE}u")
+    set(SA_IMAGE_CAPACITY "8" CACHE STRING "Capacity of CStreaming::ms_files (8 unrelocated, 120 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_IMAGE_CAPACITY=${SA_IMAGE_CAPACITY}u")
+    set(SA_OBJECTDAT_BASE "0x006A2F70" CACHE STRING "Guest address of CObjectData::ms_aObjectInfo in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_OBJECTDAT_BASE=${SA_OBJECTDAT_BASE}u")
+    set(SA_OBJECTDAT_CAPACITY "160" CACHE STRING "Capacity of CObjectData::ms_aObjectInfo (160 unrelocated, 500 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_OBJECTDAT_CAPACITY=${SA_OBJECTDAT_CAPACITY}u")
+    set(SA_CARCOLS_BASE "0x007B7320" CACHE STRING "Guest address of CVehicleModelInfo::ms_vehicleColourTable in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARCOLS_BASE=${SA_CARCOLS_BASE}u")
+    set(SA_CARCOLS_CAPACITY "128" CACHE STRING "Capacity of CVehicleModelInfo::ms_vehicleColourTable (128 unrelocated, 400 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARCOLS_CAPACITY=${SA_CARCOLS_CAPACITY}u")
+    set(SA_DARKEL_BASE "0x008014E0" CACHE STRING "Guest address of CDarkel::RegisteredKills in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_DARKEL_BASE=${SA_DARKEL_BASE}u")
+    set(SA_DARKEL_CAPACITY "800" CACHE STRING "Capacity of CDarkel::RegisteredKills (800 unrelocated, 15080 + SA_ID_EXTRA relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_DARKEL_CAPACITY=${SA_DARKEL_CAPACITY}u")
+    set(SA_RENDERLISTS_WIDE "1" CACHE STRING "Widen CRenderer visible/LOD/invisible lists (1 = wide, 0 = original)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_RENDERLISTS_WIDE=${SA_RENDERLISTS_WIDE}")
+    set(SA_VISLIST_BASE "0x00703BC0" CACHE STRING "Guest address of CRenderer::ms_aVisibleEntityPtrs in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_VISLIST_BASE=${SA_VISLIST_BASE}u")
+    set(SA_VISLIST_CAPACITY "1000" CACHE STRING "Capacity of CRenderer::ms_aVisibleEntityPtrs (1000 unrelocated, 3000 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_VISLIST_CAPACITY=${SA_VISLIST_CAPACITY}u")
+    set(SA_LODLIST_BASE "0x00704B80" CACHE STRING "Guest address of CRenderer::ms_aVisibleLodPtrs in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_LODLIST_BASE=${SA_LODLIST_BASE}u")
+    set(SA_LODLIST_CAPACITY "1000" CACHE STRING "Capacity of CRenderer::ms_aVisibleLodPtrs (1000 unrelocated, 3000 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_LODLIST_CAPACITY=${SA_LODLIST_CAPACITY}u")
+    set(SA_INVLIST_BASE "0x00705C40" CACHE STRING "Guest address of CRenderer::ms_aInVisibleEntityPtrs in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_INVLIST_BASE=${SA_INVLIST_BASE}u")
+    set(SA_INVLIST_CAPACITY "149" CACHE STRING "Capacity of CRenderer::ms_aInVisibleEntityPtrs (149 unrelocated, 300 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_INVLIST_CAPACITY=${SA_INVLIST_CAPACITY}u")
+    set(SA_SCRATCHLOD_BASE "0x70000018" CACHE STRING "Guest address of scratchpad LOD render list in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_SCRATCHLOD_BASE=${SA_SCRATCHLOD_BASE}u")
+    set(SA_SCRATCHLOD_CAPACITY "1019" CACHE STRING "Capacity of scratchpad LOD render list (1019 unrelocated, 4096 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_SCRATCHLOD_CAPACITY=${SA_SCRATCHLOD_CAPACITY}u")
+    set(SA_LOADEDVEH_WIDE "1" CACHE STRING "Widen CStreaming::ms_vehiclesLoaded (1 = wide, 0 = original)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_LOADEDVEH_WIDE=${SA_LOADEDVEH_WIDE}")
+    set(SA_LOADEDVEH_BASE "0x007FE6B0" CACHE STRING "Guest address of CStreaming::ms_vehiclesLoaded in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_LOADEDVEH_BASE=${SA_LOADEDVEH_BASE}u")
+    set(SA_LOADEDVEH_CAPACITY "8" CACHE STRING "Capacity of CStreaming::ms_vehiclesLoaded (8 unrelocated, 64 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_LOADEDVEH_CAPACITY=${SA_LOADEDVEH_CAPACITY}u")
+    set(SA_CARGRP_WIDE "1" CACHE STRING "Widen CPopulation::m_CarGroups (1 = wide, 0 = original)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARGRP_WIDE=${SA_CARGRP_WIDE}")
+    set(SA_CARMODS_SLOTS "18" CACHE STRING "Upgrade slots per vehicle model (18 inline, 64 with the host side table; tools/relocate_tables.py carmods)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARMODS_SLOTS=${SA_CARMODS_SLOTS}u")
+    set(SA_CARGRP_BASE "0x006A1FF0" CACHE STRING "Guest address of CPopulation::m_CarGroups in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARGRP_BASE=${SA_CARGRP_BASE}u")
+    set(SA_CARGRP_CAPACITY "34" CACHE STRING "Group count capacity of CPopulation::m_CarGroups (34 unrelocated, 64 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARGRP_CAPACITY=${SA_CARGRP_CAPACITY}u")
+    set(SA_CARGRP_MEMBERS "23" CACHE STRING "Member stride of CPopulation::m_CarGroups (23 unrelocated, 64 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARGRP_MEMBERS=${SA_CARGRP_MEMBERS}u")
+    set(SA_CARGRPCNT_BASE "0x006A2690" CACHE STRING "Guest address of CPopulation::m_nNumCarsInGroup in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_CARGRPCNT_BASE=${SA_CARGRPCNT_BASE}u")
+    set(SA_PEDGRP_BASE "0x006A1690" CACHE STRING "Guest address of CPopulation::m_PedGroups in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_PEDGRP_BASE=${SA_PEDGRP_BASE}u")
+    set(SA_PEDGRP_CAPACITY "57" CACHE STRING "Group count capacity of CPopulation::m_PedGroups (57 unrelocated, 64 relocated)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_PEDGRP_CAPACITY=${SA_PEDGRP_CAPACITY}u")
+    set(SA_PEDGRPCNT_BASE "0x006A2610" CACHE STRING "Guest address of CPopulation::m_nNumPedsInGroup in the recompiled code (tools/relocate_tables.py)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_PEDGRPCNT_BASE=${SA_PEDGRPCNT_BASE}u")
+    set(SA_ID_EXTRA "5900" CACHE STRING "Wide ids (S-layout): W extra model ids, the stream kind bases move up by W (tools/relocate_tables.py --shift W)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_ID_EXTRA=${SA_ID_EXTRA}u")
+    set(SA_TXD_EXTRA "2390" CACHE STRING "Wide ids: extra TXD slots beyond 3610 (tools/relocate_tables.py --shift-txd)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_TXD_EXTRA=${SA_TXD_EXTRA}u")
+    set(SA_COL_EXTRA "145" CACHE STRING "Wide ids: extra COL slots beyond 255, default on (145 = 400 slots + CColModel slot widening; 0 = original 255) (tools/relocate_tables.py --shift-col)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_COL_EXTRA=${SA_COL_EXTRA}u")
+    set(SA_IPL_EXTRA "0" CACHE STRING "Wide ids: extra IPL slots beyond 256 (tools/relocate_tables.py --shift-ipl)")
+    target_compile_definitions(ps2EntryRunner PRIVATE "SA_IPL_EXTRA=${SA_IPL_EXTRA}u")
+    # [android] the game as libmain.so: SDL's activity calls SDL_main (src/android/game_main.cpp), which runs main.cpp's
+    # main, renamed sa_game_main there (kept out of the unity batches, so the rename stays in it)
+    if(ANDROID)
+        set_target_properties(ps2EntryRunner PROPERTIES OUTPUT_NAME "main")
+        target_sources(ps2EntryRunner PRIVATE src/android/game_main.cpp src/android/android_log.cpp)
+        set_source_files_properties(src/main.cpp TARGET_DIRECTORY ps2EntryRunner PROPERTIES
+                                    COMPILE_DEFINITIONS "main=sa_game_main" SKIP_UNITY_BUILD_INCLUSION ON)
+        set_source_files_properties(src/android/game_main.cpp src/android/android_log.cpp TARGET_DIRECTORY ps2EntryRunner
+                                    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+        target_link_libraries(ps2EntryRunner PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,SDL3::SDL3-static>" android log)
+    endif()
+    # [ios] the game as an app bundle (docs/IOS.md): one executable with the recompiled code inside - iOS runs only code
+    # signed with the app, so there is no separate pack. src/ios/ios_main.mm is the entry point (SDL's UIKit app
+    # delegate calls it); main.cpp's main is renamed sa_game_main there, as on Android. tools/ios.py signs the bundle.
+    if(IOS)
+        include("${CMAKE_SOURCE_DIR}/src/ios/ios.cmake")
+    endif()
+    if(SA_SPLIT)
+        # libmain.so: the pack loader, and the overlay dispatcher's calls compiled in (they reach the pack's overlays)
+        target_sources(ps2EntryRunner PRIVATE src/android/pack_loader.cpp)
+        set_source_files_properties(src/android/pack_loader.cpp TARGET_DIRECTORY ps2EntryRunner PROPERTIES
+                                    SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON
+                                    COMPILE_DEFINITIONS "SA_PACK_ABI=\"${SA_PACK_ABI}\"")
+        set_property(SOURCE src/android/game_main.cpp TARGET_DIRECTORY ps2EntryRunner APPEND PROPERTY
+                     COMPILE_DEFINITIONS SA_ANDROID_SPLIT=1)
+        set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/sa_overrides.cpp" TARGET_DIRECTORY ps2EntryRunner
+                     APPEND PROPERTY COMPILE_DEFINITIONS "SA_HAVE_SA_OVERLAYS=1;SA_SPLIT_RUNTIME=1")
+        if(TARGET ps2GameLibrary)
+            # the pack: libsa_game.so. Its overlay registry's namespace renamed: libmain.so's sa_overlays:: functions
+            # (pack_loader.cpp) are exported and would otherwise be bound in its place
+            set_target_properties(ps2GameLibrary PROPERTIES OUTPUT_NAME "sa_game")
+            target_include_directories(ps2GameLibrary PRIVATE "${CMAKE_SOURCE_DIR}/src")
+            set(_sa_pack_defs "SA_PACK_ABI=\"${SA_PACK_ABI}\"" "SA_PACK_ELF_SHA1=\"${SA_PACK_ELF_SHA1}\""
+                              "SA_PACK_SOURCE=\"${SA_PACK_SOURCE}\"")
+            # VU1 and the overlays out of the unity batches, as in the single-library build
+            set(_sa_pack_own ${_sa_overlay_sources})
+            list(APPEND _sa_pack_own ${SA_VU1_SOURCES})
+            if(_sa_pack_own)
+                set_source_files_properties(${_sa_pack_own} TARGET_DIRECTORY ps2GameLibrary PROPERTIES
+                                            SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+            endif()
+            if(EXISTS "${_sa_overlay_registry}")
+                list(APPEND _sa_pack_defs SA_PACK_HAVE_OVERLAYS=1)
+                set_source_files_properties("${_sa_overlay_registry}" TARGET_DIRECTORY ps2GameLibrary PROPERTIES
+                                            COMPILE_DEFINITIONS "sa_overlays=sa_overlays_pack" SKIP_UNITY_BUILD_INCLUSION ON)
+            endif()
+            set_source_files_properties(src/android/pack_entry.cpp TARGET_DIRECTORY ps2GameLibrary PROPERTIES
+                                        COMPILE_DEFINITIONS "${_sa_pack_defs}" SKIP_UNITY_BUILD_INCLUSION ON
+                                        SKIP_PRECOMPILE_HEADERS ON)
+            # every undefined symbol must be the runtime's (libmain.so): a missing one fails the link, not the phone
+            target_link_options(ps2GameLibrary PRIVATE "LINKER:--no-undefined")
+        endif()
+    elseif(EXISTS "${_sa_overlay_registry}")
+        set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/sa_overrides.cpp" TARGET_DIRECTORY ps2EntryRunner
+                     APPEND PROPERTY COMPILE_DEFINITIONS "SA_HAVE_SA_OVERLAYS=1")
+    endif()
+    # [sa] the build the bug capture's state.txt and the run log name (src/game/sa_bugshot.cpp, sa_diag.cpp): VERSION and the commit at configure time
+    file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" _sa_version LIMIT_COUNT 1)
+    # a git checkout: git describe. A tree made by the launcher's update or a GitHub tarball has no .git (and may sit inside
+    # somebody else's repository, which must not name it): the commit the update wrote to .sa-source-commit, else the one in the
+    # folder's name ("<owner>-<repo>-<sha>" is what GitHub's tarballs unpack to), else empty - VERSION alone
+    set(_sa_commit "")
+    if(EXISTS "${CMAKE_SOURCE_DIR}/.git")
+        execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                        OUTPUT_VARIABLE _sa_commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    endif()
+    if(NOT _sa_commit AND EXISTS "${CMAKE_SOURCE_DIR}/.sa-source-commit")
+        file(STRINGS "${CMAKE_SOURCE_DIR}/.sa-source-commit" _sa_commit LIMIT_COUNT 1)
+        string(SUBSTRING "${_sa_commit}" 0 7 _sa_commit)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/.sa-source-commit")
+    endif()
+    if(NOT _sa_commit)
+        get_filename_component(_sa_dirname "${CMAKE_SOURCE_DIR}" NAME)
+        if(_sa_dirname MATCHES "-([0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]+)$")
+            string(SUBSTRING "${CMAKE_MATCH_1}" 0 7 _sa_commit)
+        endif()
+    endif()
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/game/sa_bugshot.cpp" "${CMAKE_SOURCE_DIR}/src/game/sa_diag.cpp" "${CMAKE_SOURCE_DIR}/src/main.cpp" TARGET_DIRECTORY ps2EntryRunner APPEND PROPERTY
+                 COMPILE_DEFINITIONS "SA_BUILD_VERSION=\"${_sa_version}\"" "SA_BUILD_COMMIT=\"${_sa_commit}\""
+                 "SA_BUILD_TYPE=\"${CMAKE_BUILD_TYPE}\"")
+    target_link_libraries(ps2EntryRunner PRIVATE sa_host) # main.cpp: settings menu (Dear ImGui), presenter aspect
+    # [sa] Lua 5.4 core for mod scripts (src/game/sa_lua.cpp, docs/MODS.md); third_party/lua holds only what is built here
+    file(GLOB _sa_lua_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/third_party/lua/*.c")
+    add_library(sa_lua STATIC ${_sa_lua_sources})
+    target_include_directories(sa_lua PUBLIC "${CMAKE_SOURCE_DIR}/third_party/lua")
+    if(NOT MSVC)
+        target_compile_options(sa_lua PRIVATE -O2 -w)
+    endif()
+    target_link_libraries(ps2EntryRunner PRIVATE sa_lua)
+    # [sa] gameplay recording (src/game/sa_record.cpp, docs/RECORDING.md): macOS encodes with AVFoundation (H.264 / AAC)
+    if(APPLE AND NOT IOS)
+        target_sources(ps2EntryRunner PRIVATE "${CMAKE_SOURCE_DIR}/src/game/sa_record_apple.mm")
+        set_source_files_properties("${CMAKE_SOURCE_DIR}/src/game/sa_record_apple.mm" TARGET_DIRECTORY ps2EntryRunner PROPERTIES
+                                    COMPILE_OPTIONS "-fobjc-arc" SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+        target_link_libraries(ps2EntryRunner PRIVATE "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo"
+                              "-framework Accelerate" "-framework Foundation")
+    endif()
+    # [sa] The function table's registration (register_functions.cpp, and register_functions_partNN.cpp when the recompiler
+    # split it: about 2 MB each) is compiled one file per job: in a unity batch the parts would be one 30 MB translation
+    # unit again, alone on one core at the end of the build. An older unsplit tree is just register_functions.cpp.
+    file(GLOB _sa_register_sources CONFIGURE_DEPENDS "${SA_GENERATED_DIR}/register_functions*.cpp")
+    if(_sa_register_sources)
+        set_source_files_properties(${_sa_register_sources} TARGET_DIRECTORY ps2EntryRunner
+                                    PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
+        if(TARGET ps2GameLibrary)
+            set_source_files_properties(${_sa_register_sources} TARGET_DIRECTORY ps2GameLibrary
+                                        PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE)
+        endif()
+    endif()
+    # Our own sources aren't generated code; keep them out of the unity batches.
+    set_source_files_properties(${SA_SOURCES} "${CMAKE_SOURCE_DIR}/src/main.cpp"
+        TARGET_DIRECTORY ps2EntryRunner
+        PROPERTIES SKIP_UNITY_BUILD_INCLUSION TRUE SKIP_PRECOMPILE_HEADERS TRUE)
+else()
+    message(STATUS "No generated code in ${SA_GENERATED_DIR}: building tools only. Run python tools/build.py --recompile.")
+endif()
+
+# Debug symbols for the runtime and our code (not the 240 MB of generated code),
+# so the sampling profiler and debuggers can name host functions.
+option(SA_RUNTIME_DEBUG_INFO "Emit CodeView debug info for runtime + launcher" ON)
+if(SA_RUNTIME_DEBUG_INFO AND MSVC)
+    foreach(t ps2_runtime ps2_iop)
+        if(TARGET ${t})
+            target_compile_options(${t} PRIVATE /Z7)
+        endif()
+    endforeach()
+    if(SA_BUILD_GAME_RUNNER)
+        set_source_files_properties(${SA_SOURCES} "${CMAKE_SOURCE_DIR}/src/main.cpp"
+            TARGET_DIRECTORY ps2EntryRunner PROPERTIES COMPILE_OPTIONS "/Z7")
+        target_link_options(ps2EntryRunner PRIVATE /DEBUG)
+        target_link_libraries(ps2EntryRunner PRIVATE dbghelp)
+    endif()
+elseif(SA_RUNTIME_DEBUG_INFO AND MINGW)
+    # llvm-mingw: CodeView in a PDB, as clang-cl's /Z7 /DEBUG - dbghelp (src/debug: crash handler, profiler) and
+    # tools/minidbg.py read it the same way
+    foreach(t ps2_runtime ps2_iop)
+        if(TARGET ${t})
+            target_compile_options(${t} PRIVATE -g -gcodeview)
+        endif()
+    endforeach()
+    if(SA_BUILD_GAME_RUNNER)
+        set_source_files_properties(${SA_SOURCES} "${CMAKE_SOURCE_DIR}/src/main.cpp"
+            TARGET_DIRECTORY ps2EntryRunner PROPERTIES COMPILE_OPTIONS "-g;-gcodeview")
+        target_link_options(ps2EntryRunner PRIVATE -g -Wl,--pdb=)
+        target_link_libraries(ps2EntryRunner PRIVATE dbghelp)
+    endif()
+elseif(SA_RUNTIME_DEBUG_INFO)
+    # Linux: line tables for the crash handler / profiler (src/debug, symbolized with llvm-symbolizer); frame pointers
+    # for their backtraces
+    foreach(t ps2_runtime ps2_iop)
+        if(TARGET ${t})
+            target_compile_options(${t} PRIVATE -gline-tables-only -fno-omit-frame-pointer)
+        endif()
+    endforeach()
+    if(SA_BUILD_GAME_RUNNER)
+        set_source_files_properties(${SA_SOURCES} "${CMAKE_SOURCE_DIR}/src/main.cpp"
+            TARGET_DIRECTORY ps2EntryRunner PROPERTIES COMPILE_OPTIONS "-gline-tables-only;-fno-omit-frame-pointer")
+        target_link_options(ps2EntryRunner PRIVATE -rdynamic)
+    endif()
+endif()
+# A sanitizer build for hunting memory bugs (SA_SANITIZE=address through tools/build.py, default off; docs/DEBUGGING.md):
+# the host code is instrumented - src/ (main.cpp, the game layer, platform, RHI, renderer, Dear ImGui) and the runtime
+# (ps2_runtime, ps2_iop) - while the generated game code (EE functions, VU1 programs, overlays) is not: it stays
+# buildable and fast, and its own memory is the guest's RAM anyway. Desktop clang only; never for a release.
+set(SA_SANITIZE "" CACHE STRING "Sanitizer for the host code: empty (off) or address")
+if(SA_SANITIZE AND SA_BUILD_GAME_RUNNER AND NOT MSVC AND NOT ANDROID)
+    if(NOT SA_SANITIZE STREQUAL "address")
+        message(FATAL_ERROR "SA_SANITIZE=${SA_SANITIZE}: only 'address' is supported")
+    endif()
+    set(_sa_san_flags -fsanitize=address -fno-omit-frame-pointer -fno-optimize-sibling-calls -g)
+    message(STATUS "SA_SANITIZE=address: host code instrumented with AddressSanitizer (generated code is not)")
+    foreach(t ps2_runtime ps2_iop sa_platform sa_render sa_rhi imgui)
+        if(TARGET ${t})
+            target_compile_options(${t} PRIVATE ${_sa_san_flags})
+        endif()
+    endforeach()
+    # our own sources in the runner (SA_SOURCES also lists the generated VU1 parts and overlays: those stay plain)
+    set(_sa_san_sources "${CMAKE_SOURCE_DIR}/src/main.cpp")
+    foreach(_src IN LISTS SA_SOURCES)
+        if(_src MATCHES "^${CMAKE_SOURCE_DIR}/src/")
+            list(APPEND _sa_san_sources "${_src}")
+        endif()
+    endforeach()
+    set_property(SOURCE ${_sa_san_sources} TARGET_DIRECTORY ps2EntryRunner APPEND PROPERTY COMPILE_OPTIONS ${_sa_san_flags})
+    target_link_options(ps2EntryRunner PRIVATE -fsanitize=address)
+endif()
+# llvm-mingw: the profiler's __try / __except (src/debug/profiler.cpp) need the Microsoft extensions clang-cl has on
+# (here, after the debug info's COMPILE_OPTIONS above, which would replace them)
+if(MINGW AND SA_BUILD_GAME_RUNNER)
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/src/debug/profiler.cpp" TARGET_DIRECTORY ps2EntryRunner APPEND PROPERTY
+                 COMPILE_OPTIONS -fms-extensions)
+endif()

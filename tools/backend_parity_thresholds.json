@@ -1,0 +1,9 @@
+{
+  "_doc": "tools/backend_parity.py limits (docs/BACKEND_PARITY.md). pixel_delta: a pixel differs when its largest channel differs by more than this (0..255). mean_abs: mean absolute error over all channels. over_pct: % of pixels over pixel_delta that do not move in the reference run (backend-only %). ssim_min: lowest luma SSIM. noise_margin: over a limit but within this many times the measured noise = NOISE, not DIFF. Per-scene entries override the default.",
+  "default": {"pixel_delta": 16, "mean_abs": 1.0, "over_pct": 0.5, "ssim_min": 0.985, "noise_margin": 1.5},
+  "scenes": {
+    "water_sea": {"mean_abs": 2.0, "over_pct": 1.5, "ssim_min": 0.97},
+    "foliage": {"over_pct": 1.0, "ssim_min": 0.975},
+    "night_lights": {"over_pct": 1.0}
+  }
+}

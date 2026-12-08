@@ -1,0 +1,3429 @@
+{
+ "version": 1,
+ "note": "generated 2026-11-29",
+ "params": {
+  "window": {
+   "c": 60,
+   "py": 50
+  },
+  "big": [
+   120,
+   2
+  ],
+  "wide": [
+   60,
+   4
+  ],
+  "body_min_tokens": 30,
+  "keys_per_class": 8
+ },
+ "clones": [
+  {
+   "tokens": 185,
+   "copies": 11,
+   "files": [
+    "src/game/sa_drawdist.cpp",
+    "src/game/sa_hle_untimed.cpp",
+    "src/game/sa_modmgr_catalog.cpp",
+    "src/game/sa_population.cpp",
+    "src/game/sa_profile_pick.cpp",
+    "src/game/sa_trainer_lists.cpp",
+    "src/main.cpp"
+   ],
+   "where": [
+    "src/game/sa_drawdist.cpp:2370-2380",
+    "src/game/sa_drawdist.cpp:2423-2428",
+    "src/game/sa_hle_untimed.cpp:75-86",
+    "src/game/sa_modmgr_catalog.cpp:57-62",
+    "src/game/sa_modmgr_catalog.cpp:62-64",
+    "src/game/sa_population.cpp:473-483"
+   ],
+   "keys": [
+    "0d0e19126e5a944",
+    "125aff27685f03d",
+    "1450ab8ff225358",
+    "15352acd49bb5aa",
+    "1dc9bd13a6189d4",
+    "1fe0b99d45a1d65",
+    "2b11078f6572c9f",
+    "2d29ea76759cd58"
+   ]
+  },
+  {
+   "tokens": 130,
+   "copies": 14,
+   "files": [
+    "launcher/main.cpp",
+    "launcher/model/modlog.cpp",
+    "launcher/model/offline.cpp",
+    "launcher/model/release.cpp",
+    "launcher/platform/linux/x11.cpp",
+    "src/game/sa_modmgr_meta.h",
+    "src/game/sa_textmod.cpp",
+    "src/rhi/vulkan/device_report.cpp",
+    "src/ui/prompts_core.cpp",
+    "src/util/update_apply.cpp",
+    "tests/update/update_apply.cpp"
+   ],
+   "where": [
+    "launcher/main.cpp:817-828",
+    "launcher/model/modlog.cpp:65-68",
+    "launcher/model/offline.cpp:329-332",
+    "launcher/model/release.cpp:25-28",
+    "launcher/platform/linux/x11.cpp:266-272",
+    "src/game/sa_modmgr_meta.h:186-188"
+   ],
+   "keys": [
+    "02bbf4bdafe1cd1",
+    "02d686bc3f9b311",
+    "295a289d4fdf46f",
+    "409e77b39f1f917",
+    "4c492fe7db5eb75",
+    "4c4f77e8ca89db7",
+    "54203b18df07f64",
+    "59680b3ab1ee76c"
+   ]
+  },
+  {
+   "tokens": 104,
+   "copies": 16,
+   "files": [
+    "tools/android.py",
+    "tools/build.py",
+    "tools/check_duplicates.py",
+    "tools/guestfield.py",
+    "tools/hlsl_spirv.py",
+    "tools/import_save.py",
+    "tools/ios.py",
+    "tools/ios_launcher_check.py",
+    "tools/new_function_check.py",
+    "tools/report.py",
+    "tools/run.py",
+    "tools/update_handoff.py"
+   ],
+   "where": [
+    "tools/android.py:650-656",
+    "tools/android.py:659-672",
+    "tools/android.py:674-679",
+    "tools/build.py:51-56",
+    "tools/build.py:57-63",
+    "tools/check_duplicates.py:913-919"
+   ],
+   "keys": [
+    "09178a57aae579f",
+    "0a29d360aff316c",
+    "0bd01f581cb42ba",
+    "0db2eead7c57f42",
+    "125d0503cfa3c3b",
+    "12861499be6e794",
+    "1c548c747d506b7",
+    "221b7d44fdf2160"
+   ]
+  },
+  {
+   "tokens": 228,
+   "copies": 5,
+   "files": [
+    "src/game/sa_trainer_lists.cpp"
+   ],
+   "where": [
+    "src/game/sa_trainer_lists.cpp:183-193",
+    "src/game/sa_trainer_lists.cpp:193-201",
+    "src/game/sa_trainer_lists.cpp:201-214",
+    "src/game/sa_trainer_lists.cpp:224-242",
+    "src/game/sa_trainer_lists.cpp:244-259"
+   ],
+   "keys": [
+    "01cd88064646e90",
+    "09886111ad497c1",
+    "09f4e812d024b07",
+    "10000729a0cf1ed",
+    "1267125d04092af",
+    "218cc45a1a5e565",
+    "261bc26c239a857",
+    "2de6f4a74b59b60"
+   ]
+  },
+  {
+   "tokens": 359,
+   "copies": 3,
+   "files": [
+    "src/rhi/d3d11/rhi_d3d11.cpp",
+    "src/rhi/metal/rhi_metal.mm",
+    "src/rhi/vulkan/rhi_vulkan.cpp"
+   ],
+   "where": [
+    "src/rhi/d3d11/rhi_d3d11.cpp:183-260",
+    "src/rhi/metal/rhi_metal.mm:72-149",
+    "src/rhi/vulkan/rhi_vulkan.cpp:284-363"
+   ],
+   "keys": [
+    "03e8eafa0f2c50c",
+    "087d2cbd2959f10",
+    "15246840ae359da",
+    "1a1eb32641fd6ac",
+    "1a83d9fa94c9de5",
+    "1b7ce5d2ea8e8c5",
+    "1c09a406a13b4a9",
+    "26e149d92dc6033"
+   ]
+  },
+  {
+   "tokens": 89,
+   "copies": 8,
+   "files": [
+    "tools/guestdb.py",
+    "tools/launcher_mobile_page_check.py",
+    "tools/mem_soak.py",
+    "tools/phone.py",
+    "tools/recompile.py",
+    "tools/soak.py",
+    "tools/soak_tour.py",
+    "tools/unified_menu_live.py"
+   ],
+   "where": [
+    "tools/guestdb.py:56-61",
+    "tools/launcher_mobile_page_check.py:597-601",
+    "tools/mem_soak.py:21-34",
+    "tools/phone.py:286-306",
+    "tools/recompile.py:137-150",
+    "tools/soak.py:9-19"
+   ],
+   "keys": [
+    "0ea4c3b0f727db4",
+    "247f47fb84c66c7",
+    "3bdf64b932fa852",
+    "4147a42bde6a18c",
+    "4f47a68d3214d17",
+    "5555c0820272c89",
+    "5ce202dae188e1f",
+    "7e5d59c0f0262c0"
+   ]
+  },
+  {
+   "tokens": 72,
+   "copies": 9,
+   "files": [
+    "tools/android.py",
+    "tools/android_keys.py",
+    "tools/android_tools_check.py",
+    "tools/check_platform_rules.py",
+    "tools/datafiles_check.py",
+    "tools/ios.py",
+    "tools/launcher_offline_check.py",
+    "tools/launcher_report_check.py",
+    "tools/mods_parity_check.py"
+   ],
+   "where": [
+    "tools/android.py:58-73",
+    "tools/android_keys.py:2-35",
+    "tools/android_tools_check.py:2-31",
+    "tools/check_platform_rules.py:2-32",
+    "tools/datafiles_check.py:2-26",
+    "tools/ios.py:38-53"
+   ],
+   "keys": [
+    "04ff2ef924ed5e3",
+    "16fa437d981ce7d",
+    "2b8dd3e65814068",
+    "2b8dd3f4bbae104",
+    "324f3fe769604db",
+    "522c6984b35377e",
+    "5526add23f5a23d",
+    "5d5590c0e482e63"
+   ]
+  },
+  {
+   "tokens": 92,
+   "copies": 7,
+   "files": [
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp"
+   ],
+   "where": [
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:70-76",
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:78-83",
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:113-123",
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:135-144",
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:152-157",
+    "tests/modmgr_verdict/modmgr_verdict_check.cpp:185-193"
+   ],
+   "keys": [
+    "073df619bc5325b",
+    "1e75de756d82a6b",
+    "2339e335da08953",
+    "345d1068b82005e",
+    "3634661e05a5b93",
+    "37d20634216b4ba",
+    "5074ffd1ad8fe07",
+    "6503d186acf142e"
+   ]
+  },
+  {
+   "tokens": 102,
+   "copies": 6,
+   "files": [
+    "src/game/sa_carlogic_ctl.cpp",
+    "src/game/sa_foliage.cpp",
+    "src/game/sa_lodlights.cpp"
+   ],
+   "where": [
+    "src/game/sa_carlogic_ctl.cpp:166-169",
+    "src/game/sa_carlogic_ctl.cpp:172-174",
+    "src/game/sa_foliage.cpp:1440-1441",
+    "src/game/sa_lodlights.cpp:944-947",
+    "src/game/sa_lodlights.cpp:1333-1339",
+    "src/game/sa_lodlights.cpp:1350-1356"
+   ],
+   "keys": [
+    "031aea901750eb5",
+    "0a23d8850621a2a",
+    "303a68c567cf9b4",
+    "3093466aaf83e9e",
+    "326ede6375d6b9f",
+    "331a0e59a41f142",
+    "4f21c8f2400f9be",
+    "647bff02c06fefe"
+   ]
+  },
+  {
+   "tokens": 102,
+   "copies": 6,
+   "files": [
+    "src/game/sa_controls.cpp",
+    "src/game/sa_pedpose.cpp",
+    "src/game/sa_rwpc.cpp",
+    "src/game/sa_trainer.cpp"
+   ],
+   "where": [
+    "src/game/sa_controls.cpp:693-694",
+    "src/game/sa_controls.cpp:699-700",
+    "src/game/sa_pedpose.cpp:182-185",
+    "src/game/sa_pedpose.cpp:190-193",
+    "src/game/sa_rwpc.cpp:220-222",
+    "src/game/sa_trainer.cpp:512-516"
+   ],
+   "keys": [
+    "0141d2313d70280",
+    "02be7acb097d281",
+    "06f0619688ec5d2",
+    "0c244966778620a",
+    "0fcbea17670818e",
+    "10d13e396ddcbda",
+    "16d71caff44802a",
+    "1ad480ba235bbae"
+   ]
+  },
+  {
+   "tokens": 101,
+   "copies": 6,
+   "files": [
+    "launcher/screens/media_page.cpp",
+    "launcher/screens/mods.cpp",
+    "launcher/screens/sheets.cpp"
+   ],
+   "where": [
+    "launcher/screens/media_page.cpp:435-437",
+    "launcher/screens/media_page.cpp:499-500",
+    "launcher/screens/mods.cpp:666-668",
+    "launcher/screens/mods.cpp:672-674",
+    "launcher/screens/sheets.cpp:574-577",
+    "launcher/screens/sheets.cpp:602-604"
+   ],
+   "keys": [
+    "1b59e5d9fee6bf4",
+    "1d40388bfec0c36",
+    "1d9657417e03edd",
+    "250994b1c318793",
+    "4a3f97e2ba25249",
+    "547929ad71468d4",
+    "54f1de86ebcb09d",
+    "5533214be78fc15"
+   ]
+  },
+  {
+   "tokens": 107,
+   "copies": 5,
+   "files": [
+    "tools/tests/teximage_test.cpp"
+   ],
+   "where": [
+    "tools/tests/teximage_test.cpp:104-108",
+    "tools/tests/teximage_test.cpp:114-117",
+    "tools/tests/teximage_test.cpp:151-155",
+    "tools/tests/teximage_test.cpp:190-193",
+    "tools/tests/teximage_test.cpp:195-199"
+   ],
+   "keys": [
+    "027275d3308c7ab",
+    "02e96e3c9535602",
+    "05b148e37007ce6",
+    "0f8b791874b67aa",
+    "1015942f31ff08c",
+    "1e5a6ffeb5868e7",
+    "2bcf225c83d1db1",
+    "2f9c3d921e0bfb1"
+   ]
+  },
+  {
+   "tokens": 138,
+   "copies": 4,
+   "files": [
+    "launcher/platform/platform_linux.cpp",
+    "launcher/platform/platform_macos.mm",
+    "launcher/platform/platform_sdl3.cpp",
+    "launcher/platform/platform_win32.cpp"
+   ],
+   "where": [
+    "launcher/platform/platform_linux.cpp:632-654",
+    "launcher/platform/platform_macos.mm:790-812",
+    "launcher/platform/platform_sdl3.cpp:644-657",
+    "launcher/platform/platform_win32.cpp:674-697"
+   ],
+   "keys": [
+    "05c3cb6a4b6cef1",
+    "0ca15d72c2e87fc",
+    "0d38b24c94ba392",
+    "1c2eed762198489",
+    "264f19fb4ecc3b7",
+    "360a2ac1610326b",
+    "3c96583369aee47",
+    "3d8fa6ea86c9047"
+   ]
+  },
+  {
+   "tokens": 100,
+   "copies": 5,
+   "files": [
+    "tests/mod_meta/mod_meta_cli.cpp"
+   ],
+   "where": [
+    "tests/mod_meta/mod_meta_cli.cpp:32-42",
+    "tests/mod_meta/mod_meta_cli.cpp:42-51",
+    "tests/mod_meta/mod_meta_cli.cpp:70-77",
+    "tests/mod_meta/mod_meta_cli.cpp:124-137",
+    "tests/mod_meta/mod_meta_cli.cpp:139-151"
+   ],
+   "keys": [
+    "064ae626c3e00bf",
+    "0725ca4e6088e94",
+    "0aee2e856f4b1ea",
+    "177bb6971b371c0",
+    "1a583b8fd10b2fe",
+    "1b8f29875c60b9a",
+    "253906ed7692072",
+    "256a0ee7362f647"
+   ]
+  },
+  {
+   "tokens": 95,
+   "copies": 5,
+   "files": [
+    "tools/check_inputs_hash.py",
+    "tools/cleo_memshim_live.py",
+    "tools/debug_bundle_check.py",
+    "tools/ios_launcher_check.py",
+    "tools/launcher_sdl3_check.py"
+   ],
+   "where": [
+    "tools/check_inputs_hash.py:9-24",
+    "tools/cleo_memshim_live.py:2-29",
+    "tools/debug_bundle_check.py:17-33",
+    "tools/ios_launcher_check.py:2-44",
+    "tools/launcher_sdl3_check.py:23-47"
+   ],
+   "keys": [
+    "002667aeb6d1c4b",
+    "0332cfcf3dfbb1c",
+    "099d8b9e81e21ec",
+    "0d3abe6294ba6a9",
+    "2e04d71bd3fccff",
+    "357f4b1408b9563",
+    "3c6c2697ba1530b",
+    "40c9810f4e128d2"
+   ]
+  },
+  {
+   "tokens": 95,
+   "copies": 5,
+   "files": [
+    "tools/mod_compare.py",
+    "tools/modplaces_groups_live.py",
+    "tools/modplaces_live.py",
+    "tools/unified_menu_live.py"
+   ],
+   "where": [
+    "tools/mod_compare.py:2-51",
+    "tools/modplaces_groups_live.py:2-33",
+    "tools/modplaces_live.py:2-32",
+    "tools/modplaces_live.py:33-34",
+    "tools/unified_menu_live.py:2-28"
+   ],
+   "keys": [
+    "0bde62aa24aa5ce",
+    "17d70526be44555",
+    "197682e539bd141",
+    "1a94c09805a4a98",
+    "1ebf516c04c5944",
+    "22d4b32983eb641",
+    "28a3dfaa94e44ee",
+    "2aaac2adfb1620c"
+   ]
+  },
+  {
+   "tokens": 122,
+   "copies": 4,
+   "files": [
+    "launcher/screens/mods.cpp",
+    "launcher/screens/sheets.cpp",
+    "src/game/sa_glyphs.cpp"
+   ],
+   "where": [
+    "launcher/screens/mods.cpp:117-128",
+    "launcher/screens/sheets.cpp:207-216",
+    "src/game/sa_glyphs.cpp:128-143",
+    "src/game/sa_glyphs.cpp:148-160"
+   ],
+   "keys": [
+    "43576cfd0dce167",
+    "5b2b2ee2acf888d",
+    "643513821cd8b1d",
+    "6e2498b17dab86f",
+    "76a06a16cfebfa9",
+    "8533d8f0dd80760",
+    "a362e5ce00dcfd5",
+    "ef7dd869db6dd4c"
+   ]
+  },
+  {
+   "tokens": 173,
+   "copies": 3,
+   "files": [
+    "launcher/platform/platform_linux.cpp",
+    "launcher/platform/platform_macos.mm",
+    "launcher/platform/platform_win32.cpp"
+   ],
+   "where": [
+    "launcher/platform/platform_linux.cpp:767-794",
+    "launcher/platform/platform_macos.mm:262-270",
+    "launcher/platform/platform_win32.cpp:122-149"
+   ],
+   "keys": [
+    "042b60cfb0f8000",
+    "0b061366a90e5d8",
+    "0c2420016573026",
+    "0dbd9da8bb590bf",
+    "0f565761bec1d11",
+    "118b29a8b9c24d8",
+    "1cad42bcc9e7ae6",
+    "1e96227a0dd16ef"
+   ]
+  },
+  {
+   "tokens": 65,
+   "copies": 6,
+   "files": [
+    "tools/datafiles_check.py"
+   ],
+   "where": [
+    "tools/datafiles_check.py:186-190",
+    "tools/datafiles_check.py:199-206",
+    "tools/datafiles_check.py:212-220",
+    "tools/datafiles_check.py:232-239",
+    "tools/datafiles_check.py:250-253",
+    "tools/datafiles_check.py:371-373"
+   ],
+   "keys": [
+    "069251e3d53e8e8",
+    "0e4d7b3bb3adc1d",
+    "13584802e51822f",
+    "18b5a543d5f15dc",
+    "3c5644e530b232e",
+    "462961b2dd184bf",
+    "4b2ee769f04d2f9",
+    "53cc4e5ac4423ab"
+   ]
+  },
+  {
+   "tokens": 96,
+   "copies": 4,
+   "files": [
+    "tools/launcher_mobile_page_check.py"
+   ],
+   "where": [
+    "tools/launcher_mobile_page_check.py:161-163",
+    "tools/launcher_mobile_page_check.py:166-171",
+    "tools/launcher_mobile_page_check.py:184-188",
+    "tools/launcher_mobile_page_check.py:190-194"
+   ],
+   "keys": [
+    "1383a062cab28c5",
+    "13890220ae4b234",
+    "1e382c1b42aab28",
+    "3bbdb38bafdedb3",
+    "4217f60d31a4d14",
+    "453d8342a8ca1bb",
+    "71abbde41f06eb8",
+    "88afd2e80023636"
+   ]
+  },
+  {
+   "tokens": 92,
+   "copies": 4,
+   "files": [
+    "tests/ped_pose/ped_pose_check.cpp"
+   ],
+   "where": [
+    "tests/ped_pose/ped_pose_check.cpp:167-169",
+    "tests/ped_pose/ped_pose_check.cpp:169-173",
+    "tests/ped_pose/ped_pose_check.cpp:174-175",
+    "tests/ped_pose/ped_pose_check.cpp:175-179"
+   ],
+   "keys": [
+    "0d021d26597e137",
+    "1fd6f1a985c7911",
+    "2a373d96d5418d3",
+    "4daddbb80733d65",
+    "4df83bd4bdebeab",
+    "5f2c0cde17d375e",
+    "7e2b65fc6a01f9b",
+    "960160594a6e100"
+   ]
+  },
+  {
+   "tokens": 86,
+   "copies": 4,
+   "files": [
+    "launcher/render/vulkan/renderer_vulkan.cpp"
+   ],
+   "where": [
+    "launcher/render/vulkan/renderer_vulkan.cpp:672-680",
+    "launcher/render/vulkan/renderer_vulkan.cpp:1079-1087",
+    "launcher/render/vulkan/renderer_vulkan.cpp:1101-1108",
+    "launcher/render/vulkan/renderer_vulkan.cpp:1111-1126"
+   ],
+   "keys": [
+    "0691caace95e2dc",
+    "0c4838761f82743",
+    "3b2284a281993c4",
+    "4e3b3790162c303",
+    "6a3435db8d612ae",
+    "6ae143ff7f19f47",
+    "6ae144083bcaf84",
+    "8ab46e7d2ffc940"
+   ]
+  },
+  {
+   "tokens": 85,
+   "copies": 4,
+   "files": [
+    "tools/relocate_tables.py"
+   ],
+   "where": [
+    "tools/relocate_tables.py:403-413",
+    "tools/relocate_tables.py:521-529",
+    "tools/relocate_tables.py:568-577",
+    "tools/relocate_tables.py:752-758"
+   ],
+   "keys": [
+    "00f1b8d5af70054",
+    "04c8090413029af",
+    "48d06046e46c5ae",
+    "49705e402a3db34",
+    "4cbea2cff0665fe",
+    "74653118ed608b0",
+    "74b7b05d1f10cda",
+    "87c9c6c318dc6c9"
+   ]
+  },
+  {
+   "tokens": 82,
+   "copies": 4,
+   "files": [
+    "src/game/sa_camview.h",
+    "src/game/sa_carlogic.cpp",
+    "src/game/sa_jitterrec.cpp"
+   ],
+   "where": [
+    "src/game/sa_camview.h:34-40",
+    "src/game/sa_carlogic.cpp:130-137",
+    "src/game/sa_carlogic.cpp:174-183",
+    "src/game/sa_jitterrec.cpp:95-103"
+   ],
+   "keys": [
+    "187b0dfdfb27599",
+    "2043d4e3a8a787b",
+    "2a0b0a626c5ac13",
+    "4151b341967ad51",
+    "8380f58e7395f01",
+    "8a4d1512afc0934",
+    "8f663e840efdb28",
+    "b3ae0cff660e5da"
+   ]
+  },
+  {
+   "tokens": 121,
+   "copies": 3,
+   "files": [
+    "tools/relocate_tables.py"
+   ],
+   "where": [
+    "tools/relocate_tables.py:1007-1011",
+    "tools/relocate_tables.py:1078-1084",
+    "tools/relocate_tables.py:1085-1089"
+   ],
+   "keys": [
+    "0789de5a704f52b",
+    "13d803d0df4c5c9",
+    "3416252a59094a5",
+    "3d0db19e0b81b0b",
+    "61d43f0db3cca81",
+    "7065c2c8ffa93c8",
+    "78c8ef1c93a9ac2",
+    "9315f1da5518461"
+   ]
+  },
+  {
+   "tokens": 61,
+   "copies": 4,
+   "files": [
+    "tools/datafiles_check.py"
+   ],
+   "where": [
+    "tools/datafiles_check.py:183-186",
+    "tools/datafiles_check.py:197-200",
+    "tools/datafiles_check.py:205-213",
+    "tools/datafiles_check.py:219-227"
+   ],
+   "keys": [
+    "073c9fcb23b032b",
+    "186568f792adced",
+    "3d734f0d3eeb352",
+    "71599d5606c692d",
+    "76ff0ad3b02c8ad",
+    "79dd9e07b21968a",
+    "935ba5bb34e003f",
+    "96fe4854714a34f"
+   ]
+  },
+  {
+   "tokens": 177,
+   "copies": 2,
+   "files": [
+    "src/game/sa_glyphs.cpp",
+    "tests/ui_prompts/ui_prompts_check.cpp"
+   ],
+   "where": [
+    "src/game/sa_glyphs.cpp:166-178",
+    "tests/ui_prompts/ui_prompts_check.cpp:24-34"
+   ],
+   "keys": [
+    "0182be8b527a0e8",
+    "0646bb9454ec3dc",
+    "0817d6d7e6d33cd",
+    "0966b06578a375d",
+    "0e9ff4ffa2312c4",
+    "123e17358a7a997",
+    "1998df3265c8b43",
+    "1dc0a24a78fe638"
+   ]
+  },
+  {
+   "tokens": 163,
+   "copies": 2,
+   "files": [
+    "launcher/platform/platform_linux.cpp",
+    "launcher/platform/platform_macos.mm"
+   ],
+   "where": [
+    "launcher/platform/platform_linux.cpp:681-707",
+    "launcher/platform/platform_macos.mm:837-863"
+   ],
+   "keys": [
+    "01197e43eeb9be4",
+    "033884752f0ca7a",
+    "0a1b54345e307ef",
+    "0ca5399cbc0ea61",
+    "1b35e891f1c849e",
+    "1e0308bce1b2e20",
+    "1f8524f1fd2ca07",
+    "2563e409a7c38f3"
+   ]
+  },
+  {
+   "tokens": 159,
+   "copies": 2,
+   "files": [
+    "launcher/platform/linux/dbus.cpp",
+    "launcher/platform/platform_linux.cpp"
+   ],
+   "where": [
+    "launcher/platform/linux/dbus.cpp:120-134",
+    "launcher/platform/platform_linux.cpp:450-464"
+   ],
+   "keys": [
+    "0ade60430c68a8f",
+    "10d1f2991e8b59d",
+    "15c189c523fc2e1",
+    "1816dc429bd2455",
+    "25f2e842ea41755",
+    "2afa4ff9cfdde8b",
+    "2bb36f08fc03f69",
+    "2f5f8388cceec81"
+   ]
+  },
+  {
+   "tokens": 156,
+   "copies": 2,
+   "files": [
+    "src/debug/profiler.cpp"
+   ],
+   "where": [
+    "src/debug/profiler.cpp:422-438",
+    "src/debug/profiler.cpp:846-862"
+   ],
+   "keys": [
+    "021c3cae2a6c6c1",
+    "021da925629c57b",
+    "05a743878d5aa9c",
+    "07110e6a31c6fa3",
+    "0fa03c5690e4e83",
+    "0fb934f48e4ee86",
+    "205e0f6098d943f",
+    "2177600358b698e"
+   ]
+  },
+  {
+   "tokens": 133,
+   "copies": 2,
+   "files": [
+    "src/debug/profiler.cpp"
+   ],
+   "where": [
+    "src/debug/profiler.cpp:496-504",
+    "src/debug/profiler.cpp:519-527"
+   ],
+   "keys": [
+    "02aec4586c05282",
+    "0ddb9af3e3961c6",
+    "11684fa1d44cea8",
+    "1711d700305f30c",
+    "1819ff925da9821",
+    "18221140a351a59",
+    "1fec1fd7b2f2066",
+    "2143a47da22586f"
+   ]
+  },
+  {
+   "tokens": 129,
+   "copies": 2,
+   "files": [
+    "launcher/platform/linux/wayland.cpp"
+   ],
+   "where": [
+    "launcher/platform/linux/wayland.cpp:508-513",
+    "launcher/platform/linux/wayland.cpp:516-532"
+   ],
+   "keys": [
+    "1d0418c89c4138b",
+    "3cc4a0ad7d7f1ce",
+    "42dcfabc0a7fa8a",
+    "45605200951977e",
+    "547dfe9af030b8d",
+    "7063cab048608b2",
+    "7917a176680dd7f",
+    "802b63afa2bdf20"
+   ]
+  },
+  {
+   "tokens": 126,
+   "copies": 2,
+   "files": [
+    "src/debug/profiler.cpp"
+   ],
+   "where": [
+    "src/debug/profiler.cpp:407-422",
+    "src/debug/profiler.cpp:836-846"
+   ],
+   "keys": [
+    "1cb7643c6ac18ac",
+    "2abdc8555efbbdc",
+    "35cf6ae3ebb11aa",
+    "3ba8fce7be5677b",
+    "44fe2c59c9b30f0",
+    "4836bbc489f7293",
+    "4b77cd4367f40ea",
+    "4b83c7de8fb7f75"
+   ]
+  },
+  {
+   "tokens": 122,
+   "copies": 2,
+   "files": [
+    "launcher/screens/mobile.cpp",
+    "launcher/screens/setup.cpp"
+   ],
+   "where": [
+    "launcher/screens/mobile.cpp:71-75",
+    "launcher/screens/setup.cpp:111-114"
+   ],
+   "keys": [
+    "074319862b32b7d",
+    "09a3cc71a6190fa",
+    "120c937c4a2075b",
+    "1cffb29d9b9a38f",
+    "243e487d64ef9ca",
+    "2d53e908cb64fe9",
+    "30ae4c15b3bdf61",
+    "55c9bcf910f4878"
+   ]
+  },
+  {
+   "tokens": 121,
+   "copies": 2,
+   "files": [
+    "src/game/sa_newids.cpp"
+   ],
+   "where": [
+    "src/game/sa_newids.cpp:876-890",
+    "src/game/sa_newids.cpp:1325-1339"
+   ],
+   "keys": [
+    "075359dd37168e7",
+    "0837f2a38792e76",
+    "0bafdd2b2964d97",
+    "1c56d8c4c57324a",
+    "1f802825390d423",
+    "240b7c413814f9f",
+    "2852720f302106f",
+    "2906297a0fd33b4"
+   ]
+  }
+ ],
+ "same_name": {
+  "S": [
+   "launcher/model/thumbs.cpp",
+   "src/platform/touch/touch.cpp"
+  ],
+  "_move": [
+   "tools/deps.py",
+   "tools/update_handoff.py"
+  ],
+  "acquire": [
+   "tools/aimbar_check.py",
+   "tools/slots.py"
+  ],
+  "act": [
+   "src/game/sa_profiles.cpp",
+   "src/ui/prompts_menus.cpp"
+  ],
+  "action": [
+   "launcher/screens/sheets.cpp",
+   "src/game/sa_menu_tabs.cpp",
+   "src/game/sa_modplaces.cpp",
+   "src/game/sa_trainer_menu.inc",
+   "src/game/sa_trainer_vehicle.cpp"
+  ],
+  "active": [
+   "src/game/sa_glyphs.cpp",
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_tuning.cpp",
+   "src/platform/touch/touch.cpp"
+  ],
+  "add": [
+   "launcher/core/i18n.cpp",
+   "launcher/render/draw.cpp",
+   "src/game/sa_audio3d.cpp",
+   "src/game/sa_diag.cpp",
+   "src/game/sa_diag.h",
+   "src/game/sa_loading.cpp",
+   "src/game/sa_mod_formats.cpp",
+   "src/settings/settings.cpp",
+   "tests/modmgr_verdict/modmgr_verdict_check.cpp"
+  ],
+  "addEntityHook": [
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_rwcheck.cpp"
+  ],
+  "addFace": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "adjust": [
+   "src/game/sa_mapcol.cpp",
+   "src/game/sa_trainer_menu.inc"
+  ],
+  "advance": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "afterMscal": [
+   "src/game/sa_hle_untimed.cpp",
+   "src/game/sa_hle_vehicles.cpp",
+   "src/game/sa_hle_water.cpp",
+   "src/game/sa_hle_world.cpp"
+  ],
+  "all": [
+   "src/game/sa_mod_formats.cpp",
+   "src/game/sa_trainer_places.cpp",
+   "src/settings/settings.cpp",
+   "src/ui/overlay_exit.cpp"
+  ],
+  "analyse": [
+   "tools/cleo_arity.py",
+   "tools/irxdis.py",
+   "tools/scm_convert.py"
+  ],
+  "animate": [
+   "launcher/ui/ui.cpp",
+   "src/platform/touch/touch_overlay.cpp",
+   "tests/ped_pose/ped_pose_check.cpp"
+  ],
+  "attachParentConsole": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "available": [
+   "src/game/sa_modmgr_archive.cpp",
+   "src/game/sa_modmgr_ui.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "backendName": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp",
+   "src/rhi/rhi.cpp"
+  ],
+  "beforeMscal": [
+   "src/game/sa_hle_untimed.cpp",
+   "src/game/sa_hle_water.cpp",
+   "src/game/sa_hle_world.cpp"
+  ],
+  "beginFrame": [
+   "launcher/render/draw.cpp",
+   "launcher/ui/ui.cpp",
+   "src/platform/platform_sdl3.cpp",
+   "src/render/presenter.cpp"
+  ],
+  "blendFactor": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "blendOp": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "blocksInput": [
+   "src/game/sa_modmgr_ui.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "bodyRect": [
+   "src/game/sa_trainer_menu.inc",
+   "src/ui/settings_menu.cpp"
+  ],
+  "build": [
+   "src/game/sa_jitterrec.cpp",
+   "src/rhi/vulkan/device_report.cpp",
+   "tests/report_panel/make_fixture.py",
+   "tools/bugreport.py",
+   "tools/datafiles_check.py",
+   "tools/debug_bundle_check.py",
+   "tools/ios.py",
+   "tools/launcher_sdl3_check.py",
+   "tools/mods_parity_check.py",
+   "tools/pack_status_check.py",
+   "tools/tests/scm_convert_test.py",
+   "tools/trailer/assemble.py"
+  ],
+  "buildPage": [
+   "src/game/sa_modplaces.cpp",
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "buildRows": [
+   "src/game/sa_trainer_menu.inc",
+   "src/ui/settings_menu.cpp"
+  ],
+  "button": [
+   "launcher/platform/platform_macos.mm",
+   "launcher/ui/widgets.cpp",
+   "launcher/ui/widgets.h"
+  ],
+  "buttonWidth": [
+   "launcher/ui/widgets.cpp",
+   "launcher/ui/widgets.h"
+  ],
+  "bytesPerPixel": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm"
+  ],
+  "call": [
+   "launcher/platform/linux/dbus.cpp",
+   "src/game/sa_script.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "camHook": [
+   "src/game/sa_controls.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "cameraProcessHook": [
+   "src/game/sa_camtrace.cpp",
+   "src/game/sa_jitterrec.cpp"
+  ],
+  "caps": [
+   "launcher/model/caps.cpp",
+   "tools/tests/device_report_test.cpp"
+  ],
+  "capture": [
+   "src/game/sa_debugcap.cpp",
+   "src/render/presenter.cpp"
+  ],
+  "captureKick": [
+   "src/game/sa_hle_untimed.cpp",
+   "src/game/sa_hle_water.cpp"
+  ],
+  "checkDisc": [
+   "launcher/model/disc_check.cpp",
+   "src/ios/ios_launcher_legacy.mm"
+  ],
+  "checkRow": [
+   "launcher/screens/report.cpp",
+   "launcher/screens/setup.cpp"
+  ],
+  "check_cpu": [
+   "tools/doctor.py",
+   "tools/toolchain.py"
+  ],
+  "children": [
+   "launcher/model/mods_native.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_rwpc.cpp"
+  ],
+  "choiceRow": [
+   "launcher/ui/widgets.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "classify": [
+   "launcher/model/offline.cpp",
+   "src/game/sa_hud.cpp"
+  ],
+  "cleanName": [
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp",
+   "src/platform/touch/touch_slots.cpp"
+  ],
+  "closeInheritedFdsOnExec": [
+   "launcher/model/system_posix.h",
+   "tests/update/job_driver.cpp"
+  ],
+  "closeMenu": [
+   "src/game/sa_cleo_menu.cpp",
+   "src/game/sa_menu_tabs.cpp",
+   "src/game/sa_trainer_menu.inc"
+  ],
+  "cmake_defines": [
+   "tools/android.py",
+   "tools/shader_tools.py"
+  ],
+  "compare": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp",
+   "tools/check_duplicates.py",
+   "tools/find_functions.py",
+   "tools/mods_parity_check.py"
+  ],
+  "configure": [
+   "tools/android.py",
+   "tools/ios.py",
+   "tools/toolchain.py"
+  ],
+  "cookieWrite": [
+   "src/game/sa_bugshot.cpp",
+   "src/game/sa_diag.cpp"
+  ],
+  "copyFolder": [
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "copyText": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "count": [
+   "src/game/sa_cleo_audio.cpp",
+   "src/game/sa_diag.cpp"
+  ],
+  "cp1252": [
+   "src/game/sa_modmgr_meta.h",
+   "src/game/sa_textmod.cpp"
+  ],
+  "create": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "createDevice": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/vulkan/renderer_vulkan.cpp",
+   "src/rhi/rhi.cpp"
+  ],
+  "createPipeline": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "createShortcut": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "current": [
+   "launcher/core/i18n.cpp",
+   "src/game/sa_moddraw.cpp",
+   "src/game/sa_modmgr_ui.cpp",
+   "src/game/sa_mods.cpp",
+   "src/game/sa_profile.cpp"
+  ],
+  "damagedAtOk": [
+   "src/game/sa_carlogic.cpp",
+   "src/game/sa_moddraw.cpp"
+  ],
+  "debugMessage": [
+   "launcher/render/vulkan/renderer_vulkan.cpp",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "decide": [
+   "src/game/sa_coop.cpp",
+   "src/ui/menu_touch.cpp"
+  ],
+  "decode": [
+   "src/game/sa_sfxmod.cpp",
+   "src/game/sa_teximage.cpp",
+   "tools/cleo_survey.py",
+   "tools/i18n.py",
+   "tools/mipsdis.py",
+   "tools/scm_convert.py"
+  ],
+  "decodePng": [
+   "src/game/sa_modmgr_catalog.cpp",
+   "src/game/sa_teximage.cpp"
+  ],
+  "deflateRaw": [
+   "launcher/model/report_make.cpp",
+   "src/platform/platform_sdl3.cpp",
+   "tests/mod_install/mod_install_check.cpp",
+   "tools/tests/bundle_test.cpp"
+  ],
+  "deltaErr": [
+   "tests/interp_pair/check.cpp",
+   "tests/interp_pair/interp_pair_ref.h"
+  ],
+  "describe": [
+   "launcher/model/mods_native.cpp",
+   "src/android/device_status.cpp",
+   "src/game/sa_carlogic_ctl.cpp",
+   "src/game/sa_record_apple.mm",
+   "src/game/sa_rwcheck.cpp",
+   "src/game/sa_texmod.cpp",
+   "src/game/sa_textmod.cpp",
+   "src/ui/theme.cpp",
+   "tests/interp_pair/check.cpp",
+   "tools/guestfn.py",
+   "tools/mods.py"
+  ],
+  "destroy": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "device": [
+   "src/render/presenter.cpp",
+   "src/ui/prompts.cpp"
+  ],
+  "devices": [
+   "tools/ios.py",
+   "tools/phone.py"
+  ],
+  "displayRefreshHz": [
+   "src/android/power.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "doctor": [
+   "tools/check_inputs_hash.py",
+   "tools/launcher_mobile_page_check.py"
+  ],
+  "done": [
+   "launcher/model/mods_native.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "download": [
+   "tools/android_env.py",
+   "tools/deps.py"
+  ],
+  "drawBadge": [
+   "launcher/ui/widgets.cpp",
+   "src/game/sa_modmgr_ui.cpp",
+   "src/ui/prompts.cpp"
+  ],
+  "drawPage": [
+   "src/game/sa_diag.cpp",
+   "src/game/sa_modmgr_ui.cpp"
+  ],
+  "drawPanel": [
+   "src/game/sa_dbgoverlay.cpp",
+   "src/game/sa_trainer_menu.inc"
+  ],
+  "drawPicture": [
+   "src/game/sa_modmgr_ui.cpp",
+   "src/render/presenter.cpp"
+  ],
+  "drawRail": [
+   "launcher/screens/mobile.cpp",
+   "launcher/screens/setup.cpp",
+   "src/ui/unified_menu_draw.cpp"
+  ],
+  "drawToasts": [
+   "launcher/screens/overlays.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "drawWindow": [
+   "src/game/sa_trainer.cpp",
+   "src/render/presenter.cpp"
+  ],
+  "dump": [
+   "src/rhi/present_log.cpp",
+   "tests/modmgr_verdict/modmgr_verdict_check.cpp"
+  ],
+  "ellipsize": [
+   "launcher/render/font.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "enabled": [
+   "src/game/sa_carlogic_ctl.cpp",
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_hle_untimed.cpp",
+   "src/game/sa_jitterrec.cpp",
+   "src/game/sa_mapcol.cpp",
+   "src/game/sa_mapmods.cpp",
+   "src/game/sa_modplaces.cpp",
+   "src/game/sa_newids.cpp",
+   "src/game/sa_photo.cpp",
+   "src/game/sa_skysprites.cpp",
+   "src/game/sa_texarena.cpp",
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_trainer_world.cpp",
+   "src/platform/touch/touch.cpp",
+   "src/rhi/present_log.cpp",
+   "src/ui/unified_nav.cpp"
+  ],
+  "endFrame": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp",
+   "launcher/render/draw.cpp",
+   "launcher/ui/ui.cpp"
+  ],
+  "entityPos": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_foliage.cpp",
+   "src/game/sa_popspawn.cpp",
+   "src/game/sa_timing.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "entries": [
+   "src/game/sa_diag.cpp",
+   "src/ui/unified_nav.cpp"
+  ],
+  "env": [
+   "launcher/model/android_bridge.cpp",
+   "src/util/sa_home.h"
+  ],
+  "errorBox": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "evaluate": [
+   "launcher/model/mobile_flow.cpp",
+   "src/util/update_check.cpp"
+  ],
+  "evict": [
+   "src/game/sa_moddraw.cpp",
+   "src/game/sa_sfxmod.cpp"
+  ],
+  "exePath": [
+   "launcher/model/system_android.cpp",
+   "launcher/model/system_ios.mm",
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_win32.cpp"
+  ],
+  "expect": [
+   "tests/pack/pack_loader_test.cpp",
+   "tests/profile/profile_check.cpp"
+  ],
+  "extOf": [
+   "launcher/model/mods_native.cpp",
+   "src/game/sa_mod_install.cpp",
+   "tests/modmgr_verdict/modmgr_verdict_check.cpp"
+  ],
+  "extract": [
+   "src/game/sa_mod_external.h",
+   "src/game/sa_modmgr_archive.cpp"
+  ],
+  "extractZip": [
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "f32": [
+   "src/game/sa_audio3d.cpp",
+   "src/game/sa_rwcheck.cpp"
+  ],
+  "faceMetrics": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "fail": [
+   "launcher/model/disc_check.cpp",
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "find": [
+   "launcher/model/offline.cpp",
+   "launcher/screens/mods.cpp",
+   "src/game/sa_mod_formats.cpp",
+   "src/game/sa_script.cpp",
+   "src/settings/profiles.cpp",
+   "tools/android_deps.py",
+   "tools/find_functions.py"
+  ],
+  "findMod": [
+   "launcher/model/mods_native.cpp",
+   "src/game/sa_mod_install.cpp"
+  ],
+  "findTarget": [
+   "src/game/sa_aimbar.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "find_iso": [
+   "tools/datafiles_check.py",
+   "tools/toolchain.py"
+  ],
+  "find_launcher": [
+   "tools/launcher_report_check.py",
+   "tools/launcher_tasklog_check.py"
+  ],
+  "finger": [
+   "launcher/platform/platform_sdl3.cpp",
+   "src/ui/prompts_menus.cpp",
+   "tests/ios_launcher_host/main.mm"
+  ],
+  "finish": [
+   "launcher/model/mobile_flow.cpp",
+   "launcher/model/modlog.cpp",
+   "launcher/render/font_dwrite.cpp",
+   "src/game/sa_bugshot.cpp",
+   "src/game/sa_loading.cpp",
+   "src/game/sa_lua.cpp",
+   "src/game/sa_teximage.cpp",
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_tuning.cpp"
+  ],
+  "fmt": [
+   "launcher/core/i18n.cpp",
+   "src/util/strfmt.h"
+  ],
+  "fnv": [
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_moddraw.cpp",
+   "src/game/sa_sfxmod.cpp"
+  ],
+  "folderBytes": [
+   "launcher/model/mods_native.cpp",
+   "launcher/model/report_plan.cpp"
+  ],
+  "format": [
+   "src/game/sa_cleo.cpp",
+   "tools/tests/device_report_test.cpp"
+  ],
+  "frameHook": [
+   "src/game/sa_bugshot.cpp",
+   "src/game/sa_record.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "frameTick": [
+   "src/game/sa_physguard.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "freeBytes": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "generated_dir": [
+   "tools/android.py",
+   "tools/ios.py"
+  ],
+  "get": [
+   "launcher/model/mods_native.cpp",
+   "launcher/model/thumbs.cpp",
+   "src/game/sa_cleo_audio.cpp"
+  ],
+  "glyphIndex": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "gradient": [
+   "launcher/render/draw.cpp",
+   "launcher/render/draw.h"
+  ],
+  "gtasa::diag::health::add": [
+   "src/game/sa_diag.cpp",
+   "src/game/sa_diag.h"
+  ],
+  "gtasa::glyphs::name": [
+   "src/game/sa_glyphs.cpp",
+   "src/game/sa_glyphs.h"
+  ],
+  "gtasa::record::makeSystemEncoder": [
+   "src/game/sa_record_apple.mm",
+   "src/game/sa_record_ffmpeg.cpp"
+  ],
+  "gtasa::trainer::guestRam": [
+   "src/game/sa_trainer.cpp",
+   "tools/tests/guest_bounds_test.cpp"
+  ],
+  "guestRam": [
+   "src/game/sa_trainer.cpp",
+   "tools/tests/guest_bounds_test.cpp"
+  ],
+  "hasKind": [
+   "launcher/screens/mods.cpp",
+   "tests/modmgr_verdict/modmgr_verdict_check.cpp"
+  ],
+  "hash": [
+   "launcher/screens/backdrop.cpp",
+   "launcher/ui/ui.cpp"
+  ],
+  "heapAllocHook": [
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_texarena.cpp"
+  ],
+  "helpText": [
+   "src/game/sa_trainer_menu.inc",
+   "src/ui/settings_menu.cpp"
+  ],
+  "hex": [
+   "src/debug/rig.cpp",
+   "src/game/sa_cleo_memshim.cpp",
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "hexValue": [
+   "launcher/platform/linux/dbus.cpp",
+   "launcher/platform/platform_linux.cpp"
+  ],
+  "home": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm"
+  ],
+  "hook": [
+   "launcher/model/report_share.cpp",
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_language.cpp",
+   "src/game/sa_lua.cpp",
+   "src/game/sa_population.cpp",
+   "src/game/sa_rwcheck.cpp",
+   "src/game/sa_texarena.cpp"
+  ],
+  "identify": [
+   "src/game/sa_hle_vehicles.cpp",
+   "src/game/sa_moddraw.cpp"
+  ],
+  "identity": [
+   "src/game/sa_sfxmod.cpp",
+   "src/game/sa_texmod.cpp"
+  ],
+  "inCategory": [
+   "launcher/screens/mods.cpp",
+   "src/game/sa_modmgr_view.cpp"
+  ],
+  "inRam": [
+   "src/game/sa_cleo_memshim.cpp",
+   "src/game/sa_coop.cpp",
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_guest.h",
+   "src/game/sa_limits.cpp",
+   "src/game/sa_popspawn.cpp",
+   "src/game/sa_population.cpp"
+  ],
+  "inflate": [
+   "launcher/core/png.cpp",
+   "src/platform/platform_sdl3.cpp",
+   "tools/tests/teximage_test.cpp"
+  ],
+  "info": [
+   "src/game/sa_menu_tabs.cpp",
+   "src/game/sa_modplaces.cpp",
+   "src/game/sa_trainer_menu.inc",
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_trainer_vehicle.cpp"
+  ],
+  "ini_value": [
+   "tools/mods.py",
+   "tools/toolchain.py"
+  ],
+  "initHook": [
+   "src/game/sa_audio3d.cpp",
+   "src/game/sa_lodlights.cpp"
+  ],
+  "ink": [
+   "launcher/ui/theme.h",
+   "src/platform/touch/touch_overlay.cpp"
+  ],
+  "installInbox": [
+   "launcher/model/mods_native.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "isCleo": [
+   "launcher/screens/mods.cpp",
+   "src/game/sa_mod_install.cpp"
+  ],
+  "isGameTreeName": [
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "isImage": [
+   "launcher/model/report_plan.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "isInt": [
+   "src/game/sa_mapmods.cpp",
+   "src/game/sa_mods_merge.cpp"
+  ],
+  "isUri": [
+   "launcher/model/documents.cpp",
+   "launcher/model/documents.h"
+  ],
+  "items": [
+   "launcher/model/offline.cpp",
+   "src/ui/prompts.cpp"
+  ],
+  "keepAwake": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "keepFile": [
+   "src/platform/touch/touch.cpp",
+   "src/settings/settings.cpp"
+  ],
+  "kerning": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "keyDown": [
+   "src/game/sa_cleo.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "keyOf": [
+   "launcher/model/mobile_flow.cpp",
+   "src/settings/profiles.cpp"
+  ],
+  "kindName": [
+   "launcher/screens/media_page.cpp",
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_mods_merge.cpp",
+   "tests/menu_touch/menu_touch_check.cpp"
+  ],
+  "kindOf": [
+   "src/game/sa_modmgr_verdict.cpp",
+   "src/game/sa_mods_merge.cpp",
+   "src/game/sa_physguard.cpp"
+  ],
+  "knownFolder": [
+   "launcher/model/system_android.cpp",
+   "launcher/model/system_ios.mm",
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_win32.cpp"
+  ],
+  "label": [
+   "launcher/ui/widgets.cpp",
+   "src/game/sa_envpage.cpp",
+   "src/game/sa_mod_datafiles.cpp"
+  ],
+  "lastErrorText": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp",
+   "tests/update/job_driver.cpp"
+  ],
+  "launcher": [
+   "tools/launcher_render_check.py",
+   "tools/launcher_touch_check.py"
+  ],
+  "launcher::attachParentConsole": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::closeInheritedFdsOnExec": [
+   "launcher/model/system_posix.h",
+   "tests/update/job_driver.cpp"
+  ],
+  "launcher::copyText": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::createShortcut": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::documents::isUri": [
+   "launcher/model/documents.cpp",
+   "launcher/model/documents.h"
+  ],
+  "launcher::exePath": [
+   "launcher/model/system_android.cpp",
+   "launcher/model/system_ios.mm",
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::freeBytes": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::keepAwake": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::knownFolder": [
+   "launcher/model/system_android.cpp",
+   "launcher/model/system_ios.mm",
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::lastErrorText": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp",
+   "tests/update/job_driver.cpp"
+  ],
+  "launcher::openFile": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::openFolder": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::openTerminal": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::openUrl": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::processCpuSeconds": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::processId": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::redirectOutput": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::report::make": [
+   "launcher/model/report_make.cpp",
+   "launcher/model/report_plan.h"
+  ],
+  "launcher::revealFile": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::systemLanguage": [
+   "launcher/model/system_android.cpp",
+   "launcher/model/system_ios.mm",
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_win32.cpp"
+  ],
+  "launcher::waitForProcessExit": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "layoutOf": [
+   "src/game/sa_carlogic.cpp",
+   "src/game/sa_mods.cpp"
+  ],
+  "lerp": [
+   "launcher/core/math.h",
+   "src/game/sa_jitterrec.cpp"
+  ],
+  "licences": [
+   "tools/android_doctor.py",
+   "tools/android_tools_check.py"
+  ],
+  "line": [
+   "launcher/model/pack_status.cpp",
+   "launcher/render/draw.cpp"
+  ],
+  "list": [
+   "launcher/model/modlog.cpp",
+   "launcher/model/tasklog.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/settings/profiles.cpp"
+  ],
+  "listing": [
+   "tools/backup.py",
+   "tools/guestfield.py",
+   "tools/mods.py"
+  ],
+  "loadEnvFile": [
+   "src/android/game_main.cpp",
+   "src/ios/ios_env.mm"
+  ],
+  "loadFace": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "loadFaceFile": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "locate": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_cleo_memshim.cpp"
+  ],
+  "logLine": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_lua.cpp"
+  ],
+  "lower": [
+   "launcher/model/release.cpp",
+   "src/debug/scrub.cpp",
+   "src/util/str.h"
+  ],
+  "lowerExt": [
+   "launcher/screens/report.cpp",
+   "src/debug/bundle.cpp",
+   "src/game/sa_teximage.cpp"
+  ],
+  "make": [
+   "launcher/model/report_make.cpp",
+   "launcher/model/report_plan.h"
+  ],
+  "makeSystemEncoder": [
+   "src/game/sa_record_apple.mm",
+   "src/game/sa_record_ffmpeg.cpp"
+  ],
+  "make_data": [
+   "tools/cleo_memshim_live.py",
+   "tools/modplaces_groups_live.py",
+   "tools/modplaces_live.py",
+   "tools/unified_menu_live.py"
+  ],
+  "markerText": [
+   "src/game/sa_coop.cpp",
+   "src/game/sa_debugcap.cpp"
+  ],
+  "measure": [
+   "launcher/render/font.cpp",
+   "src/game/sa_mod_external.h"
+  ],
+  "mergeIni": [
+   "src/settings/profiles.cpp",
+   "src/settings/profiles.h"
+  ],
+  "metrics": [
+   "launcher/render/font.cpp",
+   "src/game/sa_modmgr_ui.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "minimize": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "mix": [
+   "launcher/core/math.h",
+   "src/game/sa_cleo_audio.cpp"
+  ],
+  "mod": [
+   "tests/modmgr_category/modmgr_category_check.cpp",
+   "tests/modmgr_verdict/modmgr_verdict_check.cpp"
+  ],
+  "modeName": [
+   "src/game/sa_coop.cpp",
+   "src/platform/touch/touch.cpp"
+  ],
+  "modifiers": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_macos.mm",
+   "launcher/platform/platform_sdl3.cpp"
+  ],
+  "moveForce": [
+   "src/game/sa_timing.cpp",
+   "src/game/sa_timing_physics.cpp"
+  ],
+  "moveMemoryHook": [
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_texarena.cpp"
+  ],
+  "mul": [
+   "src/game/sa_rwpc.cpp",
+   "tests/interp_pair/check.cpp"
+  ],
+  "name": [
+   "src/game/sa_glyphs.cpp",
+   "src/game/sa_glyphs.h",
+   "src/game/sa_profile_pick.cpp"
+  ],
+  "narrow": [
+   "launcher/model/system_win32.cpp",
+   "src/rhi/d3d11/rhi_d3d11.cpp"
+  ],
+  "nativeHandle": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "newest_input": [
+   "tools/doctor.py",
+   "tools/recompile.py"
+  ],
+  "ninja": [
+   "tools/android.py",
+   "tools/ios.py"
+  ],
+  "norm": [
+   "src/game/sa_jitterrec.cpp",
+   "src/game/sa_mod_datafiles.cpp",
+   "src/util/update_apply.cpp"
+  ],
+  "note": [
+   "src/game/sa_diag.cpp",
+   "src/game/sa_record.cpp"
+  ],
+  "noteFile": [
+   "launcher/model/tasks_update.cpp",
+   "src/game/sa_paintjobs.cpp"
+  ],
+  "noteGpu": [
+   "src/android/device_status.cpp",
+   "src/rhi/present_log.cpp"
+  ],
+  "notePresented": [
+   "src/android/device_status.cpp",
+   "src/rhi/present_log.cpp"
+  ],
+  "now": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp",
+   "src/game/sa_debugcap.cpp"
+  ],
+  "nowMs": [
+   "src/game/sa_diag.cpp",
+   "src/game/sa_lua.cpp",
+   "src/game/sa_moddraw.cpp",
+   "src/util/clock.h"
+  ],
+  "nowNs": [
+   "src/game/sa_loading.cpp",
+   "src/util/clock.h"
+  ],
+  "on": [
+   "src/game/sa_paintjobs.cpp",
+   "src/game/sa_vehfeat.cpp"
+  ],
+  "onFatalSignal": [
+   "src/debug/crash.cpp",
+   "src/game/sa_diag.cpp"
+  ],
+  "onGame": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_lua.cpp"
+  ],
+  "oneLine": [
+   "src/android/device_status.cpp",
+   "src/debug/device_info.cpp",
+   "src/game/sa_diag.cpp",
+   "src/game/sa_modmgr_view.cpp"
+  ],
+  "openFile": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp",
+   "src/android/android_log.cpp",
+   "src/game/sa_camtrace.cpp"
+  ],
+  "openFileDialog": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "openFolder": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp",
+   "src/game/sa_modmgr_ui.cpp",
+   "src/game/sa_record.cpp"
+  ],
+  "openFolderDialog": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "openTerminal": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "openUrl": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "operand": [
+   "tools/cleo_asm.py",
+   "tools/cleo_survey.py",
+   "tools/scm_convert.py"
+  ],
+  "outline": [
+   "launcher/render/draw.cpp",
+   "launcher/render/draw.h"
+  ],
+  "padName": [
+   "src/game/sa_coop.cpp",
+   "src/game/sa_glyphs.cpp"
+  ],
+  "page": [
+   "src/game/sa_dbgoverlay.cpp",
+   "src/game/sa_menu_tabs.cpp"
+  ],
+  "pageTitle": [
+   "src/game/sa_modplaces.cpp",
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_trainer_vehicle.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "pair": [
+   "launcher/screens/mods.cpp",
+   "tests/interp_pair/check.cpp"
+  ],
+  "panel": [
+   "src/platform/touch/touch_overlay.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "panelOpen": [
+   "src/android/touch_controls.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "parse": [
+   "launcher/core/i18n.cpp",
+   "src/game/sa_mods_merge.cpp",
+   "src/platform/touch/touch_json.cpp",
+   "tools/aimbar_check.py",
+   "tools/popwatch_check.py",
+   "tools/tests/col3_test.py"
+  ],
+  "pathText": [
+   "launcher/model/system.h",
+   "launcher/platform/platform_sdl3.cpp"
+  ],
+  "pedName": [
+   "src/game/sa_modmgr_meta.h",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "phone": [
+   "tools/android_tools_check.py",
+   "tools/launcher_mobile_page_check.py"
+  ],
+  "pick_device": [
+   "tools/ios.py",
+   "tools/phone.py"
+  ],
+  "pill": [
+   "launcher/ui/widgets.cpp",
+   "src/platform/touch/touch_overlay.cpp",
+   "src/ui/prompts_core.cpp"
+  ],
+  "place": [
+   "launcher/render/font.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "plan": [
+   "tools/deploy.py",
+   "tools/trailer/common.py"
+  ],
+  "platform::endFrame": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::errorBox": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::inflate": [
+   "src/platform/platform_sdl3.cpp",
+   "tools/tests/teximage_test.cpp"
+  ],
+  "platform::minimize": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::nativeHandle": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::now": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::openFileDialog": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::openFolderDialog": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::pumpEvents": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "platform::releaseInput": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::restoreAndRaise": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::saveFileDialog": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::setChrome": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::setCursor": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::setDarkFrame": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::setModalFrame": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::show": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::sleepFor": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::toggleMaximize": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::waitForEvents": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platform::wake": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "platformName": [
+   "launcher/model/report_plan.cpp",
+   "src/debug/device_info.cpp"
+  ],
+  "playerPed": [
+   "src/game/sa_trainer.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "playerVehicle": [
+   "src/game/sa_dbgoverlay.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "pointer": [
+   "src/game/sa_mapmenu.cpp",
+   "src/ui/menu_touch_draw.cpp"
+  ],
+  "pool": [
+   "src/game/sa_limits.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "post": [
+   "src/game/sa_trainer.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "present": [
+   "src/ios/ios_share.mm",
+   "src/render/presenter.cpp"
+  ],
+  "presentedFrames": [
+   "src/android/device_status.cpp",
+   "src/game/sa_bugshot.cpp"
+  ],
+  "probe": [
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_teximage.cpp",
+   "tools/record_sync.py",
+   "tools/trailer/common.py"
+  ],
+  "processCpuSeconds": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "processId": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "publish": [
+   "src/game/sa_carlogic_ctl.cpp",
+   "src/game/sa_newids.cpp"
+  ],
+  "pumpEvents": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "push": [
+   "launcher/platform/touch.cpp",
+   "src/game/sa_debugcap.cpp",
+   "src/game/sa_trainer_menu.inc"
+  ],
+  "px": [
+   "launcher/ui/ui.h",
+   "tools/tests/teximage_test.cpp"
+  ],
+  "quoted": [
+   "src/android/probe/vk_probe.cpp",
+   "src/settings/settings_json.cpp"
+  ],
+  "r32": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_cleo_memshim.cpp",
+   "src/game/sa_coop.cpp",
+   "src/game/sa_physguard.cpp",
+   "src/game/sa_rwcheck.cpp",
+   "src/game/sa_script.cpp"
+  ],
+  "r8": [
+   "src/game/sa_cleo_memshim.cpp",
+   "src/game/sa_script.cpp"
+  ],
+  "ram": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_coop.cpp",
+   "src/game/sa_script.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "rasterize": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp",
+   "launcher/render/icons.cpp"
+  ],
+  "rd16": [
+   "src/game/sa_guest.h",
+   "src/game/sa_textmod.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "rd16s": [
+   "src/game/sa_guest.h",
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_paintjobs.cpp"
+  ],
+  "rd32": [
+   "src/game/sa_camtrace.cpp",
+   "src/game/sa_controls.cpp",
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_foliage.cpp",
+   "src/game/sa_guest.h",
+   "src/game/sa_jitterrec.cpp",
+   "src/game/sa_limits.cpp",
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_paintjobs.cpp",
+   "src/game/sa_popspawn.cpp",
+   "src/game/sa_population.cpp",
+   "src/game/sa_texarena.cpp",
+   "src/game/sa_textmod.cpp",
+   "src/game/sa_timecyc.cpp",
+   "src/game/sa_timing.cpp",
+   "src/game/sa_timing_idlecam.cpp",
+   "src/game/sa_timing_sky.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "rd8": [
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_guest.h",
+   "src/game/sa_limits.cpp",
+   "src/game/sa_loading.cpp",
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_texarena.cpp",
+   "src/game/sa_trainer.cpp",
+   "src/game/sa_trainer_world.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "rdF": [
+   "src/game/sa_timing.cpp",
+   "src/game/sa_timing_idlecam.cpp",
+   "src/game/sa_timing_physics.cpp",
+   "src/game/sa_timing_sky.cpp"
+  ],
+  "rdf": [
+   "src/game/sa_camtrace.cpp",
+   "src/game/sa_carlogic.cpp",
+   "src/game/sa_controls.cpp",
+   "src/game/sa_display.cpp",
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_foliage.cpp",
+   "src/game/sa_guest.h",
+   "src/game/sa_jitterrec.cpp",
+   "src/game/sa_loading.cpp",
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_mapcol.cpp",
+   "src/game/sa_mapmenu.cpp",
+   "src/game/sa_popspawn.cpp",
+   "src/game/sa_population.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "rdu": [
+   "src/game/sa_mapmenu.cpp",
+   "src/game/sa_trainer.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "read": [
+   "launcher/model/mod_about.cpp",
+   "launcher/model/mod_category.cpp",
+   "launcher/model/modlog.cpp",
+   "launcher/model/thumbs.cpp",
+   "src/game/sa_cleo_memshim.cpp",
+   "src/game/sa_physguard.cpp",
+   "tools/android_tools_check.py",
+   "tools/eedis.py",
+   "tools/gen_offline_setup.py"
+  ],
+  "readAll": [
+   "src/game/sa_modmgr_catalog.cpp",
+   "src/game/sa_textmod.cpp"
+  ],
+  "readFile": [
+   "src/game/sa_carlogic_ctl.cpp",
+   "src/game/sa_lua.cpp",
+   "src/game/sa_sfxmod.cpp",
+   "src/game/sa_texmod.cpp",
+   "src/util/file_io.h"
+  ],
+  "readSmall": [
+   "launcher/model/pack_status.cpp",
+   "src/debug/device_info.cpp"
+  ],
+  "read_png": [
+   "launcher/make_icon.py",
+   "tools/toolchain.py"
+  ],
+  "ready": [
+   "src/game/sa_diag.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "rebuild": [
+   "launcher/render/vulkan/renderer_vulkan.cpp",
+   "src/game/sa_moddraw.cpp",
+   "src/game/sa_sfxmod.cpp",
+   "src/game/sa_texmod.cpp",
+   "src/game/sa_textmod.cpp"
+  ],
+  "record": [
+   "src/game/sa_camtrace.cpp",
+   "src/game/sa_jitterrec.cpp"
+  ],
+  "rect": [
+   "launcher/render/draw.cpp",
+   "launcher/render/draw.h"
+  ],
+  "redirectOutput": [
+   "launcher/model/system_posix.h",
+   "launcher/model/system_win32.cpp"
+  ],
+  "refresh": [
+   "src/game/sa_cleo_menu.cpp",
+   "src/game/sa_hud.cpp",
+   "src/game/sa_menu_tabs.cpp",
+   "src/game/sa_modmgr_ui.cpp",
+   "src/game/sa_vehfeat.cpp",
+   "src/settings/settings.cpp"
+  ],
+  "refusal": [
+   "src/game/sa_coop.cpp",
+   "src/game/sa_diag.cpp",
+   "src/game/sa_script.cpp"
+  ],
+  "registerFormats": [
+   "src/game/sa_moddraw.cpp",
+   "src/game/sa_sfxmod.cpp",
+   "src/game/sa_texmod.cpp",
+   "src/game/sa_textmod.cpp"
+  ],
+  "release": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/font_dwrite.cpp"
+  ],
+  "releaseInput": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "remember_iso": [
+   "tools/build.py",
+   "tools/prepare.py"
+  ],
+  "remove": [
+   "launcher/model/media.cpp",
+   "src/game/sa_cleo_audio.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/settings/profiles.cpp"
+  ],
+  "removeAll": [
+   "src/game/sa_cleo_audio.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "render::gradient": [
+   "launcher/render/draw.cpp",
+   "launcher/render/draw.h"
+  ],
+  "render::outline": [
+   "launcher/render/draw.cpp",
+   "launcher/render/draw.h"
+  ],
+  "render::raster::advance": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::raster::backendName": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::raster::faceMetrics": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::raster::glyphIndex": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::raster::kerning": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::raster::loadFace": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::raster::loadFaceFile": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::raster::rasterize": [
+   "launcher/render/font_coretext.mm",
+   "launcher/render/font_dwrite.cpp",
+   "launcher/render/font_freetype.cpp"
+  ],
+  "render::rect": [
+   "launcher/render/draw.cpp",
+   "launcher/render/draw.h"
+  ],
+  "render::rendererInit": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "render::rendererPresent": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "render::rendererReadback": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "render::rendererRender": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "render::rendererSetNativeWindow": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "render::rendererShutdown": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "render::rendererSimulateDeviceLoss": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "render::rendererWaitForFrame": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererInit": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererPresent": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererReadback": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererRender": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererSetNativeWindow": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererShutdown": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererSimulateDeviceLoss": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "rendererWaitForFrame": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "request": [
+   "src/game/sa_bugshot.cpp",
+   "src/platform/input_router.cpp"
+  ],
+  "requestQuit": [
+   "launcher/screens/screens.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "rescan": [
+   "launcher/model/report_plan.cpp",
+   "launcher/screens/media_page.cpp"
+  ],
+  "resetStats": [
+   "src/game/sa_loading.cpp",
+   "src/game/sa_popspawn.cpp"
+  ],
+  "resolve": [
+   "src/ui/prompts_core.cpp",
+   "src/util/sa_home.h",
+   "tools/build_dir.py",
+   "tools/sa_paths.py",
+   "tools/toolchain.py"
+  ],
+  "restoreAndRaise": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "revealFile": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "rf": [
+   "src/game/sa_cleo_memshim.cpp",
+   "src/game/sa_coop.cpp",
+   "src/game/sa_physguard.cpp",
+   "src/game/sa_vehfeat.cpp",
+   "tools/tests/cleo_memshim_test.cpp"
+  ],
+  "rgba": [
+   "src/game/sa_rwpc.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "row": [
+   "launcher/screens/screens.cpp",
+   "src/game/sa_diag.cpp",
+   "src/rhi/present_log.cpp"
+  ],
+  "rowKind": [
+   "src/game/sa_trainer_menu.inc",
+   "src/ui/settings_menu.cpp"
+  ],
+  "rowLayout": [
+   "src/game/sa_trainer_menu.inc",
+   "src/ui/settings_menu.cpp"
+  ],
+  "rowRects": [
+   "src/game/sa_trainer_menu.inc",
+   "src/ui/settings_menu.cpp"
+  ],
+  "rows": [
+   "src/game/sa_envpage.cpp",
+   "src/game/sa_trainer_vehicle.cpp",
+   "tests/menu_touch/menu_touch_check.cpp"
+  ],
+  "ru32": [
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_vehfeat.cpp"
+  ],
+  "runModalFrame": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_macos.mm",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "safeRel": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_lua.cpp"
+  ],
+  "safeRelativePath": [
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr_archive.cpp"
+  ],
+  "saveFileDialog": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "say": [
+   "src/game/sa_coop.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp",
+   "src/ui/settings_menu.cpp"
+  ],
+  "scan": [
+   "launcher/model/media.cpp",
+   "launcher/model/report_plan.cpp",
+   "launcher/screens/offline_page.cpp"
+  ],
+  "scrub": [
+   "launcher/model/modlog.cpp",
+   "launcher/model/tasklog.cpp",
+   "src/debug/scrub.cpp"
+  ],
+  "secondsSinceStart": [
+   "src/android/device_status.cpp",
+   "src/game/sa_loading.cpp"
+  ],
+  "select": [
+   "launcher/core/i18n.cpp",
+   "src/game/sa_modmgr_ui.cpp"
+  ],
+  "selected": [
+   "src/game/sa_profiles.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "selftest": [
+   "tests/sniper_scope/scope_metrics.py",
+   "tools/mod_compare.py"
+  ],
+  "sendKick": [
+   "src/game/sa_hle_untimed.cpp",
+   "src/game/sa_hle_water.cpp"
+  ],
+  "serve": [
+   "src/game/sa_sfxmod.cpp",
+   "src/game/sa_texmod.cpp"
+  ],
+  "setActiveByName": [
+   "src/android/pack_loader.cpp",
+   "tests/pack/fake_pack.cpp"
+  ],
+  "setActiveId": [
+   "src/android/pack_loader.cpp",
+   "tests/pack/fake_pack.cpp"
+  ],
+  "setChrome": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "setCursor": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp",
+   "launcher/ui/ui.cpp"
+  ],
+  "setDarkFrame": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "setEnabled": [
+   "src/game/sa_diag.cpp",
+   "src/game/sa_hle_untimed.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/platform/touch/touch.cpp"
+  ],
+  "setEnv": [
+   "src/main.cpp",
+   "tests/update/update_apply.cpp"
+  ],
+  "setModalFrame": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "setState": [
+   "src/game/sa_cleo_audio.cpp",
+   "src/settings/settings.cpp"
+  ],
+  "settings": [
+   "launcher/screens/sheets.cpp",
+   "src/platform/touch/touch.cpp",
+   "src/rhi/vulkan/framegen.cpp"
+  ],
+  "settings::profiles::mergeIni": [
+   "src/settings/profiles.cpp",
+   "src/settings/profiles.h"
+  ],
+  "settings::value": [
+   "src/settings/settings.cpp",
+   "tests/unified_menu/unified_check.cpp"
+  ],
+  "settingsText": [
+   "src/game/sa_bugshot.cpp",
+   "src/game/sa_diag.cpp"
+  ],
+  "settle": [
+   "src/game/sa_hle_untimed.cpp",
+   "src/game/sa_hle_water.cpp",
+   "src/game/sa_timecyc.cpp"
+  ],
+  "setup": [
+   "tools/android_doctor.py",
+   "tools/ios.py"
+  ],
+  "shareFiles": [
+   "launcher/model/android_bridge.cpp",
+   "launcher/model/report_share.cpp",
+   "src/android/share.cpp",
+   "src/platform/share.cpp"
+  ],
+  "shortened": [
+   "launcher/model/mod_about.cpp",
+   "launcher/screens/home.cpp"
+  ],
+  "shot": [
+   "tools/launcher_render_check.py",
+   "tools/launcher_sdl3_check.py",
+   "tools/launcher_touch_check.py",
+   "tools/modplaces_groups_live.py"
+  ],
+  "show": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp",
+   "launcher/screens/screens.cpp",
+   "src/game/sa_cleo.cpp",
+   "tools/doctor.py",
+   "tools/fx_perf.py",
+   "tools/toolchain.py"
+  ],
+  "signature": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_lua.cpp",
+   "src/game/sa_moddraw.cpp"
+  ],
+  "simulator_run": [
+   "tools/ios.py",
+   "tools/ios_launcher_check.py"
+  ],
+  "sizeText": [
+   "launcher/core/text.h",
+   "launcher/model/media.cpp",
+   "launcher/model/modlog.cpp",
+   "launcher/model/report_plan.cpp",
+   "launcher/screens/offline_page.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr_ui.cpp"
+  ],
+  "sleepFor": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "slotName": [
+   "src/game/sa_tuning.cpp",
+   "src/platform/touch/touch_slots.cpp"
+  ],
+  "slurp": [
+   "tests/datafiles/datafiles_cli.cpp",
+   "tests/env_override/env_override_check.cpp"
+  ],
+  "snap": [
+   "launcher/ui/ui.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "snapshot": [
+   "src/game/sa_audio3d.cpp",
+   "src/game/sa_jitterrec.cpp",
+   "src/game/sa_popspawn.cpp",
+   "src/rhi/present_log.cpp",
+   "tools/pack_status_check.py",
+   "tools/timing_audit.py"
+  ],
+  "sources": [
+   "tools/i18n.py",
+   "tools/overlay_exits_check.py"
+  ],
+  "splitLine": [
+   "src/platform/env_file.cpp",
+   "src/util/kv.h"
+  ],
+  "splitLines": [
+   "src/game/sa_mods_merge.cpp",
+   "src/settings/profiles.cpp"
+  ],
+  "start": [
+   "src/game/sa_loading.cpp",
+   "src/game/sa_profiles.cpp",
+   "src/game/sa_record.cpp",
+   "src/game/sa_touch.cpp",
+   "src/game/sa_trainer_quest.inc"
+  ],
+  "state": [
+   "launcher/screens/screens.cpp",
+   "src/game/sa_cleo_audio.cpp",
+   "src/platform/touch/touch.cpp",
+   "src/settings/settings.cpp"
+  ],
+  "stateColor": [
+   "launcher/screens/offline_page.cpp",
+   "src/game/sa_modmgr_ui.cpp"
+  ],
+  "stateText": [
+   "launcher/screens/offline_page.cpp",
+   "src/game/sa_bugshot.cpp",
+   "src/game/sa_dbgoverlay.cpp",
+   "src/game/sa_menu_tabs.cpp"
+  ],
+  "statusName": [
+   "src/android/power.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "statusText": [
+   "src/game/sa_coop.cpp",
+   "src/game/sa_limits.cpp",
+   "src/game/sa_record.cpp"
+  ],
+  "step": [
+   "src/debug/backtrace_compat.h",
+   "src/game/sa_timing_physics.cpp",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "stepName": [
+   "launcher/screens/screens.cpp",
+   "launcher/screens/sheets.cpp"
+  ],
+  "stop": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_record.cpp"
+  ],
+  "sub": [
+   "src/game/sa_modplaces.cpp",
+   "src/game/sa_trainer_menu.inc",
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_trainer_vehicle.cpp"
+  ],
+  "summary": [
+   "launcher/model/report_plan.cpp",
+   "src/settings/profiles.cpp"
+  ],
+  "systemLanguage": [
+   "launcher/model/system_android.cpp",
+   "launcher/model/system_ios.mm",
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_win32.cpp"
+  ],
+  "table": [
+   "src/game/sa_diag.cpp",
+   "src/game/sa_mod_formats.cpp",
+   "src/game/sa_script.cpp"
+  ],
+  "table_of": [
+   "tools/guestdb.py",
+   "tools/relocate_tables.py"
+  ],
+  "tail": [
+   "launcher/model/tasklog.cpp",
+   "launcher/model/tasks_update_job.cpp"
+  ],
+  "tap": [
+   "launcher/ui/theme.h",
+   "src/game/sa_record.cpp"
+  ],
+  "target": [
+   "launcher/render/draw.cpp",
+   "src/game/sa_touch.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "text": [
+   "launcher/model/android_bridge.cpp",
+   "src/debug/device_info.cpp",
+   "src/game/sa_cleo.cpp",
+   "src/ui/menu_touch_draw.cpp",
+   "src/ui/prompts_menus.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "titleOf": [
+   "launcher/screens/mods.cpp",
+   "src/game/sa_trainer_quest.inc"
+  ],
+  "toInt": [
+   "launcher/model/mods_native.cpp",
+   "src/util/update_check.cpp"
+  ],
+  "toast": [
+   "launcher/screens/screens.cpp",
+   "src/game/sa_diag.cpp",
+   "src/game/sa_trainer.cpp",
+   "src/game/sa_trainer_world.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "toggle": [
+   "launcher/ui/widgets.cpp",
+   "src/game/sa_record.cpp",
+   "src/game/sa_trainer_menu.inc"
+  ],
+  "toggleMaximize": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "toggleRow": [
+   "launcher/screens/sheets.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "tool": [
+   "tools/android_tools_check.py",
+   "tools/build.py"
+  ],
+  "topology": [
+   "src/android/power.cpp",
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "touchFrame": [
+   "launcher/platform/touch.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "traceFrame": [
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_timing.cpp"
+  ],
+  "trim": [
+   "launcher/model/tasks_internal.h",
+   "src/util/str.h"
+  ],
+  "u16": [
+   "src/game/sa_audio3d.cpp",
+   "src/game/sa_carlogic_ctl.cpp"
+  ],
+  "u32": [
+   "src/game/sa_audio3d.cpp",
+   "src/game/sa_carlogic_ctl.cpp"
+  ],
+  "u8": [
+   "src/game/sa_carlogic_ctl.cpp",
+   "src/game/sa_rwcheck.cpp",
+   "src/util/u8path.h"
+  ],
+  "ui::button": [
+   "launcher/ui/widgets.cpp",
+   "launcher/ui/widgets.h"
+  ],
+  "ui::buttonWidth": [
+   "launcher/ui/widgets.cpp",
+   "launcher/ui/widgets.h"
+  ],
+  "uploadAtlas": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm",
+   "launcher/render/vulkan/renderer_vulkan.cpp"
+  ],
+  "uploadInstances": [
+   "launcher/render/d3d11/renderer_d3d11.cpp",
+   "launcher/render/metal/renderer_metal.mm"
+  ],
+  "usefulFile": [
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_modmgr.cpp"
+  ],
+  "valid": [
+   "src/game/sa_cleo_audio.cpp",
+   "src/settings/settings.cpp"
+  ],
+  "validUtf8": [
+   "src/game/sa_modmgr_meta.h",
+   "src/game/sa_textmod.cpp"
+  ],
+  "value": [
+   "src/settings/settings.cpp",
+   "tests/unified_menu/unified_check.cpp"
+  ],
+  "vertexFormat": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "virtualKey": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_macos.mm",
+   "launcher/platform/platform_sdl3.cpp"
+  ],
+  "w32": [
+   "src/game/sa_cleo.cpp",
+   "src/game/sa_rwcheck.cpp",
+   "src/game/sa_script.cpp",
+   "tools/tests/cleo_memshim_test.cpp"
+  ],
+  "waitForEvents": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "waitForProcessExit": [
+   "launcher/model/system_linux.cpp",
+   "launcher/model/system_macos.mm",
+   "launcher/model/system_sdl_common.cpp",
+   "launcher/model/system_win32.cpp"
+  ],
+  "wake": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_sdl3.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "weaponName": [
+   "src/game/sa_modmgr_meta.h",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "wf": [
+   "src/game/sa_physguard.cpp",
+   "tools/tests/cleo_memshim_test.cpp"
+  ],
+  "where": [
+   "tools/check_duplicates.py",
+   "tools/gen_offline_setup.py"
+  ],
+  "wide": [
+   "launcher/platform/platform_win32.cpp",
+   "launcher/render/font_dwrite.cpp",
+   "src/rhi/d3d11/rhi_d3d11.cpp"
+  ],
+  "withAlpha": [
+   "launcher/core/math.h",
+   "src/ui/theme.cpp"
+  ],
+  "words": [
+   "launcher/model/offline.cpp",
+   "src/debug/rig.cpp",
+   "src/game/sa_profiles.cpp"
+  ],
+  "workerMain": [
+   "src/game/sa_moddraw.cpp",
+   "src/game/sa_record.cpp",
+   "src/game/sa_sfxmod.cpp",
+   "src/game/sa_texmod.cpp"
+  ],
+  "wr16": [
+   "src/game/sa_guest.h",
+   "src/game/sa_modconv.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "wr32": [
+   "src/game/sa_carlogic.cpp",
+   "src/game/sa_controls.cpp",
+   "src/game/sa_foliage.cpp",
+   "src/game/sa_guest.h",
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_modconv.cpp",
+   "src/game/sa_newids.cpp",
+   "src/game/sa_timecyc.cpp",
+   "src/game/sa_timing_idlecam.cpp",
+   "src/game/sa_timing_sky.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "wr8": [
+   "src/game/sa_trainer.cpp",
+   "src/game/sa_tuning.cpp"
+  ],
+  "wrF": [
+   "src/game/sa_timing.cpp",
+   "src/game/sa_timing_physics.cpp",
+   "src/game/sa_timing_sky.cpp"
+  ],
+  "wrf": [
+   "src/game/sa_controls.cpp",
+   "src/game/sa_display.cpp",
+   "src/game/sa_drawdist.cpp",
+   "src/game/sa_foliage.cpp",
+   "src/game/sa_guest.h",
+   "src/game/sa_lodlights.cpp",
+   "src/game/sa_mapmenu.cpp",
+   "src/game/sa_popspawn.cpp",
+   "src/game/sa_population.cpp",
+   "src/game/sa_trainer.cpp"
+  ],
+  "write": [
+   "src/game/sa_cleo_memshim.cpp",
+   "src/platform/touch/touch_json.cpp",
+   "tests/report_panel/make_fixture.py",
+   "tools/android_icon.py",
+   "tools/find_functions.py",
+   "tools/tests/make_synth_mods.py"
+  ],
+  "writeFile": [
+   "src/settings/profiles.cpp",
+   "src/util/file_io.h"
+  ],
+  "writeJson": [
+   "src/debug/device_info.cpp",
+   "src/settings/settings_json.cpp"
+  ],
+  "writePng": [
+   "launcher/core/png.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "writeState": [
+   "launcher/model/mods_native.cpp",
+   "src/game/sa_bugshot.cpp",
+   "src/game/sa_mod_install.cpp",
+   "src/game/sa_mods.cpp"
+  ],
+  "writeZip": [
+   "src/debug/bundle.cpp",
+   "tests/mod_install/mod_install_check.cpp"
+  ],
+  "write_header": [
+   "launcher/make_icon.py",
+   "tools/hlsl_dxbc.py",
+   "tools/hlsl_msl.py",
+   "tools/hlsl_spirv.py"
+  ],
+  "write_stamp": [
+   "tools/recompile.py",
+   "tools/relocate_tables.py"
+  ]
+ },
+ "same_body": {
+  "c:037fea26": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "c:09a33bd5": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "c:0b858427": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "c:0f0208eb": [
+   "src/game/sa_controls.cpp",
+   "src/game/sa_modmgr_verdict.cpp",
+   "src/ui/unified_nav.cpp"
+  ],
+  "c:1446414f": [
+   "launcher/platform/linux/dbus.cpp",
+   "launcher/platform/platform_linux.cpp"
+  ],
+  "c:14858d24": [
+   "launcher/model/process.cpp",
+   "src/platform/platform_sdl3.cpp"
+  ],
+  "c:1895bf21": [
+   "src/game/sa_trainer_menu.inc",
+   "src/ui/settings_menu.cpp"
+  ],
+  "c:18f5d246": [
+   "src/android/probe/vk_probe.cpp",
+   "src/rhi/vulkan/device_report.cpp"
+  ],
+  "c:1dfcb460": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "c:1fa358e2": [
+   "src/game/sa_teximage.cpp",
+   "tests/modmgr_verdict/modmgr_verdict_check.cpp"
+  ],
+  "c:2059b443": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "c:2573b0ef": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "c:34c42b4f": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "c:53bce290": [
+   "launcher/model/android_bridge.cpp",
+   "src/android/probe/vk_probe.cpp"
+  ],
+  "c:5c7d27a5": [
+   "src/game/sa_mod_install.cpp",
+   "src/util/str.h"
+  ],
+  "c:78be13fc": [
+   "src/game/sa_trainer_quest.inc",
+   "src/game/sa_trainer_vehicle.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "c:7d643fdc": [
+   "tests/modmgr_verdict/modmgr_verdict_check.cpp",
+   "tools/tests/carlogic_test.cpp"
+  ],
+  "c:882e117d": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "c:8b82d551": [
+   "src/game/sa_modmgr_catalog.cpp",
+   "tests/menu_touch/menu_touch_check.cpp"
+  ],
+  "c:8bb3a904": [
+   "src/rhi/d3d11/rhi_d3d11.cpp",
+   "src/rhi/metal/rhi_metal.mm",
+   "src/rhi/vulkan/rhi_vulkan.cpp"
+  ],
+  "c:97eb003c": [
+   "launcher/model/system_ios.mm",
+   "launcher/model/system_macos.mm"
+  ],
+  "c:aea80842": [
+   "src/game/sa_mapmods.cpp",
+   "src/game/sa_modmgr_catalog.cpp"
+  ],
+  "c:af97a10d": [
+   "src/game/sa_trainer_menu.inc",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "c:ca83decc": [
+   "src/game/sa_glyphs.cpp",
+   "src/game/sa_modmgr_verdict.cpp",
+   "src/settings/settings_json.cpp"
+  ],
+  "c:cc4a58b6": [
+   "src/platform/platform_sdl3.cpp",
+   "src/ui/theme.cpp"
+  ],
+  "c:d309a09f": [
+   "src/game/sa_trainer_vehicle.cpp",
+   "src/game/sa_trainer_world.cpp"
+  ],
+  "c:e0160111": [
+   "src/game/sa_moddraw.cpp",
+   "src/game/sa_newids.cpp"
+  ],
+  "c:f2ad4e7f": [
+   "launcher/platform/platform_linux.cpp",
+   "launcher/platform/platform_win32.cpp"
+  ],
+  "c:f3345d84": [
+   "src/game/sa_rwpc.cpp",
+   "src/platform/touch/touch_layout.cpp",
+   "src/ui/unified_nav.cpp"
+  ],
+  "py:8d7aae7c": [
+   "tests/report_panel/make_fixture.py",
+   "tools/check_inputs_hash.py"
+  ]
+ },
+ "env_helpers": [],
+ "env_inline": {
+  "launcher/model/system_linux.cpp": 2,
+  "launcher/platform/linux/wayland.cpp": 1,
+  "launcher/platform/linux/x11.cpp": 1,
+  "tests/env_override/env_override_check.cpp": 4
+ },
+ "addresses": {
+  "src/game/sa_cleo_memshim.cpp": {
+   "0x00B6F5F0": 1,
+   "0x00B70150": 1,
+   "0x00B70152": 1,
+   "0x00B70153": 1,
+   "0x00B74490": 1,
+   "0x00B74494": 1,
+   "0x00B7449C": 1,
+   "0x00B7CB4C": 1,
+   "0x00B7CB5C": 1,
+   "0x00B7CB64": 1,
+   "0x00B7CB84": 1,
+   "0x00B7CD98": 1,
+   "0x00B7CE50": 1,
+   "0x00B7CF28": 1,
+   "0x00C81318": 1,
+   "0x00C8131C": 1,
+   "0x00C81320": 1
+  },
+  "src/game/sa_drawdist.cpp": {
+   "0x00200000": 1,
+   "0x01000000": 1
+  },
+  "src/game/sa_foliage.cpp": {
+   "0x00FFFFFF": 1
+  },
+  "src/game/sa_hle_untimed.cpp": {
+   "0x00FFFFFF": 1
+  },
+  "src/game/sa_limits.cpp": {
+   "ram32": 3
+  },
+  "src/game/sa_lodlights.cpp": {
+   "0x001FFFFF": 1
+  },
+  "src/game/sa_mod_formats.cpp": {
+   "0x00325350": 1,
+   "0x01000000": 1
+  },
+  "src/game/sa_mod_install.cpp": {
+   "0x00FFFFFF": 1
+  },
+  "src/game/sa_moddraw.cpp": {
+   "0x00AF00FF": 2,
+   "0x00C6FF00": 1,
+   "0x00C7FF00": 1,
+   "0x00C8FF00": 3,
+   "0x00FF00FF": 2,
+   "0x00FFFF00": 2,
+   "0x00FFFFFF": 3
+  },
+  "src/game/sa_modmgr.cpp": {
+   "0x00FFFFFF": 1
+  },
+  "src/game/sa_modmgr_ui.cpp": {
+   "0x00120E16": 4,
+   "0x003A2F42": 1
+  },
+  "src/game/sa_newids.cpp": {
+   "0x00FFFFFF": 3
+  },
+  "src/game/sa_rwpc.cpp": {
+   "0x00325350": 1,
+   "0x00FFFFFF": 2,
+   "0x01000000": 3
+  },
+  "src/game/sa_teximage.cpp": {
+   "0x00325350": 1,
+   "0x00FF0000": 2
+  },
+  "src/game/sa_texmod.cpp": {
+   "0x00FFFFFF": 2
+  },
+  "src/game/sa_vu0_native.cpp": {
+   "0x007FFFFF": 1,
+   "0x00FFFFFF": 1
+  },
+  "src/game/sa_vu1_window.h": {
+   "0x00280800": 1,
+   "0x006503F6": 1,
+   "0x01E92801": 1
+  }
+ }
+}

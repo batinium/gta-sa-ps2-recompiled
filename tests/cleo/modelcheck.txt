@@ -1,0 +1,8 @@
+; model-operand check (sa_cleo_arity 'm' kind -> sa_cleo.cpp "model N does not exist"). Assembled by tools/cleo_memshim_live.py.
+;   50 = 1 before the request     51 = 1 only when the bogus 0488 (not in the hand-written table: its 'm' comes from the arity analysis) was NOT refused (expected: unset)
+03A4 'MODELCHK'
+0AB3 50 1
+0001 3000
+0488 60000
+0AB3 51 1
+0A93

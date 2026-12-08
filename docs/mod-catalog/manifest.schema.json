@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mod catalog manifest",
+  "description": "One file per mod in the community catalog (docs/MODS_SUBMIT.md). It describes a mod and where to download it; it never holds the mod itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "name", "author", "license", "version", "category", "download", "replaces", "game_api", "game_build", "readme"],
+  "properties": {
+    "schema": { "const": 1, "description": "Manifest format version." },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,47}$", "description": "Stable lowercase id; never reused for another mod." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "author": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "license": { "type": "string", "description": "An SPDX identifier (MIT, CC-BY-4.0 ...) or 'custom' with a license file in the download." },
+    "version": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+){0,2}([-+][0-9A-Za-z.-]+)?$" },
+    "category": { "enum": ["Vehicles", "Weapons", "Peds / Skins", "Maps / World", "Audio", "Scripts / CLEO", "UI / Textures", "Other"] },
+    "summary": { "type": "string", "maxLength": 200 },
+    "download": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "sha256", "size"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://", "description": "A direct https link to a .zip (a .7z / .rar is accepted only when the unpacker is installed)." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the file at url." },
+        "size": { "type": "integer", "minimum": 1, "maximum": 2147483648, "description": "Bytes." }
+      }
+    },
+    "replaces": {
+      "type": "array",
+      "description": "What the mod replaces or adds, so a user sees conflicts before installing. Empty only for a script that touches no file.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "name"],
+        "properties": {
+          "kind": { "enum": ["vehicle", "weapon", "ped", "object", "map", "sound", "animation", "texture", "data", "script", "text", "none"] },
+          "name": { "type": "string", "description": "The file or model name it takes the place of (for example 'infernus', 'handling.cfg') or 'new' for an addition." }
+        }
+      }
+    },
+    "game_api": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "The game.api version the scripts need (docs/MODS.md); '0.0' when there is no script." },
+    "game_build": { "type": "string", "description": "The build the author tried it on (a release tag or commit id)." },
+    "permissions": { "type": "array", "items": { "enum": ["cleo_globals", "native_any"] }, "description": "Permissions the mod asks for; the player still sees the Allow step." },
+    "requires": { "type": "array", "items": { "type": "string" }, "description": "Catalog ids of mods it needs." },
+    "conflicts": { "type": "array", "items": { "type": "string" } },
+    "readme": { "type": "string", "pattern": "^https://", "description": "Link to the README that describes the mod." },
+    "source": { "type": "string", "pattern": "^https://", "description": "Link to the mod's source, for a Lua mod." },
+    "review": {
+      "type": "object",
+      "description": "Set by the catalog maintainers, not by the author.",
+      "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["community", "verified"] },
+        "verified_build": { "type": "string", "description": "The build the mod was checked on when state is verified." },
+        "date": { "type": "string", "format": "date" }
+      }
+    }
+  }
+}

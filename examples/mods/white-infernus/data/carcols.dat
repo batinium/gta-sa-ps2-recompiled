@@ -1,0 +1,5 @@
+# white-infernus: only the lines this mod changes. Other mods that change other cars in carcols.dat
+# are merged with it (docs/MODS.md "Data files").
+car
+infernus, 1,1, 1,0
+end

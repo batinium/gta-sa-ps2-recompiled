@@ -1,0 +1,12 @@
+{
+ "known": true,
+ "accepted": false,
+ "pending": [
+  {
+   "id": "android-sdk-license",
+   "title": "Terms and Conditions",
+   "length": 16960,
+   "text": "Terms and Conditions\n\nThis is the Android Software Development Kit License Agreement. (the real text is about 16960 characters: shortened here)"
+  }
+ ]
+}

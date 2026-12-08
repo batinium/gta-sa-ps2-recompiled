@@ -1,0 +1,11 @@
+{
+ "keystore": "/home/user/.config/gta-sa-recompiled/release.jks",
+ "exists": false,
+ "alias": "sarecomp",
+ "password_store": "",
+ "password_available": false,
+ "fingerprint_sha256": "",
+ "created": null,
+ "inside_repository": false,
+ "backup_hint": "Copy the key to a USB stick or a cloud drive you trust: python3 tools/android.py key-backup --to DIR. A lost key means nobody can update the app: everybody must uninstall it first (their saves go)."
+}

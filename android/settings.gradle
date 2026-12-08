@@ -1,0 +1,17 @@
+// [android] The Android app (docs/ANDROID.md). Built by python3 tools/android.py, which builds the native libraries
+// with the NDK first and passes SDL's Java sources and the libraries' folder to this build.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "SARecomp"
+include ':app'

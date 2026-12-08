@@ -1,0 +1,13 @@
+[
+ {
+  "id": "00000000-0000000000000001",
+  "udid": "00000000-0000000000000001",
+  "name": "Test iPad",
+  "model": "iPad Pro 13-inch (M4)",
+  "os": "26.6.2",
+  "kind": "physical",
+  "state": "available",
+  "why": "Known to this Mac; connect it with a cable and unlock it if an action does not find it",
+  "paired": true
+ }
+]

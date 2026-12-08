@@ -1,0 +1,23 @@
+; Audio stream test (assembled into audio.cs). Needs tone.wav next to it (python3 tools/cleo_asm.py --tone tone.wav makes one).
+; Shared variables: 30 = handle (> 0), 31 = length in seconds, 32 = state while playing (1), 33 = state after stop (-1).
+03A4 'CLEOAUD'
+0001 1000
+0AAC "tone.wav" @0
+004D @fail
+0AB3 30 @0
+0AAF @0 @1
+0AB3 31 @1
+0ABC @0 0.8
+0AAD @0 1
+0001 200
+0AB9 @0 @2
+0AB3 32 @2
+0001 3000
+0AAD @0 0
+0AB9 @0 @3
+0AB3 33 @3
+0AAE @0
+0A93
+:fail
+0AB3 30 -1
+0A93

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- [ios] The app's Info.plist (src/ios/ios.cmake fills the @...@ values; docs/IOS.md) -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleExecutable</key><string>GTASARecompiled</string>
+    <key>CFBundleIdentifier</key><string>@SA_IOS_BUNDLE_ID@</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>GTASARecompiled</string>
+    <key>CFBundleDisplayName</key><string>@SA_IOS_DISPLAY_NAME@</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>@SA_IOS_SHORT_VERSION@</string>
+    <key>CFBundleVersion</key><string>@SA_IOS_SHORT_VERSION@</string>
+    <key>CFBundleSupportedPlatforms</key><array><string>@SA_IOS_PLATFORM@</string></array>
+    <key>DTPlatformName</key><string>@SA_IOS_PLATFORM_NAME@</string>
+    <key>MinimumOSVersion</key><string>@SA_IOS_MIN_OS@</string>
+    <key>LSRequiresIPhoneOS</key><true/>
+    <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+    <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string><string>metal</string></array>
+    <!-- no status bar; an empty launch screen (no storyboard) keeps the native size. Full screen unless SA_IOS_MULTITASKING
+         (ios.cmake): an iPad app that takes part in Split View / Slide Over is resized at any time, which the launcher and
+         the game take live (docs/IOS.md "Orientations") -->
+    <key>UILaunchScreen</key><dict/>
+    <key>UIRequiresFullScreen</key>@SA_IOS_REQUIRES_FULLSCREEN@
+    <key>UIStatusBarHidden</key><true/>
+    <key>UIViewControllerBasedStatusBarAppearance</key><false/>
+    <!-- the launcher and the game turn every way (an iPhone not upside down, as iOS does for it; an iPad all four):
+         src/ios/ios_main.mm -->
+    <key>UISupportedInterfaceOrientations</key>
+    <array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <key>UIApplicationSupportsIndirectInputEvents</key><true/>
+    <!-- Documents in the Files app (On My iPad > GTA SA Recomp): a disc image, env.txt, the logs, the mods folder -->
+    <key>UIFileSharingEnabled</key><true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+    <!-- controllers: the game reads them through SDL (GameController.framework) -->
+    <key>GCSupportsControllerUserInteraction</key><true/>
+    <key>GCSupportedGameControllers</key>
+    <array><dict><key>ProfileName</key><string>ExtendedGamepad</string></dict></array>
+    <key>UIBackgroundModes</key><array/>
+    <key>ITSAppUsesNonExemptEncryption</key><false/>
+</dict>
+</plist>
