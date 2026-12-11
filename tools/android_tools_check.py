@@ -13,6 +13,7 @@ Java side).
   * push-pack against a stand-in adb: a phone that is not authorised, no phone, a phone without room, the pack copied under a
     .part name and renamed, the copy removed again
   * adb's messages in plain words (a signature mismatch, no space)
+  * which command-line tools are used: the pinned version, never 23.0 or newer (sdkmanager no longer asks about licences)
 """
 import hashlib
 import json
@@ -281,10 +282,45 @@ if a[0] == "install":
     check("out of storage" in ph.human_adb_error("write failed: No space left on device"), "no space in plain words")
 
 
+def tools_version(tmp):
+    """Which command-line tools are used: never 23.0 or newer (their sdkmanager no longer reads or accepts licences, issue
+    #3), the pinned version first, tools that do not say their version as before."""
+    import android_env
+    import android_pins as pins
+    name = "sdkmanager" + (".bat" if os.name == "nt" else "")
+
+    def tools(sdk, folder, revision):
+        b = os.path.join(sdk, "cmdline-tools", folder, "bin")
+        os.makedirs(b)
+        open(os.path.join(b, name), "w").close()
+        if revision:
+            with open(os.path.join(sdk, "cmdline-tools", folder, "source.properties"), "w") as f:
+                f.write("Pkg.Revision=%s\nPkg.Path=cmdline-tools;%s\n" % (revision, revision))
+        return os.path.join(b, name)
+
+    old_path = os.environ.get("PATH", "")
+    os.environ["PATH"] = ""  # a computer's own sdkmanager on PATH must not answer for the scratch SDKs
+    try:
+        sdk = os.path.join(tmp, "new")
+        tools(sdk, "latest", "24.0")
+        check(android_env.sdkmanager(sdk) is None, "command-line tools 24.0 are not used (setup installs %s)" % pins.CMDLINE_TOOLS_VERSION)
+        pinned = tools(sdk, pins.CMDLINE_TOOLS_VERSION, pins.CMDLINE_TOOLS_VERSION)
+        check(android_env.sdkmanager(sdk) == pinned, "the pinned command-line tools are used next to newer ones")
+        sdk = os.path.join(tmp, "old")
+        mine = tools(sdk, "latest", "19.0")
+        check(android_env.sdkmanager(sdk) == mine, "a computer's own command-line tools 19.0 are used")
+        sdk = os.path.join(tmp, "unknown")
+        mine = tools(sdk, "latest", None)
+        check(android_env.sdkmanager(sdk) == mine, "command-line tools that do not say their version are used")
+        check(int(pins.CMDLINE_TOOLS_VERSION.split(".")[0]) <= pins.CMDLINE_TOOLS_MAX_MAJOR, "the pinned version is one that still asks")
+    finally:
+        os.environ["PATH"] = old_path
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         numbers()
-        for name, fn in (("k", keys), ("l", licences), ("p", phone)):
+        for name, fn in (("k", keys), ("l", licences), ("p", phone), ("t", tools_version)):
             os.makedirs(os.path.join(tmp, name))
             fn(os.path.join(tmp, name))
     print("android_tools_check: %s" % ("%d FAILED" % len(failures) if failures else "all passed"))

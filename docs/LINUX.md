@@ -33,3 +33,13 @@ libfreetype-dev libfontconfig-dev`); `--check-deps` does not list these, buildin
 data lives in `~/.local/share/gta-sa-recompiled`.
 
 Video recording (F12) needs an installed `ffmpeg` ([RECORDING.md](RECORDING.md)).
+
+## Steam Deck (SteamOS)
+
+SteamOS has no compiler, CMake or development headers, and its system is read-only, so the build cannot run on it as it
+is: the build stops with "build tools are missing" (through RecompLauncher, Set Up then asks to be pressed again). This is
+untested on a Deck. Two ways that should work:
+
+- Build on another Linux x86-64 computer and copy the data folder over.
+- In Desktop Mode, make a [distrobox](https://distrobox.it) container (Ubuntu 24.04 or Arch), install the packages that
+  `python3 tools/build.py --check-deps` lists inside it, and run `./start.sh` from inside the container.

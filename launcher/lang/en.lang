@@ -491,7 +491,7 @@ Getting the DLSS files...
 Getting the compiler ready.	
 Git missing	
 Go back to the previous version	
-Google's installer for the Android SDK.	
+Google's installer for the Android SDK, version 21.0: newer ones no longer accept the licences. On a Mac or Linux, put mac or linux in place of win in the address.	
 Google's licences	
 Google's licences aren't accepted yet	
 Google's licences to accept: {0}. They cover the Android SDK and NDK.	

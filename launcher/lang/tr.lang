@@ -1434,7 +1434,7 @@ Set up the Android tools and accept the licences.	Android araçlarını kur ve l
 Missing tools? Run xcode-select --install.	Araçlar eksikse xcode-select --install çalıştır.
 mods_meta.json is newer. Update the launcher.	mods_meta.json daha yeni. Başlatıcıyı güncelle.
 {0}. Attach the zip to your bug report.	{0}. Zip'i hata bildirimine ekle.
-Google's installer for the Android SDK.	Google'ın Android SDK yükleyicisi.
+Google's installer for the Android SDK, version 21.0: newer ones no longer accept the licences. On a Mac or Linux, put mac or linux in place of win in the address.	Google'ın Android SDK yükleyicisi, sürüm 21.0: daha yenileri lisansları artık kabul etmiyor. Mac veya Linux'ta adresteki win yerine mac ya da linux yazın.
 Tap the ones that show the problem.	Sorunu gösterenlere dokun.
 The disc is copied to the data folder.	Disk veri klasörüne kopyalandı.
 No San Andreas .iso found yet.	San Andreas .iso'su bulunamadı.

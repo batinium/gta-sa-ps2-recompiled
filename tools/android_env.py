@@ -6,8 +6,9 @@ and platform-tools) and glslang (tools/shader_tools.py builds it). A computer th
 doesn't gets them here, in `<android>/env` (the data home's android/ folder, build/android in a clone set up before it):
 
     jdk/         Eclipse Temurin 17, from api.adoptium.net (the download's SHA-256 comes from that API and is checked)
-    sdk/         the Android SDK: cmdline-tools/latest from dl.google.com (its SHA-1 comes from Google's own repository
-                 manifest and is checked), then sdkmanager's packages
+    sdk/         the Android SDK: cmdline-tools/<version> (the one android_pins.py pins, not Google's "latest") from
+                 dl.google.com (its SHA-1 comes from Google's own repository manifest and is checked), then sdkmanager's
+                 packages
 
 Nothing is installed system-wide and nothing needs administrator rights; deleting the env/ folder removes it all. Using a
 tool installed here is automatic: apply_env() sets JAVA_HOME / ANDROID_HOME for this process (and its children, Gradle among
@@ -22,6 +23,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -31,6 +33,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import android_pins as pins  # noqa: E402
 import progress  # noqa: E402  the launcher's @sa progress lines (event / stage / die)
 import sa_paths  # noqa: E402
 
@@ -85,12 +88,40 @@ def find_sdk():
     return SDK_DIR if os.path.isdir(os.path.join(SDK_DIR, "cmdline-tools")) or os.path.isdir(os.path.join(SDK_DIR, "ndk")) else None
 
 
+def tools_revision(manager):
+    """The version (Pkg.Revision) of the command-line tools an sdkmanager belongs to (<tools>/source.properties), or None."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(manager))), "source.properties")
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            m = re.search(r"^Pkg\.Revision\s*=\s*(\d+)", f.read(), re.M)
+    except OSError:
+        return None
+    return int(m.group(1)) if m else None
+
+
+def usable_sdkmanager(manager):
+    """False for the command-line tools 23.0 and newer, whose sdkmanager no longer reads or accepts licences
+    (android_pins.CMDLINE_TOOLS_MAX_MAJOR). Tools that do not say their version are used."""
+    rev = tools_revision(manager)
+    return rev is None or rev <= pins.CMDLINE_TOOLS_MAX_MAJOR
+
+
 def sdkmanager(sdk=None):
+    """sdkmanager of the pinned command-line tools in the SDK, else of other usable ones there or on PATH, else None (then
+    install_sdk_tools puts the pinned version next to what is there)."""
     sdk = sdk or find_sdk()
+    name = "sdkmanager" + (".bat" if os.name == "nt" else "")
+    found = []
     if sdk:
-        for p in sorted(glob.glob(os.path.join(sdk, "cmdline-tools", "*", "bin", "sdkmanager" + (".bat" if os.name == "nt" else "")))):
+        pinned = os.path.join(sdk, "cmdline-tools", pins.CMDLINE_TOOLS_VERSION, "bin", name)
+        if os.path.isfile(pinned):
+            return pinned
+        found = sorted(glob.glob(os.path.join(sdk, "cmdline-tools", "*", "bin", name)))
+    on_path = shutil.which("sdkmanager")
+    for p in found + ([on_path] if on_path else []):
+        if usable_sdkmanager(p):
             return p
-    return shutil.which("sdkmanager")
+    return None
 
 
 def apply_env():
@@ -234,7 +265,7 @@ def cmdline_tools_package():
     except (OSError, ET.ParseError) as e:
         raise InstallError("could not read Google's Android repository list (%s)" % e)
     for package in root.iter("remotePackage"):
-        if package.get("path") != "cmdline-tools;latest":
+        if package.get("path") != "cmdline-tools;" + pins.CMDLINE_TOOLS_VERSION:
             continue
         for archive in package.iter("archive"):
             if (archive.findtext("host-os") or "") != host_os:
@@ -246,15 +277,18 @@ def cmdline_tools_package():
             url = complete.findtext("url")
             if checksum is not None and checksum.get("type", "sha1") == "sha1" and url:
                 return {"url": SDK_BASE + url, "sha1": checksum.text.strip(), "size": int(complete.findtext("size") or 0)}
-    raise InstallError("Google's Android repository lists no command-line tools for this computer (%s)" % host_os)
+    raise InstallError("Google's Android repository lists no command-line tools %s for this computer (%s)"
+                       % (pins.CMDLINE_TOOLS_VERSION, host_os))
 
 
 def install_sdk_tools(sdk=None):
-    """The command-line tools into <sdk>/cmdline-tools/latest (sdk: the found SDK, else env/sdk). Returns the sdk folder."""
+    """The pinned command-line tools into <sdk>/cmdline-tools/<version> (sdk: the found SDK, else env/sdk), next to any
+    others there. Returns the sdk folder."""
     sdk = sdk or find_sdk() or SDK_DIR
     if sdkmanager(sdk):
         return sdk
-    mine = by_hand("commandlinetools-%s-*_latest.zip" % {"windows": "win", "macosx": "mac", "linux": "linux"}[_host()[2]])
+    mine = by_hand("commandlinetools-%s-%s_latest.zip" % ({"windows": "win", "macosx": "mac", "linux": "linux"}[_host()[2]],
+                                                          pins.CMDLINE_TOOLS_BUILD))
     event(stage="sdk_tools", title="Unpacking the Android command-line tools (saved by hand)" if mine else "Downloading the Android command-line tools")
     pkg = None if mine else cmdline_tools_package()
     work = tempfile.mkdtemp(prefix="cmdline-tools-")
@@ -270,7 +304,7 @@ def install_sdk_tools(sdk=None):
         inner = os.path.join(out, "cmdline-tools")
         if not os.path.isdir(inner):
             raise InstallError("the command-line tools archive has an unexpected layout")
-        dest = os.path.join(sdk, "cmdline-tools", "latest")
+        dest = os.path.join(sdk, "cmdline-tools", pins.CMDLINE_TOOLS_VERSION)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         shutil.rmtree(dest, ignore_errors=True)
         shutil.move(inner, dest)

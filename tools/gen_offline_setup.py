@@ -114,6 +114,9 @@ def pins_problems(entries):
     want("streamline-windows", url=deps.STREAMLINE["url"], filename=deps.STREAMLINE["file"], size=deps.STREAMLINE["size"],
          sha256=deps.HASHES[deps.STREAMLINE["file"]])
     want("android-gradle", url=ap.GRADLE_URL, sha256=ap.GRADLE_SHA256)
+    want("android-cmdline", filename="commandlinetools-*-%s_latest.zip" % ap.CMDLINE_TOOLS_BUILD,
+         url="https://dl.google.com/android/repository/commandlinetools-win-%s_latest.zip" % ap.CMDLINE_TOOLS_BUILD,
+         marker="../sdk/cmdline-tools/%s/bin/sdkmanager" % ap.CMDLINE_TOOLS_VERSION)
     for name, (url, tag, commit) in ap.SOURCES.items():
         want("android-" + name.lower(), url=url[:-4] + "/archive/%s.zip" % commit)
     want("android-libadrenotools", url=ap.ADRENOTOOLS[0][:-4] + "/archive/%s.zip" % ap.ADRENOTOOLS[2])

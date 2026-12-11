@@ -35,6 +35,12 @@ SDK_PACKAGES = [
     ("cmake;%s" % CMAKE_VERSION, 30),
 ]
 CMDLINE_TOOLS_MB, JDK_MB = 150, 190
+# The SDK command-line tools: a fixed version, not Google's "latest". From 23.0 on sdkmanager is a deprecated wrapper around
+# the new Android CLI and `sdkmanager --licenses` only prints "no longer needed" to stderr, so the licences cannot be read
+# or accepted (issue #3). 22.0 is the last that still asks; 21.0 is the last without the deprecation banner. The build id
+# is the same on every OS: commandlinetools-<win|mac|linux>-<build>_latest.zip on dl.google.com/android/repository/.
+CMDLINE_TOOLS_VERSION, CMDLINE_TOOLS_BUILD = "21.0", "15641748"
+CMDLINE_TOOLS_MAX_MAJOR = 22  # a computer's own command-line tools newer than this are not used
 # The licence each package above is under (the `<uses-license ref=...>` of its package.xml). Only these licences are asked
 # for and accepted: the SDK knows others (system images, Google TV, XR, ...) that none of our packages needs.
 # tools/android_tools_check.py compares this table with the package.xml files of an installed SDK.

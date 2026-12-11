@@ -1434,7 +1434,7 @@ Set up the Android tools and accept the licences.	Instala las herramientas de An
 Missing tools? Run xcode-select --install.	¿Faltan herramientas? Ejecuta xcode-select --install.
 mods_meta.json is newer. Update the launcher.	mods_meta.json es más nuevo. Actualiza el lanzador.
 {0}. Attach the zip to your bug report.	{0}. Adjunta el zip a tu informe.
-Google's installer for the Android SDK.	El instalador del SDK de Android.
+Google's installer for the Android SDK, version 21.0: newer ones no longer accept the licences. On a Mac or Linux, put mac or linux in place of win in the address.	El instalador del SDK de Android, versión 21.0: las más nuevas ya no aceptan las licencias. En un Mac o en Linux, pon mac o linux en lugar de win en la dirección.
 Tap the ones that show the problem.	Toca las que muestren el problema.
 The disc is copied to the data folder.	El disco está copiado en la carpeta de datos.
 No San Andreas .iso found yet.	Aún no se encontró un .iso de San Andreas.

@@ -70,10 +70,23 @@ class Progress:
             say(to, text)
 
 
+def steamos():
+    """SteamOS (a Steam Deck): a read-only system without a compiler, so the build tools cannot be installed the usual way."""
+    try:
+        with open("/etc/os-release", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return False
+    return any(line.strip().replace('"', "") in ("ID=steamos", "ID_LIKE=steamos") for line in text.splitlines())
+
+
 def reason(code, message, home):
     """The last line the player reads: what to do, without the project launcher's buttons."""
     log = os.path.join(home, "build.log")
     again = "then press Set Up again"
+    if code == "missing_packages" and steamos():
+        return ("SteamOS has no compiler or CMake, so the game cannot be built on it as it is. Build it on another "
+                "computer, or inside a distrobox container that has them (docs/LINUX.md). Build log: %s" % log)
     if code == "missing_packages":
         return ("Build tools are missing. Install the packages listed above (python3 tools/build.py --check-deps shows "
                 "them), %s." % again)
@@ -140,10 +153,17 @@ def play(iso, home, env):
         return EXIT_NOT_BUILT
     argv = [exe] + ([os.path.abspath(iso)] if iso else [])  # without it the game reads iso= in sa.ini
     sys.stdout.flush()
-    if WINDOWS:
-        return subprocess.call(argv, cwd=home, env=env)
-    os.chdir(home)
-    os.execve(exe, argv, env)  # the launcher's "stop" then reaches the game itself
+    try:
+        if WINDOWS:
+            return subprocess.call(argv, cwd=home, env=env)
+        if not os.access(exe, os.X_OK):  # a copy or an unpacker that dropped the executable bit
+            os.chmod(exe, os.stat(exe).st_mode | 0o111)
+        os.chdir(home)
+        os.execve(exe, argv, env)  # the launcher's "stop" then reaches the game itself
+    except OSError as e:
+        print("The game is built but could not be started (%s: %s). Its log folder: %s"
+              % (exe, e.strerror or e, os.path.join(home, "logs")), flush=True)
+        return 1
 
 
 def main(argv=None):

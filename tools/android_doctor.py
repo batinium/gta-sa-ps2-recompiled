@@ -147,11 +147,15 @@ def licences(sdk=None, all_licences=False):
         return {"known": False, "accepted": False, "pending": [], "reason": "the SDK command-line tools are not installed yet"}
     sdk = sdk or android_env.find_sdk()
     cmd = [manager, "--sdk_root=" + sdk, "--licenses"]
-    out = _strip(subprocess.run(cmd, input="n\n" * 40, capture_output=True, text=True, timeout=240).stdout)
+    r = subprocess.run(cmd, input="n\n" * 40, capture_output=True, text=True, timeout=240)
+    out = _strip(r.stdout)
     if "All SDK package licenses accepted" in out:
         return {"known": True, "accepted": True, "pending": []}
     if "not accepted" not in out:
-        return {"known": False, "accepted": False, "pending": [], "reason": "sdkmanager could not be asked: " + out.strip()[-200:]}
+        # what it said on stderr too: the Java errors and the newer tools' "--licenses is no longer needed" go there
+        said = " ".join((out.strip() + "\n" + _strip(r.stderr or "").strip()).split())
+        return {"known": False, "accepted": False, "pending": [], "reason": "sdkmanager could not be asked (%s, exit code %d): %s"
+                % (manager, r.returncode, said[-300:] or "it printed nothing")}
     out = _strip(subprocess.run(cmd, input="y\n" + "n\n" * 40, capture_output=True, text=True, timeout=240).stdout)
     needed = None if all_licences else set(needed_licence_ids(sdk))
     pending = []

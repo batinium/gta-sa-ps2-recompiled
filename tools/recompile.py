@@ -243,8 +243,12 @@ def why_recompile(game="sa", root=None):
         return "the generated code is %s's, not %s's" % (stamp.get("game", "sa"), game)
     if stamp.get("inputs") != inputs_hash(game):
         return "the recompiler, its config or the function map changed (game/sa)"
-    newer = newest_input(game, os.path.getmtime(os.path.join(root, "ee", "register_functions.cpp")))
-    if newer:  # the stamp can be refreshed without regenerating (the hash is content only): the files themselves tell
+    # The stamp can be refreshed without regenerating (the hash is content only): in a clone the files' times tell. Not in
+    # an unpacked source (a release zip, RecompLauncher, the launcher's update): unpacking gives every file the archive's
+    # time, newer than the player's generated code, and a matching hash would still mean a whole recompile from the disc.
+    in_clone = os.path.exists(os.path.join(tc.ROOT, ".git"))
+    newer = in_clone and newest_input(game, os.path.getmtime(os.path.join(root, "ee", "register_functions.cpp")))
+    if newer:
         return "the generated code is older than %s (the recompiler's config changed after it was made)" % newer
     return None
 

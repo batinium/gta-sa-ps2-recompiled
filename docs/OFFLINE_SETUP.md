@@ -385,15 +385,15 @@ Gradle and the Android tools run on Java 17.
 
 ### Android command-line tools
 
-Google's installer for the Android SDK.
+Google's installer for the Android SDK, version 21.0: newer ones no longer accept the licences. On a Mac or Linux, put mac or linux in place of win in the address.
 
 - **id**: `android-cmdline`   **for**: windows, macos, linux
 - **who needs it**: Only for building the Android app
-- **download**: <https://developer.android.com/studio#command-line-tools-only>
-- **saved as**: `commandlinetools-*_latest.zip`   **size**: about 150 MB
+- **download**: <https://dl.google.com/android/repository/commandlinetools-win-15641748_latest.zip>
+- **saved as**: `commandlinetools-*-15641748_latest.zip`   **size**: about 150 MB
 - **put it in**: `<data>/android/env/downloads`
 - **then**: Put the file in this folder without unpacking it.
-- **done when**: `../sdk/cmdline-tools/latest/bin/sdkmanager` exists
+- **done when**: `../sdk/cmdline-tools/21.0/bin/sdkmanager` exists
 
 ### Android NDK 28.2.13676358, CMake 3.31.5 and platform tools
 
