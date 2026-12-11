@@ -50,6 +50,7 @@ It is an early version. Expect bugs and keep copies of your saves.
 
 The first build takes a while and needs an internet connection. The launcher offers to install what is missing.
 macOS may block `Start setup.command` from a downloaded ZIP: allow it under System Settings > Privacy & Security.
+Windows may show a SmartScreen warning for `start-windows.bat`: **More info > Run anyway**.
 More detail: [Getting started](docs/GETTING_STARTED.md). Phones and tablets:
 [Android and iPhone / iPad](docs/SIDELOAD.md).
 Releases do not contain shipped binaries such as exe or dmg, you need to build them yourselves. Apk is included for convenience but it can be built by using the launcher too.
