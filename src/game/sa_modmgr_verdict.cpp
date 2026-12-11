@@ -143,6 +143,7 @@ namespace gtasa::modmgr
         std::map<std::string, std::pair<int, std::vector<std::string>>> appliedBy; // kind -> count, examples
         int pcOnly = 0, unsupportedHard = 0, unmatched = 0, overridden = 0, harmlessNotes = 0, cleoCount = 0;
         bool remapped = false, newModels = false, storyScript = false;
+        std::vector<std::string> innerArchives; // judged after the loop: it matters whether anything else applies
         std::vector<std::string> cleoNames;
 
         for (const Disc::FileReport &f : m.entries)
@@ -185,10 +186,21 @@ namespace gtasa::modmgr
                         col.add(WhyGroup::Note, true, "CLEO script data files: not installed by the loader, a CLEO script reads them itself if it runs", leaf);
                     continue;
                 }
+                if (f.ext == ".zip" || f.ext == ".7z" || f.ext == ".rar") // the loader never unpacks one inside a mod
+                {
+                    innerArchives.push_back(leaf);
+                    continue;
+                }
                 ++unsupportedHard, ++v.leftOut;
                 col.add(WhyGroup::NotSupported, false, firstClause(f.detail.empty() ? std::string("a format the game cannot read") : f.detail), leaf);
                 continue;
             case FS::Unmatched:
+                if (f.ext == ".ggm" || f.ext == ".tmm") // the same files again, packed for a PC installer tool
+                {
+                    col.add(WhyGroup::Note, true, "packages for PC mod installers: not needed, the files themselves are used", leaf);
+                    ++harmlessNotes;
+                    continue;
+                }
                 if (docOrPicture(f.ext))
                 {
                     col.add(WhyGroup::Note, true, "readme, pictures and info files: not game files", leaf);
@@ -239,6 +251,19 @@ namespace gtasa::modmgr
                 col.add(WhyGroup::LeftOut, false, "some lines have the wrong column count for the PS2 format and were not applied", leaf);
                 ++v.leftOut;
             }
+        }
+
+        // an archive left inside a mod that works is nearly always screenshots or extras; alone, it is the mod itself
+        for (const std::string &leaf : innerArchives)
+        {
+            if (v.applied > 0)
+            {
+                col.add(WhyGroup::Note, true, "an archive inside the mod is not unpacked (usually pictures or optional extras)", leaf);
+                ++harmlessNotes;
+                continue;
+            }
+            ++unsupportedHard, ++v.leftOut;
+            col.add(WhyGroup::NotSupported, false, "an archive inside the mod, not unpacked: unpack it and install its content", leaf);
         }
 
         // applied lines (fixed kind order) and the secondary chips

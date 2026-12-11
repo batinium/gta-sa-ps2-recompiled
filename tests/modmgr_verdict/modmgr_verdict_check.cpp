@@ -229,6 +229,18 @@ int main()
         page.enabled = false;
         CHECK(judgeMod(page, pageEx).kind == VerdictKind::Off);
 
+        // a working car mod with a PC installer package and an archive of screenshots left inside: nothing is left out
+        Disc::ModReport extra = mod("Heli with extras");
+        add(extra, "hunter.dff", FS::Loaded, "gta3.img/hunter.dff");
+        add(extra, "HunterReplacement.ggm", FS::Unmatched, "", "matches no file of the disc");
+        add(extra, "images.rar", FS::Unsupported, "", "archive, not unpacked");
+        CHECK(judgeMod(extra).chip == "WORKS");
+        CHECK(hasGroup(judgeMod(extra), WhyGroup::Note, "archive inside", true));
+        // an archive and nothing else is still not supported
+        Disc::ModReport packed = mod("Still packed");
+        add(packed, "mod.rar", FS::Unsupported, "", "archive, not unpacked");
+        CHECK(judgeMod(packed).kind == VerdictKind::NotSupported);
+
         // deterministic
         const Verdict a = judgeMod(misterix()), b = judgeMod(misterix());
         CHECK(a.chip == b.chip && a.headline == b.headline && a.why.size() == b.why.size() && a.kinds == b.kinds);

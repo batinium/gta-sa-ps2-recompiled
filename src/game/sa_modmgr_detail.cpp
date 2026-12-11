@@ -225,6 +225,9 @@ namespace gtasa::modmgr::detail
             const std::string leaf = sa_util::leafName(f.rel);
             const std::string lleaf = lower(leaf);
             const std::string ext = lleaf.rfind('.') == std::string::npos ? "" : lleaf.substr(lleaf.rfind('.'));
+            // the same rule as the verdict: PC installer packages, and an archive inside a mod that works, are not changes
+            if (isOne(ext, {".ggm", ".tmm"}) || (mod.files > 0 && isOne(ext, {".zip", ".7z", ".rar"})))
+                continue;
             std::string name = leaf, key, modelNote;
             if (model)
             {
