@@ -3,7 +3,7 @@
 Start the game hidden with the control channel first (a save that loads at start; a scratch copy of the data):
 
     PS2X_HIDDEN=1 PS2X_AUDIO_SIM=1 PS2X_CONTROL=1 PS2X_CONTROL_PORT=50953 SA_DATA_DIR=<a copy of your data> ./sa <iso>
-    python3 tools/menu_deadend_check.py --port 50953 [--only hub,f2,pad,chord,tools] [--quick]
+    python3 tools/menu_deadend_check.py --port 50953 [--only hub,f2,pad,chord,tools,controls] [--quick]
 
 Walks every page of the F5 hub (every tab, then every sub page the rows open, like tools/ui_audit.py) and every page of F2 and checks, for
 each one, the rules of docs/UX_MENUS.md:
@@ -13,7 +13,8 @@ each one, the rules of docs/UX_MENUS.md:
   4. touch: the header's X (`overlay state` xclose=, a synthetic tap) closes the menu.
 Also the pad map itself (`--only pad`: shoulders switch the tab / the page, Select goes to the tab list, the stick and the
 D-pad move, Circle backs out), the pad chord (`--only chord`: Select then Start opens the menu, a tap does not, Start alone does not)
-and the Tools tab (`--only tools`: every row is there, a tool row fires its tool exactly once, the choices step).
+and the Tools tab (`--only tools`: every row is there, a tool row fires its tool exactly once, the choices step), and the F5 Controls page
+(`--only controls`: the views, a rebind and a pad remap through the registry, every pad act, the ways out).
 Exits non-zero on a dead end or a failed check; each finding names the page and the way out that failed.
 """
 import argparse
@@ -380,11 +381,93 @@ def tools_tab():
     check("bugshot=Ctrl+Shift+F9/" in send("toolkeys"), "Chord mode: the row shows Ctrl+Shift+F9")
 
 
+def controls_page():
+    """The F5 Controls page (docs/UX_MENUS.md "Controls page"): the F5 row, the four views, a key rebind and a pad remap through the same
+    settings as F2, every pad act, and the ways out (Esc / Circle cancel a wait before they close; Start closes)."""
+    send("trainer open settings")
+    frames(12)
+    send("trainer tab content")
+    frames(6)
+    send("trainer rows")
+    frames(4)
+    labels = [r[1] for r in records(send("trainer rows"))]
+    check("Controls (keys, mouse, pad)" in labels, "F5 > Settings has the Controls row (%s)" % labels)
+    send("trainer close")
+    frames(6)
+    send("keymap open")
+    frames(10)
+    st = fields(send("keymap state"))
+    check(st.get("open") == "1" and st.get("remap") == "1", "the Controls page opens with the rebinding on (%s)" % st)
+    for view in ("picture", "list", "actions", "pad"):
+        send("keymap view " + view)
+        frames(8)
+        got = fields(send("keymap state")).get("view")
+        check(got == view or (view == "picture" and got == "list"), "view %s (%s)" % (view, got))
+    # Actions: pick a row, Enter waits for a key, the next key binds it (F2's rule), Delete clears, Esc cancels the wait
+    send("keymap select controls.k_crouch")
+    frames(8)
+    old = send("setting controls.k_crouch")
+    check(fields(send("keymap state")).get("view") == "actions", "select <setting> opens Actions")
+    send("press Return 80")
+    frames(14)
+    check(fields(send("keymap state")).get("cap") == "controls.k_crouch", "Enter waits for a key")
+    send("press Escape 60")
+    frames(10)
+    st = fields(send("keymap state"))
+    check(st.get("cap") == "-" and st.get("open") == "1", "Esc cancels the wait and the page stays (%s)" % st)
+    send("press Return 80")
+    frames(14)
+    send("press U 80")
+    frames(10)
+    check(fields(send("keymap state")).get("cap") == "-", "the awaited key binds")
+    check(send("keymap key U").startswith("ok U;game"), "the key U now crouches (%s)" % send("keymap key U"))
+    send("padnav press more")  # Triangle; the Delete key is the same act (the control channel has no name for it)
+    frames(10)
+    check(send("setting controls.k_crouch") == "ok 0", "Triangle / Delete clears the optional binding (%s)" % send("setting controls.k_crouch"))
+    # the same rule as F2: a bind from the control channel
+    check(send("keymap bind controls.k_crouch C").startswith("ok"), "keymap bind goes through ui::rebindSetting")
+    # Controller: Right on a pad row steps it, Triangle (more) puts it back
+    send("keymap select controls.padmap_cross")
+    frames(8)
+    check(fields(send("keymap state")).get("view") == "pad", "select <padmap> opens Controller")
+    send("padnav press right")
+    frames(8)
+    check(send("setting controls.padmap_cross") == "ok 1", "the pad act Right steps the remap (%s)" % send("setting controls.padmap_cross"))
+    send("padnav press more")
+    frames(8)
+    check(send("setting controls.padmap_cross") == "ok 0", "the pad act More restores Default")
+    # the picture: a free key is picked, Circle cancels the pick, the pick names the key
+    send("keymap view picture")
+    send("keymap select Q")
+    frames(8)
+    send("padnav press accept")
+    frames(10)
+    st = fields(send("keymap state"))
+    check(st.get("pick") not in (None, "-") or st.get("cap") not in (None, "-"), "Enter on a key picks or waits (%s)" % st)
+    send("padnav press back")
+    frames(10)
+    st = fields(send("keymap state"))
+    check(st.get("open") == "1" and st.get("pick") == "-" and st.get("cap") == "-", "Circle cancels the pick, the page stays (%s)" % st)
+    for acts in ("alt", "tabnext", "tabprev", "pagenext", "pageprev", "home", "up", "down", "left", "right"):
+        send("padnav press " + acts)
+        frames(6)
+    check(fields(send("keymap state")).get("open") == "1", "no pad act closes the page by accident")
+    send("padnav press back")
+    frames(10)
+    check(fields(send("keymap state")).get("open") != "1", "Circle closes the page from the top")
+    send("keymap open")
+    frames(8)
+    send("padnav press close")
+    frames(10)
+    check(fields(send("keymap state")).get("open") != "1", "Start closes the page")
+    send("trainer close")
+
+
 def main():
     global PORT, QUICK
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=PORT)
-    ap.add_argument("--only", default="tools,pad,chord,hub,f2")
+    ap.add_argument("--only", default="tools,pad,chord,hub,f2,controls")
     ap.add_argument("--quick", action="store_true", help="touch / start exits on every other page, one way per deep page")
     a = ap.parse_args()
     PORT, QUICK = a.port, a.quick
@@ -392,7 +475,7 @@ def main():
     send("touch on")
     frames(6)
     tap(0.5, 0.97)  # a first touch on nothing: the menus take their touch size now
-    for name, fn in (("tools", tools_tab), ("pad", pad_map), ("chord", pad_chord), ("hub", walk_hub), ("f2", walk_f2)):
+    for name, fn in (("tools", tools_tab), ("pad", pad_map), ("chord", pad_chord), ("hub", walk_hub), ("f2", walk_f2), ("controls", controls_page)):
         if name in only:
             print("== " + name, flush=True)
             fn()

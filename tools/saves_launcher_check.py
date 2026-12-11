@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Saves page's import and export buttons in the real launcher (a --screenshot run, no window): tap "Import a save file"
+"""The Saves page's import and export buttons in the real launcher (a --screenshot run, no window): tap "Import a PS2 or PC save"
 (the pick comes from SA_LAUNCHER_PICK_FILE), then look at the card on disk and at the page's answer.
 
     python3 tools/saves_launcher_check.py [LAUNCHER]
@@ -50,8 +50,8 @@ def main():
         raw = os.path.join(work, "1  Into the Country.b")
         open(raw, "wb").write(bytes(save))
         hits = run(work, "look", "", raw, 1.5)
-        h = lh.find_hit(hits, "Import a save file")
-        check(h is not None, "the Saves page has Import a save file")
+        h = lh.find_hit(hits, "Import a PS2 or PC save")
+        check(h is not None, "the Saves page has Import a PS2 or PC save")
         check(lh.find_hit(hits, "Import a save folder") is not None, "... and Import a save folder")
         check(lh.find_hit(hits, "Export my saves (zip)", enabled=False) is not None or lh.find_hit(hits, "Export my saves (zip)") is not None,
               "... and Export my saves")
@@ -61,7 +61,25 @@ def main():
         card = os.path.join(work, "data", "mc0", FOLDER)
         check(os.path.isfile(os.path.join(card, "1  Into the Country.b")), "the tap imported the save into the card")
         check(os.path.isfile(os.path.join(card, ".ps2x-order")), "... and wrote .ps2x-order")
-        run(work, "after", "", None, 2.5)
+        # the card now lists the save: its row has Export, which opens the formats; the card image and the zip buttons are enabled
+        after = run(work, "after", "", None, 2.5)
+        check(lh.find_hit(after, "Export") is not None, "the save's row has Export")
+        check(lh.find_hit(after, "Export as a memory card image (.ps2)") is not None, "... and the page has Export as a memory card image")
+        out = os.path.join(work, "out")
+        os.makedirs(out)
+        opened = run(work, "formats", lh.tap(*lh.center(lh.find_hit(after, "Export")), 1.5, hover=True), out, 2.8)
+        psu = lh.find_hit(opened, "As a .psu file")
+        check(psu is not None and lh.find_hit(opened, "As a zip (the save folder)") is not None, "Export shows the two formats of one save")
+        if psu is not None:
+            exp = lh.find_hit(after, "Export")
+            run(work, "psu", lh.join(lh.tap(*lh.center(exp), 1.5, hover=True), lh.tap(*lh.center(psu), 3.0, hover=True)), out, 5.5)
+            made = [n for n in os.listdir(out) if n.endswith(".psu")]
+            check(len(made) == 1 and os.path.getsize(os.path.join(out, made[0])) > 202752, "the tap on .psu wrote a .psu file: %r" % made)
+        card_btn = lh.find_hit(after, "Export as a memory card image (.ps2)")
+        if card_btn is not None:
+            run(work, "card", lh.tap(*lh.center(card_btn), 1.5, hover=True), out, 5.0)
+            made = [n for n in os.listdir(out) if n.endswith(".ps2")]
+            check(len(made) == 1 and os.path.getsize(os.path.join(out, made[0])) == 8388608, "the card image button wrote an 8 MB .ps2: %r" % made)
     finally:
         if not os.environ.get("KEEP"):
             shutil.rmtree(work, ignore_errors=True)

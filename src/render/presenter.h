@@ -36,6 +36,13 @@ namespace present
     rhi::FrameGenStatus dlssFrameGenStatus();
     std::string frameGenDiag(); // [sa] why frame generation got (no) inputs: counters of the presenter's hand-over (the `upscale` reply)
     void setReflexFrameLimitUs(uint32_t us);
+    // [sa] NVIDIA Reflex (its own setting: 0 Off, 1 On, 2 On + Boost; frame generation forces at least On) and "Low latency"
+    // (one frame in flight, two swapchain images with V-sync). The mode before init decides whether the Reflex plugin is loaded.
+    void setFrameGenHold(bool hold); // [sa] the base frame rate guard pauses / resumes frame generation (the multiplier setting stays)
+    void setReflexMode(int mode);
+    void latencyMark(rhi::LatencyMark mark); // any thread: the game thread's Reflex / PCL markers (no-ops without Reflex)
+    bool latencyAvailable();                 // Reflex is loaded and runs on this GPU
+    void setLowLatency(bool on);
     // [sa] M1: MetalFX frame generation can run (the Metal device, macOS 26 or later, an Apple GPU): the Frame generation row's lock
     bool frameGenAvailable();
     void setBackend(int backend); // rhi::Backend

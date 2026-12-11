@@ -24,6 +24,7 @@ namespace launcher::graphics
     inline constexpr const char *kFrameGenDlls[] = {"sl.dlss_g.dll", "nvngx_dlssg.dll", "sl.reflex.dll", "sl.pcl.dll", "NvLowLatencyVk.dll"};
     inline constexpr int kFrameGenDllCount = 5;
     inline constexpr const char *kFrameGenKey = "display.framegen"; // [sa] P3: 0 off, 2 / 3 / 4 (src/game/sa_upscale.cpp); M1: 2 = MetalFX 2x
+    inline constexpr const char *kReflexKey = "display.reflex"; // [sa] NVIDIA Reflex: 0 off, 1 on, 2 on + boost (src/game/sa_upscale.cpp); default 1
     // What Get DLSS files downloads (tools/deps.py STREAMLINE, the offline manifest's streamline-windows entry)
     inline constexpr const char *kSdkVersion = "2.14.16";
     inline constexpr long long kSdkBytes = 276016170LL;
@@ -39,6 +40,7 @@ namespace launcher::graphics
         int renderer = -1;
         int upscaler = kUpscaleOff;
         int framegen = -1; // [sa] P3: display.framegen; -1 not in sa.ini (off), written only once chosen
+        int reflex = -1;   // [sa] display.reflex; -1 not in sa.ini (the game's default: On), written only once chosen
     };
     Choices readChoices(const std::string &iniText);
     // iniText with both keys set (renderer only when >= 0); every other line kept. A file without any setting also gets

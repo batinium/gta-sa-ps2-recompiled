@@ -320,6 +320,12 @@ namespace rhi
         // [sa] P3 (with `streamline`): DLSS Frame Generation 2..4x asked for at the start (DLSS-G, Reflex and PCL are loaded then
         // too); 0 (the default): not loaded. Read only by the Vulkan backend built with SA_STREAMLINE
         int dlssFrameGen = 0;
+        // [sa] Reflex as its own feature (with `streamline`): 0 Off, 1 On, 2 On + Boost. Non-zero loads Reflex and PCL (sl.reflex.dll,
+        // sl.pcl.dll, NvLowLatencyVk.dll) with DLSS Super Resolution alone, so the latency markers exist without frame generation.
+        int reflexMode = 0;
+        // [sa] (with `streamline`) SA_FG_PRELOAD=1: DLSS-G is loaded at the start although frame generation is off, so 2x / 3x / 4x
+        // can be switched on while playing (no restart). Off by default: with DLSS-G loaded the swapchain has Streamline's buffers.
+        bool dlssFrameGenPreload = false;
     };
 
     class Device
@@ -473,6 +479,17 @@ namespace rhi
         virtual FrameGenStatus frameGenStatus() const { return {}; }
         virtual void setFrameGenMultiplier(int multiplier) { (void)multiplier; }
         virtual void setFrameLimitUs(uint32_t us) { (void)us; }
+        // [sa] NVIDIA Reflex (Vulkan + SA_STREAMLINE; elsewhere nothing): the mode (0 Off, 1 On, 2 On + Boost) can change while running
+        // (the user's setting; frame generation forces at least On inside). latencyMark: any thread, the game thread's markers;
+        // a no-op when Reflex is not loaded. latencyAvailable: Reflex is loaded and runs on this GPU.
+        // [sa] Frame generation paused by the base frame rate guard: the multiplier setting stays (so does the swapchain's present mode),
+        // the generator makes nothing while held (DLSS-G mode off)
+        virtual void setFrameGenHold(bool hold) { (void)hold; }
+        virtual void setReflexMode(int mode) { (void)mode; }
+        virtual void latencyMark(LatencyMark mark) { (void)mark; }
+        virtual bool latencyAvailable() const { return false; }
+        // [sa] "Low latency": one frame in flight and the fewest swapchain images that keep the speed (Vulkan; elsewhere nothing)
+        virtual void setLowLatency(bool on) { (void)on; }
         // [sa] M1 (Metal): the last generated picture (an RGBA8 / BGRA8 texture the next generation overwrites), for a check that
         // reads it back (`upscale fgshot`); null when none was made
         virtual Texture *frameGenOutput() { return nullptr; }

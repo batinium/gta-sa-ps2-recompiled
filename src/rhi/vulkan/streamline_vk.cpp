@@ -3,6 +3,7 @@
 // with GetProcAddress (so the SDK's inline helpers, which call slGetFeatureFunction by name, are not used).
 #include "rhi/vulkan/streamline_vk.h"
 
+#include "rhi/framegen_pace.h" // reflexModeFor
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "util/u8path.h" // sa_util::u8 (a path as UTF-8)
 
@@ -26,6 +27,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -80,9 +82,30 @@ namespace rhi::slvk
             sl::FeatureRequirements reqsG{}, reqsR{};
             bool haveReqsG = false, haveReqsR = false;
             uint32_t computeFamily = 0, computeStart = 1, graphicsStart = 1;
-            sl::FrameToken *token = nullptr; // this frame's (frameBegin)
+            sl::FrameToken *token = nullptr; // the frame being rendered / presented (the device's thread): claimLocked
             uint32_t frameIndex = 0;
+            // [sa] Reflex as its own feature (requestReflex): loaded with DLSS Super Resolution alone too. The game thread starts a frame
+            // (latencyMark FrameStart: token, sleep, simulation start) and the device's thread claims the oldest one for its markers
+            int reflexWanted = 0;      // requestReflex: 1 / 2 asked for at the start
+            int reflexRequested = 0;   // the user's mode now (0 Off, 1 On, 2 On + Boost)
+            bool reflexLoaded = false; // slInit loaded Reflex and PCL
+            bool reflexReady = false;  // deviceMade: Reflex supported on this GPU, its functions found
+            std::string reflexWhy;
+            int reflexApplied = -1;    // the effective mode last given to slReflexSetOptions
+            bool threadMarkers = true; // SA_REFLEX_THREADS=0: the device's thread sends every marker (the old placement)
+            struct Slot
+            {
+                sl::FrameToken *token = nullptr;
+                uint32_t index = 0;
+                bool simEnded = false;
+            };
+            std::deque<Slot> pending;  // frames the game thread started, not yet claimed by the device
+            Slot cur;                  // the claimed frame
+            bool haveCur = false;
+            uint32_t openIndex = 0, sampledIndex = 0; // the game thread's frame in progress, the one whose input was marked
+            uint64_t markerFrames = 0; // frames claimed from the game thread (not made by the device itself)
             int multiplier = 0, applied = -1; // asked for / last given to slDLSSGSetOptions (-1 none yet)
+            bool held = false;         // [sa] the base frame rate guard holds frame generation off (multiplier stays)
             uint32_t limitUs = 0, limitApplied = ~0u;
             int maxGenerated = 0;      // numFramesToGenerateMax
             uint32_t status = 0, statusLogged = ~0u;
@@ -199,25 +222,41 @@ namespace rhi::slvk
             // signed by NVIDIA (sl_security.h: WinVerifyTrust plus NVIDIA's own certificate) before the first is loaded
             std::vector<const wchar_t *> files = {L"sl.interposer.dll", L"sl.common.dll", L"sl.dlss.dll", L"nvngx_dlss.dll"};
             // [sa] P3: frame generation's own DLLs, only when it was asked for; one missing: DLSS without frame generation
-            const wchar_t *fgFiles[] = {L"sl.dlss_g.dll", L"nvngx_dlssg.dll", L"sl.reflex.dll", L"sl.pcl.dll", L"NvLowLatencyVk.dll"};
+            // [sa] Reflex and PCL are their own group (Reflex alone: the user's setting; frame generation needs them), DLSS-G's two on top
+            const wchar_t *reflexFiles[] = {L"sl.reflex.dll", L"sl.pcl.dll", L"NvLowLatencyVk.dll"};
+            const wchar_t *fgFiles[] = {L"sl.dlss_g.dll", L"nvngx_dlssg.dll"};
             bool fg = g.fgWanted >= 2;
-            if (fg && g.fgOffscreen)
+            bool reflex = fg || g.reflexWanted > 0;
+            if ((fg || reflex) && g.fgOffscreen)
             {
                 g.fgWhy = "no swapchain: the window is hidden (off-screen rendering); frame generation needs a shown window";
-                fg = false;
+                g.reflexWhy = "no swapchain: the window is hidden (off-screen rendering)";
+                fg = reflex = false;
             }
-            for (const wchar_t *f : fgFiles)
-                if (fg)
+            auto addGroup = [&](const wchar_t *const *list, size_t n, bool &flag, std::string &whyOut) {
+                if (!flag)
+                    return;
+                std::vector<const wchar_t *> add;
+                for (size_t i = 0; i < n; ++i)
                 {
-                    const std::wstring path = dir + L"\\" + f;
+                    const std::wstring path = dir + L"\\" + list[i];
                     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
                     {
-                        g.fgWhy = sa_util::u8(f) + " not found next to sa.exe (python tools/deps.py streamline --game-dir <folder of sa.exe>)";
-                        fg = false;
+                        whyOut = sa_util::u8(list[i]) + " not found next to sa.exe (python tools/deps.py streamline --game-dir <folder of sa.exe>)";
+                        flag = false;
+                        return;
                     }
-                    else
-                        files.push_back(f);
+                    add.push_back(list[i]);
                 }
+                files.insert(files.end(), add.begin(), add.end());
+            };
+            addGroup(reflexFiles, std::size(reflexFiles), reflex, g.reflexWhy);
+            if (!reflex && fg)
+            {
+                g.fgWhy = "Reflex is needed for frame generation: " + g.reflexWhy;
+                fg = false;
+            }
+            addGroup(fgFiles, std::size(fgFiles), fg, g.fgWhy);
             for (const wchar_t *f : files)
             {
                 const std::wstring path = dir + L"\\" + f;
@@ -257,7 +296,14 @@ namespace rhi::slvk
                 return nullptr;
             }
             const wchar_t *paths[] = {dir.c_str()};
-            const sl::Feature features[] = {sl::kFeatureDLSS, sl::kFeatureDLSS_G, sl::kFeatureReflex, sl::kFeaturePCL};
+            std::vector<sl::Feature> features = {sl::kFeatureDLSS};
+            if (reflex) // [sa] Reflex, PCL (and with frame generation DLSS-G)
+            {
+                features.push_back(sl::kFeatureReflex);
+                features.push_back(sl::kFeaturePCL);
+            }
+            if (fg)
+                features.push_back(sl::kFeatureDLSS_G);
             sl::Preferences pref{};
             pref.renderAPI = sl::RenderAPI::eVulkan;
             // manual hooking (the SDK's recommended way for Vulkan), the host restores its own command-buffer state; no
@@ -265,8 +311,8 @@ namespace rhi::slvk
             // (slSetTagForFrame needs eUseFrameBasedResourceTagging)
             pref.flags = sl::PreferenceFlags::eDisableCLStateTracking | sl::PreferenceFlags::eUseManualHooking |
                          sl::PreferenceFlags::eUseFrameBasedResourceTagging;
-            pref.featuresToLoad = features;
-            pref.numFeaturesToLoad = fg ? 4 : 1; // [sa] P3: DLSS-G, Reflex, PCL only when frame generation was asked for
+            pref.featuresToLoad = features.data();
+            pref.numFeaturesToLoad = static_cast<uint32_t>(features.size()); // [sa] P3: Reflex / PCL for Reflex or frame generation, DLSS-G for frame generation
             pref.pathsToPlugins = paths;
             pref.numPathsToPlugins = 1;
             pref.pathToLogsAndData = nullptr; // no log file: the lines come to logMessage
@@ -286,13 +332,30 @@ namespace rhi::slvk
                 return nullptr;
             }
             g.live = true;
+            g.threadMarkers = sa_env::defaultOn("SA_REFLEX_THREADS"); // [sa] SA_REFLEX_THREADS=0: every marker from the device's thread (old)
             if (a.requirements(sl::kFeatureDLSS, g.reqs) == sl::Result::eOk)
                 g.haveReqs = true;
+            if (reflex) // [sa] Reflex and PCL (its own feature; frame generation needs them)
+            {
+                g.reflexLoaded = true;
+                g.haveReqsR = a.requirements(sl::kFeatureReflex, g.reqsR) == sl::Result::eOk;
+                if (!g.haveReqsR || !(g.reqsR.flags & sl::FeatureRequirementFlags::eVulkanSupported))
+                {
+                    g.reflexWhy = g.haveReqsR ? "Reflex does not support Vulkan in this Streamline" : "Reflex's requirements could not be read";
+                    g.reflexLoaded = false;
+                    if (fg)
+                    {
+                        g.fgWhy = "Reflex is needed for frame generation: " + g.reflexWhy;
+                        fg = false;
+                    }
+                }
+                else
+                    std::fprintf(stderr, "[streamline] Reflex requirements: %u device extensions\n", g.reqsR.vkNumDeviceExtensions);
+            }
             if (fg) // [sa] P3
             {
                 g.fgLoaded = true;
                 g.haveReqsG = a.requirements(sl::kFeatureDLSS_G, g.reqsG) == sl::Result::eOk;
-                g.haveReqsR = a.requirements(sl::kFeatureReflex, g.reqsR) == sl::Result::eOk;
                 if (!g.haveReqsG || !(g.reqsG.flags & sl::FeatureRequirementFlags::eVulkanSupported))
                 {
                     g.fgWhy = g.haveReqsG ? "DLSS Frame Generation does not support Vulkan in this Streamline" : "DLSS-G's requirements could not be read";
@@ -324,7 +387,7 @@ namespace rhi::slvk
             std::vector<const sl::FeatureRequirements *> r = {&g.reqs};
             if (g.fgLoaded && g.haveReqsG)
                 r.push_back(&g.reqsG);
-            if (g.fgLoaded && g.haveReqsR)
+            if ((g.fgLoaded || g.reflexLoaded) && g.haveReqsR)
                 r.push_back(&g.reqsR);
             return r;
         }
@@ -336,6 +399,68 @@ namespace rhi::slvk
                 if (std::strcmp(e, name) == 0)
                     return true;
             return false;
+        }
+
+        // [sa] The Reflex mode in use: the user's, at least On while frame generation is asked for (g.mutex held)
+        int effectiveReflexLocked()
+        {
+            return rhi::fgpace::reflexModeFor(g.reflexRequested, g.fgLoaded && g.multiplier >= 2 && !g.held, g.reflexReady);
+        }
+
+        // [sa] The Reflex options as the user's mode and the frame limit want them, given to Reflex when they changed (g.mutex held)
+        void applyReflexLocked()
+        {
+            if (!g.live || !g.reflexReady || !g.api.reflexOptions)
+                return;
+            const int mode = effectiveReflexLocked();
+            if (g.reflexApplied == mode && g.limitApplied == g.limitUs)
+                return;
+            sl::ReflexOptions ro{};
+            ro.mode = mode == 2 ? sl::ReflexMode::eLowLatencyWithBoost : mode == 1 ? sl::ReflexMode::eLowLatency : sl::ReflexMode::eOff;
+            ro.frameLimitUs = g.limitUs;
+            ro.useMarkersToOptimize = g.threadMarkers; // the markers are sent from the threads they belong to
+            const sl::Result r = g.api.reflexOptions(ro);
+            if (r != sl::Result::eOk)
+            {
+                std::fprintf(stderr, "[reflex] slReflexSetOptions failed (%s)\n", resultName(r));
+                return;
+            }
+            if (g.reflexApplied != mode || g.limitApplied != g.limitUs)
+                std::fprintf(stderr, "[reflex] mode %s%s, frame limit %u us\n", mode == 2 ? "on + boost" : mode == 1 ? "on" : "off",
+                             g.fgLoaded && g.multiplier >= 2 && g.reflexRequested < 1 ? " (forced by frame generation)" : "", g.limitUs);
+            g.reflexApplied = mode;
+            g.limitApplied = g.limitUs;
+        }
+
+        // [sa] The device's thread's frame: the token of the oldest frame the game thread started (the game runs at most a frame or two
+        // ahead of what is presented), or a frame of its own when the game thread started none (menus, SA_REFLEX_THREADS=0). g.mutex held.
+        // False without Reflex or while it is off and no frame generation runs (no markers then).
+        bool claimLocked()
+        {
+            if (g.haveCur)
+                return true;
+            if (!g.live || !g.reflexReady || (effectiveReflexLocked() == 0 && !g.fgReady))
+                return false;
+            while (g.pending.size() > 2)
+                g.pending.pop_front();
+            if (!g.pending.empty())
+            {
+                g.cur = g.pending.front();
+                g.pending.pop_front();
+                ++g.markerFrames;
+            }
+            else
+            {
+                const uint32_t index = ++g.frameIndex;
+                sl::FrameToken *token = nullptr;
+                if (g.api.frameToken(token, &index) != sl::Result::eOk || !token)
+                    return false;
+                g.cur = {token, index, false};
+                g.api.pclMarker(sl::PCLMarker::eSimulationStart, *token);
+            }
+            g.haveCur = true;
+            g.token = g.cur.token;
+            return true;
         }
     }
 
@@ -409,17 +534,28 @@ namespace rhi::slvk
             g.why = "this GPU lacks the Vulkan extension(s) DLSS needs: " + lacking;
             return false;
         }
-        if (g.fgLoaded) // [sa] P3: DLSS-G's and Reflex's; one missing: DLSS without frame generation
+        if (g.fgLoaded || g.reflexLoaded) // [sa] P3: Reflex's and DLSS-G's; Reflex missing: DLSS alone, DLSS-G missing: DLSS with Reflex
         {
-            std::string fgLacking;
+            std::string rLacking, gLacking;
             const size_t before = add.size();
-            need(g.reqsG, fgLacking);
             if (g.haveReqsR)
-                need(g.reqsR, fgLacking);
-            if (!fgLacking.empty())
+                need(g.reqsR, rLacking);
+            const size_t mid = add.size();
+            if (g.fgLoaded)
+                need(g.reqsG, gLacking);
+            if (!rLacking.empty())
             {
                 add.resize(before);
-                g.fgWhy = "this GPU lacks the Vulkan extension(s) DLSS Frame Generation needs: " + fgLacking;
+                g.reflexWhy = "this GPU lacks the Vulkan extension(s) Reflex needs: " + rLacking;
+                g.reflexLoaded = false;
+                if (g.fgLoaded)
+                    g.fgWhy = "this GPU lacks the Vulkan extension(s) DLSS Frame Generation needs (Reflex): " + rLacking;
+                g.fgLoaded = false;
+            }
+            else if (!gLacking.empty())
+            {
+                add.resize(mid);
+                g.fgWhy = "this GPU lacks the Vulkan extension(s) DLSS Frame Generation needs: " + gLacking;
                 g.fgLoaded = false;
             }
         }
@@ -463,7 +599,7 @@ namespace rhi::slvk
         // where Streamline's own queues would start: after the game's one (index 0); DLSS Super Resolution asks for none
         info.computeQueueFamily = info.graphicsQueueFamily = queueFamily;
         info.computeQueueIndex = info.graphicsQueueIndex = 1;
-        if (g.fgLoaded) // [sa] P3: the queues the backend made for DLSS-G (setQueues); optical flow in interop mode (the default)
+        if (g.fgLoaded || g.reflexLoaded) // [sa] P3: the queues the backend made for DLSS-G (setQueues); optical flow in interop mode (the default)
         {
             info.computeQueueFamily = g.computeFamily;
             info.computeQueueIndex = g.computeStart;
@@ -496,36 +632,46 @@ namespace rhi::slvk
         sl::FeatureVersion v{};
         g.api.version(sl::kFeatureDLSS, v);
         g.deviceOk = g.why.empty();
-        if (g.fgLoaded) // [sa] P3: DLSS-G on this GPU, its functions, Reflex on (DLSS-G needs it)
+        auto fn = [](sl::Feature f, const char *name, auto *&out) {
+            return g.api.featureFunction(f, name, reinterpret_cast<void *&>(out)) == sl::Result::eOk && out;
+        };
+        if (g.fgLoaded || g.reflexLoaded) // [sa] Reflex (its own feature; DLSS-G needs it), then DLSS-G on this GPU
         {
-            const sl::Result fr = g.api.supported(sl::kFeatureDLSS_G, adapter);
             const sl::Result rr = g.api.supported(sl::kFeatureReflex, adapter);
-            auto fn = [](sl::Feature f, const char *name, auto *&out) {
-                return g.api.featureFunction(f, name, reinterpret_cast<void *&>(out)) == sl::Result::eOk && out;
-            };
-            if (fr != sl::Result::eOk)
-                g.fgWhy = std::string("DLSS Frame Generation is not supported on this GPU / driver (") + resultName(fr) + ")";
-            else if (rr != sl::Result::eOk)
-                g.fgWhy = std::string("Reflex is not supported on this GPU / driver (") + resultName(rr) + ")";
-            else if (!fn(sl::kFeatureDLSS_G, "slDLSSGGetState", g.api.fgState) || !fn(sl::kFeatureDLSS_G, "slDLSSGSetOptions", g.api.fgOptions) ||
-                     !fn(sl::kFeatureReflex, "slReflexSetOptions", g.api.reflexOptions) || !fn(sl::kFeatureReflex, "slReflexSleep", g.api.reflexSleep) ||
+            if (rr != sl::Result::eOk)
+                g.reflexWhy = std::string("Reflex is not supported on this GPU / driver (") + resultName(rr) + ")";
+            else if (!fn(sl::kFeatureReflex, "slReflexSetOptions", g.api.reflexOptions) || !fn(sl::kFeatureReflex, "slReflexSleep", g.api.reflexSleep) ||
                      !fn(sl::kFeaturePCL, "slPCLSetMarker", g.api.pclMarker))
-                g.fgWhy = "sl.dlss_g.dll / sl.reflex.dll / sl.pcl.dll did not start (slGetFeatureFunction)";
+                g.reflexWhy = "sl.reflex.dll / sl.pcl.dll did not start (slGetFeatureFunction)";
             else
             {
-                sl::ReflexOptions ro{};
-                ro.mode = sl::ReflexMode::eLowLatency;
-                ro.frameLimitUs = g.limitUs;
-                const sl::Result r2 = g.api.reflexOptions(ro);
-                g.limitApplied = g.limitUs;
+                g.reflexReady = true;
+                g.reflexApplied = -1;
+                applyReflexLocked(); // the user's mode (and the frame limit) now
+                g.reflexReady = g.reflexApplied >= 0;
+                if (!g.reflexReady)
+                    g.reflexWhy = "slReflexSetOptions failed";
+            }
+            std::fprintf(stderr, "[streamline] Reflex %s%s%s (mode %d, markers from the %s)\n", g.reflexReady ? "available" : "not available",
+                         g.reflexWhy.empty() ? "" : ": ", g.reflexWhy.c_str(), g.reflexApplied,
+                         g.threadMarkers ? "game / render / present threads" : "present thread only");
+        }
+        if (g.fgLoaded) // [sa] P3: DLSS-G on this GPU and its functions
+        {
+            const sl::Result fr = g.api.supported(sl::kFeatureDLSS_G, adapter);
+            if (!g.reflexReady)
+                g.fgWhy = "Reflex is not available: " + g.reflexWhy;
+            else if (fr != sl::Result::eOk)
+                g.fgWhy = std::string("DLSS Frame Generation is not supported on this GPU / driver (") + resultName(fr) + ")";
+            else if (!fn(sl::kFeatureDLSS_G, "slDLSSGGetState", g.api.fgState) || !fn(sl::kFeatureDLSS_G, "slDLSSGSetOptions", g.api.fgOptions))
+                g.fgWhy = "sl.dlss_g.dll did not start (slGetFeatureFunction)";
+            else
+            {
                 sl::DLSSGState st{};
                 g.api.fgState(sl::ViewportHandle(0), st, nullptr);
                 g.maxGenerated = static_cast<int>(st.numFramesToGenerateMax);
-                g.fgReady = r2 == sl::Result::eOk;
-                if (!g.fgReady)
-                    g.fgWhy = std::string("slReflexSetOptions failed (") + resultName(r2) + ")";
-                std::fprintf(stderr, "[streamline] DLSS Frame Generation %s: up to %dx on this GPU, Reflex low latency on%s%s\n",
-                             g.fgReady ? "available" : "not available", g.maxGenerated + 1, g.fgWhy.empty() ? "" : ": ", g.fgWhy.c_str());
+                g.fgReady = true;
+                std::fprintf(stderr, "[streamline] DLSS Frame Generation available: up to %dx on this GPU, Reflex on\n", g.maxGenerated + 1);
             }
             if (!g.fgReady)
                 std::fprintf(stderr, "[streamline] frame generation off: %s\n", g.fgWhy.c_str());
@@ -717,10 +863,12 @@ namespace rhi::slvk
                 }
                 sl::FrameToken *token = nullptr;
                 const uint32_t index = m_frame++;
-                // [sa] P3: with frame generation the frame's own token (frameBegin: the index DLSS-G and Reflex see)
-                sl::Result r = g.fgReady && g.token ? sl::Result::eOk : g.api.frameToken(token, &index);
-                if (g.fgReady && g.token)
+                // [sa] P3: with Reflex / frame generation the frame's own token (claimLocked: the index DLSS-G and Reflex see)
+                sl::Result r = sl::Result::eOk;
+                if (claimLocked())
                     token = g.token;
+                else
+                    r = g.api.frameToken(token, &index);
                 if (r == sl::Result::eOk && token)
                 {
                     sl::Constants c{};
@@ -784,12 +932,47 @@ namespace rhi::slvk
         return u;
     }
     // ---- [sa] P3: DLSS Frame Generation --------------------------------------------------------------------------------
-    void requestFrameGen(int multiplier, bool offscreen)
+    void requestFrameGen(int multiplier, bool offscreen, bool preload)
     {
         std::lock_guard<std::mutex> lock(g.mutex);
-        g.fgWanted = multiplier >= 2 ? std::min(multiplier, 4) : 0;
-        g.multiplier = g.fgWanted;
+        const int m = multiplier >= 2 ? std::min(multiplier, 4) : 0;
+        g.fgWanted = m ? m : (preload ? 2 : 0); // >= 2 loads DLSS-G; `multiplier` below is what is switched on
+        g.multiplier = m;
         g.fgOffscreen = offscreen;
+    }
+
+    void requestReflex(int mode, bool offscreen)
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        g.reflexRequested = std::clamp(mode, 0, 2);
+        g.reflexWanted = g.reflexRequested;
+        g.fgOffscreen = g.fgOffscreen || offscreen;
+    }
+
+    bool latencyReady()
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        return g.live && g.reflexReady;
+    }
+
+    void reflexSetMode(int mode)
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        g.reflexRequested = std::clamp(mode, 0, 2);
+        applyReflexLocked();
+    }
+
+    void fgSetHold(bool hold)
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        g.held = hold;
+        applyReflexLocked();
+    }
+
+    bool frameGenActive()
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        return g.live && g.fgReady && g.multiplier >= 2;
     }
 
     bool frameGenReady()
@@ -802,7 +985,7 @@ namespace rhi::slvk
     {
         std::lock_guard<std::mutex> lock(g.mutex);
         graphics = compute = 0;
-        if (!g.live || !g.fgLoaded)
+        if (!g.live || !(g.fgLoaded || g.reflexLoaded))
             return;
         for (const sl::FeatureRequirements *r : allReqs())
         {
@@ -821,7 +1004,7 @@ namespace rhi::slvk
     {
         std::lock_guard<std::mutex> lock(g.mutex);
         out = SwapchainHooks{};
-        if (!g.live || !g.fgReady || !g.api.module)
+        if (!g.live || !(g.fgReady || g.reflexReady) || !g.api.module) // [sa] Reflex alone also needs the swapchain through Streamline
             return false;
         // the interposer's vkGetDeviceProcAddr hands out its proxies for the calls it hooks (the manual-hooking guide)
         auto gdpa = reinterpret_cast<PFN_vkGetDeviceProcAddr>(reinterpret_cast<void *>(GetProcAddress(g.api.module, "vkGetDeviceProcAddr")));
@@ -837,7 +1020,8 @@ namespace rhi::slvk
         if (!all)
         {
             g.fgReady = false;
-            g.fgWhy = "the interposer has no swapchain proxies (vkGetDeviceProcAddr)";
+            g.reflexReady = false; // [sa]
+            g.fgWhy = g.reflexWhy = "the interposer has no swapchain proxies (vkGetDeviceProcAddr)";
             out = SwapchainHooks{};
         }
         return all;
@@ -847,7 +1031,7 @@ namespace rhi::slvk
     {
         std::lock_guard<std::mutex> lock(g.mutex);
         out = VK_NULL_HANDLE;
-        if (!g.live || !g.fgReady || !g.api.gipa || !g.api.module || !hwnd)
+        if (!g.live || !(g.fgReady || g.reflexReady) || !g.api.gipa || !g.api.module || !hwnd)
             return false;
         auto create = reinterpret_cast<PFN_vkCreateWin32SurfaceKHR>(reinterpret_cast<void *>(GetProcAddress(g.api.module, "vkCreateWin32SurfaceKHR")));
         if (!create)
@@ -862,43 +1046,119 @@ namespace rhi::slvk
         return r == VK_SUCCESS && out;
     }
 
+    // The game thread's markers (rhi::LatencyMark). The sleep runs without the lock: it waits for the pipeline, and the device's thread
+    // (present markers, which Reflex's pacing reads) takes the lock too.
+    void gameThreadMark(LatencyMark m)
+    {
+        sl::FrameToken *token = nullptr;
+        sl::PCLMarker marker = sl::PCLMarker::eSimulationStart;
+        bool sleep = false;
+        {
+            std::lock_guard<std::mutex> lock(g.mutex);
+            if (!g.live || !g.reflexReady || !g.threadMarkers)
+                return;
+            if (m == LatencyMark::FrameStart)
+            {
+                applyReflexLocked(); // a changed mode / limit, before the sleep that uses it
+                const int mode = effectiveReflexLocked();
+                if (mode == 0 && !g.fgReady)
+                    return;
+                if (g.pending.size() >= 3) // never claimed (the device presented nothing): the oldest goes, tokens are recycled
+                    g.pending.pop_front();
+                const uint32_t index = ++g.frameIndex;
+                if (g.api.frameToken(token, &index) != sl::Result::eOk || !token)
+                    return;
+                g.pending.push_back({token, index, false});
+                g.openIndex = index;
+                sleep = mode > 0;
+                marker = sl::PCLMarker::eSimulationStart;
+            }
+            else
+            {
+                if (!g.openIndex)
+                    return;
+                State::Slot *slot = nullptr;
+                for (State::Slot &s : g.pending)
+                    if (s.index == g.openIndex)
+                        slot = &s;
+                if (!slot && g.haveCur && g.cur.index == g.openIndex)
+                    slot = &g.cur;
+                if (!slot)
+                    return; // the frame was dropped or is presented already
+                token = slot->token;
+                if (m == LatencyMark::FrameEnd)
+                {
+                    if (slot->simEnded)
+                        return;
+                    slot->simEnded = true;
+                    marker = sl::PCLMarker::eSimulationEnd;
+                }
+                else
+                {
+                    if (g.sampledIndex == g.openIndex) // one sample a frame: the first read of the pad
+                        return;
+                    g.sampledIndex = g.openIndex;
+                    // eInputSample is deprecated: a pad is eControllerInputSample, the keyboard and mouse ePCLatencyPing
+                    marker = m == LatencyMark::InputSampleController ? sl::PCLMarker::eControllerInputSample : sl::PCLMarker::ePCLatencyPing;
+                }
+            }
+        }
+        if (m == LatencyMark::FrameStart)
+        {
+            if (sleep)
+                g.api.reflexSleep(*token); // Reflex's pacing (and its frame limit) before the frame's input is read
+            g.api.pclMarker(marker, *token);
+        }
+        else
+            g.api.pclMarker(marker, *token);
+    }
+
     void frameBegin()
     {
-        std::lock_guard<std::mutex> lock(g.mutex);
-        if (!g.live || !g.fgReady)
-            return;
-        const uint32_t index = ++g.frameIndex;
-        g.token = nullptr;
-        if (g.api.frameToken(g.token, &index) != sl::Result::eOk)
+        if (!g.threadMarkers) // the old placement: the present thread starts the frame it renders next (token, sleep, simulation start)
         {
-            g.token = nullptr;
-            return;
+            sl::FrameToken *token = nullptr;
+            bool sleep = false;
+            {
+                std::lock_guard<std::mutex> lock(g.mutex);
+                if (!g.live || !g.reflexReady)
+                    return;
+                g.haveCur = false;
+                applyReflexLocked();
+                sleep = effectiveReflexLocked() > 0;
+                if (effectiveReflexLocked() == 0 && !g.fgReady)
+                    return;
+                const uint32_t index = ++g.frameIndex;
+                if (g.api.frameToken(token, &index) != sl::Result::eOk || !token)
+                    return;
+                g.cur = {token, index, false};
+                g.haveCur = true;
+                g.token = token;
+            }
+            if (sleep)
+                g.api.reflexSleep(*token);
+            g.api.pclMarker(sl::PCLMarker::eSimulationStart, *token);
         }
-        if (g.limitApplied != g.limitUs)
-        {
-            sl::ReflexOptions ro{};
-            ro.mode = sl::ReflexMode::eLowLatency;
-            ro.frameLimitUs = g.limitUs;
-            g.api.reflexOptions(ro);
-            g.limitApplied = g.limitUs;
-            std::fprintf(stderr, "[dlss-g] Reflex frame limit %u us (%s)\n", g.limitUs, g.limitUs ? "the real frames" : "none");
-        }
-        g.api.reflexSleep(*g.token); // Reflex's pacing (and its frame limit) before the frame starts
-        g.api.pclMarker(sl::PCLMarker::eSimulationStart, *g.token);
     }
 
     void frameGenTags(Host &host, const FrameGenInputs *in)
     {
         std::lock_guard<std::mutex> lock(g.mutex);
-        if (!g.live || !g.fgReady || !g.token)
+        if (!g.live || !g.reflexReady || !claimLocked())
             return;
         sl::FrameToken &token = *g.token;
-        g.api.pclMarker(sl::PCLMarker::eSimulationEnd, token);
+        if (!g.cur.simEnded) // the game thread's frame end normally came first; else here (SA_REFLEX_THREADS=0, a frame it did not start)
+        {
+            g.cur.simEnded = true;
+            g.api.pclMarker(sl::PCLMarker::eSimulationEnd, token);
+        }
         g.api.pclMarker(sl::PCLMarker::eRenderSubmitStart, token);
+        if (!g.fgReady) // Reflex without frame generation: the markers only
+            return;
         const sl::ViewportHandle viewport(0);
         // the multiplier asked for, within what the GPU can; no inputs this frame (a menu without 3D, a loading screen): off
         const int most = g.maxGenerated + 1;
-        const int want = g.multiplier >= 2 ? std::min(g.multiplier, std::max(most, 2)) : 0;
+        const int want = g.multiplier >= 2 && !g.held ? std::min(g.multiplier, std::max(most, 2)) : 0;
         const bool inputs = in && in->color && in->hud && in->depth && in->motion;
         const int mode = inputs ? want : 0;
         if (mode != g.applied)
@@ -958,7 +1218,7 @@ namespace rhi::slvk
     void mark(Mark m)
     {
         std::lock_guard<std::mutex> lock(g.mutex);
-        if (!g.live || !g.fgReady || !g.token)
+        if (!g.live || !g.reflexReady || !g.haveCur || !g.token)
             return;
         if (m == Mark::SubmitEnd)
         {
@@ -971,6 +1231,10 @@ namespace rhi::slvk
             return;
         }
         g.api.pclMarker(sl::PCLMarker::ePresentEnd, *g.token);
+        g.haveCur = false; // this frame is done: the next present claims the next frame's token
+        g.token = nullptr;
+        if (!g.fgReady)
+            return;
         // the frames the display got since the last call (the guide's section 13), on the present thread
         sl::DLSSGState st{};
         if (g.api.fgState(sl::ViewportHandle(0), st, nullptr) == sl::Result::eOk)
@@ -1005,12 +1269,14 @@ namespace rhi::slvk
     {
         std::lock_guard<std::mutex> lock(g.mutex);
         g.multiplier = multiplier >= 2 ? std::min(multiplier, 4) : 0;
+        applyReflexLocked(); // frame generation forces Reflex at least On
     }
 
     void fgSetFrameLimitUs(uint32_t us)
     {
         std::lock_guard<std::mutex> lock(g.mutex);
         g.limitUs = us;
+        applyReflexLocked();
     }
 
     FrameGenStatus fgStatus()
@@ -1025,8 +1291,13 @@ namespace rhi::slvk
         st.frames = g.frames, st.presented = g.presented;
         st.status = g.status;
         st.limitUs = g.limitUs;
-        if (g.fgWanted >= 2 && !st.loaded)
-            st.why = !g.fgWhy.empty() ? g.fgWhy : g.tried ? std::string("DLSS is not running: ") + g.why : std::string("loaded only at the start: restart the game");
+        st.reflexLoaded = g.live && g.reflexReady;
+        st.reflexMode = g.reflexApplied > 0 ? g.reflexApplied : 0;
+        st.vsyncForcedOff = g.live && g.fgReady && g.multiplier >= 2;
+        st.markerFrames = g.markerFrames;
+        if (g.multiplier >= 2 && !st.loaded)
+            st.why = !g.fgWhy.empty() ? g.fgWhy : g.fgWanted < 2 ? std::string("restart needed: DLSS frame generation loads when the game starts")
+                     : g.tried && !g.why.empty() ? std::string("DLSS is not running: ") + g.why : std::string("loaded only at the start: restart the game");
         else if (st.loaded && g.status)
         {
             char b[48];

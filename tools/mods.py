@@ -9,6 +9,7 @@
     python tools/mods.py earlier NAME | later NAME  the load order (a later mod wins the files it shares)
     python tools/mods.py enable NAME | disable NAME   the switch the in-game manager (F6) has (mods/modmanager.ini);
                                                       several names: all of them at once (a pack's switch)
+    python tools/mods.py allow NAME | revoke NAME  script access (modmanager.ini [allow] NAME=cleo_globals, as the in-game manager writes it)
     python tools/mods.py remove NAME               moves the mod out of the mods folder into mods-removed/ beside it
     python tools/mods.py where                     prints the mods folder
     python tools/mods.py profile list|show|new|save|switch|delete|rename   named sets of mods that are on (+ load order)
@@ -107,6 +108,19 @@ def children(folder):
 def clean_name(name):
     out = "".join(c if c.isalnum() or c in " ._-()+" else "_" for c in name).strip(". ")
     return out[:60].rstrip(". ") or "mod"
+
+
+def without_site_id(name):
+    """Download sites put an id in front of the file name ("1294601349_tvr_sagaris"): dropped, as withoutSiteId in
+    src/game/sa_mod_install.cpp does."""
+    us = name.find("_")
+    if 8 <= us <= 10 and us + 1 < len(name):
+        ident = name[:us]
+        digits = ident.isascii() and ident.isdigit()
+        token = ident.isascii() and ident.isalnum() and any(c.isdigit() for c in ident) and any(c.isalpha() for c in ident)
+        if digits or token:
+            return name[us + 1:]
+    return name
 
 
 def unique_dir(root, name):
@@ -222,12 +236,13 @@ def no_unpacker_hint():
 
 def unpack_external(archive, dest):
     """Unpacks a .rar / .7z with the first installed unpacker that works into `dest` (empty), checking the tree like unzip.
-    True: unpacked. False: no tool, or none could open it (the caller queues the archive for the game). An unsafe or too big
-    archive stops the command (tc.fail), as a zip does."""
+    (True, ""): unpacked. (False, why): no tool, or none could open it (the caller keeps the archive in the inbox and says why).
+    An unsafe or too big archive stops the command (tc.fail), as a zip does."""
     tools = external_tools()
     if not tools:
-        print("[mods] " + os.path.basename(archive) + ": " + no_unpacker_hint())
-        return False
+        why = no_unpacker_hint()
+        print("[mods] " + os.path.basename(archive) + ": " + why)
+        return False, why
     work = os.path.join(dest, ".sa-ext")
     for name, path in tools:
         shutil.rmtree(work, ignore_errors=True)
@@ -278,10 +293,11 @@ def unpack_external(archive, dest):
             shutil.move(os.path.join(work, n), os.path.join(dest, n))
         shutil.rmtree(work, ignore_errors=True)
         print("[mods] %s unpacked with %s" % (os.path.basename(archive), name))
-        return True
+        return True, ""
     shutil.rmtree(work, ignore_errors=True)
-    print("[mods] %s: the unpackers on this computer could not open it (damaged or password protected?)" % os.path.basename(archive))
-    return False
+    why = "the unpackers on this computer could not open it (damaged or password protected?). Or repack it as a .zip"
+    print("[mods] %s: %s" % (os.path.basename(archive), why))
+    return False, why
 
 
 def copy_folder(src, dest):
@@ -378,8 +394,10 @@ def place(staging, fallback, root, one, source_name):
     return made, packs
 
 
-def install(source, one=False):
-    """One source; returns (names made, packs, queued archive or None). Failures stop the whole command (tc.fail)."""
+def install(source, one=False, keep=True):
+    """One source; returns (names made, packs, archive not unpacked or None, why). A .7z / .rar that no installed unpacker could
+    open is copied into the inbox (keep; the inbox installer passes False: it is there already) and named. Failures stop the
+    whole command (tc.fail)."""
     source = os.path.abspath(source)
     if not os.path.exists(source):
         tc.fail("not found: " + source, "not_found")
@@ -395,44 +413,47 @@ def install(source, one=False):
     shutil.rmtree(staging, ignore_errors=True)
     os.makedirs(staging)
     try:
-        fallback = os.path.splitext(os.path.basename(source))[0] if os.path.isfile(source) else os.path.basename(source)
+        fallback = without_site_id(os.path.splitext(os.path.basename(source))[0] if os.path.isfile(source) else os.path.basename(source))
         if os.path.isdir(source):
             if os.path.commonpath([source, os.path.abspath(root)]) in (source, os.path.abspath(root)):
                 tc.fail("that folder is (or holds) the mods folder itself", "mod_unsafe")
-            copy_folder(source, os.path.join(staging, os.path.basename(source)))
+            copy_folder(source, os.path.join(staging, without_site_id(os.path.basename(source))))
         elif e == ".zip":
             try:
                 unzip(source, staging)
             except zipfile.BadZipFile:
                 tc.fail("%s is not a readable zip" % os.path.basename(source), "mod_bad_archive")
         elif archive_ext:
-            if not unpack_external(source, staging):
-                return [], [], queue(source)  # the game unpacks these (libarchive, then the same tools) when it starts: the inbox
+            ok, why = unpack_external(source, staging)
+            if not ok:  # it stays in the inbox (the game also tries libarchive, then the same tools, when it starts)
+                return [], [], queue(source) if keep else os.path.basename(source), why
         else:  # a single mod file: a mod of its own
             os.makedirs(os.path.join(staging, fallback))
             shutil.copy2(source, os.path.join(staging, fallback, os.path.basename(source)))
         made, packs = place(staging, fallback, root, one, os.path.basename(source))
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    return made, packs, None
+    return made, packs, None, ""
 
 
 def install_many(sources, one=False):
-    made, packs, queued = [], [], []
+    made, packs, queued, why = [], [], [], ""
     for source in sources:
-        m, p, q = install(source, one)
+        m, p, q, w = install(source, one)
         made += m
         packs += p
         if q:
             queued.append(q)
+            why = why or w
     parts = []
     if made:
         parts.append(("Installed " + made[0]) if len(made) == 1 else "Installed %d mods" % len(made))
         if packs:
             parts[-1] += " from the pack " + ", ".join(packs)
     if queued:
-        parts.append(("%s is queued" % queued[0]) if len(queued) == 1 else "%d archives are queued" % len(queued))
-        parts[-1] += ": the game installs " + ("it" if len(queued) == 1 else "them") + " when it starts"
+        parts.append(("%s was not installed and stays in the inbox" % queued[0]) if len(queued) == 1
+                     else "%d archives were not installed and stay in the inbox" % len(queued))
+        parts[-1] += ": " + why
     message = ". ".join(parts) or "Nothing to install"
     print("[mods] " + message)
     tc.event(result="ok", command="install", mods=made, queued=queued, message=message, root=mods_root())
@@ -561,21 +582,24 @@ def read_inbox(root):
 
 
 def install_inbox():
-    """Install the .zip files and folders waiting in the inbox now (the game would do it at its next start); .7z / .rar stay
-    for the game. A failed item stays; the others still go."""
+    """Install what waits in the inbox now: archives in the mods folder and in `_install`, and folders in `_install`. A .7z / .rar
+    is unpacked with an installed unpacker (unpack_external); with none, or none that can open it, it stays in the inbox and the
+    message says why (the install hint). Any other failed item stays too; the others still go."""
     root = mods_root()
     inbox = os.path.join(root, INBOX)
     items = []
-    try:
-        for n in sorted(os.listdir(inbox)):
-            p = os.path.join(inbox, n)
+    for folder in (inbox, root):
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            continue
+        for n in names:
+            p = os.path.join(folder, n)
             if n.startswith("."):
                 continue
-            if (os.path.isfile(p) and ext(n) == ".zip") or os.path.isdir(p):
+            if (os.path.isfile(p) and ext(n) in ARCHIVES) or (os.path.isdir(p) and folder != root):
                 items.append(p)
-    except OSError:
-        pass
-    made, packs = [], []
+    made, packs, held, why, installed = [], [], [], "", 0
     done = os.path.join(inbox, ".installed")
     for z in items:
         # the installer refuses a source inside the mods folder: it opens a copy outside it
@@ -586,9 +610,14 @@ def install_inbox():
                 shutil.copytree(z, copy)
             else:
                 shutil.copy2(z, copy)
-            m, p, _ = install(copy)
+            m, p, q, w = install(copy, keep=False)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
+        if q:  # no unpacker (or none could open it): it stays in the inbox
+            held.append(q)
+            why = why or w
+            continue
+        installed += 1
         made += m
         packs += p
         os.makedirs(done, exist_ok=True)
@@ -598,8 +627,17 @@ def install_inbox():
         elif os.path.exists(target):
             os.remove(target)
         shutil.move(z, target)
-    message = ("Installed %d mod%s from %d item%s in the inbox" % (len(made), "" if len(made) == 1 else "s", len(items),
-               "" if len(items) == 1 else "s")) if items else "Nothing to install in the inbox"
+    parts = []
+    if installed:
+        parts.append("Installed %d mod%s from %d item%s in the inbox" % (len(made), "" if len(made) == 1 else "s", installed,
+                     "" if installed == 1 else "s"))
+    if held:
+        parts.append(("%s was not installed and stays in the inbox" % held[0]) if len(held) == 1
+                     else "%d archives were not installed and stay in the inbox" % len(held))
+        parts[-1] += ": " + why
+        if not installed:
+            tc.fail(parts[-1], "mod_failed")
+    message = ". ".join(parts) or "Nothing to install in the inbox"
     print("[mods] " + message)
     tc.event(result="ok", command="install-inbox", mods=made, queued=[], message=message, root=root)
 
@@ -737,6 +775,26 @@ def switch(names, on):
     tc.event(result="ok", command="enable" if on else "disable", name=name, message=message)
 
 
+def switch_script_access(name, on):
+    """allow / revoke: the same [allow] line the in-game manager writes (sa_mods.cpp setPermission): the folder name = cleo_globals;
+    revoke takes cleo_globals out (a line left empty is not written)."""
+    root, _ = find_mod(name)
+    state = read_state(root)
+    perm = "cleo_globals"
+    at = next((kv for kv in state["allow"] if kv[0].lower() == name.lower()), None)
+    parts = [t.strip() for t in (at[1] if at else "").split(",") if t.strip() and t.strip().lower() != perm]
+    if on:
+        parts.append(perm)
+    if at:
+        at[1] = ",".join(parts)
+    else:
+        state["allow"].append([name, ",".join(parts)])
+    write_state(root, state)
+    message = "%s: script access %s: applies at the next start" % (name, "allowed" if on else "revoked")
+    print("[mods] " + message)
+    tc.event(result="ok", command="allow" if on else "revoke", name=name, message=message)
+
+
 def remove(name):
     root, path = find_mod(name)
     # beside the mods folder (the default: <data>/mods-removed), so a scratch SA_MODS_DIR leaves the real data home alone
@@ -773,7 +831,7 @@ def main():
     sub.add_parser("disable-all", parents=[after])
     for verb in ("enable", "disable"):
         sub.add_parser(verb, parents=[after]).add_argument("name", nargs="+")
-    for verb in ("remove", "earlier", "later"):
+    for verb in ("remove", "earlier", "later", "allow", "revoke"):
         sub.add_parser(verb, parents=[after]).add_argument("name")
     import mod_profiles  # imports this module: loaded here, not at the top
     mod_profiles.add_parsers(sub, after)
@@ -797,6 +855,8 @@ def main():
         move(a.name, 1 if a.cmd == "later" else -1)
     elif a.cmd in ("enable", "disable"):
         switch(a.name, a.cmd == "enable")
+    elif a.cmd in ("allow", "revoke"):
+        switch_script_access(a.name, a.cmd == "allow")
     else:
         remove(a.name)
 

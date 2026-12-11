@@ -18,13 +18,7 @@ namespace gtasa::keymap
 {
     namespace
     {
-        // The key a setting really uses now: the PS2 layout (controls.keymap = 1) ignores the bindings and has its own keys.
-        int effectiveKey(const settings::Spec &s)
-        {
-            if (s.locked && s.locked() && s.lockedValueFn)
-                return s.lockedValueFn();
-            return settings::value(s.key);
-        }
+        int effectiveKey(const settings::Spec &s) { return bindingNow(s); }
         void chordKeysOf(const std::string &chord, std::vector<int> &out)
         {
             const std::string l = sa_util::lower(chord);
@@ -52,6 +46,20 @@ namespace gtasa::keymap
                     return c.key;
             return 0;
         }
+    }
+
+    // The key a setting really uses now: the PS2 layout (controls.keymap = 1) ignores the bindings and has its own keys.
+    int bindingNow(const settings::Spec &s)
+    {
+        if (s.locked && s.locked() && s.lockedValueFn)
+            return s.lockedValueFn();
+        return settings::value(s.key);
+    }
+
+    bool controlsPageOn()
+    {
+        static const bool on = pageOn() && sa_env::defaultOn("SA_CONTROLS_PAGE");
+        return on;
     }
 
     bool pageOn()
@@ -139,7 +147,7 @@ namespace gtasa::keymap
         ps2control::addCommand("keymap", [](const std::string &args, ps2control::Reply reply) {
             std::string verb, rest;
             sa_util::splitVerb(args, verb, rest);
-            if (verb == "open" || verb == "close" || verb == "state" || verb == "view" || verb == "select")
+            if (verb == "open" || verb == "close" || verb == "state" || verb == "view" || verb == "select" || verb == "bind")
                 return reply(view::command(verb, rest));
             const NameFn name = [](int k) { return keyLabel(k); };
             const Snapshot snap = currentOwners(true); // a test command: the answer has the current files
@@ -161,7 +169,7 @@ namespace gtasa::keymap
                 return reply("ok " + keyLine(k, name) + " | " + text);
             }
             if (!verb.empty() && verb != "list")
-                return reply("error usage: keymap [list | key <name> | open | close | state | view picture|list | select <name>]");
+                return reply("error usage: keymap [list | key <name> | open | close | state | view picture|list|actions|pad | select <name> | bind <setting> <key|none>]");
             std::string out = std::string("ok mode=") + toolModeName(in.mode) + " chord=" + in.chord + " keys=" + std::to_string(ks.size());
             for (const KeyInfo &k : ks)
                 out += " | " + keyLine(k, name);

@@ -2,7 +2,7 @@
 // load order) and CLEO (the script list: running / stopped, start / stop, reload), plus the entry registry (id, title, tab,
 // help, widget) every page entry is described by. Rows are the trainer panel's own row type (trainer::world::Row) so they
 // look and behave like every other page: the same focus, switches, touch rules and description panel.
-// The card page (modmgr::setOpen) stays behind the Mods tab's "Card view" row; both screens read the same detail model (sa_modmgr_detail.h).
+// The card page (modmgr::setOpen) stays behind the Mods tab's "Mod Bay (card view)" row; both screens read the same detail model (sa_modmgr_detail.h).
 #pragma once
 
 #include "game/sa_trainer_world.h"

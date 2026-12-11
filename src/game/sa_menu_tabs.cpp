@@ -279,6 +279,18 @@ namespace gtasa::menu
             }
             return s;
         }
+        // [sa] why the CLEO script `file` (leaf name) of this mod stopped, "" when it did not
+        std::string cleoStopReason(const std::string &folder, const std::string &file)
+        {
+            const std::string mod = sa_util::lower(folder) + "/", leaf = sa_util::lower(file);
+            for (const std::string &s : cleo::stoppedScripts())
+            {
+                const size_t colon = s.find(": ");
+                if (colon != std::string::npos && s.compare(0, mod.size(), mod) == 0 && sa_util::leafName(s.substr(0, colon)) == leaf)
+                    return s.substr(colon + 2);
+            }
+            return "";
+        }
         // the plain "what it does" text: the description panel of the row and of the page
         std::string doesText(const modmgr::Card &c, const detail::ModDetail &d)
         {
@@ -286,10 +298,15 @@ namespace gtasa::menu
             h += d.summary.empty() ? "Nothing in this mod can change the game here.\n" : "Changes: " + d.summary + ".\n";
             for (const detail::Group &g : d.groups)
                 h += "\n" + std::string(detail::kindLabel(g.kind)) + " (" + std::to_string(g.items.size()) + "): " + namesOf(g, 12) + "\n";
+            for (const detail::Group &g : d.groups)
+                if (g.kind == detail::Kind::Cleo)
+                    for (const detail::Item &it : g.items)
+                        if (const std::string why = cleoStopReason(c.folder, it.name); !why.empty())
+                            h += "\nSTOPPED: " + it.name + " does not run here: " + why + "\n";
             if (d.notUsed)
                 h += "\n" + std::to_string(d.notUsed) + " thing(s) are left out by the loader (the mod's switch row says why).\n";
             if (d.pcOnly)
-                h += std::to_string(d.pcOnly) + " PC plug-in file(s) are not used here; the rest works without them.\n";
+                h += std::to_string(d.pcOnly) + " PC code / CLEO data file(s) are not installed. PC plug-ins (.asi / .dll) are Windows code and cannot run on this PS2 version.\n";
             if (d.wins || d.loses)
                 h += "\nConflicts: wins " + std::to_string(d.wins) + ", loses " + std::to_string(d.loses) + " (the Conflicts row lists them).\n";
             bool data = false;
@@ -982,6 +999,10 @@ namespace gtasa::menu
                         r.marks.push_back({it.merged ? "MERGED" : it.wins ? "WINS" : "LOSES", it.merged ? 1 : it.wins ? 2 : 3});
                     r.stripe = it.state == detail::State::Applied ? 2 : it.state == detail::State::Loses ? 3 : it.state == detail::State::Off ? -1 : 4;
                     r.help = it.name + "\n" + detail::itemLineText(it) + "\nFiles: " + it.files + "\n" + detail::itemMoreText(it);
+                    if (it.kind == detail::Kind::PcPlugin) // never "unused" as if something failed to match
+                        r.value = it.what.rfind("Windows code", 0) == 0 ? "PC only" : "script data", r.stripe = -1;
+                    if (const std::string why = it.kind == detail::Kind::Cleo ? cleoStopReason(g_detailMod, it.name) : std::string(); !why.empty())
+                        r.value = "stopped", r.stripe = 4, r.help += "\nStopped: " + why;
                     rows.push_back(std::move(r));
                 }
             }
@@ -1098,6 +1119,10 @@ namespace gtasa::menu
             return;
         }
         // ---- home ----
+        rows.push_back(action("Mod Bay (card view)", [] {
+            closeMenu();
+            modmgr::setOpen(true);
+        }, "", "The full-page Mod Bay with a picture, status badge and details for each mod."));
         rows.push_back(info("How to install", "zip > mods folder > Install all",
                             "1. Get the mod as a .zip, .7z or .rar, or an unpacked folder.\n"
                             "2. Put it in the mods folder: " + modmgr::inboxPath() + "\n"
@@ -1105,7 +1130,7 @@ namespace gtasa::menu
                             "4. Restart if the game asks.\n"
                             "5. If the mod WANTS script access, " + ui::prompts::keyOrWord(ui::prompts::device(), "open the Mod Bay (" + ui::prompts::modsKeyName() + "), select it and press A", "open the Mod Bay from the Mods tab, select it and tap Allow script access",
                                                                                          "open the Mod Bay from the Mods tab, select it, press R3 and choose Allow script access") + ".\n\n"
-                            "PC plug-ins (.asi / .dll) are skipped."));
+                            "PC plug-ins (.asi / .dll) are Windows code: they cannot run on this PS2 version and are skipped."));
         size_t on = 0;
         for (const modmgr::Card &c : g_c.cards)
             on += c.enabled ? 1u : 0u;
@@ -1142,10 +1167,6 @@ namespace gtasa::menu
         rows.push_back(page("Load order", kModsOrder, "", "Move a mod up or down: the one loaded last wins a conflict."));
         if (modkeys::switchedOn()) // [sa] SA_MODKEYS
             rows.push_back(page("Mod keys", kModsKeys, modkeys::homeValue(), "The keys the enabled mods' scripts react to, and where one is also a key of the game."));
-        rows.push_back(action("Card view (pictures)", [] {
-            closeMenu();
-            modmgr::setOpen(true);
-        }, "", "The full-page Mod Bay with a picture, status badge and details for each mod."));
         rows.push_back(action("Find a mod...", [] { findModForm(); }, g_find, "Matches the name, folder, author, kinds and the things a mod changes."));
         if (!g_find.empty())
             rows.push_back(action("Clear the search", [] { g_find.clear(); }, "", "Show every mod again."));

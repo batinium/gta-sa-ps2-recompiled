@@ -166,7 +166,7 @@ files with `gta.dat` lines. Checked with Project Props (317 objects): drawn and 
 - Archives are read once at boot: `mods reload` does not add new models (restart).
 - Peds added through a `peds.ide` line (instead of a special character) are not tested.
 
-## Design of the full remap layer (not built)
+## Design of the full remap layer (historical: steps 1-3 built, step 5 shipped as Wide ids below)
 
 1. Allocate: every model id of a mod that is above 15079, or already used by a different disc model, gets a free slot
    from the 394 (list from `sa_free_ids`), recorded in `mods/.cache/ids.map` (mod, PC id, PS2 id) so it is stable
@@ -176,7 +176,7 @@ files with `gta.dat` lines. Checked with Project Props (317 objects): drawn and 
 3. Scripts get `game.modelId(pcId)` for ids they know from PC lists.
 4. Capacity is 394: small map mods and prop or vehicle packs fit, big map mods (thousands of objects) do not.
 5. The expansion alternative (move the model table and streaming table into larger guest memory and shift the dictionary,
-   collision, IPL and script bases in the ~60 functions that use 15080) is weeks of work and not started.
+   collision, IPL and script bases in the ~60 functions that use 15080) was weeks of work and is what the Wide ids stages below shipped (default W = 256, tables relocated by `tools/relocate_tables.py`).
 
 ## Wide ids (status)
 

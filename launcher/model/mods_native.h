@@ -26,7 +26,7 @@ namespace launcher::modsnative
     std::filesystem::path root(const std::filesystem::path &settingsIni, const std::filesystem::path &fallback);
 
     // One command with tools/mods.py's arguments: {"list"}, {"install", PATH..., ["--one"]}, {"install-inbox"}, {"enable-all"},
-    // {"disable-all"}, {"enable", NAME}, {"disable", NAME}, {"earlier", NAME}, {"later", NAME}, {"remove", NAME}, {"remove-inbox", NAME} (not in tools/mods.py: phones).
+    // {"disable-all"}, {"enable", NAME}, {"disable", NAME}, {"earlier", NAME}, {"later", NAME}, {"allow", NAME}, {"revoke", NAME}, {"remove", NAME}, {"remove-inbox", NAME} (not in tools/mods.py: phones).
     // Blocking: call it off the UI thread. Never throws.
     Outcome run(const std::filesystem::path &modsRoot, const std::vector<std::string> &args);
 }

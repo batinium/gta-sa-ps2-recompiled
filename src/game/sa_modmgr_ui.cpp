@@ -490,7 +490,7 @@ namespace gtasa::modmgr
                         fmt += " PS2";
                     out.push_back({pcOnlyFile(f) ? "PC ONLY" : statusTag(f.status), f.rel + (f.target.empty() ? "" : "  >  " + f.target), fmt + "  " + sizeText(f.bytes), statusColor(f), false});
                     if (pcOnlyFile(f))
-                        out.push_back({"", "PC code or PC CLEO data. Not used here. The rest of the mod works without it.", "", kDim, true});
+                        out.push_back({"", "PC code (cannot run on this PS2 version) or CLEO script data (not installed by the loader).", "", kDim, true});
                     else if (!f.detail.empty() && f.status != FS::Loaded)
                         out.push_back({"", f.detail, "", kDim, true});
                 }
@@ -600,7 +600,7 @@ namespace gtasa::modmgr
                     out.push_back({"", groups[i].first.substr(bar + 1), "", kDim, true});
                 }
                 if (pcOnlyCount)
-                    out.push_back({"INFO", std::to_string(pcOnlyCount) + " PC plug-in file(s) (.asi / .dll / .exe / PC CLEO data) skipped. The rest of the mod works without them.", "", kDim, false});
+                    out.push_back({"INFO", std::to_string(pcOnlyCount) + " PC code / CLEO data file(s) not installed. PC plug-ins (.asi / .dll / .exe) cannot run on this PS2 version.", "", kDim, false});
                 if (out.empty())
                     out.push_back({"", "no warnings", "", kDim, false});
             }

@@ -1,6 +1,7 @@
 // The Graphics block of the Settings sheet and Setup's optional DLSS row (Windows; model/graphics.h): the renderer and the
 // upscaler the game starts with (its own sa.ini keys, the same as its F2 rows), what DLSS needs here, and Get DLSS files,
 // which first says what is downloaded and whose licence it is under, and runs only when the player presses the button.
+#include <algorithm>
 #include "shell.h"
 
 #include "core/i18n.h"
@@ -194,10 +195,27 @@ namespace screens
             y += px(theme::tap(38) + 10);
             para(r, y, tr("Best at 60 FPS or more. 3x and 4x need an RTX 50 card."),
                  theme::kFaint);
+            para(r, y, tr("V-sync is off while frame generation runs (Vulkan has no V-sync with it). Use a G-Sync or FreeSync display. "
+                          "Turning it on needs a game restart."),
+                 theme::kFaint);
             if (!fgFiles)
                 para(r, y, trf("Only {0} of {1} frame generation files are there. Download the DLSS files again.",
                                {std::to_string(p.fgDllsPresent), std::to_string(gfx::kFrameGenDllCount)}),
                      theme::kAmber);
+            // [sa] NVIDIA Reflex: its own setting, with or without frame generation (the game's default is On)
+            fieldLabel(r, y, tr("NVIDIA Reflex"));
+            const int reflexNow = p.choices.reflex < 0 ? 1 : std::clamp(p.choices.reflex, 0, 2);
+            int reflexPick = reflexNow;
+            if (ui::segmented("#gfx-reflex", {r.x, y, std::min(r.w, px(420)), px(theme::tap(38))},
+                              {tr("Off"), tr("On"), tr("On + Boost")}, reflexPick, !locked && fgFiles))
+            {
+                gfx::Choices c = p.choices;
+                c.reflex = reflexPick;
+                saveChoices(app, c);
+            }
+            y += px(theme::tap(38) + 10);
+            para(r, y, tr("Less delay from input to picture on an NVIDIA RTX card. Frame generation turns it on by itself. Needs a game restart."),
+                 theme::kFaint);
         }
         if (locked)
             para(r, y, tr("The game is running. Change these after you quit it."), theme::kFaint);

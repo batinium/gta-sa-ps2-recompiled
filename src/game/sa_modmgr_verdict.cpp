@@ -179,7 +179,10 @@ namespace gtasa::modmgr
                 if (pcPlugin(f))
                 {
                     ++pcOnly;
-                    col.add(WhyGroup::NotSupported, true, "PC plug-ins (.asi / .dll / .exe, PC CLEO data) are native PC code and never run here", leaf);
+                    if (f.ext == ".asi" || f.ext == ".dll" || f.ext == ".exe" || f.ext == ".cleo")
+                        col.add(WhyGroup::NotSupported, true, "PC plug-ins (.asi / .dll / .exe) are native PC code (Windows): they cannot run on this PS2 version", leaf);
+                    else
+                        col.add(WhyGroup::Note, true, "CLEO script data files: not installed by the loader, a CLEO script reads them itself if it runs", leaf);
                     continue;
                 }
                 ++unsupportedHard, ++v.leftOut;
@@ -393,7 +396,7 @@ namespace gtasa::modmgr
         {
             v.kind = VerdictKind::Works;
             v.chip = "WORKS";
-            v.headline = "All " + std::to_string(v.applied) + " recognised files are applied" + (pcOnly ? ". Its PC plug-ins are skipped." : ".");
+            v.headline = "All " + std::to_string(v.applied) + " recognised files are applied" + (pcOnly ? ". Its PC-only / CLEO data files are not installed." : ".");
         }
         return v;
     }

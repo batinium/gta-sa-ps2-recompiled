@@ -220,6 +220,36 @@ int main()
         CHECK(reach.size() == L.size());
     }
 
+    // the Controls page's views: Tab / Square step through the ones on offer, the picture is skipped when it does not fit, the
+    // rebinding views when the off switch is set
+    {
+        CHECK(stepView(View::Picture, 1, true, true) == View::List);
+        CHECK(stepView(View::List, 1, true, true) == View::Actions);
+        CHECK(stepView(View::Actions, 1, true, true) == View::Pad);
+        CHECK(stepView(View::Pad, 1, true, true) == View::Picture); // wraps
+        CHECK(stepView(View::Picture, -1, true, true) == View::Pad);
+        CHECK(stepView(View::Pad, 1, false, true) == View::List); // no picture on a phone upright
+        CHECK(stepView(View::List, -1, false, true) == View::Pad);
+        CHECK(stepView(View::Picture, 1, false, true) == View::Picture || stepView(View::Picture, 1, false, true) == View::List); // not offered: a valid one
+        CHECK(stepView(View::Picture, 1, true, false) == View::List);
+        CHECK(stepView(View::List, 1, true, false) == View::Picture); // the map alone: the old two-way switch
+        CHECK(stepView(View::Actions, 1, true, false) == View::Picture);
+        CHECK(effectiveView(View::Picture, false, true) == View::List);
+        CHECK(effectiveView(View::Actions, false, true) == View::Actions); // a list view needs no picture
+        CHECK(effectiveView(View::Pad, true, false) == View::Picture);
+        CHECK(effectiveView(View::Pad, false, false) == View::List);
+        View v = View::Picture;
+        CHECK(viewFromName("actions", v) && v == View::Actions);
+        CHECK(viewFromName("pad", v) && v == View::Pad);
+        CHECK(!viewFromName("keys", v) && v == View::Pad);
+        for (View w : {View::Picture, View::List, View::Actions, View::Pad})
+        {
+            View back = View::Pad;
+            CHECK(viewFromName(viewName(w), back) && back == w);
+        }
+        CHECK(stepIndex(0, -1, 18) == 17 && stepIndex(17, 1, 18) == 0 && stepIndex(5, 1, 18) == 6 && stepIndex(0, 1, 0) == 0);
+    }
+
     std::printf(g_fail ? "keymap-check: %d FAILED\n" : "keymap-check: all passed\n", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -13,6 +13,15 @@ namespace gtasa::upscale
     // Reflex's limit for the real frames from the frame cap (call when display.frame_cap changes); display.frame_interp turned
     // on (frame generation goes off); the FPS counter's numbers while it runs (false: not running).
     int frameGenMultiplier();
+    // [sa] The base frame rate guard holds frame generation off now (display.framegen_min_fps; the setting stays), and the display's
+    // refresh rate the output limiter / the counter use
+    bool frameGenHeldOff();
+    // Vulkan frame generation is switched on: V-sync is ignored (the swapchain presents immediate); the V-sync row says so
+    // (SA_FG_VSYNC_UI=0: the old silent row)
+    bool frameGenForcesVsyncOff();
+    double displayHzUsed();
+    // The output limiter's interval for the real frames now (microseconds, 0: none) and the `upscale` reply's policy summary
+    unsigned frameGenOutputLimitUs();
     void applyFrameLimit();
     void frameInterpChanged(bool on);
     void frameGenWatch(); // [sa] M1: turns frame generation off, with a message, when the device says the GPU cannot afford it

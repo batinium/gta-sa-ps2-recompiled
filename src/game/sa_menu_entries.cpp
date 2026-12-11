@@ -92,7 +92,7 @@ namespace gtasa::menu
             {"mods.conflicts", "mods", "Conflicts", "Files that more than one enabled mod changes, and who wins.", P, nullptr},
             {"mods.order", "mods", "Load order", "Move a mod earlier or later: the last one loaded wins a conflict.", P, nullptr},
             {"mods.keys", "mods", "Mod keys", "The keys the enabled mods' scripts react to; red where one is also a key of the game.", P, nullptr}, // [sa] SA_MODKEYS
-            {"mods.cards", "mods", "Card view (pictures)", "The full-page Mod Bay with pictures and details.", A, nullptr},
+            {"mods.cards", "mods", "Mod Bay (card view)", "The full-page Mod Bay with pictures and details.", A, nullptr},
             // ---- CLEO ----
             {"cleo.count", "cleo", "Scripts", "", I, nullptr},
             {"cleo.reload", "cleo", "Reload all scripts", "Stops every script and starts the mods' scripts again from their files.", A, nullptr},
@@ -112,6 +112,7 @@ namespace gtasa::menu
             {"tools.keymap", "tools", "Keyboard map", "A picture of the keyboard: every key tinted by its owner, and which are free.", A, nullptr},
             // ---- Settings ----
             {"set.f2", "settings", "All settings (F2)", "The full settings menu: graphics, controls, sound, mods, expert options.", A, nullptr},
+            {"set.controls", "settings", "Controls (keys, mouse, pad)", "Rebind keys, mouse buttons and the pad's buttons on one page: the keyboard picture, the action list and the pad's button remap. The same settings as F2 > Controls.", A, nullptr},
             {"set.toasts", "settings", "Toast messages", "The little messages at the screen's edge that say what an action did. Off hides them.", T, nullptr},
             {"set.beep", "settings", "Trainer beep", "Plays the game's menu sound with each message. The same setting as F2 > Sound.", T, nullptr},
             {"set.opacity", "settings", "Panel opacity", "How see-through the menu panels are.", V, nullptr},

@@ -1,5 +1,6 @@
 // Plain C++ check of the menu sizes, widths and placement (src/ui/menu_fit.*, docs/UX_MENUS.md): desktop, phone upright and
 // sideways, a tablet, a notched phone. No Dear ImGui, no game, no settings (the switches are the game side).
+#include <cmath>
 #include "ui/menu_fit.h"
 
 static int g_fail = 0;

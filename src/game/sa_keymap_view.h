@@ -17,6 +17,8 @@ namespace gtasa::keymap::view
     bool pageIsOpen();
     void showPage(bool fromSettingsMenu);
     void closePage();
+    // [sa] CONTROLS PAGE: opened from the F5 menu's Settings or Tools tab; closing opens that tab again.
+    void openFromTrainer(const std::string &tab);
     // The control channel: open, close, state, view picture|list, select <key>. Any thread.
     std::string command(const std::string &verb, const std::string &rest);
 }

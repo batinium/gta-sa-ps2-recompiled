@@ -6,7 +6,7 @@
 // tests): it reads the live registries - the controls.k_* bindings and the port's key settings (settings/settings.h), the Tool keys
 // mode (controls.tool_keys, controls.tool_chord) and the Mod keys scan (sa_modkeys.h). The page (sa_keymap_view.*) and the control
 // command read the same list. SA_KEYMAP_PAGE=0: no page, no command (the Mods tab's "The game's own keys" list stays).
-// Control command: `keymap [list | key <name> | open | close | state | view picture|list | select <name>]`.
+// Control command: `keymap [list | key <name> | open | close | state | view picture|list|actions|pad | select <name|setting> | bind <setting> <key|none>]`.
 #pragma once
 
 #include "game/sa_keymap_core.h"
@@ -14,9 +14,18 @@
 #include <string>
 #include <vector>
 
+namespace settings
+{
+    struct Spec;
+}
+
 namespace gtasa::keymap
 {
     bool pageOn(); // SA_KEYMAP_PAGE (default on)
+    // [sa] CONTROLS PAGE: the page can rebind keys and the pad (F5 > Settings > Controls); SA_CONTROLS_PAGE=0 keeps it read only (the map only)
+    bool controlsPageOn();
+    // The key a Key setting really uses now (the PS2 layout ignores the bindings and has its own keys); 0 unbound.
+    int bindingNow(const settings::Spec &s);
     // What the registries say now (main or control thread). scanNow: wait for the Mod keys file scan (a test command).
     Inputs gatherInputs(bool scanNow = false);
     // THE one function: the owner of every key that has one, from the live registries (and the inputs it was made from).

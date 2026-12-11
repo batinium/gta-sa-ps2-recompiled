@@ -18,6 +18,7 @@ Everything here is **off by default**. With the defaults the picture is drawn ex
 | Upscaler sharpness | `display.upscale_sharpness` | `SA_UPSCALE_SHARP=0..100` | default 80 %; the RCAS pass after either upscaler, 0 = none |
 | Render resolution | `display.render_pct` | `SA_RENDER_PCT=50..100` | default 100 %; only with Render scale "Match window" (greyed otherwise) |
 | Frame generation (F2 Display > Frame rate) | `display.framegen` | `SA_FRAMEGEN=0\|2\|3\|4` | default 0 Off; 2 = MetalFX 2x (macOS 26+, Metal) or DLSS 2x, 3 / 4 = DLSS 3x / 4x (Windows + Vulkan + `SA_STREAMLINE`); with any upscaler; see "MetalFX Frame Generation" and "DLSS Frame Generation" |
+| NVIDIA Reflex / Low latency / Auto off below N real fps | `display.reflex`, `display.low_latency`, `display.framegen_min_fps` | `SA_REFLEX`, `SA_LOWLATENCY`, `SA_FG_MIN_FPS` | see "Frame generation, the way shipping games do it" |
 
 The console command `upscale` reports what runs: `kind` (asked for), `running` (what ran last frame in the window),
 `in` / `out` sizes, `scale`, `stage_ms` (GPU time of the first stage, with `upscale time 1`) and `render_pct`. It also sets
@@ -352,11 +353,39 @@ Streamline is not loaded, the `upscale` reply's `fg_why` says "restart needed".
 * **Input latency**: the generated frames add no input; the game reacts at the real rate and DLSS-G holds the newest real frame
   back to interpolate towards it, so the delay grows by about one real frame (Reflex low latency takes part of that back).
   Not measured here (no PC latency tool was run).
+* **Frame cap = real frames** (`SA_FG_CAP_REAL=0` = the old reading): with frame generation a numeric frame cap now limits the game's own frames (Reflex `frameLimitUs` = 1 / cap; 60 with 2x / 3x / 4x = 60 real, 120 / 180 / 240 shown). Before 2026-12-09 it counted the shown frames and gave 30 / 20 / 15 real. Match display is still the shown rate (refresh x 0.97 split over the multiplier); Unlimited: no limit. Arithmetic: `rhi::fgpace::realLimitUs`, checked by `python tools/framegen_pace_check.py`. The F2 fps counter: Simple = shown, Detailed = "N fps (DLSS FG 2x, M real)".
+* **Low-refresh displays** (`SA_FG_LOWHZ_HINT=0` silences the hint): the screen shows at most its refresh rate, so frame generation 2x on a 60 Hz display settles at about 30 real frames (a 2026-12-09 capture: a present every 33.3 ms, the game timing step 1.67, vsync off) and the game feels half as fast and laggy. When the display mode reads under 100 Hz the game says so once (log `[upscale]` + trainer notice); DLSS Super Resolution alone has no such limit.
 * **Frame pacing** needs FrameView / PresentMon (the guide's 13.1); neither is installed here, so no pacing number is given.
 * **State (2026-11-30, RTX 5090 Laptop, driver 621.40)**: loads, tags, presents through the interposer with status 0 and no
   error in a visible 1800x1130 window, but DLSS-G generates frames **only while the game window has keyboard focus**
   (Streamline: "DLSS-G disabled: window not focused"); the test runs could not get focus (the user away, the panel off), so
   generated frames are **unverified**: shown fps == real fps there.
+
+### Frame generation, the way shipping games do it (2026-12-09)
+
+The policy is pure arithmetic in `src/rhi/framegen_pace.h` (`rhi::fgpace`, tested by `tools/framegen_pace_check.py`); the game and
+the backends only apply it. Every part has an off-switch.
+
+| Part | Setting (F2 Display) | Switch | What it does |
+|---|---|---|---|
+| NVIDIA Reflex | Frame rate > "NVIDIA Reflex" Off / On / On + Boost (`display.reflex`, default On) | `SA_REFLEX=0\|1\|2`, `SA_REFLEX_THREADS=0` (all markers on the present thread, as before) | Own setting, independent of frame generation, loaded with DLSS SR; frame generation forces it on. Streamline is loaded at start on an NVIDIA GPU with the Vulkan renderer when Reflex is not Off. Markers: `slReflexSleep` + simulation start at the start of the game-thread frame before the pad is read (`sa_timing.cpp timerUpdate`), input sample where the pad / keyboard is read (`sa_controls.cpp`), simulation end on the game thread, render submit start / end on the render thread, present start / end on the present thread, one frame token per real frame (a token FIFO in `streamline_vk.cpp`) |
+| Low latency | Frame rate > "Low latency" (`display.low_latency`, default On on Windows) | `SA_LOWLATENCY=0`, `SA_LOWLAT_FRAMES=0` | 1 frame in flight and the fewest swapchain images (`fgpace::queuePlan`); the swapchain is rebuilt at the toggle. The GS queue depth stays 1: depth 0 would stall the EE thread on the render thread |
+| Frame cap = real frames | Game frame rate | `SA_FG_CAP_REAL=0` | The cap counts the game's own frames on every backend (DLSS, MetalFX, Lossless Scaling) |
+| Output limiter | none | `SA_FG_OUTPUT_LIMIT=0`, `SA_VRR=0\|1` | With frame generation on, shown frames are capped at the display refresh, 3 fps under it on a VRR display (Reflex `frameLimitUs` = 1 / (hz - 3) / multiplier). A fixed refresh with tearing allowed is left alone. VRR is not queried: it is assumed when `SA_VRR=1`, or when the V-sync row is "Off, allow tearing (VRR)". A refresh under 100 Hz is not trusted (Windows' Dynamic Refresh Rate reads 60 on a 240 Hz panel) and sets no output limit |
+| Base frame rate guard | Frame generation > "Auto off below N real fps" (`display.framegen_min_fps`, default 30; Off, 20 to 60, or warn only (30)) | `SA_FG_BASE_GUARD=0`, `SA_FG_MIN_FPS=<n>` | Real fps below N for 2 s pauses frame generation (menu says so, the counter says "FG paused"); it returns after the real rate holds at max(1.25 N, N + 5) for 3 s. Warn only logs and shows the message without pausing. Paused is not off: the multiplier and the V-sync choice are untouched, no swapchain rebuild. Frame generation is always off in loading screens, movies and cutscene videos, and while the window is unfocused |
+| V-sync row | Frame rate > "V-sync" | `SA_FG_VSYNC_UI=0` | While frame generation runs on Vulkan the row reads "Off (frame generation)" (or "Off, allow tearing (VRR)") and its help says why; the saved choice returns when frame generation is off |
+| Runtime enable | Frame generation | `SA_FG_PRELOAD=1` (default off) | Frame generation is loaded at start when the setting is on or an RTX is present with `SA_FG_PRELOAD=1` (DLSS-G loaded, mode off, V-sync forced only while it runs); then it switches without a restart. Otherwise the first enable after start says "restart needed" |
+
+**FPS counter.** Simple = the rate the screen shows. Detailed = "N fps (DLSS FG 2x, M real, 240 Hz)": shown, real, and the display Hz the
+limits use. F9 `state.txt` (command `upscale`) has `fg_real_fps`, `fg_shown_fps`, `display_hz`, `vrr`, `fg_held`, `fg_output_limit_us`,
+`reflex_mode`, `reflex_loaded`, `marker_frames`, `vsync_forced_off`, `low_latency`, `fg_guard_why`.
+
+**Per platform.** DLSS (Windows, Vulkan): everything above. MetalFX (macOS / iOS): the cap counts real frames (confirmed in
+`applyFrameLimit`); the guard pauses it through `setFrameGenMultiplier(0)`; no Reflex, no V-sync change (Metal presents with V-sync).
+Lossless Scaling (Android, `sa_lsfg`): the cap counts real frames; the guard switches it off through `apply()`; no Reflex.
+
+**Not run here:** nothing was linked or started; the Reflex-only swapchain through the interposer, the token FIFO, the runtime preload
+and the low-latency swapchain rebuild are compile-checked only.
 
 ### FSR 3, XeSS: plan (not built)
 

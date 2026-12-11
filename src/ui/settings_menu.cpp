@@ -481,6 +481,9 @@ namespace ui
             {
             case settings::Type::Toggle: return v ? "On" : "Off";
             case settings::Type::Choice:
+                if (s.displayValue) // [sa] V-sync: "Off (frame generation)"
+                    if (const std::string t = s.displayValue(v); !t.empty())
+                        return t;
                 return shortChoice(choiceLabel(s, v));
             case settings::Type::Integer:
             {
@@ -498,7 +501,12 @@ namespace ui
         std::string valueFull(const settings::Spec &s, int v)
         {
             if (s.type == settings::Type::Choice)
+            {
+                if (s.displayValue)
+                    if (const std::string t = s.displayValue(v); !t.empty())
+                        return t;
                 return choiceLabel(s, v);
+            }
             return valueText(s, v);
         }
 
@@ -987,6 +995,28 @@ namespace ui
     }
 
     bool settingsMenuOpen() { return g_open; }
+
+    // [sa] CONTROLS PAGE: the one rebinding rule (F2's capture and the F5 Controls page, src/game/sa_keymap_view.cpp, both end here).
+    std::string rebindSetting(const std::string &settingKey, int key)
+    {
+        const settings::Spec *s = findSpec(settingKey);
+        if (!s || s->type != settings::Type::Key)
+            return "not a key setting: " + settingKey;
+        if (lockedByEnv(*s) || lockedBySetting(*s))
+            return settings::layout::labelOf(*s) + ": not available now";
+        int bound = 0;
+        if (key != 0)
+        {
+            bound = s->optional ? bindingKey(key) : (bindable(key) ? key : 0);
+            if (bound == 0)
+                return std::string(keyName(key)) + " cannot be used for " + settings::layout::labelOf(*s) + ".";
+        }
+        else if (!s->optional)
+            return settings::layout::labelOf(*s) + " cannot be cleared.";
+        if (!bindKey(*s, bound))
+            return g_refusal;
+        return "";
+    }
 
     void openSettingsMenu(const std::string &pageArg)
     {

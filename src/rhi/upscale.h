@@ -114,6 +114,17 @@ namespace rhi
         bool haveCamera = false; // [sa] P3 (DLSS-G): near / far / fovY are the camera's (else nominal values)
     };
 
+    // [sa] A latency marker of the game's own threads (Device::latencyMark): the NVIDIA Reflex / PCL integration. The game thread calls
+    // FrameStart (Reflex sleep, simulation start; before the input is sampled), InputSample (where the pad / keyboard / mouse is read)
+    // and FrameEnd (simulation end); the device's own thread emits render submit and present markers.
+    enum class LatencyMark : uint8_t
+    {
+        FrameStart,
+        InputSample,
+        InputSampleController,
+        FrameEnd,
+    };
+
     // [sa] P3: DLSS Frame Generation's state for the FPS counter and the `upscale` reply (rhi::Device::frameGenStatus)
     struct FrameGenStatus
     {
@@ -130,6 +141,10 @@ namespace rhi
         bool unaffordable = false; // [sa] M1: the GPU could not keep the real frames up with it (the device stopped generating; the caller turns the setting off)
         bool outputBgra = false;  // [sa] the generated picture of a window is BGRA (frameGenOutput: `upscale fgshot` swaps red and blue)
         const char *name = "DLSS"; // [sa] M1: the generator's name for the FPS counter ("DLSS", "MetalFX")
+        bool vsyncForcedOff = false; // [sa] the swapchain presents immediate because frame generation runs (Vulkan has no V-sync with it)
+        bool reflexLoaded = false;   // [sa] Reflex (and PCL) loaded and supported on this GPU, with or without frame generation
+        int reflexMode = 0;          // [sa] the Reflex mode in use (0 Off, 1 On, 2 On + Boost; frame generation forces at least 1)
+        uint64_t markerFrames = 0;   // [sa] frames whose latency markers came from the game's own threads (not the present thread)
     };
 
     // [sa] A backend's frame generator for one input (depth / motion) and output (colour) size (Device::createFrameGenerator).

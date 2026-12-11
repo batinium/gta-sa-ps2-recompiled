@@ -35,6 +35,8 @@ namespace gtasa::cleo
     void requestReload();
     void requestStopAll();
     std::vector<std::string> runningScripts();
+    // [sa] "mod/file: reason" (mod / file lower case) of every script stopped by an error, for the Mods tab. Any thread.
+    std::vector<std::string> stoppedScripts();
     bool menuEnabled(); // the trainer menu's CLEO tab is on (SA_CLEO_MENU is not 0)
 
 }

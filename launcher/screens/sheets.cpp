@@ -566,12 +566,12 @@ namespace screens
 
             // ---- import and export (model/saves_native.h): a PS2 save, a save folder, a zip, a PS2 memory card image ----
             eyebrowRow(r, y, tr("IMPORT AND EXPORT"));
-            para(r, y, tr("Import a PS2 or emulator save: a save file, folder, .zip or memory card image. Your saves are backed up first and never overwritten."));
+            para(r, y, tr("Import a PS2 or PC save: a save file, .psu or .max file, .zip or memory card image, or a save folder. Your saves are backed up first and never overwritten."));
             const bool free = !app.busy() && !app.gameRunning;
-            if (action(r, y, tr("Import a save file"), ButtonStyle::Primary, theme::icon::kDownload, free))
+            if (action(r, y, tr("Import a PS2 or PC save"), ButtonStyle::Primary, theme::icon::kDownload, free))
                 savesDialog([&app] {
                     std::filesystem::path picked;
-                    const std::string title = tr("Choose a save, a zip or a memory card image"), all = tr("All files");
+                    const std::string title = tr("Choose a save, a .psu file, a zip or a memory card image"), all = tr("All files");
                     if (savesPickInTest(picked) || platform::openFileDialog(picked, title.c_str(), {{all.c_str(), "*"}}))
                         app.startSavesImport(picked);
                 });
@@ -593,6 +593,19 @@ namespace screens
                             app.startSavesExport(picked);
                     });
             }
+            if (action(r, y, tr("Export as a memory card image (.ps2)"), ButtonStyle::Ghost, theme::icon::kSave, free && app.saves.size() > 0))
+            {
+                if (launcher::share::isSheet())
+                    app.startSavesExportCard();
+                else
+                    savesDialog([&app] {
+                        std::filesystem::path picked;
+                        if (savesPickInTest(picked) || platform::openFolderDialog(picked, tr("Export the saves to").c_str(), launcher::knownFolder(launcher::Folder::Documents)))
+                            app.startSavesExportCard(picked);
+                    });
+            }
+            if (app.saves.size() > 0)
+                para(r, y, tr("To export one save as a zip or a .psu file, use Export on its row below."), theme::kFaint);
             if (app.busy() && app.task->kind.rfind("saves_", 0) == 0)
             {
                 busyLine(r, y, app.task->title);
@@ -614,13 +627,48 @@ namespace screens
                 const Rect item{r.x - px(10), y, r.w + px(20), px(50)};
                 ui::pushId(1000 + int(i));
                 rect(item, theme::ink(ui::mouseOver(item) ? 0.035f : 0.0f), px(10));
+                const std::string saveName = sv["name"].str();
+                const bool isSaveFile = saveName.size() > 2 && saveName.compare(saveName.size() - 2, 2, ".b") == 0; // the gallery etc. have no export
+                const std::string exportLabel = tr("Export");
+                const float ew = isSaveFile ? ui::buttonWidth(exportLabel, theme::icon::kSave) : 0.0f;
                 drawIcon(kFontIcons, px(15), item.x + px(26), item.cy(), theme::kTeal, theme::icon::kSave);
-                ui::label(kFontSemibold, px(theme::bodyText()), {item.x + px(48), item.y + px(5), item.w - px(60), px(22)}, theme::kText,
-                          sv["name"].str());
-                ui::label(kFontBody, px(theme::smallText()), {item.x + px(48), item.y + px(26), item.w - px(60), px(20)}, theme::kFaint,
+                const float textW = item.w - px(60) - (ew > 0 ? ew + px(8) : 0.0f);
+                ui::label(kFontSemibold, px(theme::bodyText()), {item.x + px(48), item.y + px(5), textW, px(22)}, theme::kText, saveName);
+                ui::label(kFontBody, px(theme::smallText()), {item.x + px(48), item.y + px(26), textW, px(20)}, theme::kFaint,
                           launcher::report::whenText(sv["time"].num()) + "  \xC2\xB7  " + core::sizeText(sv["size"].num()) + "  \xC2\xB7  " + sv["folder"].str());
+                const bool opened = isSaveFile && shell.exportSave == saveName;
+                if (isSaveFile && ui::button(exportLabel, {item.right() - ew - px(10), item.cy() - px(theme::tap(36)) / 2, ew, px(theme::tap(36))},
+                                             opened ? ButtonStyle::Secondary : ButtonStyle::Ghost, theme::icon::kSave, free))
+                    shell.exportSave = opened ? std::string() : saveName;
                 ui::popId();
                 y += item.h + px(4);
+                if (opened) // the formats of one save: a folder zip (any platform imports it), a .psu (PS2 tools, other emulators)
+                {
+                    const struct
+                    {
+                        const char *format;
+                        std::string label;
+                    } formats[] = {{"zip", tr("As a zip (the save folder)")}, {"psu", tr("As a .psu file")}};
+                    for (const auto &f : formats)
+                    {
+                        ui::pushId(2000 + int(i) * 4 + (f.format[0] == 'z' ? 0 : 1));
+                        if (action({r.x + px(24), 0, r.w - px(24), 0}, y, f.label, ButtonStyle::Ghost, theme::icon::kSave, free))
+                        {
+                            const std::string fmt = f.format;
+                            shell.exportSave.clear();
+                            if (launcher::share::isSheet())
+                                app.startSavesExportOne(saveName, fmt);
+                            else
+                                savesDialog([&app, saveName, fmt] {
+                                    std::filesystem::path picked;
+                                    if (savesPickInTest(picked) || platform::openFolderDialog(picked, tr("Export the save to").c_str(),
+                                                                                              launcher::knownFolder(launcher::Folder::Documents)))
+                                        app.startSavesExportOne(saveName, fmt, picked);
+                                });
+                        }
+                        ui::popId();
+                    }
+                }
             }
             y += px(4);
             divider(r, y);

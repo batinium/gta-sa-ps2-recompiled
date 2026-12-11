@@ -1142,10 +1142,8 @@ That isn't a GXT text file.	Das ist keine GXT-Textdatei.
 Your disc has it: never replaced	Deine Disc hat sie: wird nie ersetzt
 Your disc has this language itself: it is never replaced.	Deine Disc hat diese Sprache selbst: sie wird nie ersetzt.
 IMPORT AND EXPORT	IMPORT UND EXPORT
-Import a save file	Spielstand-Datei importieren
 Import a save folder	Spielstand-Ordner importieren
 Export my saves (zip)	Meine Spielstände exportieren (zip)
-Choose a save, a zip or a memory card image	Spielstand, zip oder Memory-Card-Abbild wählen
 Choose the save folder (or the memory card folder)	Spielstand-Ordner (oder Memory-Card-Ordner) wählen
 Export the saves to	Spielstände exportieren nach
 Importing a save	Spielstand wird importiert
@@ -1337,7 +1335,6 @@ Shows extra frames between game frames. Lower detail costs less GPU.	Zeigt Zwisc
 Downloads failing? Manual setup lists every file you need.	Downloads schlagen fehl? Die manuelle Einrichtung listet jede Datei.
 A profile is a copy of your settings that you can share. It holds no saves or personal details.	Ein Profil ist eine teilbare Kopie deiner Einstellungen, ohne Spielstände oder persönliche Daten.
 Player, vehicles, teleport, mods and more (also Insert)	Spieler, Fahrzeuge, Teleport, Mods und mehr (auch Einfg)
-Import a PS2 or emulator save: a save file, folder, .zip or memory card image. Your saves are backed up first and never overwritten.	Importiere PS2- oder Emulator-Spielstände: Datei, Ordner, .zip oder Karten-Image. Erst wird gesichert, nie überschrieben.
 Copies the disc ({0}) into the data folder ({1} free). The original stays.	Kopiert die Disc ({0}) in den Datenordner ({1} frei). Das Original bleibt.
 Copies {0} of your data to {1} ({2} free). Nothing is deleted.	Kopiert {0} deiner Daten nach {1} ({2} frei). Nichts wird gelöscht.
 The newest 20 logs are kept. Send one when something fails.	Die letzten 20 Logs bleiben. Schick eins, wenn etwas scheitert.
@@ -1523,3 +1520,23 @@ waiting	wartet
 {0} not installed	{0} nicht installiert
 This may not unpack here	Entpacken klappt hier vielleicht nicht
 {0} is waiting. Phones and tablets can't unpack every .rar or .7z file. The game tries when you press Play.	{0} wartet. Handys und Tablets können nicht jede .rar- oder .7z-Datei entpacken. Das Spiel versucht es, wenn du auf Spielen drückst.
+Exporting a save	Spielstand wird exportiert
+Exporting your saves as a memory card image	Spielstände werden als Memory-Card-Abbild exportiert
+Import a PS2 or PC save: a save file, .psu or .max file, .zip or memory card image, or a save folder. Your saves are backed up first and never overwritten.	Importiere einen PS2- oder PC-Spielstand: eine Spielstand-Datei, .psu- oder .max-Datei, .zip oder ein Memory-Card-Abbild, oder einen Spielstand-Ordner. Deine Spielstände werden vorher gesichert und nie überschrieben.
+Import a PS2 or PC save	PS2- oder PC-Spielstand importieren
+Choose a save, a .psu file, a zip or a memory card image	Wähle einen Spielstand, eine .psu-Datei, ein Zip oder ein Memory-Card-Abbild
+Export as a memory card image (.ps2)	Als Memory-Card-Abbild exportieren (.ps2)
+To export one save as a zip or a .psu file, use Export on its row below.	Um einen Spielstand als Zip oder .psu-Datei zu exportieren, nutze unten in seiner Zeile Exportieren.
+Export	Exportieren
+As a zip (the save folder)	Als Zip (der Spielstand-Ordner)
+As a .psu file	Als .psu-Datei
+Export the save to	Spielstand exportieren nach
+Allow script access	Skriptzugriff erlauben
+Revoke script access	Skriptzugriff entziehen
+Allowing script access for {0}	Skriptzugriff für {0} wird erlaubt
+Revoking script access for {0}	Skriptzugriff für {0} wird entzogen
+The same as pressing A on the mod in the game's mod manager. Applies at the next start.	Dasselbe wie A auf dem Mod im Mod-Manager des Spiels. Gilt ab dem nächsten Start.
+V-sync is off while frame generation runs (Vulkan has no V-sync with it). Use a G-Sync or FreeSync display. Turning it on needs a game restart.	V-Sync ist aus, solange die Bildgenerierung läuft (Vulkan hat damit kein V-Sync). Nutze ein G-Sync- oder FreeSync-Display. Das Einschalten braucht einen Neustart des Spiels.
+NVIDIA Reflex	NVIDIA Reflex
+On + Boost	An + Boost
+Less delay from input to picture on an NVIDIA RTX card. Frame generation turns it on by itself. Needs a game restart.	Weniger Verzögerung von der Eingabe bis zum Bild auf einer NVIDIA-RTX-Karte. Die Bildgenerierung schaltet es selbst ein. Braucht einen Neustart des Spiels.

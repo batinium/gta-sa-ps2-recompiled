@@ -49,13 +49,14 @@ def compiler():
     return headless.compiler() or sys.exit("mods_parity_check: no C++ compiler (set CXX)")
 
 
-def build(out_dir):
+def build(out_dir, phone=False):
+    """phone: the same code with SA_MODEXT_RUNS=0, as on Android / iOS (no unpacker is run: a .7z / .rar waits for the game)"""
     os.makedirs(out_dir, exist_ok=True)
-    exe = os.path.join(out_dir, "mods_native_cli")
-    paths = [os.path.join(ROOT, s) for s in SOURCES + ["launcher/model/mods_native.h", "src/game/sa_mod_install.h"]]
+    exe = os.path.join(out_dir, "mods_native_cli" + ("_phone" if phone else ""))
+    paths = [os.path.join(ROOT, s) for s in SOURCES + ["launcher/model/mods_native.h", "src/game/sa_mod_install.h", "src/game/sa_mod_external.h"]]
     if os.path.exists(exe) and os.path.getmtime(exe) >= max(os.path.getmtime(p) for p in paths):
         return exe
-    cmd = [compiler(), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-deprecated-declarations", "-DSA_MODS_ZLIB", "-I",
+    cmd = [compiler(), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-deprecated-declarations", "-DSA_MODS_ZLIB", *(["-DSA_MODEXT_RUNS=0"] if phone else []), "-I",
            os.path.join(ROOT, "src"), "-I", os.path.join(ROOT, "launcher"), *[os.path.join(ROOT, s) for s in SOURCES],
            "-lz", "-o", exe]
     print("[mods-parity] building the native side")
@@ -80,8 +81,10 @@ def run_python(root, args, external=False):
     return result or {}
 
 
-def run_native(exe, root, args):
-    p = subprocess.run([exe, root, *args], capture_output=True, text=True)
+def run_native(exe, root, args, external=False):
+    # external unpackers off by default, like run_python: a .7z / .rar stays in the inbox on both sides
+    env = dict(os.environ, SA_MODS_EXTERNAL="1" if external else "0")
+    p = subprocess.run([exe, root, *args], capture_output=True, text=True, env=env)
     return json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {"error": "error", "message": p.stderr}
 
 
@@ -161,8 +164,8 @@ def compare(step, a, b, root_a, root_b, loose=False):
 
 
 def native_inbox(exe, root, src):
-    """the phone's own steps (no tools/mods.py side): a file the game could not install is listed with why, can be removed,
-    and adding it again gives it another try"""
+    """the phone's own steps (no tools/mods.py side; `exe` is the build with SA_MODEXT_RUNS=0): a file the game could not install
+    is listed with why, can be removed, and adding it again gives it another try"""
     def run(*args):
         return json.loads(subprocess.run([exe, root, *args], capture_output=True, text=True).stdout)
 
@@ -188,6 +191,71 @@ def native_inbox(exe, root, src):
     if not ok:
         fail("native inbox: queue / list / remove-inbox: %s %s" % (queued, removed))
     print("[mods-parity] %-34s %s" % ("native: remove-inbox", "ok" if ok else "FAILED"))
+
+
+def unpacker_inbox(exe, scratch, src):
+    """a .rar / .7z in the inbox (and directly in the mods folder) is unpacked by the launcher itself when an unpacker is
+    installed (src/game/sa_mod_external.h, tools/mods.py unpack_external), on both sides; with none (SA_MODS_EXTERNAL=0) it
+    stays in the inbox and the message gives the install hint, never 'Nothing to install'."""
+    import mods  # tools/mods.py (the lookup list is its own)
+    tools = mods.external_tools()
+    writers = [t for t in tools if t[0] in ("7zz", "7z", "7za")]
+    base = os.path.join(scratch, "unpacker")
+    shutil.rmtree(base, ignore_errors=True)
+    n = [0]
+
+    def folder():
+        n[0] += 1
+        root = os.path.join(base, str(n[0]), "mods")
+        os.makedirs(os.path.join(root, "_install"))
+        return root
+
+    def check(step, ok, detail):
+        if not ok:
+            fail("%s: %s" % (step, detail))
+        print("[mods-parity] %-34s %s" % (step, "ok" if ok else "FAILED"))
+
+    sides = [("native", lambda r, *a: run_native(exe, r, list(a), external=True)), ("python", lambda r, *a: run_python(r, list(a), external=True))]
+    if not tools:
+        print("[mods-parity] SKIP unpacker installs: no unar / 7z / unrar / bsdtar on this computer (nothing to unpack with)")
+    for side, call in sides if tools else []:
+        # A: a real RAR in the inbox, Install all
+        r = folder()
+        shutil.copy2(os.path.join(src, "tiny.rar"), os.path.join(r, "_install", "tiny.rar"))
+        out = call(r, "install-inbox")
+        gone = not os.path.exists(os.path.join(r, "_install", "tiny.rar"))
+        check("%s: rar in the inbox" % side, out.get("mods") == ["Tiny Car"] and gone and "Nothing to install" not in out.get("message", ""), out)
+        # C: the same file installed directly (a single file / a drop)
+        r = folder()
+        out = call(r, "install", os.path.join(src, "tiny.rar"))
+        check("%s: rar installed directly" % side, out.get("mods") == ["Tiny Car"] and not out.get("queued"), out)
+        # B: a .7z lying directly in the mods folder (needs a tool that can write .7z to make it)
+        if writers:
+            r = folder()
+            pack = os.path.join(base, "pack%d" % n[0], "snowfx4")
+            os.makedirs(os.path.join(pack, "models"))
+            for f, data in (("snow.dff", b"d" * 400), ("snow.txd", b"t" * 400)):
+                open(os.path.join(pack, "models", f), "wb").write(data)
+            arc = os.path.join(r, "1544308980_snowfx4.7z")
+            made7 = subprocess.run([writers[0][1], "a", "-bso0", "-bsp0", arc, os.path.join(pack, "models")], cwd=pack).returncode == 0
+            out = call(r, "install-inbox") if made7 else {}
+            check("%s: 7z in the mods folder" % side, made7 and len(out.get("mods", [])) == 1 and not os.path.exists(arc), (made7, out))
+        else:
+            print("[mods-parity] SKIP %s 7z in the mods folder: no 7zz / 7z / 7za to make a .7z with" % side)
+    # D: no unpacker (SA_MODS_EXTERNAL=0): kept in the inbox, with the hint
+    for side, call in (("native", lambda r, *a: run_native(exe, r, list(a))), ("python", lambda r, *a: run_python(r, list(a)))):
+        r = folder()
+        keep = os.path.join(r, "_install", "tiny.rar")
+        shutil.copy2(os.path.join(src, "tiny.rar"), keep)
+        out = call(r, "install-inbox")
+        text = out.get("message", "")
+        check("%s: no unpacker, Install all" % side, out.get("error") and os.path.exists(keep) and "winget install 7zip.7zip" in text and
+              ".zip" in text and "Nothing to install" not in text, out)
+        r = folder()
+        out = call(r, "install", os.path.join(src, "tiny.rar"))
+        text = out.get("message", "")
+        check("%s: no unpacker, install" % side, out.get("queued") == ["tiny.rar"] and "winget install 7zip.7zip" in text and
+              os.path.exists(os.path.join(r, "_install", "tiny.rar")), out)
 
 
 def make_zip(path, entries):
@@ -226,6 +294,7 @@ def main():
     ap.add_argument("--build-dir", default=os.path.join(ROOT, "build", "mods_native_check"))
     a = ap.parse_args()
     exe = build(a.build_dir)
+    phone_exe = build(a.build_dir, phone=True)
     scratch = tempfile.mkdtemp(prefix="mods_parity_")
     try:
         src = fixtures(os.path.join(scratch, "src"))
@@ -256,7 +325,8 @@ def main():
         ext_root = os.path.join(scratch, "ext", "mods")
         os.makedirs(ext_root)
         r_ext = run_python(ext_root, ["install", os.path.join(src, "tiny.rar")], external=True)
-        tools_here = any(shutil.which(t) for t in ("unar", "7zz", "7z", "7za", "unrar", "bsdtar"))
+        import mods  # the lookup list is its own (PATH, and Program Files\7-Zip on Windows)
+        tools_here = bool(mods.external_tools())
         if tools_here and r_ext.get("mods") != ["Tiny Car"]:
             fail("python install of a RAR with an unpacker on PATH: %s" % r_ext)
         elif not tools_here and r_ext.get("queued") != ["tiny.rar"]:
@@ -302,6 +372,12 @@ def main():
         both("enable two (a pack's switch)", ["enable", first, third])
         both("disable two, one unknown", ["disable", first, "no-such-mod"])
         both("list after the pack switch", ["list"])
+        both("allow " + first, ["allow", first])
+        both("allow " + first + " again", ["allow", first])
+        both("list after allow", ["list"])
+        both("revoke " + first, ["revoke", first])
+        both("list after revoke", ["list"])
+        both("allow unknown", ["allow", "no-such-mod"])
         both("later " + first, ["later", first])
         both("later " + first + " again", ["later", first])
         both("earlier " + third, ["earlier", third])
@@ -320,7 +396,8 @@ def main():
         both("list with inbox", ["list"])
         both("install-inbox", ["install-inbox"], loose=True)
         both("install-inbox (empty)", ["install-inbox"], loose=True)
-        native_inbox(exe, os.path.join(scratch, "phone", "mods"), src)
+        native_inbox(phone_exe, os.path.join(scratch, "phone", "mods"), src)
+        unpacker_inbox(exe, scratch, src)
     finally:
         if a.keep:
             print("[mods-parity] kept", scratch)

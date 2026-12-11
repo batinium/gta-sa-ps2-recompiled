@@ -128,6 +128,7 @@ namespace screens
         float dialogT = 0;
 
         std::string restoreName, ripDrive, archiveNames;
+        std::string exportSave; // the Saves page's row whose export formats are showing ("" none)
         bool showDrives = false;
         bool showLog = false;
         bool backupsAsked = false;

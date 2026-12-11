@@ -12,4 +12,8 @@ namespace gtasa::lsfg
     void frame();
     // display.frame_interp changed (two in-between mechanisms must not run at once: frame generation goes off)
     void onFrameInterp(bool on);
+    // [sa] the base frame rate guard (display.framegen_min_fps) paused / resumed frame generation: the switch is handed over again.
+    // LSFG's frame cap already counts the game's own (real) frames (the host pacing); its output is held to the refresh by the
+    // Vulkan present (framegen.cpp: no more pictures than refreshes in a game frame's interval)
+    void reapply();
 }

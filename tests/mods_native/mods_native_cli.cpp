@@ -24,7 +24,10 @@ int main(int argc, char **argv)
     const auto out = launcher::modsnative::run(std::filesystem::path(argv[1]), args);
     if (!out.ok)
     {
-        std::printf("{\"error\": \"%s\", \"message\": \"%s\"}\n", out.errorCode.c_str(), out.errorMessage.c_str());
+        std::string message; // a Windows path has backslashes: JSON needs them escaped
+        for (const char c : out.errorMessage)
+            message += (c == '\\' || c == '"') ? std::string("\\") + c : std::string(1, c);
+        std::printf("{\"error\": \"%s\", \"message\": \"%s\"}\n", out.errorCode.c_str(), message.c_str());
         return 1;
     }
     std::printf("%s\n", out.json.c_str());

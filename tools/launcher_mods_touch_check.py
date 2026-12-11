@@ -95,7 +95,8 @@ def main():
         rar = os.path.join(work, "Some Mod.rar")
         with open(rar, "wb") as f:
             f.write(b"Rar!" + b"x" * 200)
-        pick = {"SA_LAUNCHER_PICK_FILE": rar}
+        # a phone runs no unpacker; this computer build would, and the picture does not wait for it
+        pick = {"SA_LAUNCHER_PICK_FILE": rar, "SA_MODS_EXTERNAL": "0"}
         more = tap_on(run(work, mods, "rar-look1", "", 1.5), "rar", "#mods-more", 0.6)
         files = tap_on(run(work, mods, "rar-look2", more, 1.5), "rar", "Install files...", 1.4) if more else ""
         hits = run(work, mods, "rar-dialog", lh.join(more, files), 3.5, **pick) if files else []

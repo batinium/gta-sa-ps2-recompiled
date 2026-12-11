@@ -22,9 +22,11 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import headless  # noqa: E402
+import ps2card_parse  # noqa: E402
+import ps2max_parse  # noqa: E402
 from sa_paths import ROOT  # noqa: E402
 
-SOURCES = ["tests/saves_native/saves_native_cli.cpp", "launcher/model/saves_native.cpp", "launcher/model/mods_native.cpp",
+SOURCES = ["tests/saves_native/saves_native_cli.cpp", "launcher/model/saves_native.cpp", "launcher/model/saves_formats.cpp", "launcher/model/mods_native.cpp",
            "launcher/model/json.cpp", "src/debug/bundle.cpp", "src/debug/scrub.cpp", "src/game/sa_mod_install.cpp"]
 FOLDER = "BASLUS-20946GTA50000"
 SIZE = 202752
@@ -43,7 +45,7 @@ def check(cond, what):
 
 def build_cli(out_dir):
     return headless.build_test("saves_native_check", SOURCES, "saves_native_cli", out_dir=out_dir, includes=("launcher",),
-                               deps=("launcher/model/saves_native.h", "launcher/model/mods_native.h", "src/util/*.h"),
+                               deps=("launcher/model/saves_native.h", "launcher/model/saves_formats.h","launcher/model/mods_native.h", "src/util/*.h"),
                                flags=("-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-deprecated-declarations", "-DSA_MODS_ZLIB"), libs=("-lz",),
                                label="saves-native")
 
@@ -330,6 +332,169 @@ def run(exe, work):
     check(pyb.returncode == 0 and rc == 0 and os.path.exists(os.path.join(d, "mc0", FOLDER, "8  End Of The Line.b")), "a Python backup restores natively: %r" % out)
     rc, out = cli(exe, d, "restore", "../evil")
     check(rc != 0, "a backup name with a path is refused")
+
+    run_formats(exe, work, src, d, d2, d5, new_data)
+
+
+MAX_SAMPLES = os.environ.get("SA_MAX_SAMPLES") or os.path.join(ROOT, "internal", "local-data", "save-samples", "ps2-max")  # real community .max files (private, optional)
+
+
+def run_max(exe, work, new_data):
+    """12. .max import (read only): the C++ LZARI decoder against tools/ps2max_parse.py on real files, when they are there."""
+    if not os.path.isdir(MAX_SAMPLES):
+        print("[saves-native] no real .max samples in %s: the .max import is not checked" % MAX_SAMPLES)
+        return
+    seen = set()
+    for n in sorted(os.listdir(MAX_SAMPLES)):
+        if not n.endswith(".max"):
+            continue
+        blob = open(os.path.join(MAX_SAMPLES, n), "rb").read()
+        if blob in seen:
+            continue  # the same file twice under two ids
+        seen.add(blob)
+        scratch = os.path.join(work, "sample_" + n)
+        open(scratch, "wb").write(blob)
+        folder, files = ps2max_parse.parse_max(blob)
+        saves = [(fn, b) for fn, b in files if fn.endswith(".b")]
+        d = new_data("max_" + n)
+        rc, out = cli(exe, d, "import", scratch)
+        check(rc == 0 and out.get("kind") == "max file" and sorted(out.get("imported", [])) == sorted(fn for fn, _ in saves), "%s imports: %r" % (n, out))
+        check(all(b[5:9] == struct.pack("<I", VERSION) and len(b) == SIZE for _, b in saves), "%s: the saves carry the game's version word" % n)
+        check(all(card_bytes(d, fn) == b for fn, b in files if fn.endswith(".b") or fn.endswith(".icn") or fn == "icon.sys" or fn == FOLDER),
+              "%s: the C++ decoder and the Python one agree on every file" % n)
+        rc, out = cli(exe, d, "import", scratch)
+        check(rc == 0 and out.get("imported") == [], "%s again: nothing added twice: %r" % (n, out))
+        # refusals: cut off, a bad header, another game's folder
+        open(scratch + ".cut.max", "wb").write(blob[:len(blob) // 3])
+        rc, out = cli(exe, new_data("max_cut_" + n), "import", scratch + ".cut.max")
+        check(rc != 0, "%s cut off is refused: %r" % (n, out))
+        bad = bytearray(blob)
+        bad[0x54:0x58] = struct.pack("<I", 100000)
+        open(scratch + ".bad.max", "wb").write(bytes(bad))
+        rc, out = cli(exe, new_data("max_bad_" + n), "import", scratch + ".bad.max")
+        check(rc != 0, "%s with a bad file count is refused: %r" % (n, out))
+        other = bytearray(blob)
+        other[0x10:0x30] = b"BESLES-52541GTA50000".ljust(32, b"\0")
+        open(scratch + ".other.max", "wb").write(bytes(other))
+        rc, out = cli(exe, new_data("max_other_" + n), "import", scratch + ".other.max")
+        check(rc != 0 and "another game" in out.get("message", ""), "%s of another game is refused: %r" % (n, out))
+
+
+def card_bytes(data, name):
+    return open(os.path.join(data, "mc0", FOLDER, name), "rb").read()
+
+
+def run_formats(exe, work, src, d, d2, d5, new_data):
+    """11. one save as a zip / .psu, the card as a memory card image, and the .psu import (docs/SAVES.md)."""
+    hot = "3  Hot Coffee.b"
+    support = ["icon.sys", "saicon.icn", FOLDER]
+    ex = os.path.join(work, "one")
+    os.makedirs(ex)
+
+    # one save as a folder zip: its icon files and data file along, no gallery, no other save; importing it gives the same save
+    rc, out = cli(exe, d2, "export-save", hot, ex, "zip")
+    check(rc == 0 and out.get("saves") == 1 and out.get("path", "").endswith(".zip"), "export one save (zip): %r" % out)
+    names = sorted(zipfile.ZipFile(out["path"]).namelist()) if rc == 0 else []
+    check(names == sorted("%s/%s" % (FOLDER, n) for n in support + [hot, ".ps2x-order"]), "one-save zip names %r" % names)
+    dz = new_data("e_zip")
+    rc, out2 = cli(exe, dz, "import", out["path"])
+    check(rc == 0 and out2.get("imported") == [hot], "one-save zip re-imports: %r" % out2)
+    check(card_bytes(dz, hot) == card_bytes(d2, hot), "one-save zip: the save is byte-identical")
+    check(order(dz) == support + [hot], "one-save zip: card order %r" % order(dz))
+    check("GALLERY.DAT" not in card_files(dz), "one-save zip: no gallery")
+
+    # the same as .psu: 512-byte entries, every file padded to 1024; the independent parser reads it; re-import
+    rc, out = cli(exe, d2, "export-save", hot, os.path.join(ex, "mine"), "psu")
+    check(rc == 0 and out.get("path", "").endswith("mine.psu"), "export one save (psu), the extension is added: %r" % out)
+    psu = open(out["path"], "rb").read()
+    folder, files = ps2card_parse.parse_psu(psu)
+    check(folder == FOLDER and [n for n, _ in files] == support + [hot], "psu: folder %r files %r" % (folder, [n for n, _ in files]))
+    check(dict(files)[hot] == card_bytes(d2, hot) and dict(files)["saicon.icn"] == b"ICN" * 50, "psu: the files' bytes")
+    check(len(psu) == 512 * 3 + sum(512 + (len(b) + 1023) // 1024 * 1024 for _, b in files), "psu: size is entries + 1024-padded data")
+    dp = new_data("e_psu")
+    rc, out2 = cli(exe, dp, "import", out["path"])
+    check(rc == 0 and out2.get("imported") == [hot] and out2.get("kind") == "psu file", "psu imports: %r" % out2)
+    check(card_bytes(dp, hot) == card_bytes(d2, hot) and order(dp) == support + [hot], "psu import: identical save, order %r" % order(dp))
+    odd = os.path.join(work, "odd.bin")  # the content is enough, the name does not matter
+    shutil.copy(out["path"], odd)
+    rc, out2 = cli(exe, new_data("e_psu2"), "import", odd)
+    check(rc == 0 and out2.get("imported") == [hot], "psu found by its content: %r" % out2)
+    rc, out = cli(exe, d2, "export-save", hot, ex, "psu")
+    check(rc == 0 and os.path.basename(out.get("path", "")) == "GTASA-save-3_Hot_Coffee-%s.psu" % __import__("time").strftime("%Y%m%d"), "psu into a folder is named after the save: %r" % out)
+
+    # psu refusals: another game's folder, a cut-off file, one with ../ in a name
+    other = bytearray(psu)
+    other[0x40:0x40 + 32] = FOLDER.replace("BASLUS-20946", "BESLES-52541").encode().ljust(32, b"\0")
+    p = os.path.join(work, "other.psu")
+    open(p, "wb").write(bytes(other))
+    rc, out = cli(exe, new_data("e_p1"), "import", p)
+    check(rc != 0 and "another game" in out.get("message", ""), "a .psu of another game is refused: %r" % out)
+    p = os.path.join(work, "cut.psu")
+    open(p, "wb").write(psu[:512 * 3 + 600])
+    rc, out = cli(exe, new_data("e_p2"), "import", p)
+    check(rc != 0 and "cut off" in out.get("message", ""), "a cut-off .psu is refused: %r" % out)
+    evil = bytearray(psu)
+    evil[512 * 3 + 0x40:512 * 3 + 0x40 + 32] = b"../../escape.b".ljust(32, b"\0")
+    p = os.path.join(work, "evil.psu")
+    open(p, "wb").write(bytes(evil))
+    rc, out = cli(exe, new_data("e_p3"), "import", p)
+    check(rc != 0 and not os.path.exists(os.path.join(work, "escape.b")), "a .psu with a path in a name is refused: %r" % out)
+    p = os.path.join(work, "empty.psu")
+    open(p, "wb").write(b"")
+    rc, out = cli(exe, new_data("e_p4"), "import", p)
+    check(rc != 0, "an empty .psu is refused: %r" % out)
+
+    # export refusals
+    rc, out = cli(exe, d2, "export-save", "9  Nothing.b", ex, "zip")
+    check(rc != 0 and out.get("error") == "no_save", "a save that is not on the card: %r" % out)
+    rc, out = cli(exe, d2, "export-save", "GALLERY.DAT", ex, "psu")
+    check(rc != 0 and out.get("error") == "no_save", "the gallery is not a save: %r" % out)
+    rc, out = cli(exe, d2, "export-save", hot, ex, "max")
+    check(rc != 0 and out.get("error") == "usage", "an unknown format is refused: %r" % out)
+    rc, out = cli(exe, new_data("e_empty"), "export-save", hot, ex, "zip")
+    check(rc != 0, "nothing to export from an empty card")
+
+    # the whole card as a formatted memory card image, read by the independent parser and by the import
+    for label, data, saves in (("two saves", d, 2), ("icons and gallery", d2, 1), ("eight saves", d5, 8)):
+        img_path = os.path.join(work, "card-%s.ps2" % label.replace(" ", "-"))
+        rc, out = cli(exe, data, "export-card", img_path)
+        check(rc == 0 and out.get("saves") == saves, "export card (%s): %r" % (label, out))
+        img = open(img_path, "rb").read()
+        check(len(img) == 8388608, "card image (%s) is 8,388,608 bytes: %d" % (label, len(img)))
+        try:
+            card = ps2card_parse.parse_card(img)
+        except ps2card_parse.CardError as e:
+            check(False, "card image (%s) fails the independent parser: %s" % (label, e))
+            continue
+        want = {"/%s/%s" % (FOLDER, n): card_bytes(data, n) for n in card_files(data) if not n.startswith(".")}
+        check(card["names"] == want and card["dirs"] == ["/" + FOLDER], "card image (%s): the parser sees the card's files" % label)
+        check(card["info"]["alloc_off"] == 41 and not card["info"]["ecc"], "card image (%s): geometry" % label)
+        back = new_data("e_card_%d" % saves)
+        rc, out2 = cli(exe, back, "import", img_path)
+        check(rc == 0 and out2.get("kind") == "memory card" and len(out2.get("imported", [])) == saves, "card image (%s) imports: %r" % (label, out2))
+        same = all(card_bytes(back, n) == card_bytes(data, n) for n in card_files(data) if n.endswith(".b") or n in support + ["GALLERY.DAT"])
+        check(same and order(back) == [n for n in order(data)], "card image (%s) round trip: identical files, order %r" % (label, order(back)))
+        # the form with the spare bytes after every page (what some tools write) reads too
+        ecc = b"".join(img[i:i + 512] + b"\0" * 16 for i in range(0, len(img), 512))
+        open(img_path + ".ecc", "wb").write(ecc)
+        rc, out2 = cli(exe, new_data("e_ecc_%d" % saves), "import", img_path + ".ecc")
+        check(rc == 0 and len(out2.get("imported", [])) == saves, "card image with spare bytes imports (%s)" % label)
+    rc, out = cli(exe, new_data("e_nocard"), "export-card", os.path.join(work, "n.ps2"))
+    check(rc != 0 and out.get("error") == "no_card", "export card with nothing on it: %r" % out)
+    rc, out = cli(exe, d, "export-card", ex)
+    check(rc == 0 and os.path.basename(out.get("path", "")).startswith("GTASA-memory-card-") and out["path"].endswith(".ps2"), "card image into a folder: %r" % out)
+
+    run_max(exe, work, new_data)
+
+    # a name that does not fit a PS2 card (31 characters) is said plainly, for a card and a .psu
+    dl = new_data("e_long")
+    longname = "1  " + "A Very Long Mission Name Indeed" + ".b"
+    os.makedirs(os.path.join(dl, "mc0", FOLDER))
+    open(os.path.join(dl, "mc0", FOLDER, longname), "wb").write(make_save("Long"))
+    rc, out = cli(exe, dl, "export-card", os.path.join(work, "long.ps2"))
+    check(rc != 0 and "does not fit" in out.get("message", "") and not os.path.exists(os.path.join(work, "long.ps2")), "a long name stops the card image: %r" % out)
+    rc, out = cli(exe, dl, "export-save", longname, os.path.join(work, "long.psu"), "psu")
+    check(rc != 0 and "does not fit" in out.get("message", ""), "a long name stops the .psu: %r" % out)
 
 
 if __name__ == "__main__":

@@ -668,8 +668,10 @@ void ps2HostTick(bool lead, bool paced)
     // worker and the GS stage together more than two host frames to build (a phone at 120 Hz; LCS's heavy views) keeps
     // two on their way at most ticks: each such tick was dropped and the game waited two or three host frames for the
     // next - its rate fell to refresh / 2 or / 3 (LCS at a 120 cap: 40 fps; docs/PERFORMANCE.md 33). Now two are allowed
-    // while the frame build (gsHwFrameBuildNs, input -> ready) is over two host frames (the interval between these
+    // while the frame build (gsHwFrameBuildNs, input -> ready) is over one host frame (the interval between these
     // calls), one otherwise - the low-delay case of section 19 unchanged. PS2X_HOST_TICK_BACKLOG=1 / 2: always that many.
+    // [sa] The threshold was two host frames: a build between one and two (SA at a 60 cap on a PC) can also keep two on
+    // their way at a tick, so ticks were dropped and the game waited for the next one (44-46 fps where it makes 52-57).
     static const long forcedBacklog = []
     {
         const char *e = std::getenv("PS2X_HOST_TICK_BACKLOG");
@@ -686,7 +688,7 @@ void ps2HostTick(bool lead, bool paced)
         g_hostPeriodNs.store(periodNs, std::memory_order_relaxed); // [sa] ps2HostFramePeriodNs
     }
     const uint64_t backlog = forcedBacklog ? static_cast<uint64_t>(forcedBacklog)
-                                           : (periodNs > 0 && gsHwFrameBuildNs() > 2 * periodNs ? 2u : 1u);
+                                           : (periodNs > 0 && gsHwFrameBuildNs() > periodNs ? 2u : 1u);
     // [gta-recomp] PS2X_TICK_LOG=1: every 5 s, the ticks released / dropped for a backlog (lead, frame start) / deferred
     // to the take, and the game frames that waited for one (ps2WaitHostTick) - a pacing quantisation shows as dropped
     // frame-start ticks with game frames waiting
@@ -712,9 +714,10 @@ void ps2HostTick(bool lead, bool paced)
             {
                 const double s = std::chrono::duration<double>(now - logAt).count();
                 std::fprintf(stderr, "[tick] per s: released %.1f, dropped (lead %.1f, frame start %.1f), deferred %.1f; game waited %.1f "
-                                     "times, %.1f ms a wait (backlog %llu)\n",
+                                     "times, %.1f ms a wait (backlog %llu, build %.1f ms)\n",
                              released / s, droppedLead / s, droppedStart / s, deferred / s, g_tickWaits / s,
-                             g_tickWaits ? g_tickWaitNs / 1e6 / g_tickWaits : 0.0, static_cast<unsigned long long>(backlog));
+                             g_tickWaits ? g_tickWaitNs / 1e6 / g_tickWaits : 0.0, static_cast<unsigned long long>(backlog),
+                             gsHwFrameBuildNs() / 1e6);
                 released = droppedLead = droppedStart = deferred = 0;
                 g_tickWaits = g_tickWaitNs = 0;
                 logAt = now;

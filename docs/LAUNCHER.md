@@ -124,7 +124,7 @@ built opens on Home.
 | Sheet | What it does | Tool |
 |---|---|---|
 | **Mods** | drop a `.zip`, a folder or a mod file on the window to install it; "Install a file / folder", "Open the mods folder"; each mod with a switch and Remove (moved to a `mods-removed` folder next to the mods folder, nothing deleted) | `tools/mods.py` |
-| **Saves** | the game's files on the memory card, "Back up now", the backups with Restore (the card as it is goes into a backup first; refused while the game runs); **Import a save file / folder** (a PS2 save, a save folder, a .zip, a PS2 memory card image: checked, the card backed up first, nothing overwritten, `.ps2x-order` written) and **Export my saves (zip)** (a computer asks where, a phone shows its share sheet): `docs/SAVES.md`. On a phone the whole page runs in C++ | `tools/backup.py`, `launcher/model/saves_native.cpp` |
+| **Saves** | the game's files on the memory card, "Back up now", the backups with Restore (the card as it is goes into a backup first; refused while the game runs); **Import a PS2 or PC save** (a PS2 save, a .psu or .max file, a save folder, a .zip, a PS2 memory card image: checked, the card backed up first, nothing overwritten, `.ps2x-order` written; a PC save is refused until the converter exists, one call site `convertPcSave`) with **Import a save folder**, and the exports: **Export my saves (zip)**, **Export as a memory card image (.ps2)** and **Export** on a save's row (that one save as a zip or a .psu) (a computer asks where, a phone shows its share sheet): `docs/SAVES.md`. On a phone the whole page runs in C++ | `tools/backup.py`, `launcher/model/saves_native.cpp`, `saves_formats.cpp` |
 | **Language** | the launcher's language: the system's or one of the built-in ones (see Languages below) | `launcher.ini` |
 | **Settings** | what the launcher does when the game starts, skipping the intro movies, Your data (the data home: open, choose another place, "Move my data to the data home", copy the disc into it), Graphics on Windows (renderer, upscaler, DLSS: see "Graphics" below), light / dark / system, reduce motion | `launcher.ini`, `tools/sa_paths.py`, `sa.ini`, `tools/deps.py streamline` |
 | **Logs** | the checks (`doctor.py`), the game's last run and the build logs; the folders: run logs, crash reports, F9 bug captures, F8 screenshots, F12 recordings, the build folder; the launcher's task logs (what each build, setup or install printed: open, copy); "Make a report" (one scrubbed zip: the newest run logs, the newest crash / freeze report or F9 capture, sa.ini, the game's output summarised, the build's logs, the newest 5 task logs, the checks; the memory card only with "Include my saves"), then the Report dialog: what is in it and what is not, Show in Finder / Explorer, Copy path, Copy summary, Export to Desktop, Export to... (`docs/REPORTING.md`). After a game that stopped unexpectedly (a crash or freeze report, an error code, its run left marked as running) the launcher offers the report itself | `tools/report.py` |
@@ -782,8 +782,13 @@ mods boot log, which is meant for bug reports) stay in English.
 `<data>/mods`) with the in-game installer's rules (`src/game/sa_modmgr.cpp`, `docs/MODS.md`): wrapper folders are
 stripped, a `modloader/` folder holds one mod per sub folder, a pack whose sub folders each hold mod files becomes one mod
 per part (`--one` keeps it together). Unpacking happens in `<mods>/.staging` first; zip entries with absolute paths,
-`..`, drive letters or links are refused, with the same size limits as the game. `.7z` and `.rar` are left to the game
-(they are copied into the inbox, `<mods>/_install`, and the game unpacks them when it starts, with libarchive). The switches are written to `mods/modmanager.ini`, the
+`..`, drive letters or links are refused, with the same size limits as the game. `.7z` and `.rar` are unpacked on Windows,
+macOS and Linux with an unpacker that is already installed (`unar`, `7zz` / `7z` / `7za`, `unrar`, `bsdtar`, `tar` on macOS /
+Windows; PATH plus `Program Files\7-Zip` and `WinRAR` on Windows; `SA_MODS_EXTERNAL=0` turns it off), for a picked or dropped
+file and for **Install all** (inbox items and archives directly in the mods folder), checked like a zip (entry count, sizes,
+unsafe names, links). With no unpacker, or none that can open the archive, the file stays in the inbox and the message says
+which one to install (`winget install 7zip.7zip`, `brew install unar`, `sudo apt install unar`) or to repack it as a `.zip`. Only
+phones and tablets leave them to the game (copied into the inbox, `<mods>/_install`; the game tries them when it starts). The switches are written to `mods/modmanager.ini`, the
 file the in-game manager (F5 > Mods) keeps; they apply at the next start or after R in the manager.
 
 The title bar's **Mods** tab opens a page of its own (not a side panel), the same on macOS, Windows and Linux:
@@ -797,7 +802,7 @@ The title bar's **Mods** tab opens a page of its own (not a side panel), the sam
   chips wrap and are 48 dp to hit on a phone (focus order, gamepad and keyboard as the other chips);
 - the list, in load order: one switch per mod, its author, version, kinds, size, and badges (CONFLICT, NEEDS SCRIPT ACCESS,
   NOT SUPPORTED, OFF); select a row for its details: description, files, who it conflicts with and who wins, *Earlier* /
-  *Later* (load order: the higher priority wins), and *Remove* (asks twice; the mod moves to `mods-removed`);
+  *Later* (load order: the higher priority wins), *Allow script access* / *Revoke script access* on a mod that asks for it (the `[allow]` line of `modmanager.ini`, as the game's mod manager writes it; applies at the next start), and *Remove* (asks twice; the mod moves to `mods-removed`);
   each row also shows the mod's description (the first sentences, wrapped), and the details show the whole text, where it
   came from (the readme's name, what the mod changes, or "Edited by you") and *Show the readme*, which expands the readme
   the installer saved (`readme_modbay.txt`, first 6000 bytes, wrapped). Read only: the descriptions are written at install

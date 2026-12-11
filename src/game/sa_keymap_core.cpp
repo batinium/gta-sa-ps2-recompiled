@@ -365,4 +365,43 @@ namespace gtasa::keymap
         }
         return best;
     }
+
+    const char *viewName(View v)
+    {
+        static const char *const kNames[] = {"picture", "list", "actions", "pad"};
+        return kNames[static_cast<int>(v)];
+    }
+    bool viewFromName(const std::string &name, View &out)
+    {
+        for (View v : {View::Picture, View::List, View::Actions, View::Pad})
+            if (name == viewName(v))
+                return out = v, true;
+        return false;
+    }
+    View effectiveView(View want, bool pictureFits, bool remap)
+    {
+        if ((want == View::Actions || want == View::Pad) && !remap)
+            want = View::Picture;
+        if (want == View::Picture && !pictureFits)
+            want = View::List;
+        return want;
+    }
+    View stepView(View cur, int dir, bool pictureFits, bool remap)
+    {
+        std::vector<View> offered;
+        for (View v : {View::Picture, View::List, View::Actions, View::Pad})
+            if ((v != View::Picture || pictureFits) && ((v != View::Actions && v != View::Pad) || remap))
+                offered.push_back(v);
+        const int n = static_cast<int>(offered.size());
+        for (int i = 0; i < n; ++i)
+            if (offered[static_cast<size_t>(i)] == cur)
+                return offered[static_cast<size_t>((i + (dir < 0 ? n - 1 : 1)) % n)];
+        return offered[0];
+    }
+    int stepIndex(int cur, int dir, int count)
+    {
+        if (count <= 0)
+            return 0;
+        return ((cur + (dir < 0 ? -1 : 1)) % count + count) % count;
+    }
 }

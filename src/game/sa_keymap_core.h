@@ -109,4 +109,26 @@ namespace gtasa::keymap
     // The key next to `key` in a direction (the nearest centre, the straight line first); `key` itself when there is none.
     int neighbour(int key, Dir d);
     const Cell *cellOf(int key);
+
+    // ---- the Controls page's views (sa_keymap_view.cpp; docs/UX_MENUS.md "Controls page") ----
+    // Picture and List are the read-only keyboard map (a click or Enter on a key rebinds what it does); Actions is the list of every
+    // key setting and the mouse rows, Pad the pad's button remap rows: the same registry rows as F2 > Controls, nothing of their own.
+    enum class View
+    {
+        Picture,
+        List,
+        Actions,
+        Pad
+    };
+    const char *viewName(View v);                  // "picture", "list", "actions", "pad"
+    bool viewFromName(const std::string &name, View &out);
+    // The next view in a direction (+1 / -1, wrapping) for the Tab key, Square and L1 / R1: the picture is skipped when its keys would be
+    // too small (a phone upright), Actions and Pad when the rebinding is off (remap false: the map alone). A view that is not
+    // offered (a window that became narrow) steps to the first one that is.
+    View stepView(View cur, int dir, bool pictureFits, bool remap);
+    // The view actually shown: the picture falls back to the list when it does not fit, Actions and Pad to the picture / list when
+    // the rebinding is off.
+    View effectiveView(View want, bool pictureFits, bool remap);
+    // A value of `count` steps (a Choice's list) one step left / right, wrapping: the pad remap rows' Left / Right / Enter.
+    int stepIndex(int cur, int dir, int count);
 }

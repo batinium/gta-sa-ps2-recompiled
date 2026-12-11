@@ -1,6 +1,7 @@
 #include "mods_native.h"
 #include "json.h"
 
+#include "game/sa_mod_external.h" // SA_MODEXT_RUNS, isAllFailedError: whether this device runs an installed unpacker
 #include "game/sa_mod_install.h"
 #include "util/u8path.h" // u8 / pathOf
 #include "util/file_io.h" // uniqueDir
@@ -364,6 +365,35 @@ namespace launcher::modsnative
                         name + " is " + (on ? "on" : "off") + ": applies at the next start (or press R in the game's mod manager)");
         }
 
+        // allow / revoke: the [allow] line the in-game manager writes (tools/mods.py switch_script_access, sa_mods.cpp setPermission)
+        std::string scriptAccess(const fs::path &root, const std::string &name, bool on)
+        {
+            findMod(root, name);
+            State st = mi::readManagerIni(root / kState);
+            const std::string perm = "cleo_globals";
+            std::string joined;
+            size_t at = st.allow.size();
+            for (size_t i = 0; i < st.allow.size(); ++i)
+                if (lower(st.allow[i].first) == lower(name))
+                    at = i;
+            if (at < st.allow.size())
+            {
+                std::stringstream ss(st.allow[at].second);
+                std::string t;
+                while (std::getline(ss, t, ','))
+                    if (!trim(t).empty() && lower(trim(t)) != perm)
+                        joined += (joined.empty() ? "" : ",") + trim(t);
+            }
+            if (on)
+                joined += (joined.empty() ? "" : ",") + perm;
+            if (at < st.allow.size())
+                st.allow[at].second = joined;
+            else
+                st.allow.emplace_back(name, joined);
+            writeState(root, st);
+            return done(on ? "allow" : "revoke", name, name + ": script access " + (on ? "allowed" : "revoked") + ": applies at the next start");
+        }
+
         // several mods at once (the phone's pack switch): every name checked first, one write
         std::string switchMany(const fs::path &root, const std::vector<std::string> &names, bool on)
         {
@@ -482,7 +512,24 @@ namespace launcher::modsnative
             return "mod_failed";
         }
 
-        // a .7z / .rar cannot be opened here: it waits in the inbox, the game unpacks it when it starts
+        // [sa] A computer unpacks a .7z / .rar itself with an unpacker that is already installed (src/game/sa_mod_external.h, called
+        // by mi::install; SA_MODS_EXTERNAL=0 turns that off). A phone has none: there the archive waits in the inbox for the game.
+        constexpr bool kUnpacksHere = SA_MODEXT_RUNS != 0;
+
+        bool isArchive7r(const fs::path &p)
+        {
+            std::error_code ec;
+            const std::string e = extOf(p);
+            return (e == ".7z" || e == ".rar") && fs::is_regular_file(p, ec);
+        }
+
+        // the installer says no unpacker was found / none could open it: the archive stays in the inbox for a later try
+        bool noUnpackerYet(const std::string &message)
+        {
+            return mi::cannotUnpackHere(message) || gtasa::modext::isAllFailedError(message);
+        }
+
+        // a .7z / .rar that cannot be opened here: it waits in the inbox (a phone: the game unpacks it when it starts)
         std::string queue(const fs::path &root, const fs::path &source)
         {
             std::error_code ec;
@@ -537,7 +584,9 @@ namespace launcher::modsnative
             return done("remove-inbox", name, "Removed " + name + " from the inbox");
         }
 
-        std::string installMessage(const std::vector<std::string> &made, const std::vector<std::string> &queued, const std::string &single)
+        // `held`: why a queued archive was not unpacked here (a computer: no unpacker, with the install hint)
+        std::string installMessage(const std::vector<std::string> &made, const std::vector<std::string> &queued, const std::string &single,
+                                   const std::vector<std::string> &held)
         {
             if (!single.empty())
                 return single;
@@ -548,8 +597,16 @@ namespace launcher::modsnative
             {
                 if (!m.empty())
                     m += ". ";
-                m += (queued.size() == 1 ? queued[0] + " is queued" : std::to_string(queued.size()) + " archives are queued") +
-                     ": the game tries to unpack " + (queued.size() == 1 ? "it" : "them") + " when it starts (if it cannot, use a .zip)";
+                if (kUnpacksHere)
+                {
+                    m += (queued.size() == 1 ? queued[0] + " was not installed" : std::to_string(queued.size()) + " archives were not installed") +
+                         " and stay" + (queued.size() == 1 ? "s" : "") + " in the inbox";
+                    if (!held.empty())
+                        m += ": " + held[0]; // the unpacker's hint, once
+                }
+                else
+                    m += (queued.size() == 1 ? queued[0] + " is queued" : std::to_string(queued.size()) + " archives are queued") +
+                         ": the game tries to unpack " + (queued.size() == 1 ? "it" : "them") + " when it starts (if it cannot, use a .zip)";
             }
             return m.empty() ? "Nothing to install" : m;
         }
@@ -565,26 +622,33 @@ namespace launcher::modsnative
                     sources.push_back(pathOf(args[i]));
             if (sources.empty())
                 throw Fail{"error", "install: no path given"};
-            std::vector<std::string> made, queued;
+            std::vector<std::string> made, queued, held;
             std::string single;
             std::error_code ec;
             for (const fs::path &s : sources)
             {
                 if (!fs::exists(s, ec))
                     throw Fail{"not_found", "not found: " + u8(s)};
-                const std::string e = extOf(s);
-                if (fs::is_regular_file(s, ec) && (e == ".7z" || e == ".rar"))
+                if (isArchive7r(s) && !kUnpacksHere)
                 {
                     queued.push_back(queue(root, s));
                     continue;
                 }
                 const mi::Result r = mi::install(s, root, installOptions(one));
                 if (!r.ok)
+                {
+                    if (isArchive7r(s) && noUnpackerYet(r.message)) // kept in the inbox, with the hint
+                    {
+                        queued.push_back(queue(root, s));
+                        held.push_back(r.message);
+                        continue;
+                    }
                     throw Fail{failCode(r.message), r.message};
+                }
                 made.insert(made.end(), r.mods.begin(), r.mods.end());
                 single = sources.size() == 1 ? r.message : "";
             }
-            const std::string message = installMessage(made, queued, single);
+            const std::string message = installMessage(made, queued, single, held);
             return done("install", "", message, ", \"mods\": " + jsonList(made) + ", \"queued\": " + jsonList(queued) + ", \"root\": " + jsonQuote(u8(root)));
         }
 
@@ -610,8 +674,9 @@ namespace launcher::modsnative
             return {};
         }
 
-        // the items waiting in the inbox now: .zip files and folders (the game also takes .7z / .rar at its next start; those
-        // stay). A failed item stays in the inbox and the others still go; the first failure is reported at the end.
+        // the items waiting in the inbox now. A computer installs all of them, a .7z / .rar with an installed unpacker (see
+        // kUnpacksHere); a phone only the .zip files and folders (the game takes a .7z / .rar at its next start; those stay). A
+        // failed item stays in the inbox and the others still go; the first failure is reported at the end.
         std::string installInbox(const fs::path &root)
         {
             std::vector<std::string> made;
@@ -621,7 +686,7 @@ namespace launcher::modsnative
             bool failed = false;
             for (const mi::InboxItem &item : mi::inboxScan(root, 0))
             {
-                if (!item.folder && extOf(item.path) != ".zip")
+                if (!kUnpacksHere && !item.folder && extOf(item.path) != ".zip") // a phone: only the game can try a .7z / .rar
                 {
                     ++(mi::inboxFailure(root, item.path).empty() ? waiting : gaveUp);
                     continue;
@@ -649,8 +714,10 @@ namespace launcher::modsnative
                     fs::remove(tmp.parent_path(), ec); // the .sa-inbox-tmp folder, when empty
                     if (!r.ok)
                     {
+                        // an archive no installed unpacker could open (or none installed): it stays, the message has the hint
+                        const bool held = isArchive7r(item.path) && noUnpackerYet(r.message);
                         if (!failed)
-                            firstFail = {failCode(r.message), item.name + ": " + r.message};
+                            firstFail = {failCode(r.message), item.name + ": " + r.message + (held ? " (it stays in the inbox)" : "")};
                         failed = true;
                         continue;
                     }
@@ -723,6 +790,8 @@ namespace launcher::modsnative
                 out.json = switchMany(modsRoot, {args.begin() + 1, args.end()}, cmd == "enable"); // a pack's switch: all its parts
             else if (cmd == "enable" || cmd == "disable")
                 out.json = switchOne(modsRoot, name, cmd == "enable");
+            else if (cmd == "allow" || cmd == "revoke")
+                out.json = scriptAccess(modsRoot, name, cmd == "allow");
             else if (cmd == "earlier" || cmd == "later")
                 out.json = move(modsRoot, name, cmd == "later" ? 1 : -1);
             else if (cmd == "remove")

@@ -743,6 +743,11 @@
                     closeMenu();
                     ui::openSettingsMenu("");
                 }));
+                if (keymap::controlsPageOn()) // [sa] CONTROLS PAGE: keys, mouse and pad remap on one page (docs/UX_MENUS.md "Controls page")
+                    rows.push_back(action("Controls (keys, mouse, pad)", [] {
+                        closeMenu();
+                        keymap::view::openFromTrainer("settings");
+                    }));
                 rows.push_back(toggle("Toast messages", g_toastsOn.load(), [] { g_toastsOn = !g_toastsOn.load(); }));
                 rows.push_back(toggle("Trainer beep", beepEnabled(), [] { settings::set("audio.trainer_beep", beepEnabled() ? 0 : 1); }));
                 static int opacity = 86;

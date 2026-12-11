@@ -24,6 +24,8 @@
 #include "game/sa_diag.h"      // [sa] unified menu: the Tools tab opens the report page
 #include "game/sa_padchord.h"  // [sa] a menu opened by the pad owns the whole pad
 #include "game/sa_toolkeys.h"  // [sa] unified menu: the Tools tab's key labels
+#include "game/sa_keymap.h" // [sa] CONTROLS PAGE: controlsPageOn()
+#include "game/sa_keymap_view.h" // [sa] F5 > Settings > Controls
 #include "game/sa_menu_tabs.h" // [sa] unified menu: Mods / CLEO pages, the entry registry
 #include "game/sa_trainer_lists.h"
 #include "game/sa_modplaces.h"
@@ -208,7 +210,7 @@ namespace gtasa::trainer
             ps2control::Reply reply;
             bool reported = false; // watchdog already answered
         };
-        uint32_t g_lastSpawned = 0, g_swapFrom = 0; // g_swapFrom: the vehicle the player left for a newly spawned one
+        uint32_t g_lastSpawned = 0, g_swapFrom = 0, g_prevVeh = 0; // g_prevVeh: the vehicle ridden when the spawn began (before the task clear); g_swapFrom: the vehicle the player left for a newly spawned one
         bool g_driveIn = true; // spawn a vehicle and sit in it (UI checkbox / `trainer drivein`); on by default, the choice is kept in sa.ini (trainer.drive_in)
         void setDriveIn(bool on)
         {
@@ -1107,9 +1109,19 @@ namespace gtasa::trainer
             // back to the old one, or never ending, which also kept him from getting out). SA_TRAINER_DRIVE_CLEAR=0: not cleared.
             static const bool noClear = sa_env::off("SA_TRAINER_DRIVE_CLEAR");
             if (!drive || noClear)
+            {
+                g_prevVeh = 0; // [sa] no stale vehicle from an earlier spawn that ended early (the clear path notes it fresh)
                 return spawnVehicleSteps(model, std::move(reply), drive);
+            }
             post([model, reply](Game &) {
                 const uint32_t ped = playerPed(), h = ped ? plPedHandle(ped) : 0u;
+                // [sa] the vehicle CJ rides now, noted BEFORE the tasks are cleared: clearing a rider's tasks (a bicycle / bike most of
+                // all) can drop the "in vehicle" state, and the swap below then no longer knew which vehicle the camera followed.
+                static const bool noCam = sa_env::off("SA_TRAINER_DRIVE_CAM");
+                uint32_t old = 0;
+                g_prevVeh = 0;
+                if (ped && !noCam && inVehicle(ped, old))
+                    g_prevVeh = old;
                 if (!h || !gtasa::script::call(kOpClearTasksNow, {gtasa::script::Arg::integer(static_cast<int32_t>(h))},
                                                [model, reply](const gtasa::script::Result &) { spawnVehicleSteps(model, reply, true); }))
                     spawnVehicleSteps(model, reply, true);
@@ -1129,16 +1141,29 @@ namespace gtasa::trainer
                     {
                         toast("Driving the new vehicle");
                         // the camera still follows the vehicle the player left: point it at the new one
-                        if (g_swapFrom && g_swapFrom != veh)
-                        {
-                            const uint32_t slots[] = {addr::kTheCamera + 0x14u, addr::kTheCamera + kCamArray + 0x21Cu, addr::kTheCamera + kCamArray + kCamStride + 0x21Cu,
-                                                      addr::kTheCamera + kCamArray + 2u * kCamStride + 0x21Cu};
-                            for (uint32_t a : slots)
-                                if (rdu(a) == g_swapFrom)
-                                    wr32(a, veh);
-                        }
+                        const uint32_t froms[2] = {g_swapFrom, g_prevVeh == g_swapFrom ? 0u : g_prevVeh};
+                        bool restored = false;
+                        for (uint32_t from : froms)
+                            if (from && from != veh)
+                            {
+                                const uint32_t slots[] = {addr::kTheCamera + 0x14u, addr::kTheCamera + kCamArray + 0x21Cu, addr::kTheCamera + kCamArray + kCamStride + 0x21Cu,
+                                                          addr::kTheCamera + kCamArray + 2u * kCamStride + 0x21Cu};
+                                for (uint32_t a : slots)
+                                    if (rdu(a) == from)
+                                        wr32(a, veh);
+                                // [sa] the follow camera of a bicycle / bike keeps its own mode and angles: the game's own restore (jump cut)
+                                // and "behind the player" make it build the new vehicle's camera. SA_TRAINER_DRIVE_CAM=0: pointer rewrite only.
+                                static const bool noCam = sa_env::off("SA_TRAINER_DRIVE_CAM");
+                                if (!noCam && !restored)
+                                {
+                                    restored = true;
+                                    gtasa::script::call(0x02EBu, {}, [](const gtasa::script::Result &) {}); // RESTORE_CAMERA_JUMPCUT
+                                    gtasa::script::call(0x0373u, {}, [](const gtasa::script::Result &) {}); // SET_CAMERA_BEHIND_PLAYER
+                                }
+                            }
                     }
                     g_swapFrom = 0;
+                    g_prevVeh = 0;
                     return done(fmt<256>("ok vehicle %08x driving=%d", g_lastSpawned, ped && veh ? 1 : 0));
                 }
                 if (!playerPed())
@@ -1185,6 +1210,16 @@ namespace gtasa::trainer
                     wr32(me + kPedFlags, rdu(me + kPedFlags) & ~0x100u);
                     g_swapFrom = cur;
                     cur = 0;
+                }
+                if (drive && !noSwap && g_prevVeh && g_prevVeh != v0)
+                {
+                    // the task clear already took CJ off the old vehicle (bicycle / bike): make sure no seat of it still names him
+                    const uint32_t me = playerPed();
+                    for (uint32_t slot = 0x468u; slot <= 0x474u; slot += 4u)
+                        if (me && rdu(g_prevVeh + slot) == me)
+                            wr32(g_prevVeh + slot, 0);
+                    if (!g_swapFrom)
+                        g_swapFrom = g_prevVeh;
                 }
                 if (drive && !inVehicle(playerPed(), cur))
                 {

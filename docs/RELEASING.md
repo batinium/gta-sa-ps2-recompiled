@@ -89,8 +89,8 @@ Run all of these on the machine that makes the release and fix anything red befo
 | `python3 tools/launcher_sdl3_check.py` | the SDL3 backend draws the same pictures as the native one, builds without warnings, and the phone files compile for Android and iOS |
 | `python3 tools/pack_status_check.py` | the game pack's status, import and refusals on generated packs (streaming inflater included) |
 | `python3 tools/mods_parity_check.py` | the launcher's C++ mod installer gives the same answers and folder trees as `tools/mods.py` |
-| `python3 tools/saves_native_check.py` | the launcher's C++ saves code: import (raw save, folder, zip, memory card image), export, backup and restore on scratch folders; `tools/backup.py` reads the same backups |
-| `python3 tools/saves_launcher_check.py` | the Saves page's import button in the real launcher (a screenshot run) |
+| `python3 tools/saves_native_check.py` | the launcher's C++ saves code: import (raw save, folder, zip, .psu, .max when real samples are at `SA_MAX_SAMPLES`, memory card image), export (the card as a zip or a memory card image, one save as a zip or .psu; the card image is read back by `tools/ps2card_parse.py`), backup and restore on scratch folders; `tools/backup.py` reads the same backups |
+| `python3 tools/saves_launcher_check.py` | the Saves page's import, per-save export and memory card image buttons in the real launcher (a screenshot run) |
 | `python3 tools/mod_install_check.py` | the phone mod installer: zip slip, links, size limits, layouts, enable / disable, remove |
 | `python3 tools/ios_launcher_check.py [--run --disc ISO]` | the launcher as the iOS static library builds and exports only its two C entry points; with `--run` it starts in a throwaway simulator, finds the disc and hands over |
 | `python3 tools/android.py launcher-check` | `libsa_launcher.so` compiles and links for arm64 with the NDK |

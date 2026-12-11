@@ -145,10 +145,15 @@ namespace launcher
         // PS2 memory card image; what is on the card is backed up first and never overwritten. The answer is savesNote /
         // savesError (the Saves sheet shows it). Export: a computer asks where to put the zip, a phone shows its share sheet.
         // On a phone (no tools to run) the list, backup and restore above are the same native code.
+        // `source` also takes a .psu file (and, once save_convert exists, a PC save). One save: `format` is "zip" or "psu"; the
+        // whole card can go out as a PS2 memory card image (.ps2). An empty destination is a phone's share folder.
         void startSavesImport(const std::filesystem::path &source);
         void startSavesExport(const std::filesystem::path &zip = {});
+        void startSavesExportOne(const std::string &save, const std::string &format, const std::filesystem::path &dest = {});
+        void startSavesExportCard(const std::filesystem::path &dest = {});
         std::string savesNote, savesError;
         bool nativeSaves() const;
+        void startSavesExportJob(const std::string &title, std::vector<std::string> args, const std::filesystem::path &chosen);
         void finishSavesTask(const std::string &kind, bool ok, const std::string &message, const std::string &path);
         bool savesBusy() const { return task && !task->finished && task->kind.rfind("saves_", 0) == 0; }
         // the problem report (tools/report.py): the game's run logs, the newest crash / freeze / F9 capture, the

@@ -20,7 +20,7 @@ theme, rows, switches, focus, toasts and touch rules.
 | Mods | every mod with a switch and what it changes (counts by kind); Enter opens the mod's page (what it replaces, who wins, keys, Rename); Find, Install all, Install from a path, Rescan, Open the mods folder, Conflicts, Load order, Card view (the full-page Mod Bay) | |
 | CLEO | scripts on request and running ones, each with a start / stop switch, Reload all scripts, Stop all running scripts | |
 | **More** | | |
-| Settings | All settings (F2), toast messages, trainer beep, panel opacity and size | F2 (rebindable) |
+| Settings | All settings (F2), Controls (keys, mouse, pad: rebinding and the pad remap, `SA_CONTROLS_PAGE=0` off), toast messages, trainer beep, panel opacity and size | F2 (rebindable) |
 | Reports | opens the report page | F10 (rebindable) |
 
 - **F5 / Insert** opens the menu on the tab list with the cursor on the tab you used last (never Mods / CLEO), nothing entered, and closes it.
@@ -44,7 +44,7 @@ theme, rows, switches, focus, toasts and touch rules.
 - Toasts are the trainer's: a mod switched on or off, a script started or stopped, a rescan all use the same popups (and the
   trainer beep).
 - The earlier separate windows (the trainer's own main list and window, the F7 CLEO list, the F6 key for the card page) are gone; the
-  Mods tab's *Card view* row still opens the full-page Mod Bay. `SA_TRAINER_UI`, `SA_UNIFIED_MENU` and `SA_KEYS_LEGACY` are ignored, and
+  Mods tab's *Mod Bay (card view)* row still opens the full-page Mod Bay. `SA_TRAINER_UI`, `SA_UNIFIED_MENU` and `SA_KEYS_LEGACY` are ignored, and
   `ui.unified_menu` / `controls.legacy_menu_keys` lines in an old sa.ini are left alone.
 - The old window's typed x / y / z teleport and its Status debug lines (ped and vehicle pointers, hook ticks, frontend sound count) are
   not in the menu (it has no text entry that works on a pad or a phone); the control channel still has `trainer tp X Y Z [INTERIOR]`,
@@ -141,7 +141,7 @@ Trainer beep: every toast (trainer action or F2 setting change) also plays the g
 
 The "Sit in the driver's seat" switch is on by default; the choice is kept in `sa.ini` (`trainer.drive_in`, a missing key means on).
 
-Switches: `SA_TRAINER_EXPERIMENTAL=0` (no Experimental page), `SA_TRAINER_FREECAM=0`, `SA_TRAINER_TOASTS=0`, `SA_TRAINER_DRIVE_IN=0`, `SA_TRAINER_DRIVE_CLEAR=0` (spawn into the seat without ending what CJ was doing), `SA_TRAINER_BEEP=0`.
+Switches: `SA_TRAINER_EXPERIMENTAL=0` (no Experimental page), `SA_TRAINER_FREECAM=0`, `SA_TRAINER_TOASTS=0`, `SA_TRAINER_DRIVE_IN=0`, `SA_TRAINER_DRIVE_CLEAR=0` (spawn into the seat without ending what CJ was doing), `SA_TRAINER_DRIVE_CAM=0` (no camera restore after swapping vehicles; fixes the camera staying on a bicycle / bike), `SA_TRAINER_BEEP=0`.
 
 Spawning a vehicle with the driver switch on while already driving another one moves the player into the new vehicle (`SA_TRAINER_DRIVE_SWAP=0` keeps the old behaviour: the player stays in the old one).
 

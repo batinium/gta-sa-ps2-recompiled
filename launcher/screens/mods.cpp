@@ -530,7 +530,17 @@ namespace screens
             if (m["unsupported"].num() > 0)
                 pair(cursor, y, tr("Not supported"), trn("{0} file: PC plug-ins can't run", "{0} files: PC plug-ins can't run", long(m["unsupported"].num())), theme::kRed);
             if (m["wants_script"].boolean())
-                pair(cursor, y, tr("Script access"), m["allowed"].str().empty() ? tr("Requested: the game asks you when it starts") : tr("Allowed"), m["allowed"].str().empty() ? theme::kAmber : theme::kTeal);
+            {
+                const bool allowed = !m["allowed"].str().empty();
+                pair(cursor, y, tr("Script access"), allowed ? tr("Allowed") : tr("Requested: the game asks you when it starts"), allowed ? theme::kTeal : theme::kAmber);
+                // [launcher] the same [allow] line the game's mod manager writes (A on the mod), without starting the game
+                const std::string al = allowed ? tr("Revoke script access") : tr("Allow script access");
+                if (ui::button(al, {in.x, y + px(2), in.w, px(theme::tap(34))}, allowed ? ButtonStyle::Ghost : ButtonStyle::Secondary, 0, !app.busy()))
+                    app.startModsCommand({allowed ? "revoke" : "allow", m["name"].str()},
+                                         allowed ? trf("Revoking script access for {0}", {titleOf(m)}) : trf("Allowing script access for {0}", {titleOf(m)}));
+                ui::tooltip(ui::id(al), {in.x, y + px(2), in.w, px(34)}, tr("The same as pressing A on the mod in the game's mod manager. Applies at the next start."));
+                y += px(theme::tap(34) + 8);
+            }
             y += px(6);
             // conflicts
             ui::label(kFontSemibold, px(theme::smallText()), {in.x, y, in.w, px(20)}, theme::kText, tr("Conflicts"));
@@ -627,7 +637,7 @@ namespace screens
                 const float nameH = ui::paragraphHeight(kFontSemibold, px(theme::bodyText()), nameW, itemName, 1.25f);
                 const auto dot = itemName.rfind('.');
                 const std::string itemExt = dot == std::string::npos ? "" : core::lowerAscii(itemName.substr(dot));
-                const bool gameOnly = itemExt == ".7z" || itemExt == ".rar"; // only the game unpacks these
+                const bool gameOnly = theme::touchFirst && (itemExt == ".7z" || itemExt == ".rar"); // a phone: only the game unpacks these; a computer does it with an installed unpacker
                 // a phone: why the game could not install it, or that it may not; both can be removed here
                 const std::string error = inbox[i]["error"].str();
                 std::string note;

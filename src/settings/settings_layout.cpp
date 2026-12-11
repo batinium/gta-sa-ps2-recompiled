@@ -36,6 +36,8 @@ namespace settings::layout
             R("display.hud_reset", "Display", "HUD"),
             R("display.vsync", "Display", "Frame rate"),
             R("display.frame_cap", "Display", "Frame rate"),
+            R("display.low_latency", "Display", "Frame rate"), // [sa] Windows, Vulkan renderer
+            R("display.reflex", "Display", "Frame rate"),     // [sa] NVIDIA Reflex, Windows builds with Streamline
             R("display.hot_30", "Display", "Frame rate"), // [sa] Android only
             R("display.fps_counter", "Display", "Frame rate"),
             R("display.fps_counter_size", "Display", "Frame rate"),
@@ -45,6 +47,7 @@ namespace settings::layout
             R("display.render_pct", "Display", "Upscaling"),
             R("display.render_suggest", "Display", "Upscaling"),
             R("display.framegen", "Display", "Frame generation"),
+            R("display.framegen_min_fps", "Display", "Frame generation"), // [sa] the base frame rate guard
             R("display.frame_interp", "Display", "Frame generation"),
             R("display.lsfg", "Display", "Frame generation"),
             R("display.lsfg_mult", "Display", "Frame generation"),
@@ -98,6 +101,7 @@ namespace settings::layout
             R("controls.k_look_right", "Controls", "Action keys"),
             R("controls.k_handbrake", "Controls", "Vehicle keys"),
             R("controls.k_horn", "Controls", "Vehicle keys"),
+            R("controls.k_submission", "Controls", "Vehicle keys"),
             R("controls.k_camera", "Controls", "Vehicle keys"),
             R("controls.k_veh_weapon_prev", "Controls", "Vehicle keys"),
             R("controls.k_veh_weapon_next", "Controls", "Vehicle keys"),

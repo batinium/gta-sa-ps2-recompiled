@@ -138,7 +138,7 @@ namespace gtasa::modmgr::detail
                 {"Data files", "data file", "data files"},
                 {"Text (GXT / FXT)", "text file", "text files"},
                 {"Other files", "other file", "other files"},
-                {"PC plug-ins", "PC plug-in file", "PC plug-in files"}};
+                {"PC code and CLEO data", "PC code / CLEO data file", "PC code / CLEO data files"}};
             const int i = static_cast<int>(k);
             return names[i >= 0 && i < kKindCount ? i : kKindCount - 1];
         }
@@ -277,7 +277,9 @@ namespace gtasa::modmgr::detail
                 {
                 case Kind::Lua: item.what = "Lua script"; break;
                 case Kind::Cleo: item.what = "CLEO script"; break;
-                case Kind::PcPlugin: item.what = "PC code, not used here"; break;
+                case Kind::PcPlugin:
+                    item.what = isOne(ext, {".asi", ".dll", ".exe", ".cleo"}) ? "Windows code: cannot run on this PS2 version" : "CLEO script data, not installed (a script reads it itself)";
+                    break;
                 default: item.what = f.status == FS::Merged ? "merged with the game's file" : f.target.empty() ? "matches nothing in the game" : "replaces the game's file"; break;
                 }
                 if (k == Kind::Data || k == Kind::Map || k == Kind::Text || k == Kind::Sound || k == Kind::Texture || k == Kind::Animation || k == Kind::Other)

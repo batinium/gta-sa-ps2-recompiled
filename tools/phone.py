@@ -25,6 +25,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -110,22 +111,53 @@ def read_abi_file():
         return ""
 
 
+_HEX16 = re.compile(rb"\x10([0-9a-f]{16})\x00")  # a 16-hex-digit string in a dex string table (length byte, text, NUL)
+
+
+def apk_embedded_abi(path, hint=""):
+    """The pack interface id an APK really carries (BuildConfig.SA_PACK_ABI in classes*.dex), "" when it has none.
+    The dex has no name next to the value, so the 16-hex strings are collected: the hint (the id of the pack it is to
+    be used with) wins when present, else the only one."""
+    found = set()
+    try:
+        with zipfile.ZipFile(path) as z:
+            for n in z.namelist():
+                if n.startswith("classes") and n.endswith(".dex"):
+                    found.update(m.decode() for m in _HEX16.findall(z.read(n)))
+    except (OSError, zipfile.BadZipFile):
+        return ""
+    if hint and hint in found:
+        return hint
+    return next(iter(found)) if len(found) == 1 else ""
+
+
 def apk_info(given=None):
     """The app: one chosen (a prebuilt APK from a release: no game code in it) or the one built here."""
     if given:
         if not os.path.isfile(given):
             return {"path": given, "present": False, "prebuilt": True}
-        return {"path": os.path.abspath(given), "present": True, "size": os.path.getsize(given), "abi": "",
-                "prebuilt": True, "time": int(os.path.getmtime(given))}
+        return {"path": os.path.abspath(given), "present": True, "size": os.path.getsize(given),
+                "abi": apk_embedded_abi(given, pack_abi_hint()), "prebuilt": True, "time": int(os.path.getmtime(given))}
     # the newest of the release and the debug APK tools/android.py built
     found = [p for p in (os.path.join(OUT, "out", n) for n in (APK_RELEASE, APK_NAME)) if os.path.isfile(p)]
     path = max(found, key=os.path.getmtime) if found else os.path.join(OUT, "out", APK_NAME)
     if not os.path.isfile(path):
         return {"path": path, "present": False}
+    # the interface id the APK carries (read from the APK itself: the abi file of the tree next to it can be from another
+    # build, which made a matching APK + pack read "DIFFERENT"); the tree's file only when the APK cannot be read
+    abi = apk_embedded_abi(path, pack_abi_hint())
     abi_file = os.path.join(OUT, "cxx-runtime", "sa_pack_abi.txt")
-    # the interface id of the runtime this APK was built from: known when it was built here (the tree next to it)
-    abi = read_abi_file() if os.path.isfile(abi_file) and os.path.getmtime(abi_file) <= os.path.getmtime(path) + 5 else ""
+    if not abi and os.path.isfile(abi_file) and os.path.getmtime(abi_file) <= os.path.getmtime(path) + 5:
+        abi = read_abi_file()
     return {"path": path, "present": True, "size": os.path.getsize(path), "abi": abi, "time": int(os.path.getmtime(path))}
+
+
+def pack_abi_hint():
+    try:
+        with zipfile.ZipFile(os.path.join(OUT, "out", PACK_NAME)) as z:
+            return json.loads(z.read("pack.json")).get("abi", "")
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+        return ""
 
 
 def pack_info():

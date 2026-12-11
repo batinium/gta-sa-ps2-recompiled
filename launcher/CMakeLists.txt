@@ -190,6 +190,8 @@ set(SA_LAUNCHER_COMMON
     model/tasklog.cpp
     model/mods_native.cpp
     model/saves_native.cpp
+    model/saves_formats.cpp
+    model/save_convert.cpp
     model/tasks_saves.cpp
     model/mod_meta.cpp
     "${SA_ROOT}/src/game/sa_mod_install.cpp"    # the phone installer (plain C++), shared

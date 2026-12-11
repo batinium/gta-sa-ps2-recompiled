@@ -1,4 +1,5 @@
 #include "saves_native.h"
+#include "saves_formats.h"
 #include "json.h"
 
 #include "debug/bundle.h" // writeZip: the zip writer the report uses
@@ -572,6 +573,28 @@ namespace launcher::savesnative
             return true;
         }
 
+        // a .psu or a .max: one save folder in one file (saves_formats.h); only the game's folder is taken
+        bool loadFolderFile(const std::vector<uint8_t> &data, bool max, Source &s, std::string &why)
+        {
+            s.kind = max ? "max file" : "psu file";
+            std::string folder;
+            std::vector<formats::Item> items;
+            if (!(max ? formats::parseMax(data, folder, items, why) : formats::parsePsu(data, folder, items, why)))
+                return false;
+            if (!isSaveFolderName(folder))
+            {
+                why = std::string("that ") + (max ? ".max" : ".psu") + " file is a save of another game (its folder is " + folder + ")";
+                return false;
+            }
+            for (formats::Item &i : items)
+            {
+                s.order.push_back(i.name);
+                if (!addSourceFile(s, folder + "/" + i.name, std::move(i.data), why))
+                    return false;
+            }
+            return true;
+        }
+
         bool loadSource(const fs::path &path, Source &s, std::string &why)
         {
             std::error_code ec;
@@ -589,6 +612,10 @@ namespace launcher::savesnative
                 return loadZip(path, s, why);
             if (data.size() >= 28 && std::memcmp(data.data(), "Sony PS2 Memory Card Format ", 28) == 0)
                 return loadCard(data, s, why);
+            if (formats::looksLikeMax(data) || sa_util::endsWith(sa_util::lower(u8(path.filename())), ".max"))
+                return loadFolderFile(data, true, s, why);
+            if (sa_util::endsWith(sa_util::lower(u8(path.filename())), ".psu") || (!isSave(data) && formats::looksLikePsu(data)))
+                return loadFolderFile(data, false, s, why);
             if (data.size() >= 8 && std::all_of(data.begin(), data.begin() + 8, [](uint8_t b) { return b == 0xFF; }))
             {
                 why = "that memory card image is empty (nothing was saved to it)";
@@ -962,6 +989,131 @@ namespace launcher::savesnative
             return o;
         }
 
+        // ---- export of one save, and of the card as a memory card image --------------------------------------------------------
+        // the file to write: `dest` itself (given the extension), or "<base>.<ext>" inside it when it is a folder
+        fs::path exportTarget(const fs::path &dest, const std::string &base, const std::string &ext)
+        {
+            std::error_code ec;
+            if (dest.empty() || fs::is_directory(dest, ec))
+                return dest / pathOf(base + ext);
+            return sa_util::lower(u8(dest.extension())) == ext ? dest : fs::path(dest.string() + ext);
+        }
+
+        // "1  Into the Country.b" -> "1_Into_the_Country": a file name every system takes
+        std::string fileSafe(const std::string &name)
+        {
+            std::string out;
+            for (char c : name.substr(0, name.size() - (endsB(name) ? 2 : 0)))
+            {
+                const bool ok = std::isalnum(static_cast<unsigned char>(c)) || c == '-';
+                if (ok)
+                    out.push_back(c);
+                else if (!out.empty() && out.back() != '_')
+                    out.push_back('_');
+            }
+            while (!out.empty() && out.back() == '_')
+                out.pop_back();
+            return out.empty() ? "save" : out;
+        }
+
+        bool readCardItems(const fs::path &dir, const std::vector<std::string> &names, std::vector<formats::Item> &items, std::string &why)
+        {
+            for (const std::string &n : names)
+            {
+                formats::Item it;
+                it.name = n;
+                if (!readLimited(dir / pathOf(toHostName(n)), kMaxEntry, it.data, why))
+                    return false;
+                items.push_back(std::move(it));
+            }
+            return true;
+        }
+
+        Outcome exportDone(const fs::path &dest, int saves, const std::string &what)
+        {
+            Outcome o;
+            o.ok = true;
+            o.json = "{\"result\": \"ok\", \"path\": " + jsonQuote(u8(dest)) + ", \"saves\": " + std::to_string(saves) + ", \"message\": " +
+                     jsonQuote("Exported " + what + " to " + u8(dest.filename())) + "}";
+            return o;
+        }
+
+        // One save (the file called `name` on the card) with the folder's icon files and data file, as a folder zip ("zip") or a
+        // .psu ("psu"). The gallery and the other saves are not part of it.
+        Outcome exportOneSave(const fs::path &dataDir, const std::string &name, const fs::path &destIn, const std::string &format)
+        {
+            const fs::path dir = cardFolder(dataDir);
+            std::error_code ec;
+            const std::vector<std::string> all = fs::is_directory(dir, ec) ? cardFileNames(dir) : std::vector<std::string>();
+            if (std::find(all.begin(), all.end(), name) == all.end() || isSupportFile(name) || name[0] == '.')
+                return savesFailure("no_save", "that save is not on the card (any more)");
+            if (format != "zip" && format != "psu")
+                return savesFailure("usage", "unknown export format " + format);
+            std::vector<std::string> names;
+            for (const std::string &n : all)
+                if (n == name || (isSupportFile(n) && sa_util::lower(n) != "gallery.dat"))
+                    names.push_back(n);
+            std::vector<formats::Item> items;
+            std::string why;
+            if (!readCardItems(dir, names, items, why))
+                return savesFailure("export_failed", why);
+            if (!isSave(items[std::find(names.begin(), names.end(), name) - names.begin()].data))
+                return savesFailure("export_failed", name + " is not a PS2 save (it does not have the save header)");
+            const fs::path dest = exportTarget(destIn, "GTASA-save-" + fileSafe(name) + "-" + sa_clock::localStamp("%Y%m%d"), "." + format);
+            std::vector<uint8_t> bytes;
+            if (format == "psu")
+            {
+                if (!formats::buildPsu(kSaveFolder, items, sa_clock::localStamp("%Y%m%d%H%M%S"), bytes, why))
+                    return savesFailure("export_failed", why);
+                fs::create_directories(dest.parent_path(), ec);
+                if (!writeWhole(dest, bytes))
+                    return savesFailure("export_failed", "can't write " + u8(dest));
+            }
+            else
+            {
+                std::vector<sa_debug::Entry> zip;
+                std::string orderText;
+                for (formats::Item &i : items)
+                {
+                    orderText += toHostName(i.name) + "\n";
+                    zip.push_back({std::string(kSaveFolder) + "/" + i.name, std::move(i.data), false});
+                }
+                sa_debug::Entry order;
+                order.name = std::string(kSaveFolder) + "/" + kOrderFile;
+                order.data.assign(orderText.begin(), orderText.end());
+                zip.push_back(std::move(order));
+                fs::create_directories(dest.parent_path(), ec);
+                std::string error;
+                if (!sa_debug::writeZip(u8(dest), zip, deflateEntry, error))
+                    return savesFailure("export_failed", error);
+            }
+            return exportDone(dest, 1, "the save " + name.substr(0, name.size() - (endsB(name) ? 2 : 0)));
+        }
+
+        // The card as a PS2 memory card image (8 MB, PCSX2's raw form) with the game's folder on it.
+        Outcome exportCardImage(const fs::path &dataDir, const fs::path &destIn)
+        {
+            const fs::path dir = cardFolder(dataDir);
+            std::error_code ec;
+            if (!fs::is_directory(dir, ec) || cardFileNames(dir).empty())
+                return savesFailure("no_card", "there are no saves to export yet: save in the game first");
+            std::vector<formats::Item> items;
+            std::string why;
+            if (!readCardItems(dir, cardFileNames(dir), items, why))
+                return savesFailure("export_failed", why);
+            int saves = 0;
+            for (const formats::Item &i : items)
+                saves += endsB(i.name) && isSave(i.data) ? 1 : 0;
+            std::vector<uint8_t> image;
+            if (!formats::buildCardImage(kSaveFolder, items, sa_clock::localStamp("%Y%m%d%H%M%S"), image, why))
+                return savesFailure("export_failed", why);
+            const fs::path dest = exportTarget(destIn, "GTASA-memory-card-" + sa_clock::localStamp("%Y%m%d"), ".ps2");
+            fs::create_directories(dest.parent_path(), ec);
+            if (!writeWhole(dest, image))
+                return savesFailure("export_failed", "can't write " + u8(dest));
+            return exportDone(dest, saves, std::to_string(saves) + (saves == 1 ? " save" : " saves") + " as a memory card image");
+        }
+
         // ---- import -------------------------------------------------------------------------------------------------------------
         struct Candidate
         {
@@ -979,6 +1131,33 @@ namespace launcher::savesnative
                 return f.rel + " is the size of a PS2 save but does not start with the save header (BLOCK)";
             return f.rel + " is " + std::to_string(f.data.size()) + " bytes: a PS2 save is " + std::to_string(kSaveSize) +
                    " (a PC save of another version can't be used as it is)";
+        }
+
+        // THE call site for a PC save (GTASAsf<n>.b, a PC version word): turn it into the PS2 save it stands for. While this
+        // answers false the import lists the file as refused (sizeWhy). A converter (launcher/model/save_convert.h) is called
+        // from here and nowhere else: return true with the 202,752 byte PS2 save in `ps2`.
+        bool convertPcSave(const std::vector<uint8_t> &pc, std::vector<uint8_t> &ps2, std::string &why)
+        {
+            (void)pc;
+            (void)ps2;
+            why.clear();
+            return false;
+        }
+
+        // a PC save the converter turned into a PS2 one becomes a candidate like the others
+        bool addConvertedPc(const File &f, std::vector<Candidate> &saves)
+        {
+            std::vector<uint8_t> ps2;
+            std::string why;
+            if (!isSave(f.data) || !convertPcSave(f.data, ps2, why) || !isSave(ps2) || !gameLoads(ps2))
+                return false;
+            Candidate c;
+            c.origin = leafName(f.rel);
+            c.title = saveTitle(ps2);
+            c.preferred = slotNumber(c.origin) ? slotNumber(c.origin) : pcSlot(c.origin);
+            c.data = std::move(ps2);
+            saves.push_back(std::move(c));
+            return true;
         }
 
         Outcome importSaves(const fs::path &dataDir, const fs::path &path)
@@ -1006,6 +1185,8 @@ namespace launcher::savesnative
                     c.preferred = slotNumber(name) ? slotNumber(name) : pcSlot(name);
                     saves.push_back(std::move(c));
                 }
+                else if (!isSupportFile(name) && addConvertedPc(f, saves))
+                    continue;
                 else if ((isSave(f.data) || endsB(name)) && !isSupportFile(name))
                     rejected.push_back(sizeWhy(f));
                 else if (isSupportFile(name) && (folder.empty() || isSaveFolderName(folder)))
@@ -1161,6 +1342,10 @@ namespace launcher::savesnative
                 return importSaves(dataDir, pathOf(args[1]));
             if (cmd == "export" && args.size() > 1)
                 return exportSaves(dataDir, pathOf(args[1]));
+            if (cmd == "export-save" && args.size() > 3) // NAME DEST FORMAT (zip | psu)
+                return exportOneSave(dataDir, args[1], pathOf(args[2]), args[3]);
+            if (cmd == "export-card" && args.size() > 1)
+                return exportCardImage(dataDir, pathOf(args[1]));
             return savesFailure("usage", "unknown command " + cmd);
         }
         catch (const std::exception &e)

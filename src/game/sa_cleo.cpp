@@ -298,6 +298,7 @@ namespace gtasa::cleo
         const char *g_reloadWhy = "";
         std::mutex g_runningMutex;
         std::vector<std::string> g_running; // "mod/file" of the threads alive, lower case (the CLEO tab)
+        std::vector<std::string> g_stoppedByError; // "mod/file: reason" (stoppedScripts), same mutex
         std::chrono::steady_clock::time_point g_jobStart; // the frame budget counts from here
         uint64_t g_jobFrame = 0;
         size_t g_rr = 0; // round robin start
@@ -2435,9 +2436,12 @@ namespace gtasa::cleo
             {
                 std::lock_guard<std::mutex> lock(g_runningMutex);
                 g_running.clear();
+                g_stoppedByError.clear();
                 for (const auto &s : g_scripts)
                     if (!s->done)
                         g_running.push_back(lower(s->mod + "/" + s->rel));
+                    else if (s->stopped)
+                        g_stoppedByError.push_back(lower(s->mod + "/" + s->rel) + ": " + s->why);
             }
             if (g_jobInFlight && g_frame - g_jobFrame > 1200)
                 g_jobInFlight = false; // the trainer watchdog dropped it
@@ -2557,6 +2561,11 @@ namespace gtasa::cleo
     {
         std::lock_guard<std::mutex> lock(g_runningMutex);
         return g_running;
+    }
+    std::vector<std::string> stoppedScripts()
+    {
+        std::lock_guard<std::mutex> lock(g_runningMutex);
+        return g_stoppedByError;
     }
 
     bool enabled()

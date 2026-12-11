@@ -47,7 +47,7 @@
 //
 // SA_LODLIGHTS=0: nothing hooked. SA_LIGHT_DIST (percent), SA_DISTANT_LIGHTS=0|1, SA_DISTANT_LIGHT_MAX (count) override
 // the settings; SA_LODLIGHTS_STABLE=0 the plain nearest-first cut, SA_LODLIGHTS_HANDOFF=0 no hand-off. Control channel:
-// `lodlights` (state, counters, host time), `lodlights reset`, `lodlights probe`, `lodlights stable|handoff 0|1`,
+// `lodlights` (state, counters, host time), `lodlights reset`, `lodlights probe`, `lodlights stable|handoff|resume 0|1`,
 // `lodlights trace <frames> <file>` (per frame: the game's entries and the glows drawn).
 #include "game/sa_wideids.h" // [sa] wide ids: the model-info table's address
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
@@ -106,6 +106,12 @@ namespace gtasa::lodlights
         std::atomic<int> g_distPct{kDefaultLightDistance};
         std::atomic<bool> g_distant{true};
         std::atomic<int> g_max{kDefaultMaxLights};
+        // [sa] NIGHTFLICK: a Render pass cut short by an EE checkpoint resumes later and returns into renderHook, which then
+        // draws the batches still to come. Before, the hook gave up: they were missing from that frame (about one night frame
+        // in six downtown), so the distant lights and lamp glows blinked. SA_LODLIGHTS_RESUME=0 / `lodlights resume 0`: old.
+        // (Deferring checkpoints instead froze the game: Render can wait for something only a checkpoint delivers.)
+        std::atomic<bool> g_resume{true};
+        std::atomic<uint64_t> g_resumed{0}, g_kept{0}; // passes resumed here / batches drawn after one
 
         // ---- guest memory --------------------------------------------------------------------------------------
         // this file's RDRAM pointer with sa_guest's bound (every n here is > 0: the same test as the old
@@ -290,8 +296,23 @@ namespace gtasa::lodlights
             }
         }
 
+        // one Render with its passes: where it is, and the caller's return
+        struct RenderCont
+        {
+            enum class Stage { First, Lights, Wide };
+            bool out = false;     // a pass is running or suspended
+            bool aborted = false; // the table was taken back meanwhile: nothing more to draw, only return to the caller
+            Stage stage = Stage::First;
+            uint32_t sp = 0, ra = 0, tex = 0;
+            size_t next = 0;                                              // the next glow of g_frame
+            size_t wideK = 0, wideCount = 0, wideStart = 0, off = 0, n = 0; // the wide-corona batches
+            int drawn = 0;
+        } g_rc;
+
         void restorePending()
         {
+            if (g_rc.out)
+                g_rc.aborted = true;
             finishSlot63();
             if (g_pending.swapped)
             {
@@ -986,8 +1007,108 @@ namespace gtasa::lodlights
                 std::memcpy(g_wideOverflow[off + i].data(), g_ram + kCoronas + i * kCoronaSize, kCoronaSize);
         }
 
+        // one pass of the game's Render over the table as it is now, returning to Render's own entry (this hook): false when
+        // an EE checkpoint cut it short (the hook returns at once; the pass's return enters the hook again)
+        bool renderPass(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            const bool resume = g_resume.load(std::memory_order_relaxed);
+            ctx->pc = kFnRender;
+            SET_GPR_U32(ctx, 31, resume ? kFnRender : g_rc.ra);
+            g_rc.out = resume; // before the call: a blocking wait leaves it by an exception
+            g_origRender(rdram, ctx, runtime);
+            if (g_checkpointUnwind)
+            {
+                g_unwinds.fetch_add(1, std::memory_order_relaxed);
+                return false;
+            }
+            g_rc.out = false;
+            return true;
+        }
+
+        // what follows a finished pass, then the next batch; false: cut short
+        bool renderPasses(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            for (;;)
+            {
+                if (g_rc.stage == RenderCont::Stage::First)
+                {
+                    if (g_pending.slots)
+                    {
+                        clearOurSlots();
+                        g_pending.slots = false;
+                    }
+                    // more passes: the game's table put aside, 64 of ours at a time (and any wide-corona overflow entries)
+                    if (g_rc.next >= g_frame.size() && !(g_coronasWideOn && !g_wideOverflow.empty()))
+                        return true;
+                    std::memcpy(g_pending.saved, g_ram + kCoronas, sizeof(g_pending.saved));
+                    g_rc.stage = RenderCont::Stage::Lights;
+                }
+                else if (g_rc.stage == RenderCont::Stage::Wide)
+                {
+                    storeWideBatch(g_rc.off, g_rc.n); // Render's per-entry state (off screen, ...) stays with the entry
+                    g_rc.drawn += static_cast<int>(g_rc.n);
+                    ++g_rc.wideK;
+                }
+                if (g_rc.stage == RenderCont::Stage::Lights)
+                {
+                    if (g_rc.next < g_frame.size())
+                    {
+                        std::memset(g_ram + kCoronas, 0, kNumCoronas * kCoronaSize);
+                        for (int i = 0; i < kNumCoronas && g_rc.next < g_frame.size(); ++i, ++g_rc.next)
+                            writeEntry(kCoronas + kCoronaSize * static_cast<uint32_t>(i), g_frame[g_rc.next],
+                                       kOurId | static_cast<uint32_t>(g_rc.next), g_rc.tex);
+                        g_pending.swapped = true;
+                        g_passes.fetch_add(1, std::memory_order_relaxed);
+                        if (!renderPass(rdram, ctx, runtime))
+                            return false;
+                        continue;
+                    }
+                    g_rc.stage = RenderCont::Stage::Wide;
+                    g_rc.wideCount = g_coronasWideOn ? (g_wideOverflow.size() + kNumCoronas - 1) / kNumCoronas : 0;
+                    g_rc.wideStart = g_rc.wideCount ? g_wideRenderBatch % g_rc.wideCount : 0;
+                    g_rc.wideK = 0;
+                    g_rc.drawn = 0;
+                }
+                if (g_rc.wideK >= g_rc.wideCount)
+                    break;
+                const size_t b = (g_rc.wideStart + g_rc.wideK) % g_rc.wideCount;
+                g_rc.off = b * kNumCoronas;
+                g_rc.n = loadWideBatch(g_rc.off);
+                g_pending.swapped = true;
+                g_passes.fetch_add(1, std::memory_order_relaxed);
+                g_wideRenderBatch = b + 1; // old path: a cut batch is finished by the scheduler, the next frame starts after it
+                if (!renderPass(rdram, ctx, runtime))
+                    return false;
+            }
+            g_wideRenderBatch = 0;
+            if (g_coronasWideOn)
+                g_wideDrawn.store(g_rc.drawn, std::memory_order_relaxed);
+            std::memcpy(g_ram + kCoronas, g_pending.saved, sizeof(g_pending.saved));
+            g_pending.swapped = false;
+            return true;
+        }
+
         PS2_GUEST_CC void renderHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
+            // the return of a pass an EE checkpoint had cut short (ra = this entry, same stack): go on where it was
+            if (g_rc.out && GPR_U32(ctx, 31) == kFnRender && GPR_U32(ctx, 29) == g_rc.sp)
+            {
+                g_rc.out = false;
+                g_resumed.fetch_add(1, std::memory_order_relaxed);
+                if (!g_rc.aborted)
+                {
+                    const uint64_t before = g_passes.load(std::memory_order_relaxed);
+                    const bool done = renderPasses(rdram, ctx, runtime);
+                    g_kept.fetch_add(g_passes.load(std::memory_order_relaxed) - before, std::memory_order_relaxed);
+                    if (!done)
+                        return;
+                }
+                SET_GPR_U32(ctx, 31, g_rc.ra);
+                ctx->pc = g_rc.ra;
+                updateWideCounters();
+                return;
+            }
+            g_rc.out = false;
             restorePending();
             ++g_frameNo;
             g_frames.fetch_add(1, std::memory_order_relaxed);
@@ -1000,7 +1121,11 @@ namespace gtasa::lodlights
                 traceFrame();
             const uint32_t tex = rd32(kCoronaTex);
             int64_t hostNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
-            size_t next = 0;
+            g_rc = RenderCont{};
+            g_rc.sp = GPR_U32(ctx, 29);
+            g_rc.ra = GPR_U32(ctx, 31);
+            g_rc.tex = tex;
+            size_t &next = g_rc.next;
             int free = 0;
             if (tex && !g_frame.empty())
             {
@@ -1019,71 +1144,12 @@ namespace gtasa::lodlights
             g_lastFree.store(free, std::memory_order_relaxed);
             g_lastDrawn.store(static_cast<int>(g_frame.size()), std::memory_order_relaxed);
             g_maxDrawn.store(std::max(g_maxDrawn.load(std::memory_order_relaxed), static_cast<int>(g_frame.size())), std::memory_order_relaxed);
-            g_origRender(rdram, ctx, runtime);
-            if (g_checkpointUnwind)
-            {
-                g_unwinds.fetch_add(1, std::memory_order_relaxed);
-                return; // the scheduler finishes this Render later; the entries go back at the next CCoronas call
-            }
-            const auto t1 = std::chrono::steady_clock::now();
-            if (g_pending.slots)
-            {
-                clearOurSlots();
-                g_pending.slots = false;
-            }
-            // more passes: the game's table put aside, 64 of ours at a time (and any wide-corona overflow entries)
-            if (next < g_frame.size() || (g_coronasWideOn && !g_wideOverflow.empty()))
-            {
-                std::memcpy(g_pending.saved, g_ram + kCoronas, sizeof(g_pending.saved));
-                const uint32_t ra = GPR_U32(ctx, 31);
-                while (next < g_frame.size())
-                {
-                    std::memset(g_ram + kCoronas, 0, kNumCoronas * kCoronaSize);
-                    for (int i = 0; i < kNumCoronas && next < g_frame.size(); ++i, ++next)
-                        writeEntry(kCoronas + kCoronaSize * static_cast<uint32_t>(i), g_frame[next], kOurId | static_cast<uint32_t>(next), tex);
-                    g_pending.swapped = true;
-                    g_passes.fetch_add(1, std::memory_order_relaxed);
-                    hostNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t1).count();
-                    ctx->pc = kFnRender;
-                    SET_GPR_U32(ctx, 31, ra);
-                    g_origRender(rdram, ctx, runtime);
-                    if (g_checkpointUnwind)
-                    {
-                        g_unwinds.fetch_add(1, std::memory_order_relaxed);
-                        return;
-                    }
-                }
-                if (g_coronasWideOn)
-                {
-                    const size_t nb = (g_wideOverflow.size() + kNumCoronas - 1) / kNumCoronas;
-                    const size_t startB = nb ? g_wideRenderBatch % nb : 0;
-                    int drawn = 0;
-                    for (size_t k = 0; k < nb; ++k)
-                    {
-                        const size_t b = (startB + k) % nb;
-                        const size_t off = b * kNumCoronas;
-                        const size_t n = loadWideBatch(off);
-                        g_pending.swapped = true;
-                        g_passes.fetch_add(1, std::memory_order_relaxed);
-                        ctx->pc = kFnRender;
-                        SET_GPR_U32(ctx, 31, ra);
-                        g_origRender(rdram, ctx, runtime);
-                        if (g_checkpointUnwind)
-                        {
-                            g_unwinds.fetch_add(1, std::memory_order_relaxed);
-                            g_wideRenderBatch = b + 1; // this batch is finished when the scheduler resumes the call
-                            g_wideDrawn.store(drawn, std::memory_order_relaxed);
-                            return;
-                        }
-                        storeWideBatch(off, n); // Render's per-entry state (off screen, ...) stays with the entry
-                        drawn += static_cast<int>(n);
-                    }
-                    g_wideRenderBatch = 0;
-                    g_wideDrawn.store(drawn, std::memory_order_relaxed);
-                }
-                std::memcpy(g_ram + kCoronas, g_pending.saved, sizeof(g_pending.saved));
-                g_pending.swapped = false;
-            }
+            if (!tex)
+                next = g_frame.size(); // no texture yet: none of ours this frame
+            if (!renderPass(rdram, ctx, runtime) || !renderPasses(rdram, ctx, runtime))
+                return;
+            SET_GPR_U32(ctx, 31, g_rc.ra);
+            ctx->pc = g_rc.ra;
             updateWideCounters();
             {
                 const double us = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count() / 1000.0;
@@ -1422,6 +1488,8 @@ namespace gtasa::lodlights
         g_ram = runtime.memory().getRDRAM();
         if (sa_env::off("SA_LODLIGHTS_HANDOFF"))
             g_handoff = false;
+        if (sa_env::off("SA_LODLIGHTS_RESUME"))
+            g_resume = false;
         if (sa_env::off("SA_LODLIGHTS_STABLE"))
             g_stableCap = false;
         if (const auto e = sa_env::optInt("SA_LIGHT_DIST"))
@@ -1463,6 +1531,12 @@ namespace gtasa::lodlights
             if (args.rfind("probe", 0) == 0)
             {
                 reply(probe());
+                return;
+            }
+            if (args.rfind("resume ", 0) == 0)
+            {
+                g_resume.store(args.back() != '0');
+                reply("ok resumed=" + std::to_string(g_resumed.load()) + " kept=" + std::to_string(g_kept.load()));
                 return;
             }
             // lodlights stable|handoff 0|1: the stable cap / the hand-off to the distant glow off / on (A/B in one run)

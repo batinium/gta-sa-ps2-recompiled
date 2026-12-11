@@ -24,7 +24,7 @@ It is an early version. Expect bugs and keep copies of your saves.
   and start from a red two-player marker or **Start co-op now** in the menu ([Two players](docs/CONTROLS.md#two-players)).
 - **One menu (F5):** settings, mods, and a trainer with spawners, teleports, weather and cheats
   ([Trainer](docs/TRAINER.md)).
-- **Your PS2 saves:** import memory card images, folders or zips, and export them again ([Saves](docs/SAVES.md)).
+- **Your PS2 saves:** import memory card images, .psu and .max files, folders or zips, export one save or the whole card, and export them again ([Saves](docs/SAVES.md)).
 
 | ![The F5 menu](docs/images/menu.jpg) | ![Shooting from a car](docs/images/driveby.jpg) |
 | :----------------------------------: | :---------------------------------------------: |

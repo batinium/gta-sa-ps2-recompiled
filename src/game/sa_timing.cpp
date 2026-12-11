@@ -675,6 +675,10 @@ namespace gtasa::timing
         PS2_GUEST_CC void timerUpdate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const bool host = hostPaced();
+            // [sa] NVIDIA Reflex / PCL, on the game thread (docs/UPSCALING.md "Frame generation, the way shipping games do it"): the previous
+            // frame's simulation ends here, before the pacing wait; slReflexSleep and the next simulation start come right after it,
+            // before the pad is read. No-ops without Reflex (SA_REFLEX_THREADS=0: the present thread does it all, as before)
+            present::latencyMark(rhi::LatencyMark::FrameEnd);
             if (host)
             {
                 paceFrame(runtime);
@@ -684,6 +688,7 @@ namespace gtasa::timing
             }
             else if (g_appliedMilli.load(std::memory_order_relaxed) != -1)
                 applyPresentRate();
+            present::latencyMark(rhi::LatencyMark::FrameStart);
             if (const int fixed = g_fixedMs.load(std::memory_order_relaxed); fixed > 0)
                 g_fixedClockMs += static_cast<uint64_t>(fixed);
             rdram[addr::kTimerAnimMoveByte] = host && floorLifted() ? 1u : 0u;

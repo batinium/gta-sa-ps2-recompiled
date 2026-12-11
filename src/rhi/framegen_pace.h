@@ -122,4 +122,152 @@ namespace rhi::fgpace
     private:
         double m_next = 0.0; // when the frame just finished may be released
     };
+
+    // [sa] The Reflex / limiter interval (microseconds) for the REAL frames, from the game's frame cap. `cap`: fps (>= 2), 0 Unlimited,
+    // 1 Match display (`displayHz` x `matchFactor` is then the SHOWN rate, split over the multiplier). `multiplier` 0 / 1: no generation.
+    // capIsReal (default; SA_FG_CAP_REAL=0 = the old reading): a numeric cap counts the game's own frames, so 60 with 2x is 60 real
+    // (120 shown); the old reading counted shown frames (60 with 2x = 30 real, 3x = 20, 4x = 15). Unlimited: 0 (no limit).
+    inline uint32_t realLimitUs(int cap, double displayHz, int multiplier, bool capIsReal, double matchFactor = 0.97)
+    {
+        const int m = std::max(multiplier, 1);
+        double real = 0.0;
+        if (cap > 1)
+            real = capIsReal ? static_cast<double>(cap) : static_cast<double>(cap) / m;
+        else if (cap == 1 && displayHz > 1.0)
+            real = displayHz * matchFactor / m;
+        return real > 1.0 ? static_cast<uint32_t>(1e6 / real) : 0u;
+    }
+    // ---- [sa] AAA frame generation policy (docs/UPSCALING.md "Frame generation, the way shipping games do it") -------------------
+    // Plain arithmetic, so the headless check (tests/framegen_pace) covers it; sa_upscale.cpp and the Vulkan device feed it.
+
+    // [sa] Output limiter: the generator must never present above what the display shows. The limit is on the SHOWN rate and comes
+    // back as the interval of the REAL frames (shown / multiplier) in microseconds (Reflex's frameLimitUs), 0 = no limit.
+    //  - a VRR (G-Sync / FreeSync) display: refresh minus kVrrMarginFps (the frame rate stays inside the VRR window, as games do);
+    //  - a fixed refresh with tearing allowed (the Vulkan DLSS-G path presents immediate): left alone, nothing to hold;
+    //  - a fixed refresh without tearing (V-sync): the refresh itself;
+    //  - a refresh below `trustedHz` is not trusted (a Dynamic Refresh Rate panel reads 60 while it idles at 240): no limit.
+    constexpr double kVrrMarginFps = 3.0;
+    constexpr double kTrustedHz = 100.0;
+    inline uint32_t outputLimitUs(double displayHz, bool vrr, bool tearingAllowed, int multiplier, bool enabled = true,
+                                  double trustedHz = kTrustedHz)
+    {
+        const int m = std::max(multiplier, 1);
+        if (!enabled || m < 2 || displayHz < trustedHz)
+            return 0u;
+        double shown = 0.0;
+        if (vrr)
+            shown = displayHz - kVrrMarginFps;
+        else if (!tearingAllowed)
+            shown = displayHz;
+        else
+            return 0u;
+        const double real = shown / m;
+        return real > 1.0 ? static_cast<uint32_t>(1e6 / real) : 0u;
+    }
+
+    // The stricter of two limits (intervals in microseconds; 0 = none; the larger interval is the lower rate).
+    inline uint32_t strictestLimitUs(uint32_t a, uint32_t b)
+    {
+        if (!a)
+            return b;
+        if (!b)
+            return a;
+        return std::max(a, b);
+    }
+
+    // [sa] Base frame rate guard: frame generation on a low real rate gives lag and artifacts, so it is held off below `minFps` real
+    // frames per second (2 s below) and comes back above reenableFps (3 s above): hysteresis, no flapping at the edge. `measuring`
+    // false (a loading screen, a movie, the window not focused): the timers restart and the state is kept. minFps 0: the guard is off.
+    class BaseGuard
+    {
+    public:
+        static constexpr double kOffAfter = 2.0;
+        static constexpr double kOnAfter = 3.0;
+        static double reenableFps(int minFps) { return std::max(minFps * 1.25, minFps + 5.0); }
+
+        // returns true while frame generation must stay off
+        bool update(double now, double realFps, int minFps, bool measuring)
+        {
+            if (minFps <= 0)
+            {
+                reset();
+                return false;
+            }
+            if (!measuring || realFps <= 0.0)
+            {
+                m_below = m_above = -1.0;
+                return m_off;
+            }
+            if (!m_off)
+            {
+                if (realFps < minFps)
+                {
+                    if (m_below < 0.0)
+                        m_below = now;
+                    if (now - m_below >= kOffAfter)
+                    {
+                        m_off = true;
+                        m_below = m_above = -1.0;
+                    }
+                }
+                else
+                    m_below = -1.0;
+            }
+            else
+            {
+                if (realFps >= reenableFps(minFps))
+                {
+                    if (m_above < 0.0)
+                        m_above = now;
+                    if (now - m_above >= kOnAfter)
+                    {
+                        m_off = false;
+                        m_below = m_above = -1.0;
+                    }
+                }
+                else
+                    m_above = -1.0;
+            }
+            return m_off;
+        }
+        bool suppressed() const { return m_off; }
+        void reset() { *this = BaseGuard{}; }
+
+    private:
+        bool m_off = false;
+        double m_below = -1.0, m_above = -1.0;
+    };
+
+    // [sa] Reflex is its own setting (0 Off, 1 On, 2 On + Boost), independent of frame generation; frame generation forces at least On
+    // (DLSS-G needs Reflex); without the Reflex plugin the mode is 0.
+    inline int reflexModeFor(int setting, bool frameGenOn, bool available)
+    {
+        if (!available)
+            return 0;
+        const int m = std::clamp(setting, 0, 2);
+        return frameGenOn ? std::max(m, 1) : m;
+    }
+
+    // [sa] The queue the swapchain and the frames in flight add (no frame generation): "Low latency" takes the minimum that keeps
+    // full speed: one frame in flight and, with FIFO (V-sync On), two swapchain images instead of three (a mailbox needs three).
+    // Frame generation keeps the normal queue (Streamline owns the swapchain buffers then).
+    struct QueuePlan
+    {
+        uint32_t framesInFlight = 2;
+        uint32_t images = 3;
+    };
+    inline QueuePlan queuePlan(bool lowLatency, bool fifo, bool frameGenActive, uint32_t minImages, uint32_t maxImages = 0u)
+    {
+        QueuePlan q;
+        if (lowLatency && !frameGenActive)
+        {
+            q.framesInFlight = 1;
+            q.images = std::max(minImages, fifo ? 2u : 3u);
+        }
+        else
+            q.images = std::max(minImages, 3u);
+        if (maxImages)
+            q.images = std::min(q.images, maxImages);
+        return q;
+    }
 }

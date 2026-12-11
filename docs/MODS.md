@@ -58,7 +58,7 @@ With a data home set (`src/util/sa_home.h`) the desktop folder is that home's `d
 **Permissions ("Allow"):** a mod with CLEO scripts shows a **WANTS** line (script access, `cleo_globals`) in its details. Press
 **A** (or click "Allow script access") to allow it: stored in `modmanager.ini [allow]`, the scripts restart at once, A again takes
 it back. Nothing is allowed silently. Same from the control channel: `mods allow NAME`, `mods deny NAME`. A `mod.ini` line
-`permissions=cleo_globals` still works. `SA_MODS_ALLOW=0` = only `mod.ini`.
+`permissions=cleo_globals` still works. The launcher's Mods page has the same buttons on a mod that wants script access (**Allow script access** / **Revoke script access**, also `python3 tools/mods.py allow NAME` / `revoke NAME`): it writes the same `[allow]` line with the game closed, and the scripts start at the next start of the game. `SA_MODS_ALLOW=0` = only `mod.ini`.
 
 ## How SA modding normally works, and how this differs
 
@@ -102,14 +102,19 @@ into a `.sa-ext` folder inside the staging folder; the tree is then checked like
 file and of all, unsafe names refuse the archive, links dropped, PC plug-ins and `.md` / `.url` files left out) and a tool that
 writes past a limit is stopped. Nothing is downloaded and nothing else is run. The same fallback is used when libarchive is not
 installed at all, by the launcher's installer (`src/game/sa_mod_install.cpp`) and by `tools/mods.py install` (which installs the
-archive straight away when a tool exists, else queues it in the inbox for the game). `SA_MODS_EXTERNAL=0` turns it off. With no
+archive straight away when a tool exists, else queues it in the inbox for the game). `SA_MODS_EXTERNAL=0` turns it off.
+**The launcher on Windows, macOS and Linux unpacks a `.rar` / `.7z` itself** the same way: for a file you pick or drop on the
+Mods page, for **Install all** (items in `_install` and archives lying directly in the mods folder), through
+`tools/mods.py` and through the launcher's own C++ installer (`launcher/model/mods_native.cpp`, same code as the game). When no
+unpacker is installed, or none can open the archive, the item stays in the inbox and the launcher says so with the fix below (it
+never says "Nothing to install" while an archive waits); install 7-Zip / unar and press Install all again. With no
 tool found the message says so and gives the fix: macOS `brew install unar` (The Unarchiver), Windows `winget install 7zip.7zip`,
 Linux `sudo apt install unar`; or repack the mod as a `.zip` or `.7z`. On Android and iOS no program is run: unpack it on a
 computer and repack as `.zip`.
 
 ## On Android and iPad
 
-Mods work on the phone and tablet apps too: the same loader, the same mods folder layout, the same Mod Bay (F5 > Mods > Card view). **This is experimental.** A phone has far less memory than a
+Mods work on the phone and tablet apps too: the same loader, the same mods folder layout, the same Mod Bay (F5 > Mods > Mod Bay (card view)). **This is experimental.** A phone has far less memory than a
 PC, and some mods that run on a computer will crash the game or look wrong there.
 
 **Install a mod**
@@ -137,7 +142,8 @@ A first install shows a short warning. What the installer does, on both (one sha
   `__MACOSX` folder and other system files, and file types the game does not use (PDFs, web links ...).
 - A single CLEO script (`.cs`, `.csa`, `.csi`, `.cs3`, `.cs4`, `.cm`) becomes a mod of its own with the script in its `cleo/` folder; a single Lua
   script becomes `scripts/main.lua`.
-- The phone and tablet launchers unpack `.zip` only. A `.7z` or `.rar` waits in the inbox (a dialog says so when you add one)
+- The phone and tablet launchers unpack `.zip` only (a computer's launcher also unpacks `.7z` / `.rar` with an installed unpacker,
+  see "RAR with filters, or no libarchive"). A `.7z` or `.rar` waits in the inbox (a dialog says so when you add one)
   and the game tries it at its next start; that does not always work (a RAR with a compression filter fails, and Android has no
   unpacker), so if in doubt unpack it on a computer and repack it as `.zip`.
 - A file the game could not install stays in the inbox: the game says so once and does not try it again, and the launcher's
@@ -170,7 +176,7 @@ the other kinds it touches: `+Scripts / CLEO`) and a state stripe. Left / Right 
 row or its chevron open the mod's page**. The list also has **Find a mod...**, **Install all (inbox)**, **Install from a path...**,
 **Rescan the mods folder**, **Profile: <name>** (named sets of mods: switch, save, rename, delete, restore a snapshot; docs/MOD_PROFILES.md),
 **Restart now** (when a change needs it), **Open the mods folder**, **Conflicts**, **Load order**, **Mod keys**
-and **Card view (pictures)**, which opens the full-page card grid described below. The card page is kept: it is the picture view of the
+and **Mod Bay (card view)** (the first row of the tab), which opens the full-page card grid described below. The card page is kept: it is the picture view of the
 same data.
 
 **A mod's page** (F5 > Mods > a mod) tells what it does: *What it does* (counts and the first names of each kind), *Status* (the
@@ -340,7 +346,7 @@ details. *Also match mods that only touch it* (a row on the list, the *also touc
 chip match the other kinds too. `category=vehicles` (a key: `vehicles weapons peds maps audio scripts ui other`, or
 the label) in the mod's `mod.ini` replaces the primary one and adds it to the set; an unknown value is ignored. The launcher's Mods
 page shows the primary category on each row (`Vehicles +1`: one more), all of them in the details, and filter chips (*All* and the
-categories that exist, with counts; the launcher still counts a mod under every kind it touches); the in-game card page (F5 > Mods > Card view) shows the same chips, category per card and category line in
+categories that exist, with counts; the launcher still counts a mod under every kind it touches); the in-game card page (F5 > Mods > Mod Bay (card view)) shows the same chips, category per card and category line in
 the details (it classifies from the file list the loader reported, so it needs no second walk of the folder).
 `tools/modmgr_category_check.py` classifies a handful of fake mod folders headless.
 

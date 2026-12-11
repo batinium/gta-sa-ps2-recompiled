@@ -1142,10 +1142,8 @@ That isn't a GXT text file.	Isso não é um arquivo de texto GXT.
 Your disc has it: never replaced	Seu disco tem: nunca é substituído
 Your disc has this language itself: it is never replaced.	Seu disco já tem este idioma: ele nunca é substituído.
 IMPORT AND EXPORT	IMPORTAR E EXPORTAR
-Import a save file	Importar um arquivo de save
 Import a save folder	Importar uma pasta de save
 Export my saves (zip)	Exportar meus saves (zip)
-Choose a save, a zip or a memory card image	Escolha um save, um zip ou uma imagem de memory card
 Choose the save folder (or the memory card folder)	Escolha a pasta do save (ou do memory card)
 Export the saves to	Exportar os saves para
 Importing a save	Importando um save
@@ -1337,7 +1335,6 @@ Shows extra frames between game frames. Lower detail costs less GPU.	Mostra quad
 Downloads failing? Manual setup lists every file you need.	Downloads falhando? A instalação manual lista cada arquivo.
 A profile is a copy of your settings that you can share. It holds no saves or personal details.	Um perfil é uma cópia compartilhável das configurações, sem saves nem dados pessoais.
 Player, vehicles, teleport, mods and more (also Insert)	Jogador, veículos, teleporte, mods e mais (também Insert)
-Import a PS2 or emulator save: a save file, folder, .zip or memory card image. Your saves are backed up first and never overwritten.	Importe saves de PS2 ou emulador: arquivo, pasta, .zip ou imagem de cartão. Há backup antes e nada é sobrescrito.
 Copies the disc ({0}) into the data folder ({1} free). The original stays.	Copia o disco ({0}) para a pasta de dados ({1} livres). O original fica.
 Copies {0} of your data to {1} ({2} free). Nothing is deleted.	Copia {0} dos seus dados para {1} ({2} livres). Nada é apagado.
 The newest 20 logs are kept. Send one when something fails.	Os 20 logs mais novos ficam. Envie um se algo falhar.
@@ -1523,3 +1520,23 @@ waiting	aguardando
 {0} not installed	{0} não instalado(s)
 This may not unpack here	Talvez não descompacte aqui
 {0} is waiting. Phones and tablets can't unpack every .rar or .7z file. The game tries when you press Play.	{0} está aguardando. Celulares e tablets não descompactam todo .rar ou .7z. O jogo tenta quando você toca em Jogar.
+Exporting a save	Exportando um save
+Exporting your saves as a memory card image	Exportando seus saves como imagem de cartão de memória
+Import a PS2 or PC save: a save file, .psu or .max file, .zip or memory card image, or a save folder. Your saves are backed up first and never overwritten.	Importe um save de PS2 ou de PC: um arquivo de save, um arquivo .psu ou .max, um .zip ou uma imagem de cartão de memória, ou uma pasta de save. Seus saves são copiados antes e nunca sobrescritos.
+Import a PS2 or PC save	Importar um save de PS2 ou PC
+Choose a save, a .psu file, a zip or a memory card image	Escolha um save, um arquivo .psu, um zip ou uma imagem de cartão de memória
+Export as a memory card image (.ps2)	Exportar como imagem de cartão de memória (.ps2)
+To export one save as a zip or a .psu file, use Export on its row below.	Para exportar um save como zip ou arquivo .psu, use Exportar na linha dele, logo abaixo.
+Export	Exportar
+As a zip (the save folder)	Como zip (a pasta do save)
+As a .psu file	Como arquivo .psu
+Export the save to	Exportar o save para
+Allow script access	Permitir acesso a scripts
+Revoke script access	Revogar acesso a scripts
+Allowing script access for {0}	Permitindo acesso a scripts para {0}
+Revoking script access for {0}	Revogando acesso a scripts de {0}
+The same as pressing A on the mod in the game's mod manager. Applies at the next start.	O mesmo que apertar A no mod no gerenciador de mods do jogo. Vale a partir da próxima abertura.
+V-sync is off while frame generation runs (Vulkan has no V-sync with it). Use a G-Sync or FreeSync display. Turning it on needs a game restart.	O V-Sync fica desligado enquanto a geração de quadros funciona (o Vulkan não tem V-Sync com ela). Use uma tela G-Sync ou FreeSync. Ligar exige reiniciar o jogo.
+NVIDIA Reflex	NVIDIA Reflex
+On + Boost	Ligado + Boost
+Less delay from input to picture on an NVIDIA RTX card. Frame generation turns it on by itself. Needs a game restart.	Menos atraso entre o comando e a imagem em uma placa NVIDIA RTX. A geração de quadros liga isso sozinha. Exige reiniciar o jogo.

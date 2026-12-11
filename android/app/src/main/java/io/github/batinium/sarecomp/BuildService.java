@@ -48,6 +48,10 @@ public class BuildService extends Service {
     private static final int ID = 1, DONE_ID = 2;
     private static final String EXTRA_DISC = "disc", EXTRA_TITLE = "title", EXTRA_DONE = "done", EXTRA_FAILED = "failed";
     private static final String EXTRA_STOP = "stop", EXTRA_SOURCE = "source"; // source: another server, debug builds only
+    // the notification's second line, in the launcher's language: while paused for heat, and the stage names in the order
+    // of launcher/model/phone_build.h stageIndex (build tools, disc, translate, compile, pack)
+    private static final String EXTRA_PAUSED = "paused", EXTRA_STAGES = "stages";
+    private static final int REQUEST_FIXED = 4; // disc, title, done, failed; paused and the stages follow
 
     private static native boolean nativeRun(String root, String kit, String programs, String source, int disc);
 
@@ -55,6 +59,8 @@ public class BuildService extends Service {
     private PowerManager.WakeLock awake;
     private boolean started;
     private String title = "";
+    private String pausedText = "";
+    private String[] stageNames = new String[0];
 
     static boolean running(Context c) {
         ActivityManager am = c.getSystemService(ActivityManager.class);
@@ -74,6 +80,10 @@ public class BuildService extends Service {
         String[] names = {EXTRA_DISC, EXTRA_TITLE, EXTRA_DONE, EXTRA_FAILED};
         for (int k = 0; k < names.length && k < request.length; k++)
             i.putExtra(names[k], request[k]);
+        if (request.length > REQUEST_FIXED)
+            i.putExtra(EXTRA_PAUSED, request[REQUEST_FIXED]);
+        if (request.length > REQUEST_FIXED + 1)
+            i.putExtra(EXTRA_STAGES, java.util.Arrays.copyOfRange(request, REQUEST_FIXED + 1, request.length));
         a.startForegroundService(i);
     }
 
@@ -97,6 +107,9 @@ public class BuildService extends Service {
             return START_NOT_STICKY;
         started = true;
         title = text(intent, EXTRA_TITLE, getString(R.string.app_name));
+        pausedText = text(intent, EXTRA_PAUSED, "");
+        String[] stages = intent.getStringArrayExtra(EXTRA_STAGES);
+        stageNames = stages != null ? stages : new String[0];
         getSystemService(NotificationManager.class)
                 .createNotificationChannel(new NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW));
         Notification n = notification(title, 0, 0, true);
@@ -189,23 +202,48 @@ public class BuildService extends Service {
         }
     }
 
-    // status.txt: state, stage, done, total
+    // the stage's place in stageNames (launcher/model/phone_build.cpp stageIndex, for the stages status.txt names), -1: unknown
+    private static int stageIndex(String stage) {
+        switch (stage) {
+            case "download": case "unpack": return 0;
+            case "disc": return 1;
+            case "recompile": return 2;
+            case "headers": case "compile": return 3;
+            case "link": return 4;
+            default: return -1;
+        }
+    }
+
+    // status.txt: state, stage, done, total. The second line of the notification: the stage and its whole percent, or
+    // why it stands still while the phone is hot (the pause file cool() writes)
     private void progress(File root) {
         try (BufferedReader in = new BufferedReader(new FileReader(new File(root, "status.txt")))) {
             in.readLine();
-            in.readLine();
+            String stage = in.readLine();
             long done = Long.parseLong(in.readLine()), total = Long.parseLong(in.readLine());
-            int percent = total > 0 ? (int) (100 * done / total) : 0;
-            getSystemService(NotificationManager.class).notify(ID, notification(title, percent, 100, true));
+            int percent = total > 0 ? (int) Math.min(100, 100 * done / total) : 0;
+            String line = "";
+            int at = stage == null ? -1 : stageIndex(stage);
+            if (at >= 0 && at < stageNames.length)
+                line = stageNames[at] + (total > 0 ? "  ·  " + percent + "%" : "");
+            if (new File(root, "work/pause").exists() && !pausedText.isEmpty())
+                line = pausedText;
+            getSystemService(NotificationManager.class).notify(ID, notification(title, line, percent, 100, true));
         } catch (Exception ignored) {
             // not written yet
         }
     }
 
     private Notification notification(String text, int done, int total, boolean ongoing) {
+        return notification(text, "", done, total, ongoing);
+    }
+
+    private Notification notification(String text, String line, int done, int total, boolean ongoing) {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, LauncherActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(text).setContentIntent(open).setOngoing(ongoing).setOnlyAlertOnce(true);
+        if (!line.isEmpty())
+            b.setContentText(line).setStyle(new Notification.BigTextStyle().bigText(line));
         if (ongoing)
             b.setProgress(total, done, total == 0);
         return b.build();

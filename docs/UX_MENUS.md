@@ -251,8 +251,8 @@ buttons the hub uses). Off: the hub leaves what it does not use (Square, L2 / R2
 as before.
 
 Reachable from F5: Player, Vehicle (spawn, **Tuning garage**, vehicle tools), Weapons,
-World, **Teleport**, Two players, Experimental, **Mods** (a switch and a what-it-changes line per mod, Enter opens the mod's page, install, conflicts, load order, Card view), **CLEO**,
-**Tools** (see below), **Settings** (the trainer's options and *All settings* = F2 with Display, Controls, Sound ...). The F2
+World, **Teleport**, Two players, Experimental, **Mods** (a switch and a what-it-changes line per mod, Enter opens the mod's page, install, conflicts, load order, Mod Bay (card view)), **CLEO**,
+**Tools** (see below), **Settings** (the trainer's options, *Controls (keys, mouse, pad)* = the remap page, and *All settings* = F2 with Display, Controls, Sound ...). The F2
 menu itself keeps its key: it is the one menu the game's own pause menu does not replace.
 
 The separate windows of before (the trainer's own list and window, the F7 CLEO list and the F6 key for the card page, with
@@ -358,6 +358,47 @@ Arrows: move   Tab: list   Esc: close
   `keymap view list`, `keymap select F9`, `keymap state`) print the same owners. `python3 tools/keymap_check.py` tests the rules
   (modes, clashes, layout, navigation) without a game.
 
+### Controls page (F5 > Settings > Controls, 2026-12-09)
+
+F2 > Controls stays as it is (list rows, good on a phone). The F5 side had no remap at all, and the Keyboard map only showed. The
+**Controls page** is the Keyboard map page grown by rebinding and two list views, reached from **F5 > Settings > Controls (keys,
+mouse, pad)** (F5 > Tools > Keyboard map opens the same page; F2 > Keyboard map too, back to F2). It has no data of its own: every row is
+a row of the settings registry, the same Specs F2 lists, so a change made here shows in F2 and the other way round.
+
+```
+CONTROLS                                                            X
+Tool keys: chord, Ctrl+Shift + the tool's key
+[ Picture ] [ List ] [ Actions ] [ Controller ]
+...the keyboard picture (as in Keyboard map)...
+F9: Port tool key
+Enter or a second click: press a new key for "Bug capture".
+Arrows: move   Enter: rebind   Delete: clear   Tab: view   Esc: close
+```
+
+- **Picture / List** (the keyboard map): select a key, then Enter or a second click / tap on it: its first rebindable use (the setting
+  that binds it) waits for the next key, mouse button or wheel notch. A key with nothing rebindable on it (a free key) is *picked*: the
+  page goes to Actions and Enter on an action puts that key on it. Esc / B / the Cancel button cancels the wait or the pick (the page
+  stays open); Delete (Triangle on a pad) clears an optional binding.
+- **Actions**: every Key setting grouped by its F2 section (Movement keys, Menu keys, ...), then the mouse rows (Mouse look,
+  sensitivity, invert, Aim, Auto lock, Mouse drive-by). A key row's box shows the key; Enter / a tap on it waits for a key; the other
+  rows step with Left / Right or Enter. A row an environment variable or the PS2 key layout decides is dim and says why.
+- **Controller**: the 16 `controls.padmap_<button>` rows (which pad button presses each PS2 button; Default keeps it) and *Restore
+  the pad's defaults*. `SA_PADMAP=0` turns the remap itself off (the page says so).
+- **One rule**: a binding made here calls `ui::rebindSetting` (settings_menu.cpp), which is F2's own rule: keys of one group stay
+  exclusive (an optional action that had the key loses it), a menu key refuses a key another control has, Escape and the
+  modifiers are refused where F2 refuses them. The refusal text is shown in the status line and as a toast.
+- **Views**: Tab / Square / L1 / R1 step through them (Shift+Tab back), the chips under the status line jump. The picture is left out
+  when its keys would be too small (a phone upright: List, Actions, Controller). On a pad every act of the 14 does something here:
+  D-pad / stick move or step, Cross rebinds / changes, Circle cancels or closes, Square and L1 / R1 change the view, L2 / R2 page,
+  Triangle clears, Start closes; during a capture Circle and Start cancel, so no state is a dead end.
+- Checked by `python3 tools/keymap_check.py` (the view order, headless), `tools/menu_deadend_check.py --only controls` (the page from
+  F5, every view, a rebind and a pad remap through the control channel, the pad acts, leaving) and `tools/ui_audit.py --only keymap`.
+- Off switch: `SA_CONTROLS_PAGE=0` removes the F5 row, the chips, Actions, Controller and every rebind: the page is the old read-only
+  Keyboard map. `SA_KEYMAP_PAGE=0` removes the whole page and the `keymap` command.
+- Control channel: `keymap view picture|list|actions|pad`, `keymap select <key or setting>`, `keymap bind <setting> <key|none>`,
+  `keymap state` (view, remap, cap = the setting waiting for a key, pick, row). Not done: click an action first, then a key; touch
+  rebinding without a keyboard.
+
 ### Teleport page (2026-11-30)
 
 The page used to open with a list of regions, then Saved places (one more list), the map marker, a second way to save a
@@ -445,6 +486,8 @@ Where the rows went (old page > section -> new category > sub-category), by grou
 | No Mod keys page (Mods tab without it, no run-time key log) | `SA_MODKEYS=0` |
 | Each menu's own pad map (no stick; L1 / R1 = category in F5, page in F2) | `ui.pad_nav` = 0, `SA_PAD_NAV=0` |
 | No menu chord on the pad (Select + Start, Select + R3) | `controls.pad_menu_chord` = 0, `SA_PAD_CHORD=0` |
+| The F5 Controls page without rebinding (the read-only Keyboard map only: no chips, Actions, Controller or F5 > Settings row) | `SA_CONTROLS_PAGE=0` |
+| No Keyboard map / Controls page at all | `SA_KEYMAP_PAGE=0` |
 
 ## 5. Checks
 

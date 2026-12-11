@@ -35,6 +35,8 @@ namespace launcher::graphics
                 c.upscaler = std::atoi(v.c_str());
             else if (k == kFrameGenKey && !v.empty()) // [sa] P3
                 c.framegen = std::atoi(v.c_str());
+            else if (k == kReflexKey && !v.empty()) // [sa] Reflex
+                c.reflex = std::atoi(v.c_str());
         }
         return c;
     }
@@ -47,6 +49,8 @@ namespace launcher::graphics
         keys.push_back({kUpscalerKey, std::to_string(choices.upscaler)});
         if (choices.framegen >= 0) // [sa] P3
             keys.push_back({kFrameGenKey, std::to_string(choices.framegen)});
+        if (choices.reflex >= 0) // [sa] Reflex
+            keys.push_back({kReflexKey, std::to_string(choices.reflex)});
         if (settings::profiles::parseIni(iniText).empty()) // a new sa.ini: the game's first-install mark (profiles.h)
             keys.push_back({"defaults.version", std::to_string(settings::profiles::kDefaultsVersion)});
         return settings::profiles::setKeys(iniText, keys);

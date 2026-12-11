@@ -71,11 +71,18 @@ namespace settings
         // unlocked. Whatever applies it decides the locked effect itself (value() still returns the saved value).
         std::function<bool()> locked;
         int lockedValue = 0;
+        // [sa] Choice: live text the menu shows as the value instead of the choice's label (empty: the label). V-sync with frame
+        // generation: "Off (frame generation)" while the saved choice is held off. The saved value is not changed.
+        std::function<std::string(int)> displayValue;
         std::function<int()> lockedValueFn; // [uipolish2] when set, what a locked row shows (a binding: the key the layout really uses)
         std::string lockedNote;
 
         // Key: 0 (unbound) is a valid value. A control binding; the menu clears one with a right click.
         bool optional = false;
+        // [sa] Key, optional: a binding added after players made their sa.ini. When the file has no line for it and another key
+        // setting (not one of `sharesWith`) already holds its default key, it starts unbound instead of doubling that key.
+        bool yieldsDefault = false;
+        std::vector<std::string> sharesWith;
         // Key: keys of one group are exclusive - binding a key another setting of the group has takes it from that
         // setting when that one is optional, and is refused otherwise (e.g. the menu key).
         std::string group;

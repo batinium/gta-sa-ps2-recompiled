@@ -1323,7 +1323,8 @@ namespace gtasa::mods
                         if (in && in.read(reinterpret_cast<char *>(data->data()), static_cast<std::streamsize>(sz)))
                         {
                             fr.target = "MODELS/MODADD.IMG/" + lleaf;
-                            const size_t ri = addReport(FileStatus::Unmatched, "no file or archive entry of that name on the disc, and no IDE line of a mod names it");
+                            const size_t ri = addReport(FileStatus::Unmatched, ext == ".txd" ? "no texture dictionary of this name on the PS2 disc, so it is not loaded (PC-only names such as effectsPC.txd, and .txd files a PC CLEO script loads itself, are not supported)"
+                                                                                      : "no file or archive entry of that name on the disc, and no IDE line of a mod names it");
                             mi.entries[ri].restart = true; // [sa] new model id: the archive directory is read at start
                             newLoose.push_back(NewSrc{leaf, lleaf, name, file, std::move(data), {modIdx, ri}});
                             continue;
@@ -1356,7 +1357,8 @@ namespace gtasa::mods
                 if (!isImg && !isNew && !modelTxd && looseKey.empty())
                 {
                     snap->unmatched.push_back(name + "/" + rel);
-                    addReport(FileStatus::Unmatched, h && h->kind == formats::Kind::Disc
+                    addReport(FileStatus::Unmatched, ext == ".txd" ? "no texture dictionary of this name on the PS2 disc, so it is not loaded (PC-only names such as effectsPC.txd, and .txd files a PC CLEO script loads itself, are not supported)"
+                              : h && h->kind == formats::Kind::Disc
                                   ? "no file or archive entry of that name on the disc (a model id the PS2 game does not have?)"
                                   : "matches no file of the disc");
                     continue;

@@ -24,5 +24,9 @@ namespace ui
     void drawSettingsMenu();
     bool settingsMenuOpen();
     bool settingsMenuBlocksInput(); // open, or its keys still held after closing (main.cpp blocks the game's input)
+    // [sa] The one rebinding rule: binds `key` (a platform::Key: key, mouse button or wheel; 0 clears an optional setting) to the Key
+    // setting `settingKey`, with the same exclusive-group handling as F2's capture (an optional setting that had the key loses it, a
+    // menu key refuses). "" on success, otherwise the reason (shown to the player). The F5 Controls page (game/sa_keymap_view.h) uses it.
+    std::string rebindSetting(const std::string &settingKey, int key);
     bool settingsMenuWaitingForKey(); // a key setting waits for the key to bind (the screenshot key does nothing then)
 }

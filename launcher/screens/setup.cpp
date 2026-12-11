@@ -510,6 +510,10 @@ namespace screens
         bool g_buildView = false;
         pb::Status g_build;
         double g_buildRead = -1;
+        // [launcher] the real clock: ui::state.time advances one refresh per frame after a sleep (the frame a wake asks for), so
+        // with nothing touched the status was read every 30 s or so and the card showed old numbers until a touch (ui::state.time
+        // stays for the fixed-clock screenshots, where wall is 0)
+        double buildClock() { return ui::state.wall > 0 ? ui::state.wall : ui::state.time; }
 
         bool buildDemo() { return shell.options.demo.rfind("build:", 0) == 0; }
         bool canBuild() { return buildDemo() || pb::control() != nullptr; }
@@ -549,33 +553,40 @@ namespace screens
         {
             if (buildDemo())
                 return demoBuild(shell.options.demo.substr(6));
-            if (pb::control() && (g_buildRead < 0 || ui::state.time - g_buildRead > 0.5))
+            if (pb::control() && (g_buildRead < 0 || buildClock() - g_buildRead > 0.5))
             {
                 g_build = pb::buildState(pb::control()->root(), pb::control()->running());
-                g_buildRead = ui::state.time;
+                g_buildRead = buildClock();
             }
             return g_build;
         }
+
+        // the stages in the order of pb::stageIndex
+        const char *const kStageNames[pb::kStages] = {TR_NOOP("Build tools"), TR_NOOP("Your disc"), TR_NOOP("Translate the game"),
+                                                      TR_NOOP("Compile"), TR_NOOP("Make the pack")};
 
         void startBuild(const App &app)
         {
             if (!pb::control())
                 return;
-            pb::control()->start(launcher::pathText(app.iso) + "\n" + tr("Building the game pack") + "\n" +
-                                 tr("Game pack built. Open the app.") + "\n" + tr("Game pack build stopped"));
+            // disc, title, done, failed; then the notification's line while the phone is hot and the stage names (the app
+            // shows the stage and its percent: android/app/src/main/java/io/github/batinium/sarecomp/BuildService.java)
+            std::string request = launcher::pathText(app.iso) + "\n" + tr("Building the game pack") + "\n" +
+                                  tr("Game pack built. Open the app.") + "\n" + tr("Game pack build stopped") + "\n" +
+                                  tr("Paused: the phone is hot. It goes on by itself once it cools.");
+            for (const char *name : kStageNames)
+                request += "\n" + tr(name);
+            pb::control()->start(request);
             // the service takes a moment to appear
             g_build.state = g_build.tools ? "building" : "tools";
             g_build.stage = g_build.tools ? "disc" : "download";
             g_build.done = g_build.total = 0;
             g_build.code.clear();
             g_build.left = -1;
-            g_buildRead = ui::state.time + 3;
+            g_buildRead = buildClock() + 3;
         }
 
         std::string wholeMb(long long bytes) { return std::to_string((bytes + 500000) / 1000000); }
-
-        const char *const kStageNames[pb::kStages] = {TR_NOOP("Build tools"), TR_NOOP("Your disc"), TR_NOOP("Translate the game"),
-                                                      TR_NOOP("Compile"), TR_NOOP("Make the pack")};
 
         // one sentence on what the current stage does
         std::string stageWhat(const pb::Status &s)
@@ -692,7 +703,7 @@ namespace screens
                         g_build.state = "stopped";
                         g_build.code = "user";
                         g_build.hot = false;
-                        g_buildRead = ui::state.time + 2;
+                        g_buildRead = buildClock() + 2;
                     }
                 }
                 else if (footerButton(footer, again ? tr("Continue") : s.tools ? tr("Start building") : tr("Download and build"),

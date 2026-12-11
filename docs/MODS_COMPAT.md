@@ -4,6 +4,8 @@ Survey of 24 of the most downloaded San Andreas mods from a mod site (cars, maps
 through the game's own installer (`mods install`) in a hidden run and checked in game where the result is visible.
 Misterix 3 was tried separately and is not in the table. The fixes made during the survey are listed at the end.
 
+Status note (2026-12-09): this table is the survey as it stood on 2026-11-24. Since then PC map mods are supported through an id remap by model name (docs/MODS_MAPS.md), so the map rows below marked NOT SUPPORTED because of PC ids (Project Props, stunt map, Franklin House) are historical; re-run `mods report` for the current verdict.
+
 Results: **WORKS** = installs and shows / sounds / runs as intended. **PARTIAL** = installs, part of it works.
 **NOT SUPPORTED** = installs or is refused cleanly, the mod's idea cannot work yet. **CRASH** = the game stops.
 "not run" marks what was classified from the files and the docs only.

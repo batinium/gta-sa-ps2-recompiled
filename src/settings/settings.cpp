@@ -277,6 +277,20 @@ namespace settings
                 g_overridden.insert(s.key);
             }
         }
+        // [sa] Spec::yieldsDefault: a new binding does not take a key the player already gave to something else
+        for (const Spec &s : g_specs)
+        {
+            if (!s.yieldsDefault || found.count(s.key) != 0 || g_overridden.count(s.key) != 0)
+                continue;
+            for (const Spec &o : g_specs)
+                if (&o != &s && o.type == Type::Key && std::find(s.sharesWith.begin(), s.sharesWith.end(), o.key) == s.sharesWith.end() &&
+                    value(o.key) == s.defaultValue)
+                {
+                    std::lock_guard<std::mutex> lock(g_mutex);
+                    g_values[s.key] = 0;
+                    break;
+                }
+        }
         // [sa] First-install defaults: a setting whose default changed keeps its old value for a player who already has
         // an sa.ini without the "defaults.version" mark (the file only holds values that differ from the default, so a
         // missing key meant the old default). A new install gets the new defaults and the mark.

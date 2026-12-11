@@ -17,6 +17,7 @@
 // - New render targets and depth textures start cleared to zero (D3D drivers hand them out that way).
 // - Objects freed while the GPU may still use them are destroyed when their frame's fence has passed.
 #include "rhi/rhi.h"
+#include "rhi/framegen_pace.h" // [sa] queuePlan ("Low latency")
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "util/clock.h" // nowSeconds
 #include "rhi/vulkan/device_report.h" // [sa] the device report (docs/DEBUGGING.md)
@@ -687,7 +688,10 @@ namespace rhi
                 step("loading Vulkan");
 #if defined(SA_STREAMLINE)
                 if (desc.streamline) // [sa] P3: DLSS Frame Generation asked for at the start (before Streamline loads)
-                    slvk::requestFrameGen(desc.dlssFrameGen, desc.offscreen || !desc.vulkan.createSurface);
+                {
+                    slvk::requestFrameGen(desc.dlssFrameGen, desc.offscreen || !desc.vulkan.createSurface, desc.dlssFrameGenPreload);
+                    slvk::requestReflex(desc.reflexMode, desc.offscreen || !desc.vulkan.createSurface); // [sa] Reflex on its own
+                }
 #endif
                 if (loadVulkan(desc.streamline) != VK_SUCCESS)
                 {
@@ -1581,6 +1585,7 @@ namespace rhi
                 if (statsOn())
                     reportStats();
                 const double fence0 = m_stats.fenceMs;
+                applyFramesInFlight();
                 beginFrame();
 #if defined(SA_STREAMLINE)
                 if (m_frameGen) // [sa] P3: the next frame's token, Reflex's sleep, simulation start
@@ -1597,6 +1602,23 @@ namespace rhi
 
             void setFrameInputTime(int64_t steadyNs) override { m_pendingInputNs = steadyNs; }
 
+            // [sa] "Low latency": the frames in flight follow the swapchain's plan (one frame, or kFrames). Between frames, main thread: the
+            // GPU is idle then and every slot is collected, so the slot ring can change its length. SA_LOWLAT_FRAMES=0: the images only.
+            void applyFramesInFlight()
+            {
+                static const bool framesToo = sa_env::defaultOn("SA_LOWLAT_FRAMES");
+                const uint32_t want = framesToo ? std::clamp<uint32_t>(m_queuePlan.framesInFlight, 1u, kFrames) : kFrames;
+                if (want == m_framesInFlight)
+                    return;
+                if (m_core->device)
+                    vkDeviceWaitIdle(m_core->device);
+                for (uint32_t i = 0; i < kFrames; ++i)
+                    m_core->collect(i);
+                std::fprintf(stderr, "[rhi] Vulkan: %u frame%s in flight (low latency %s)\n", want, want == 1 ? "" : "s", m_lowLatency ? "on" : "off");
+                m_framesInFlight = want;
+                m_core->frame = 0;
+            }
+
 #if defined(SA_STREAMLINE)
             // ---- [sa] P3: DLSS Frame Generation (streamline_vk.h) ----------------------------------------------------
             void frameGenInputs(const FrameGenInputs *in) override
@@ -1612,9 +1634,29 @@ namespace rhi
                     st.why = slvk::frameGenReady() ? "the swapchain proxies were not found" : st.why;
                 return st;
             }
-            void setFrameGenMultiplier(int multiplier) override { slvk::setFrameGenMultiplier(multiplier); }
+            void setFrameGenMultiplier(int multiplier) override
+            {
+                const bool before = slvk::frameGenActive();
+                slvk::setFrameGenMultiplier(multiplier);
+                // [sa] V-sync comes back when frame generation goes off (and goes with it again): the swapchain is made again with the
+                // present mode the user's choice and frame generation allow
+                if (m_frameGen && before != slvk::frameGenActive())
+                    m_swapchainDirty = !m_offscreen;
+            }
             void setFrameLimitUs(uint32_t us) override { slvk::fgSetFrameLimitUs(us); }
+            void setReflexMode(int mode) override { slvk::reflexSetMode(mode); }
+            void setFrameGenHold(bool hold) override { slvk::fgSetHold(hold); }
+            void latencyMark(LatencyMark mark) override { slvk::gameThreadMark(mark); }
+            bool latencyAvailable() const override { return slvk::latencyReady(); }
 #endif
+            // [sa] "Low latency" (rhi.h): one frame in flight and the fewest swapchain images; the swapchain is made again
+            void setLowLatency(bool on) override
+            {
+                if (m_lowLatency == on)
+                    return;
+                m_lowLatency = on;
+                m_swapchainDirty = !m_offscreen;
+            }
 
             // ---- [sa] DLSS (streamline_vk.h, docs/UPSCALING.md "DLSS") ------------------------------------------------
             std::unique_ptr<Upscaler> createUpscaler(const UpscalerDesc &desc, std::string &why) override
@@ -2087,7 +2129,7 @@ namespace rhi
                     // [sa] P3: DLSS Frame Generation intercepts the swapchain calls: volk's device-level pointers for them become
                     // the interposer's proxies (manual hooking); everything else stays on vulkan-1.dll
                     slvk::SwapchainHooks hooks;
-                    if (slvk::frameGenReady() && slvk::swapchainHooks(m_core->device, hooks))
+                    if ((slvk::frameGenReady() || slvk::latencyReady()) && slvk::swapchainHooks(m_core->device, hooks)) // [sa] Reflex too
                     {
                         vkCreateSwapchainKHR = hooks.create;
                         vkDestroySwapchainKHR = hooks.destroy;
@@ -2096,7 +2138,8 @@ namespace rhi
                         vkDeviceWaitIdle = hooks.waitIdle;
                         m_present = hooks.present;
                         m_frameGen = true;
-                        std::fprintf(stderr, "[rhi] Vulkan: swapchain and present through Streamline (DLSS Frame Generation)\n");
+                        std::fprintf(stderr, "[rhi] Vulkan: swapchain and present through Streamline (%s)\n",
+                                     slvk::frameGenReady() ? "DLSS Frame Generation, Reflex" : "Reflex");
                         // the window's surface made again through the interposer (after slSetVulkanInfo), so DLSS-G knows the
                         // window ("Could not find a window corresponding to this application" at vkCreateSwapchainKHR
                         // otherwise); the platform's first one goes
@@ -2323,7 +2366,7 @@ namespace rhi
                     images = std::min(images, caps.maxImageCount);
                 VkSwapchainCreateInfoKHR ci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
                 ci.surface = m_surface;
-                ci.minImageCount = images;
+                ci.minImageCount = images; // [sa] set again below once the present mode is final (queuePlan)
                 ci.imageFormat = chosen.format;
                 ci.imageColorSpace = chosen.colorSpace;
                 ci.imageExtent = extent;
@@ -2350,7 +2393,9 @@ namespace rhi
                         break;
                     }
 #if defined(SA_STREAMLINE)
-                if (m_frameGen) // [sa] P3: "VSync with Frame Generation is only supported on D3D12" (the DLSS-G guide, 22.5)
+                // [sa] only while frame generation is switched on: with it off (or Reflex alone) the user's V-sync choice is kept, and it
+                // comes back by itself when frame generation goes off (setFrameGenMultiplier makes the swapchain again)
+                if (m_frameGen && slvk::frameGenActive()) // [sa] P3: "VSync with Frame Generation is only supported on D3D12" (the DLSS-G guide, 22.5)
                 {
                     const VkPresentModeKHR asked = mode;
                     mode = offered(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR
@@ -2359,7 +2404,17 @@ namespace rhi
                     if (asked != mode)
                         std::fprintf(stderr, "[rhi] Vulkan: V-sync off while DLSS Frame Generation runs (Vulkan has no V-sync with frame generation)\n");
                 }
+                const bool fgOn = m_frameGen && slvk::frameGenActive();
+#else
+                const bool fgOn = false;
 #endif
+                // [sa] "Low latency": two images with FIFO instead of three (a mailbox keeps three), frame generation keeps the normal queue
+                {
+                    const rhi::fgpace::QueuePlan plan =
+                        rhi::fgpace::queuePlan(m_lowLatency, mode == VK_PRESENT_MODE_FIFO_KHR, fgOn, caps.minImageCount, caps.maxImageCount);
+                    ci.minImageCount = plan.images;
+                    m_queuePlan = plan;
+                }
                 ci.presentMode = mode;
                 fgSwapchain(caps, ci, mode); // [android] LSFG: copied from, FIFO, one image more
                 ci.clipped = VK_TRUE;
@@ -2604,7 +2659,7 @@ namespace rhi
             void beginFrame()
             {
                 m_core->owner.store(std::this_thread::get_id(), std::memory_order_relaxed);
-                m_core->frame = (m_core->frame + 1) % kFrames;
+                m_core->frame = (m_core->frame + 1) % m_framesInFlight; // [sa] 1 with "Low latency" (applyFramesInFlight), else kFrames
                 FrameSlot &f = frame();
                 if (f.submitted)
                 {
@@ -3800,7 +3855,10 @@ namespace rhi
             VkQueue m_queue = VK_NULL_HANDLE;
             uint32_t m_queueFamily = 0;
             bool m_streamline = false; // [sa] the device was made with Streamline (DLSS) and told it (slvk::deviceMade)
-            bool m_frameGen = false;   // [sa] P3: DLSS Frame Generation loaded, the swapchain through the interposer
+            bool m_frameGen = false;   // [sa] P3: DLSS Frame Generation (or Reflex) loaded, the swapchain through the interposer
+            bool m_lowLatency = false;                    // [sa] setLowLatency
+            rhi::fgpace::QueuePlan m_queuePlan{kFrames, 3}; // [sa] the swapchain's queue plan (createSwapchain)
+            uint32_t m_framesInFlight = kFrames;          // [sa] the slot ring's length now (applyFramesInFlight)
             void *m_hwnd = nullptr;    // [sa] P3: the window (DeviceDesc::nativeWindow), for the interposer's surface
             bool m_fgHave = false;     // [sa] P3: frameGenInputs gave this frame's inputs
             FrameGenInputs m_fgIn;     // [sa] P3

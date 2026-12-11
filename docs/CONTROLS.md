@@ -25,6 +25,7 @@ old fixed mapping (see the end).
 | C | crouch (L3) | - | - |
 | B, middle mouse | look behind (R3) | look behind (L2 + R2) | - |
 | H | - | horn (L3) | - |
+| 2 | - | vehicle mission (R3): start / stop taxi, vigilante (police car), paramedic, firefighter and the other vehicle missions | - |
 | X | L1 ("fire when targeting"; also needed for cheat codes) | - | - |
 | V | camera mode (Select) | camera mode (Select) | Select |
 | Arrow keys | D-pad (gang commands, yes / no) | D-pad (radio up / down); aircraft: arrows pitch (left stick Y) | up / down / left / right |
@@ -36,9 +37,13 @@ old fixed mapping (see the end).
 
 Every key in the first three groups is rebindable: Settings (F2) > Controls, or `controls.k_<action>=<key code>`
 in `sa.ini` (`forward`, `back`, `left`, `right`, `sprint`, `jump`, `crouch`, `use`, `fire`, `aim`, `l1`, `behind`,
-`look_left`, `look_right`, `handbrake`, `horn`, `camera`; 0 = unbound; mouse buttons are codes 400 left, 401 right, 402
+`look_left`, `look_right`, `handbrake`, `horn`, `submission`, `camera`; 0 = unbound; mouse buttons are codes 400 left, 401 right, 402
 middle). The game's own
 controller page (pause menu > Controller) shows the same diagrams.
+
+*Vehicle mission* (`controls.k_submission`, default 2 as in the PC game) is not the on-foot *Look behind* key, although both
+press R3. An `sa.ini` without the line that already uses 2 for another key setting (the on-foot-only actions do not count)
+keeps it there, and *Vehicle mission* starts unbound: give it a key on Settings (F2) > Controls > Vehicle keys.
 
 ### Keyboard map
 
@@ -53,6 +58,14 @@ press Menu opens the menu"; the buttons follow the pad in use). Mod keys come fr
 `keys =` line in the mod's `mod.ini` (docs/MODS.md "Mod keys"); each shows the mod that owns it, and a clash with a key of the port is
 flagged. The pad moves from key to key with the D-pad or the left stick, L1 / R1 / L2 / R2 page the list and Square switches
 picture and list. Details: docs/UX_MENUS.md section 3. `SA_KEYMAP_PAGE=0` removes it.
+
+### Controls page (F5 > Settings > Controls)
+
+The same page rebinds too (F5 > Settings > **Controls (keys, mouse, pad)**, or F5 > Tools > Keyboard map): select a key and press Enter
+(or click / tap it again) to give its action a new key, mouse button or wheel notch; **Actions** lists every key setting and the
+mouse rows, **Controller** the pad's button remap (`controls.padmap_<button>`). These are the same settings as F2 > Controls, so
+F2 shows the change at once. Esc / B cancels a wait; Delete / Triangle clears an optional key. `SA_CONTROLS_PAGE=0` keeps the page
+read only. Details: docs/UX_MENUS.md "Controls page".
 
 ## Mouse
 
@@ -263,7 +276,7 @@ Settings (F2) > Controls > Gamepad > Button prompts, environment `SA_PROMPTS` (0
 | Xbox | `(A)` `(B)` `(X)` `(Y)` for Cross / Circle / Square / Triangle, `(LB)` `(RB)` `(LT)` `(RT)` for L1 / R1 / L2 / R2, `(LS)` `(RS)` for L3 / R3 |
 | Nintendo | by position, as SDL maps a Nintendo pad: `(B)` Cross, `(A)` Circle, `(Y)` Square, `(X)` Triangle, `(L)` `(R)` `(ZL)` `(ZR)`, `(LS)` `(RS)` |
 | Touch controls | the PS2 symbols, unchanged: the on-screen buttons are drawn as those symbols (coloured face rings, L1 / R1 tabs), so a prompt names what the player sees. Our own menus call Start / Select `Pause` / `Camera` (the top row) |
-| Keyboard & mouse | the key that presses that button right now: your own bindings (this page), for what CJ is doing (on foot, in a vehicle, in a menu), e.g. `(Shift)` for Cross on foot, `(W)` in a car, `(Enter)` in the pause menu; "left analog stick" reads as your movement keys and "right analog stick" as "mouse". A button with no key in that context (R3 in a vehicle) keeps its PS2 symbol |
+| Keyboard & mouse | the key that presses that button right now: your own bindings (this page), for what CJ is doing (on foot, in a vehicle, in a menu), e.g. `(Shift)` for Cross on foot, `(W)` in a car, `(Enter)` in the pause menu; "left analog stick" reads as your movement keys and "right analog stick" as "mouse". A button with no key in that context keeps its PS2 symbol |
 
 The D-pad arrows stay as they are (the arrow keys are the D-pad on the keyboard). In the pause menu, whose prompts sit
 at fixed places, Triangle is named by the short *Enter / exit vehicle* key (F) rather than Backspace. The game measures, wraps and boxes the text as rewritten, so a longer
@@ -461,7 +474,7 @@ keyboard map, the report page and the exit rules read the same acts.
 | L2 / R2 | page up / down a long list; on a page with category chips, the previous / next category |
 | Select / Back | the tab list (F5), the page list (F2) |
 | Start | close the whole menu |
-| Square / X | the keyboard map's picture / list switch |
+| Square / X | the keyboard map's view switch (picture, list, and on the Controls page actions, controller) |
 
 The buttons a footer names follow the pad in use (PlayStation, Xbox, Nintendo). Typing: where a menu needs text (the Mods tab's
 rename and find, the report's note) a pad gets the letter picker of `src/ui/pad_typer.h`: Left / Right walk a row of characters,
@@ -481,7 +494,7 @@ See docs/TRAINER.md.
 ### Touch in the menus
 
 The settings menu (F2) and the unified trainer menu (F5: the trainer with its tuning garage and Experimental pages,
-the Mods tab and the CLEO tab; the separate Mod Bay card page when you open Card view) take a finger the same way, from one shared piece of code (`src/ui/menu_touch.*`):
+the Mods tab and the CLEO tab; the separate Mod Bay card page when you open Mod Bay (card view)) take a finger the same way, from one shared piece of code (`src/ui/menu_touch.*`):
 
 | Touch | Does |
 |---|---|
@@ -544,10 +557,10 @@ by touch and by a controller, the same way (`src/ui/overlay_exit.h`):
 |---|---|---|---|---|---|
 | Settings menu (`settings`) | F2, the touch row's gear, F5 > Settings > All settings (a pad: hold Select, press Start for F5) | Back (sub page) and X | one level up, then closes | closes | closes |
 | Trainer menu and its pages (`trainer`) | F5, the touch row's spark | Back and X | one level up, then closes | closes | one level up, then closes |
-| Mod Bay card page (`modbay`) | F5 > Mods > Card view | X | clears the search / category, then closes | closes | the same as B |
+| Mod Bay card page (`modbay`) | F5 > Mods > Mod Bay (card view) | X | clears the search / category, then closes | closes | the same as B |
 | Text form (`textform`) | F5 > Mods > a mod > Rename / Edit author and description, Find a mod, Install from a path | Save and Cancel (a pad: Start saves, Select cancels) | erases a character on a pad, else cancels | saves on a pad, else cancels | cancels |
 | Report page (`report`) | F5 > Tools > Report a problem (F10 or its chord when you bound a key) | X | closes | closes | closes |
-| Keyboard map (`keymap`) | F2 > Controls > Menu keys > Keyboard map | X | closes (back to F2) | closes | closes |
+| Keyboard map / Controls page (`keymap`) | F2 > Controls > Menu keys > Keyboard map, F5 > Settings > Controls, F5 > Tools > Keyboard map | X | cancels a key wait, else closes (back to F2 / the F5 tab) | closes | closes |
 | Debug capture window (`debugcap`) | the Debug button after a capture | Close | closes | closes | closes |
 | Layout editor (`touch_editor`) | Edit controls, Controls > Touch layout > Edit layout | Done | leaves | leaves | leaves |
 

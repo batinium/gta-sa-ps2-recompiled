@@ -95,6 +95,34 @@ def pack_switch(work):
     check("Alpha Car=0" in text and "Beta Car=0" in text and "Gamma Car" not in text, "the group switch turns both parts off (and nothing else)")
 
 
+def script_access(work):
+    """Allow / Revoke script access on a mod's page: the [allow] line the game's mod manager writes (and nothing else)."""
+    mods = os.path.join(work, "mods-script")
+    os.makedirs(os.path.join(mods, "Script Mod", "cleo"))
+    with open(os.path.join(mods, "Script Mod", "cleo", "a.cs"), "w") as f:
+        f.write("script")
+    env = lh.scratch_env(os.path.join(work, "env-script"), SA_MODS_DIR=mods)
+    row = lh.find_hit(run(work, env, "script-list", wait=2, demo=False), "#row")
+    check(row is not None, "the script mod has a row")
+    if not row:
+        return
+    open_page = lh.tap(*lh.center(row), 1.6)
+    allow = lh.find_hit(run(work, env, "script-page", open_page, wait=2.4, demo=False), "Allow script access")
+    check(allow is not None, "its page offers Allow script access")
+    if not allow:
+        return
+    run(work, env, "script-allow", lh.join(open_page, lh.tap(*lh.center(allow), 2.6)), wait=3.4, demo=False)
+    ini = os.path.join(mods, "modmanager.ini")
+    text = open(ini).read() if os.path.isfile(ini) else ""
+    check("Script Mod=cleo_globals" in text, "Allow writes [allow] Script Mod=cleo_globals")
+    revoke = lh.find_hit(run(work, env, "script-page2", open_page, wait=2.4, demo=False), "Revoke script access")
+    check(revoke is not None, "after that the page offers Revoke script access")
+    if revoke:
+        run(work, env, "script-revoke", lh.join(open_page, lh.tap(*lh.center(revoke), 2.6)), wait=3.4, demo=False)
+        text = open(ini).read() if os.path.isfile(ini) else ""
+        check("cleo_globals" not in text, "Revoke takes it out again")
+
+
 def main():
     if not os.path.isfile(EXE):
         print("no launcher at", EXE, "(python3 tools/build.py --launcher)")
@@ -103,6 +131,7 @@ def main():
     try:
         demo_checks(work, lh.scratch_env(os.path.join(work, "env")))
         pack_switch(work)
+        script_access(work)
     finally:
         if check.fails and os.environ.get("SA_KEEP_SCRATCH"):
             print("pictures and hit lists kept in", work)

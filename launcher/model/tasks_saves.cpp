@@ -32,20 +32,37 @@ namespace launcher
         runSavesNative("saves_import", tr("Importing a save"), {"import", pathText(source)});
     }
 
-    void App::startSavesExport(const fs::path &zip)
+    // An export job: the "{dest}" in `args` becomes the folder or file chosen, or on a phone (nothing chosen) its share folder
+    // (files/share on Android) for the share sheet.
+    void App::startSavesExportJob(const std::string &title, std::vector<std::string> args, const fs::path &chosen)
     {
         if (busy())
             return;
         savesNote.clear();
         savesError.clear();
-        fs::path dest = zip;
-        if (dest.empty()) // a phone: into the folder its share sheet may hand out (files/share on Android)
+        fs::path dest = chosen;
+        if (dest.empty())
         {
             dest = gameBuild() / "share";
             std::error_code ec;
             fs::create_directories(dest, ec);
         }
-        runSavesNative("saves_export", tr("Exporting your saves"), {"export", pathText(dest)});
+        for (std::string &a : args)
+            if (a == "{dest}")
+                a = pathText(dest);
+        runSavesNative("saves_export", title, args);
+    }
+
+    void App::startSavesExport(const fs::path &zip) { startSavesExportJob(tr("Exporting your saves"), {"export", "{dest}"}, zip); }
+
+    void App::startSavesExportOne(const std::string &save, const std::string &format, const fs::path &dest)
+    {
+        startSavesExportJob(tr("Exporting a save"), {"export-save", save, "{dest}", format}, dest);
+    }
+
+    void App::startSavesExportCard(const fs::path &dest)
+    {
+        startSavesExportJob(tr("Exporting your saves as a memory card image"), {"export-card", "{dest}"}, dest);
     }
 
     // the answer of a saves task: the Saves sheet shows savesNote / savesError, then the lists are read again
@@ -57,7 +74,9 @@ namespace launcher
             savesNote = message;
             if (kind == "saves_export" && !path.empty() && share::isSheet())
             {
-                const share::Result res = share::shareFiles({path}, "application/zip", tr("GTA San Andreas Recompiled: your saves"));
+                const bool zip = sa_util::endsWith(sa_util::lower(path), ".zip");
+                const share::Result res = share::shareFiles({path}, zip ? "application/zip" : "application/octet-stream",
+                                                            tr("GTA San Andreas Recompiled: your saves"));
                 if (res.how == share::Result::None && !res.message.empty())
                     savesNote += " " + res.message;
             }

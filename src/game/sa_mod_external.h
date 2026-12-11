@@ -36,10 +36,12 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
+#ifndef SA_MODEXT_RUNS // (a test may define it as 0 to check the phone behaviour on a computer)
 #if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
 #define SA_MODEXT_RUNS 0
 #else
 #define SA_MODEXT_RUNS 1
+#endif
 #endif
 
 #if SA_MODEXT_RUNS
@@ -91,6 +93,9 @@ namespace gtasa::modext
         return "this RAR uses a compression filter the built-in unpacker cannot read (" + rel + ")";
     }
     inline bool isFilterError(const std::string &err) { return err.find("uses a compression filter the built-in unpacker cannot read") != std::string::npos; }
+    // The error extract() gives when every unpacker found failed on the archive; the launcher keeps such an item in the inbox.
+    inline const char *allFailedText() { return "no unpacker on this computer could open it"; }
+    inline bool isAllFailedError(const std::string &err) { return err.find(allFailedText()) != std::string::npos; }
 
     // The one-line fix for this computer.
     inline const char *fixForThisOs()
@@ -109,7 +114,7 @@ namespace gtasa::modext
 #if SA_MODEXT_RUNS
         return what + ", and no other unpacker was found on this computer (looked for unar, 7zz, 7z, 7za, unrar, bsdtar). To fix: " + fixForThisOs() +
                " (macOS: brew install unar; Windows: winget install 7zip.7zip; Linux: sudo apt install unar), then install the file again. "
-               "Or repack it as a .zip or .7z and install that";
+               "Or repack it as a .zip and install that";
 #else
         return what + ". Unpack it on a computer (7-Zip or The Unarchiver) and repack it as a .zip, then install the .zip here";
 #endif
@@ -561,7 +566,7 @@ namespace gtasa::modext
             std::string all;
             for (const std::string &s : out.tried)
                 all += (all.empty() ? "" : "; ") + s;
-            out.error = "no unpacker on this computer could open it (" + all + "). It may be damaged or password protected";
+            out.error = std::string(allFailedText()) + " (" + all + "). It may be damaged or password protected";
         }
         return out;
     }

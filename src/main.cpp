@@ -542,9 +542,14 @@ namespace
             // [sa] P3: with DLSS frame generation running the screen shows more frames than the game makes
             fgOn = gtasa::upscale::frameGenFps(fgShown, fgReal, fgMult, fgName);
         }
-        char text[64];
-        if (fgOn && settings::value("display.fps_counter_style") == 1)
-            std::snprintf(text, sizeof(text), "%.0f fps (%s FG %dx, %.0f real)", fgShown, fgName, fgMult, fgReal);
+        char text[96];
+        const bool detailed = settings::value("display.fps_counter_style") == 1;
+        if (fgOn && detailed) // [sa] "N fps (DLSS FG 2x, M real, 240 Hz)": the shown rate, the game's own, the display rate the limits use
+            std::snprintf(text, sizeof(text), "%.0f fps (%s FG %dx, %.0f real, %.0f Hz)", fgShown, fgName, fgMult, fgReal,
+                          gtasa::upscale::displayHzUsed());
+        else if (detailed && gtasa::upscale::frameGenHeldOff()) // [sa] the base frame rate guard paused it
+            std::snprintf(text, sizeof(text), "%.0f fps (FG paused: low frame rate, %.0f Hz)", static_cast<double>(fps),
+                          gtasa::upscale::displayHzUsed());
         else
             std::snprintf(text, sizeof(text), "%.0f fps", fgOn ? fgShown : static_cast<double>(fps));
         const ImGuiViewport *vp = ImGui::GetMainViewport();
@@ -745,7 +750,24 @@ namespace
         s.changedIn = 3;
 #endif
         s.env = "SA_VSYNC";
-        s.onChange = [](int v) { present::setPresentMode(v); };
+        s.onChange = [](int v) {
+            present::setPresentMode(v);
+            gtasa::upscale::applyFrameLimit(); // [sa] the output limiter reads "Off, allow tearing (VRR)" as a VRR display
+        };
+        // [sa] Frame generation on Vulkan cannot use V-sync (Streamline: D3D12 only): the row says so instead of silently ignoring the
+        // choice, which comes back by itself when frame generation is off (SA_FG_VSYNC_UI=0: the old silent row)
+        s.displayValue = [](int v) {
+            if (!gtasa::upscale::frameGenForcesVsyncOff())
+                return std::string();
+            return std::string(v == 2 ? "Off, allow tearing (VRR)" : "Off (frame generation)");
+        };
+        s.helpExtra = [] {
+            if (!gtasa::upscale::frameGenForcesVsyncOff())
+                return std::string();
+            return std::string("Frame generation is on: V-sync is off while it runs (Vulkan has no V-sync with it); your choice comes back when "
+                               "it is off. On a G-Sync / FreeSync display pick \"Off, allow tearing (VRR)\": the shown frames then stay "
+                               "3 fps under the refresh rate.");
+        };
         settings::add(s);
 
         // [sa] game/sa_timing.cpp

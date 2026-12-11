@@ -156,10 +156,11 @@ namespace gtasa::glyphs
             case Button::L2: return bound("look_left");
             case Button::R2: return bound("look_right");
             case Button::L3: return bound("horn");
+            case Button::R3: return bound("submission");
             case Button::Select: return bound("camera");
             case Button::Up: return ctx == Context::Aircraft ? platform::KEY_WHEEL_UP : platform::KEY_UP; // the arrows pitch
             case Button::Down: return ctx == Context::Aircraft ? platform::KEY_WHEEL_DOWN : platform::KEY_DOWN;
-            default: return 0; // R3: no key in a vehicle
+            default: return 0;
             }
         }
 

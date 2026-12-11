@@ -735,11 +735,11 @@ These checks run on a computer; they do not replace a try on your own phone. Exp
 
 The launcher's **Saves** page is on the phone too, in C++ (`launcher/model/saves_native.cpp`; no Python on a phone, so the list,
 Back up now and Restore are native there as well, in the same zip format as `tools/backup.py`). The card is
-`files/userdata/mc0/BASLUS-20946GTA50000/`. **Import a save file / folder** opens Android's document picker (a file is copied
-into the app's cache first, like a mod, then read); it takes a PS2 save, a save folder, a .zip or a PS2 memory card image,
+`files/userdata/mc0/BASLUS-20946GTA50000/`. **Import a PS2 or PC save** (and **Import a save folder**) opens Android's document picker (a file is copied
+into the app's cache first, like a mod, then read); it takes a PS2 save, a .psu or .max file, a save folder, a .zip or a PS2 memory card image,
 checks it, backs the card up first and adds the saves in free slots, writing `.ps2x-order` itself (the game lists the folder in
-that order; `docs/PS2RECOMP_PATCHES.md` MemoryCard.cpp). **Export my saves (zip)** writes the zip to `files/share/` and opens the
-share sheet. All of it is `docs/SAVES.md`. A card moved by hand (`adb`, a file manager) works too if `.ps2x-order` is
+that order; `docs/PS2RECOMP_PATCHES.md` MemoryCard.cpp). **Export my saves (zip)**, **Export as a memory card image (.ps2)** and the **Export** button on a save's row (a zip or a .psu of that
+one save) write the file to `files/share/` and open the share sheet. All of it is `docs/SAVES.md`. A card moved by hand (`adb`, a file manager) works too if `.ps2x-order` is
 beside the saves; without it the game lists the icon files, the data file and then the saves by name.
 
 When a mod replaces `main.scm` the game keeps its saves on another card (`mc0_scm<fingerprint>`, `src/main.cpp`), so the import

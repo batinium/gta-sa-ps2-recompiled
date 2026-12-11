@@ -1142,10 +1142,8 @@ That isn't a GXT text file.	Bu bir GXT metin dosyası değil.
 Your disc has it: never replaced	Diskinde var: asla değiştirilmez
 Your disc has this language itself: it is never replaced.	Diskinde bu dil zaten var: asla değiştirilmez.
 IMPORT AND EXPORT	İÇE VE DIŞA AKTAR
-Import a save file	Kayıt dosyasını içe aktar
 Import a save folder	Kayıt klasörünü içe aktar
 Export my saves (zip)	Kayıtlarımı dışa aktar (zip)
-Choose a save, a zip or a memory card image	Bir kayıt, zip ya da hafıza kartı görüntüsü seç
 Choose the save folder (or the memory card folder)	Kayıt klasörünü (ya da hafıza kartı klasörünü) seç
 Export the saves to	Kayıtları şuraya aktar
 Importing a save	Kayıt içe aktarılıyor
@@ -1337,7 +1335,6 @@ Shows extra frames between game frames. Lower detail costs less GPU.	Ara kareler
 Downloads failing? Manual setup lists every file you need.	İndirmeler başarısız mı? Elle kurulum gereken her dosyayı listeler.
 A profile is a copy of your settings that you can share. It holds no saves or personal details.	Profil, ayarlarının paylaşılabilir bir kopyasıdır. Kayıt ya da kişisel bilgi içermez.
 Player, vehicles, teleport, mods and more (also Insert)	Oyuncu, araçlar, ışınlanma, modlar ve fazlası (Insert de olur)
-Import a PS2 or emulator save: a save file, folder, .zip or memory card image. Your saves are backed up first and never overwritten.	PS2 ya da emülatör kaydı aktar: dosya, klasör, .zip veya hafıza kartı imajı. Önce yedeklenir, üzerine yazılmaz.
 Copies the disc ({0}) into the data folder ({1} free). The original stays.	Diski ({0}) veri klasörüne kopyalar ({1} boş). Aslı yerinde kalır.
 Copies {0} of your data to {1} ({2} free). Nothing is deleted.	{0} veriyi {1} konumuna kopyalar ({2} boş). Hiçbir şey silinmez.
 The newest 20 logs are kept. Send one when something fails.	Son 20 günlük saklanır. Bir şey bozulursa birini gönder.
@@ -1523,3 +1520,23 @@ waiting	bekliyor
 {0} not installed	{0} kurulmadı
 This may not unpack here	Burada açılmayabilir
 {0} is waiting. Phones and tablets can't unpack every .rar or .7z file. The game tries when you press Play.	{0} bekliyor. Telefon ve tabletler her .rar veya .7z dosyasını açamaz. Oyna'ya bastığında oyun açmayı dener.
+Exporting a save	Bir kayıt dışa aktarılıyor
+Exporting your saves as a memory card image	Kayıtların bellek kartı görüntüsü olarak dışa aktarılıyor
+Import a PS2 or PC save: a save file, .psu or .max file, .zip or memory card image, or a save folder. Your saves are backed up first and never overwritten.	Bir PS2 veya PC kaydını içe aktar: bir kayıt dosyası, .psu veya .max dosyası, .zip veya bellek kartı görüntüsü ya da bir kayıt klasörü. Kayıtların önce yedeklenir ve asla üzerine yazılmaz.
+Import a PS2 or PC save	PS2 veya PC kaydını içe aktar
+Choose a save, a .psu file, a zip or a memory card image	Bir kayıt, .psu dosyası, zip veya bellek kartı görüntüsü seç
+Export as a memory card image (.ps2)	Bellek kartı görüntüsü olarak dışa aktar (.ps2)
+To export one save as a zip or a .psu file, use Export on its row below.	Tek bir kaydı zip veya .psu dosyası olarak dışa aktarmak için aşağıda satırındaki Dışa aktar düğmesini kullan.
+Export	Dışa aktar
+As a zip (the save folder)	Zip olarak (kayıt klasörü)
+As a .psu file	.psu dosyası olarak
+Export the save to	Kaydın dışa aktarılacağı yer
+Allow script access	Betik erişimine izin ver
+Revoke script access	Betik erişimini geri al
+Allowing script access for {0}	{0} için betik erişimine izin veriliyor
+Revoking script access for {0}	{0} için betik erişimi geri alınıyor
+The same as pressing A on the mod in the game's mod manager. Applies at the next start.	Oyunun mod yöneticisinde modun üzerinde A'ya basmakla aynıdır. Bir sonraki açılışta geçerli olur.
+V-sync is off while frame generation runs (Vulkan has no V-sync with it). Use a G-Sync or FreeSync display. Turning it on needs a game restart.	Kare üretimi çalışırken V-Sync kapalıdır (Vulkan'da onunla V-Sync yoktur). G-Sync veya FreeSync ekran kullan. Açmak için oyunu yeniden başlatmak gerekir.
+NVIDIA Reflex	NVIDIA Reflex
+On + Boost	Açık + Boost
+Less delay from input to picture on an NVIDIA RTX card. Frame generation turns it on by itself. Needs a game restart.	NVIDIA RTX kartta girdiden görüntüye giden gecikmeyi azaltır. Kare üretimi bunu kendiliğinden açar. Oyunun yeniden başlatılmasını gerektirir.

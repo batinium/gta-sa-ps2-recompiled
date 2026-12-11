@@ -3,6 +3,7 @@
 
 #if defined(SA_HAVE_LSFG)
 #include "game/sa_trainer.h"
+#include "game/sa_upscale.h" // frameGenHeldOff
 #include "platform/platform.h"
 #include "settings/settings.h"
 #include "util/env.h"
@@ -91,7 +92,8 @@ namespace gtasa::lsfg
         // the switch, multiplier and flow to the platform layer (the renderer reads them live)
         void apply(int)
         {
-            platform::setFrameGen(settings::value("display.lsfg") != 0, settings::value("display.lsfg_mult"),
+            // [sa] held off by the base frame rate guard (sa_upscale.cpp): the setting stays, nothing is generated meanwhile
+            platform::setFrameGen(settings::value("display.lsfg") != 0 && !gtasa::upscale::frameGenHeldOff(), settings::value("display.lsfg_mult"),
                                   settings::value("display.lsfg_flow"));
         }
     }
@@ -180,6 +182,8 @@ namespace gtasa::lsfg
         if (on && settings::value("display.lsfg") != 0)
             settings::set("display.lsfg", 0);
     }
+
+    void reapply() { apply(0); }
 }
 #else
 namespace gtasa::lsfg
@@ -187,5 +191,6 @@ namespace gtasa::lsfg
     void registerSettings() {}
     void frame() {}
     void onFrameInterp(bool) {}
+    void reapply() {}
 }
 #endif

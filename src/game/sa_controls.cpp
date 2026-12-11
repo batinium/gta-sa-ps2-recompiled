@@ -15,6 +15,7 @@
 
 #include "platform/input_router.h" // the touch controls' pad / camera drags (hidden test runs; drags without capture)
 #include "platform/platform.h"
+#include "render/presenter.h" // [sa] Reflex input sample marker (present::latencyMark)
 #include "ps2_runtime.h"
 #include "runtime/ee_scheduler.h" // [sa] WJUMP: EeScheduler::deferCheckpoints around the camera update
 #include "runtime/ps2_control.h"
@@ -194,7 +195,7 @@ namespace gtasa::controls
         enum Action
         {
             A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_SPRINT, A_JUMP, A_CROUCH,
-            A_USE, A_FIRE, A_AIM, A_L1, A_BEHIND, A_LOOKL, A_LOOKR, A_HANDBRAKE, A_HORN, A_CAMERA,
+            A_USE, A_FIRE, A_AIM, A_L1, A_BEHIND, A_LOOKL, A_LOOKR, A_HANDBRAKE, A_HORN, A_SUBMISSION, A_CAMERA,
             A_VEHW_PREV, A_VEHW_NEXT,
             A_COUNT
         };
@@ -221,6 +222,7 @@ namespace gtasa::controls
             {"look_right", "Actions", "Cycle weapon right / look right", "On foot: next weapon (R2; the wheel too). In a vehicle: look right.", platform::KEY_E},
             {"handbrake", "Vehicles", "Handbrake", "R1 in a vehicle.", platform::KEY_SPACE},
             {"horn", "Vehicles", "Horn", "Left stick click (L3) in a vehicle.", platform::KEY_H},
+            {"submission", "Vehicles", "Vehicle mission", "R3 in a vehicle: starts or stops the taxi, vigilante, paramedic, firefighter and other vehicle missions.", platform::KEY_TWO},
             {"camera", "Vehicles", "Camera mode", "Select: cycles the camera view.", platform::KEY_V},
             {"veh_weapon_prev", "Vehicles", "Previous weapon (vehicle)", "Previous drive-by weapon. Shift + wheel down works too.", platform::KEY_Z},
             {"veh_weapon_next", "Vehicles", "Next weapon (vehicle)", "Next drive-by weapon. Shift + wheel up works too.", platform::KEY_X},
@@ -233,10 +235,10 @@ namespace gtasa::controls
         {
             using namespace platform;
             // the PS2 layout has no vehicle weapon keys (0: shown unbound)
-            static const int k[19] = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_LEFT_SHIFT, KEY_SPACE, KEY_C, KEY_F, KEY_LEFT_CONTROL, KEY_E, KEY_Q,
-                                      KEY_V, KEY_ONE, KEY_THREE, KEY_E, KEY_C, KEY_BACKSPACE, 0, 0};
-            static_assert(A_COUNT == 19, "legacyKeyOf: one key per action");
-            return a >= 0 && a < 19 ? k[a] : 0;
+            static const int k[20] = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_LEFT_SHIFT, KEY_SPACE, KEY_C, KEY_F, KEY_LEFT_CONTROL, KEY_E, KEY_Q,
+                                      KEY_V, KEY_ONE, KEY_THREE, KEY_E, KEY_C, KEY_V, KEY_BACKSPACE, 0, 0};
+            static_assert(A_COUNT == 20, "legacyKeyOf: one key per action");
+            return a >= 0 && a < 20 ? k[a] : 0;
         }
 
         // the pad's report bits (active low in the report; `btns` below is the report's word)
@@ -1671,6 +1673,7 @@ namespace gtasa::controls
                 press(a[A_BACK], PAD_SQUARE);     // brake / reverse; helicopter descend
                 press(a[A_HANDBRAKE], PAD_R1);
                 press(a[A_HORN], PAD_L3);
+                press(a[A_SUBMISSION], PAD_R3);   // taxi / vigilante / paramedic / firefighter ...
                 press(a[A_USE], PAD_TRIANGLE);    // exit
                 press(a[A_FIRE] || ctrl, PAD_CIRCLE);
                 press(a[A_AIM] && !driveByAim, PAD_L1); // held for the mouse drive-by: the game's L1 stays up
@@ -1840,6 +1843,8 @@ namespace gtasa::controls
                     btns &= static_cast<uint16_t>(~PAD_CROSS);
             }
             steerLog(lx);
+            // [sa] Reflex / PCL: the input sample marker, where the pad / keyboard / mouse is read (the first read of a game frame counts)
+            present::latencyMark(platform::gamepadConnected() ? rhi::LatencyMark::InputSampleController : rhi::LatencyMark::InputSample);
             g_lastButtons.store(btns, std::memory_order_relaxed);
             const float st[4] = {lx, ly, rx, ry};
             for (int i = 0; i < 4; ++i)
@@ -1901,6 +1906,12 @@ namespace gtasa::controls
             s.lockedValueFn = [i] { return legacyKeyOf(i); };
             s.lockedNote = "The PS2 layout is on (Key layout above): this action uses the key shown and cannot be rebound; "
                            "switch Key layout to Modern PC to bind your own.";
+            if (i == A_SUBMISSION) // newer than players' sa.ini files: a '2' they already bound keeps its one job
+            {
+                s.yieldsDefault = true;
+                for (int on : {A_SPRINT, A_JUMP, A_CROUCH, A_L1, A_BEHIND}) // on-foot only: no clash in a vehicle
+                    s.sharesWith.push_back(settingKey(on));
+            }
             settings::add(s);
         }
 

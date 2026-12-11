@@ -3,6 +3,7 @@
 //   env_override_check env DIR           env.txt parsing, the real environment winning, bad lines, writing a line
 //   env_override_check load INI RAM MM DROPPED   load INI; game.ram_mb must be RAM, graphics.model_memory MM, DROPPED keys dropped
 //   env_override_check commit INI        load, commitMigration: sa.ini.bak holds the old file, the pinned line is gone, mark 4
+//   env_override_check yield INI KEY     a binding with yieldsDefault (controls.k_submission, default '2' = 50) must load as KEY
 //   env_override_check choose INI        load, commitMigration, the menu picks 128 (settings::set), reload: 128 stays, file has it
 #include "platform/env_file.h"
 #include "settings/profiles.h"
@@ -61,6 +62,22 @@ static void registerRows()
     s.max = 160;
     s.defaultValue = 24;
     settings::add(s);
+    // a binding newer than the file (Spec::yieldsDefault): the horn takes its key from it, the on-foot crouch does not
+    for (const auto &[key, def] : {std::pair<const char *, int>{"controls.k_horn", 72}, {"controls.k_crouch", 67}, {"controls.k_submission", 50}})
+    {
+        s = {};
+        s.key = key;
+        s.page = "Keyboard & mouse";
+        s.type = settings::Type::Key;
+        s.optional = true;
+        s.defaultValue = def;
+        if (s.key == "controls.k_submission")
+        {
+            s.yieldsDefault = true;
+            s.sharesWith = {"controls.k_crouch"};
+        }
+        settings::add(s);
+    }
 }
 
 static int envMode(const fs::path &dir)
@@ -118,6 +135,8 @@ int main(int argc, char **argv)
             got += (got.empty() ? "" : ",") + k;
         CHECK(got == want);
     }
+    else if (mode == "yield")
+        CHECK(settings::value("controls.k_submission") == std::atoi(argv[3]));
     else if (mode == "commit" || mode == "choose")
     {
         const std::string before = slurp(ini);

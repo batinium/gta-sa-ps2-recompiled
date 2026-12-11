@@ -82,7 +82,24 @@ namespace rhi::slvk
     // Before load(): `multiplier` 2..4 also loads DLSS-G, Reflex and PCL (sl.dlss_g.dll, nvngx_dlssg.dll, sl.reflex.dll,
     // sl.pcl.dll, NvLowLatencyVk.dll next to sa.exe); 0 (the default): only DLSS Super Resolution, as before. `offscreen`: no
     // swapchain (hidden runs), so frame generation stays off with a why.
-    void requestFrameGen(int multiplier, bool offscreen);
+    // [sa] `preload`: DLSS-G is loaded although `multiplier` is 0 (SA_FG_PRELOAD=1), so the multiplier can be switched while playing.
+    void requestFrameGen(int multiplier, bool offscreen, bool preload = false);
+    // [sa] Reflex as its own feature: before load(), `mode` 1 / 2 (On / On + Boost) loads Reflex and PCL (sl.reflex.dll, sl.pcl.dll,
+    // NvLowLatencyVk.dll) with DLSS Super Resolution alone; 0: not loaded unless frame generation needs it. After deviceMade:
+    // latencyReady() says Reflex runs on this GPU.
+    void requestReflex(int mode, bool offscreen);
+    bool latencyReady();
+    // live: the user's mode (0 Off, 1 On, 2 On + Boost); frame generation forces at least On
+    void reflexSetMode(int mode);
+    // the base frame rate guard pauses frame generation (DLSS-G mode off) without changing the multiplier or the swapchain
+    void fgSetHold(bool hold);
+    // The game thread's markers (rhi::LatencyMark): frame start (a new frame token, slReflexSleep, simulation start), the input
+    // sample, frame end (simulation end). The device's thread claims the oldest started frame's token for its render submit /
+    // present markers, so one token covers one real frame across the threads. SA_REFLEX_THREADS=0: all of them from the device's
+    // thread as before (frameBegin).
+    void gameThreadMark(LatencyMark mark);
+    // Frame generation is switched on (multiplier 2..4 and DLSS-G ready): the swapchain must present immediate (no V-sync on Vulkan)
+    bool frameGenActive();
     // DLSS-G was loaded and runs on this device (after deviceMade)
     bool frameGenReady();
     // The extra queues DLSS-G asks for (added to vkCreateDevice by the backend; 0 without DLSS-G)
@@ -104,7 +121,8 @@ namespace rhi::slvk
     // The window's surface made through the interposer's vkCreateWin32SurfaceKHR (DLSS-G maps the swapchain to its window
     // there); false without DLSS-G loaded (the platform makes the surface as before)
     bool makeWindowSurface(VkInstance instance, void *hwnd, VkSurfaceKHR &out);
-    // Per presented frame, main thread. frameBegin: a new frame token, Reflex's sleep (its frame limit), simulation start.
+    // Per presented frame, main thread. frameBegin: (SA_REFLEX_THREADS=0 only) a new frame token, Reflex's sleep (its frame limit),
+    // simulation start; otherwise the game thread's latencyMark(FrameStart) did that and the device claims the token it made.
     void frameBegin();
     // Before the frame's last submit: the inputs tagged for DLSS-G (null `in.depth`: none this frame, generation paused),
     // constants, options; the PCL markers around submit and present.

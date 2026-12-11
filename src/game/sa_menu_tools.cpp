@@ -120,7 +120,7 @@ namespace gtasa::menu
             r.enter = [] {
                 if (g_closeMenu)
                     g_closeMenu();
-                keymap::view::showPage(false);
+                keymap::view::openFromTrainer("tools");
             };
             rows.push_back(std::move(r));
         }

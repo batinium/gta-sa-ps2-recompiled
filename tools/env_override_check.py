@@ -117,6 +117,11 @@ def main():
     # and in a second process: the file the menu wrote is version 4, 128 stays
     h = os.path.join(work, "h.ini")
     run("... also at the next start", "load", h, "128", "80", "")
+    # a new binding in an old file: its default key, unless another binding that clashes already has it
+    run("new binding: default key", "yield", ini("k1.ini", "defaults.version=4\n"), "50")
+    run("new binding: yields to a key already bound", "yield", ini("k2.ini", "controls.k_horn=50\n"), "0")
+    run("new binding: on-foot only action may share", "yield", ini("k3.ini", "controls.k_crouch=50\n"), "50")
+    run("new binding: the player's own line wins", "yield", ini("k4.ini", "controls.k_horn=50\ncontrols.k_submission=50\n"), "50")
     # The player's files change (the menu writes them), so what they must load as comes from their own text, not from
     # numbers written down on the day this check was made (80 / a pinned 128 then; 160 / version 4 since 2026-11-28).
     for label, parts in (

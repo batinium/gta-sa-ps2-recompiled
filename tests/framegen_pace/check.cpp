@@ -150,6 +150,80 @@ int main()
         off.wait(1.0, 16667);
         check(off.wait(1.001, 0) == 0.0, "limit turned off: no wait");
     }
+    // the frame cap's meaning with frame generation (realLimitUs)
+    {
+        using rhi::fgpace::realLimitUs;
+        check(realLimitUs(60, 60.0, 2, true) == 16666, "cap 60, 2x, cap = real frames: 60 real (16.7 ms)");
+        check(realLimitUs(60, 60.0, 3, true) == 16666 && realLimitUs(60, 60.0, 4, true) == 16666, "cap 60, 3x / 4x: still 60 real");
+        check(realLimitUs(60, 60.0, 2, false) == 33333, "old reading (SA_FG_CAP_REAL=0): cap 60 with 2x = 30 real");
+        check(realLimitUs(60, 60.0, 4, false) == 66666, "old reading: 4x = 15 real");
+        check(realLimitUs(0, 240.0, 2, true) == 0 && realLimitUs(0, 240.0, 4, false) == 0, "Unlimited: no limit either way");
+        check(realLimitUs(1, 240.0, 2, true) == static_cast<uint32_t>(1e6 / (240.0 * 0.97 / 2)), "Match display: the shown rate split over the multiplier");
+        check(realLimitUs(1, 0.0, 2, true) == 0, "Match display without a refresh rate: no limit");
+        check(realLimitUs(120, 240.0, 1, true) == 8333 && realLimitUs(120, 240.0, 0, true) == 8333, "no frame generation: the cap as it is");
+    }
+    // [sa] AAA policy: the output limiter (shown <= what the display shows), the real-frame cap, the base guard, Reflex, the queue
+    {
+        using namespace rhi::fgpace;
+        check(outputLimitUs(240.0, false, true, 2) == 0, "fixed refresh, tearing allowed: no output limit");
+        check(outputLimitUs(240.0, true, true, 2) == static_cast<uint32_t>(1e6 / ((240.0 - 3.0) / 2.0)), "VRR 240 Hz, 2x: shown 237, real 118.5");
+        check(outputLimitUs(240.0, true, true, 4) == static_cast<uint32_t>(1e6 / ((240.0 - 3.0) / 4.0)), "VRR 240 Hz, 4x: real 59.25");
+        check(outputLimitUs(240.0, false, false, 2) == 8333, "fixed refresh without tearing (V-sync): the refresh, real 120");
+        check(outputLimitUs(60.0, true, true, 2) == 0, "a 60 Hz reading is not trusted (Dynamic Refresh Rate): no limit");
+        check(outputLimitUs(240.0, true, true, 1) == 0 && outputLimitUs(240.0, true, true, 0) == 0, "no generation: no output limit");
+        check(outputLimitUs(240.0, true, true, 2, false) == 0, "SA_FG_OUTPUT_LIMIT=0: off");
+        const uint32_t capReal = realLimitUs(60, 240.0, 2, true); // 60 real
+        const uint32_t out = outputLimitUs(240.0, true, true, 2); // 118.5 real
+        check(strictestLimitUs(capReal, out) == capReal, "cap 60 real is stricter than the VRR limit (118.5 real)");
+        const uint32_t cap240 = realLimitUs(240, 240.0, 2, true); // 240 real asked: the display only shows 237 / 2
+        check(strictestLimitUs(cap240, out) == out, "cap 240 real with 2x on VRR: held to 118.5 real (237 shown)");
+        check(strictestLimitUs(0, out) == out && strictestLimitUs(out, 0) == out && strictestLimitUs(0, 0) == 0, "Unlimited cap: the output limit alone");
+        {
+            BaseGuard g;
+            double t = 0.0;
+            bool off = false;
+            for (int i = 0; i < 15; ++i)
+                off = g.update(t += 0.1, 29.0, 30, true);
+            check(!off, "guard: 1.5 s below 30 is not enough");
+            for (int i = 0; i < 10; ++i)
+                off = g.update(t += 0.1, 29.0, 30, true);
+            check(off, "guard: 2.5 s below 30 turns frame generation off");
+            for (int i = 0; i < 100; ++i)
+                off = g.update(t += 0.1, 33.0, 30, true);
+            check(off, "guard: 33 real (inside the hysteresis band 30 .. 37.5) stays off");
+            for (int i = 0; i < 20; ++i)
+                off = g.update(t += 0.1, 40.0, 30, true);
+            check(off, "guard: 2 s above 37.5 is not enough to come back");
+            for (int i = 0; i < 15; ++i)
+                off = g.update(t += 0.1, 40.0, 30, true);
+            check(!off, "guard: 3 s above 37.5 turns it back on");
+            for (int i = 0; i < 10; ++i)
+                off = g.update(t += 0.1, 25.0, 30, true);
+            off = g.update(t += 0.1, 45.0, 30, true);
+            for (int i = 0; i < 10; ++i)
+                off = g.update(t += 0.1, 25.0, 30, true);
+            check(!off, "guard: two 1 s dips with a recovery between do not trip it");
+            BaseGuard h;
+            t = 0.0;
+            for (int i = 0; i < 15; ++i)
+                h.update(t += 0.1, 5.0, 30, i < 10);
+            check(!h.suppressed(), "guard: a loading screen at 5 fps does not count");
+            BaseGuard z;
+            for (int i = 0; i < 50; ++i)
+                z.update(t += 0.1, 10.0, 0, true);
+            check(!z.suppressed(), "guard: minimum 0 = guard off");
+            check(BaseGuard::reenableFps(30) == 37.5 && BaseGuard::reenableFps(60) == 75.0 && BaseGuard::reenableFps(10) == 15.0, "guard: re-enable thresholds");
+        }
+        check(reflexModeFor(0, true, true) == 1, "Reflex: frame generation forces at least On");
+        check(reflexModeFor(2, true, true) == 2 && reflexModeFor(0, false, true) == 0 && reflexModeFor(1, false, true) == 1, "Reflex: Off / On / Boost kept");
+        check(reflexModeFor(2, true, false) == 0 && reflexModeFor(9, false, true) == 2, "Reflex: unavailable = 0, out of range clamped");
+        const QueuePlan norm = queuePlan(false, true, false, 2, 8), low = queuePlan(true, true, false, 2, 8);
+        check(norm.framesInFlight == 2 && norm.images == 3, "queue: normal = 2 frames in flight, 3 images");
+        check(low.framesInFlight == 1 && low.images == 2, "queue: low latency + FIFO = 1 frame in flight, 2 images");
+        check(queuePlan(true, false, false, 2).images == 3 && queuePlan(true, false, false, 2).framesInFlight == 1, "queue: low latency + mailbox keeps 3 images");
+        check(queuePlan(true, true, true, 2).framesInFlight == 2, "queue: frame generation keeps the normal queue");
+        check(queuePlan(true, true, false, 3).images == 3 && queuePlan(false, true, false, 2, 2).images == 2, "queue: the surface minimum and maximum win");
+    }
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

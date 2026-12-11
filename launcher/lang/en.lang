@@ -63,7 +63,9 @@ All ({0})
 All files	
 All mods	
 All {0}	
+Allow script access	
 Allowed	
+Allowing script access for {0}	
 Already building there	
 Also in the folder: {0}	
 Always dark.	
@@ -87,6 +89,8 @@ Apple's Command Line Tools aren't installed
 Applies at the next start	
 Applies the next time the game starts.	
 Archives put here are installed when the game starts, or press "{0}".	
+As a .psu file	
+As a zip (the save folder)	
 Asks for script access	
 Attach the zip to your message yourself.	
 Audio	
@@ -219,7 +223,7 @@ Choose a disc image
 Choose a folder...	
 Choose a game pack	
 Choose a real iPhone or iPad for the app.	
-Choose a save, a zip or a memory card image	
+Choose a save, a .psu file, a zip or a memory card image	
 Choose a text file...	
 Choose another	
 Choose another Lossless.dll...	
@@ -341,6 +345,7 @@ Create the provisioning profile...
 Create your signing key first.	
 Creating the app's provisioning profile	
 Creating your signing key	
+Ctrl+Shift+F8 in the game takes a screenshot	
 D3D11 (default)	
 D3D11 is the default on Windows. DLSS needs Vulkan.	
 DEBUG	
@@ -415,12 +420,15 @@ Empty: the mod's own name
 Enable all	
 Everything is ready	
 Experimental. PC plugins (.asi, .dll) don't run.	
+Export	
 Export / share	
+Export as a memory card image (.ps2)	
 Export as one file	
 Export mod names and profiles	
 Export my saves (zip)	
 Export the boot log	
 Export the report to	
+Export the save to	
 Export the saves to	
 Export to Desktop	
 Export to...	
@@ -428,9 +436,10 @@ Export...
 Exported to {0}	
 Exported to {0} (names and profiles, no mod files)	
 Exported {0}	
+Exporting a save	
 Exporting your saves	
+Exporting your saves as a memory card image	
 Extract the .iso from this archive first.	
-Ctrl+Shift+F8 in the game takes a screenshot	
 FFmpeg 7.1 (prebuilt, Windows)	
 FFmpeg 7.1.2 (source, macOS)	
 FRAME GENERATION (LOSSLESS SCALING)	
@@ -507,8 +516,8 @@ IPHONE AND IPAD
 If downloads are blocked, you can save the files by hand.	
 If frame rate drops, set Render resolution to 67 % in the game (F2 > Display).	
 If something fails, make a report from the Logs page.	
-Import a PS2 or emulator save: a save file, folder, .zip or memory card image. Your saves are backed up first and never overwritten.	
-Import a save file	
+Import a PS2 or PC save	
+Import a PS2 or PC save: a save file, .psu or .max file, .zip or memory card image, or a save folder. Your saves are backed up first and never overwritten.	
 Import a save folder	
 Import from the imports folder	
 Import mod names and profiles	
@@ -608,6 +617,7 @@ Last report
 Later	
 Latest main	
 Latest main needs the main branch checked out.	
+Less delay from input to picture on an NVIDIA RTX card. Frame generation turns it on by itself. Needs a game restart.	
 Libraries	
 Light	
 Listing backups	
@@ -689,6 +699,7 @@ NOT SUPPORTED
 NOT USABLE	
 NVIDIA DLSS (OPTIONAL, RTX GPUS)	
 NVIDIA RTX found	
+NVIDIA Reflex	
 NVIDIA Streamline SDK 2.14.16 (DLSS, optional, Windows)	
 Needed on Linux	
 Needed on Windows	
@@ -790,6 +801,7 @@ OLD PACK
 ON THE CARD	
 Off	
 On	
+On + Boost	
 On the device, trust your Apple ID in Settings > General > VPN & Device Management.	
 On the phone, tap Allow for USB debugging, then try again.	
 One zip with logs, settings and any crash report. No disc or mod files, no user name. You send it yourself.	
@@ -952,6 +964,8 @@ Restore the latest settings backup
 Restore this backup?	
 Restored {0}	
 Restoring your saves	
+Revoke script access	
+Revoking script access for {0}	
 Rewriting the game's PS2 code so this phone can build it.	
 Run logs	
 Run xcode-select --install to get Apple's Command Line Tools, then restart the launcher.	
@@ -1222,6 +1236,7 @@ The recording is a separate file.
 The report has logs and settings, never game files or saves. Nothing is sent for you.	
 The report is gone. Make it again.	
 The report is ready. No game files or saves.	
+The same as pressing A on the mod in the game's mod manager. Applies at the next start.	
 The signing key step failed	
 The source changed since the last build	
 The source couldn't be replaced	
@@ -1268,6 +1283,7 @@ This takes a while
 This window comes back when the game ends.	
 Tick "Install without a checksum" to go on anyway.	
 Time so far: {0}	
+To export one save as a zip or a .psu file, use Export on its row below.	
 To install: {0}	
 To share your build, sign it with your own key. Back the key up and never share it.	
 To update the app, open the address in the phone's browser.	
@@ -1324,6 +1340,7 @@ Use the selected profile
 Use {0}	
 Uses Lossless.dll from your own copy of Lossless Scaling. Choose it, then turn this on.	
 Using {0}	
+V-sync is off while frame generation runs (Vulkan has no V-sync with it). Use a G-Sync or FreeSync display. Turning it on needs a game restart.	
 VERIFIED	
 VIDEO	
 Vehicles	

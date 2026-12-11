@@ -1142,10 +1142,8 @@ That isn't a GXT text file.	Ce n'est pas un fichier texte GXT.
 Your disc has it: never replaced	Ton disque l'a : jamais remplacé
 Your disc has this language itself: it is never replaced.	Ton disque a lui-même cette langue : elle n'est jamais remplacée.
 IMPORT AND EXPORT	IMPORT ET EXPORT
-Import a save file	Importer un fichier de sauvegarde
 Import a save folder	Importer un dossier de sauvegarde
 Export my saves (zip)	Exporter mes sauvegardes (zip)
-Choose a save, a zip or a memory card image	Choisis une sauvegarde, un zip ou une image de carte mémoire
 Choose the save folder (or the memory card folder)	Choisis le dossier de sauvegarde (ou de la carte mémoire)
 Export the saves to	Exporter les sauvegardes vers
 Importing a save	Import d'une sauvegarde
@@ -1337,7 +1335,6 @@ Shows extra frames between game frames. Lower detail costs less GPU.	Affiche des
 Downloads failing? Manual setup lists every file you need.	Téléchargements en échec ? L'installation manuelle liste chaque fichier.
 A profile is a copy of your settings that you can share. It holds no saves or personal details.	Un profil est une copie partageable de tes réglages, sans sauvegardes ni données personnelles.
 Player, vehicles, teleport, mods and more (also Insert)	Joueur, véhicules, téléportation, mods et plus (aussi Inser)
-Import a PS2 or emulator save: a save file, folder, .zip or memory card image. Your saves are backed up first and never overwritten.	Importe une sauvegarde PS2 ou émulateur : fichier, dossier, .zip ou image de carte. Copie avant, jamais d'écrasement.
 Copies the disc ({0}) into the data folder ({1} free). The original stays.	Copie le disque ({0}) dans le dossier de données ({1} libres). L'original reste.
 Copies {0} of your data to {1} ({2} free). Nothing is deleted.	Copie {0} de tes données vers {1} ({2} libres). Rien n'est supprimé.
 The newest 20 logs are kept. Send one when something fails.	Les 20 derniers journaux sont gardés. Envoies-en un en cas d'échec.
@@ -1523,3 +1520,23 @@ waiting	en attente
 {0} not installed	{0} non installé(s)
 This may not unpack here	Décompression pas garantie ici
 {0} is waiting. Phones and tablets can't unpack every .rar or .7z file. The game tries when you press Play.	{0} est en attente. Les téléphones et tablettes ne peuvent pas décompresser tous les .rar ou .7z. Le jeu essaie quand tu appuies sur Jouer.
+Exporting a save	Export d'une sauvegarde
+Exporting your saves as a memory card image	Export de vos sauvegardes en image de carte mémoire
+Import a PS2 or PC save: a save file, .psu or .max file, .zip or memory card image, or a save folder. Your saves are backed up first and never overwritten.	Importez une sauvegarde PS2 ou PC : un fichier de sauvegarde, un fichier .psu ou .max, un .zip ou une image de carte mémoire, ou un dossier de sauvegarde. Vos sauvegardes sont copiées d'abord et jamais écrasées.
+Import a PS2 or PC save	Importer une sauvegarde PS2 ou PC
+Choose a save, a .psu file, a zip or a memory card image	Choisissez une sauvegarde, un fichier .psu, un zip ou une image de carte mémoire
+Export as a memory card image (.ps2)	Exporter en image de carte mémoire (.ps2)
+To export one save as a zip or a .psu file, use Export on its row below.	Pour exporter une seule sauvegarde en zip ou en fichier .psu, utilisez Exporter sur sa ligne, plus bas.
+Export	Exporter
+As a zip (the save folder)	En zip (le dossier de la sauvegarde)
+As a .psu file	En fichier .psu
+Export the save to	Exporter la sauvegarde vers
+Allow script access	Autoriser l'accès aux scripts
+Revoke script access	Retirer l'accès aux scripts
+Allowing script access for {0}	Autorisation de l'accès aux scripts pour {0}
+Revoking script access for {0}	Retrait de l'accès aux scripts pour {0}
+The same as pressing A on the mod in the game's mod manager. Applies at the next start.	Comme appuyer sur A sur le mod dans le gestionnaire de mods du jeu. S'applique au prochain démarrage.
+V-sync is off while frame generation runs (Vulkan has no V-sync with it). Use a G-Sync or FreeSync display. Turning it on needs a game restart.	La V-Sync est désactivée pendant la génération d'images (Vulkan n'a pas de V-Sync avec elle). Utilise un écran G-Sync ou FreeSync. L'activer nécessite de relancer le jeu.
+NVIDIA Reflex	NVIDIA Reflex
+On + Boost	Activé + Boost
+Less delay from input to picture on an NVIDIA RTX card. Frame generation turns it on by itself. Needs a game restart.	Moins de délai entre la commande et l'image sur une carte NVIDIA RTX. La génération d'images l'active d'elle-même. Nécessite de relancer le jeu.

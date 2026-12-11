@@ -75,6 +75,26 @@ namespace present
         uint32_t g_reflexLimitUs = 0; // [sa] P3: setReflexFrameLimitUs, given to the device when it is made
         std::unique_ptr<rhi::Texture> g_fgHudless, g_fgUi; // [sa] P3: DLSS-G's HUD-less picture and UI, the back buffer's size
         int g_gpuSetting = 0;      // an rhi::Gpu id (0: the fastest card)
+        int g_reflexSetting = 0;   // [sa] setReflexMode: 0 Off, 1 On, 2 On + Boost
+        bool g_lowLatencySetting = false; // [sa] setLowLatency
+
+        // [sa] The Vulkan renderer on a Windows build with Streamline, and the chosen (else the fastest) card is NVIDIA's: Reflex can run
+        bool reflexCard(rhi::Backend backend, int gpuId)
+        {
+#if defined(SA_HAVE_STREAMLINE)
+            if (backend != rhi::Backend::Vulkan)
+                return false;
+            const std::vector<rhi::Gpu> gpus = rhi::listGpus();
+            const rhi::Gpu *pick = gpus.empty() ? nullptr : &gpus.front();
+            for (const rhi::Gpu &g : gpus)
+                if (gpuId > 0 && g.id == gpuId)
+                    pick = &g;
+            return pick && pick->vendorId == 0x10DEu; // NVIDIA's PCI vendor id
+#else
+            (void)backend, (void)gpuId;
+            return false;
+#endif
+        }
 
         rhi::Backend chooseBackend()
         {
@@ -300,6 +320,36 @@ namespace present
             g_device->setFrameLimitUs(us);
     }
 
+    void setFrameGenHold(bool hold)
+    {
+        if (!g_device)
+            return;
+        if (g_device->backend() == rhi::Backend::Vulkan)
+            g_device->setFrameGenHold(hold); // DLSS-G: mode off, the swapchain stays as the setting made it
+        else
+            g_device->setFrameGenMultiplier(hold ? 0 : g_frameGenSetting); // MetalFX: the multiplier in use
+    }
+
+    // [sa] NVIDIA Reflex / "Low latency" (docs/UPSCALING.md "Frame generation, the way shipping games do it")
+    void setReflexMode(int mode)
+    {
+        g_reflexSetting = std::clamp(mode, 0, 2);
+        if (g_device)
+            g_device->setReflexMode(g_reflexSetting);
+    }
+    void latencyMark(rhi::LatencyMark mark)
+    {
+        if (g_device) // any thread: the game thread's markers; the device ignores them without Reflex
+            g_device->latencyMark(mark);
+    }
+    bool latencyAvailable() { return g_device && g_device->latencyAvailable(); }
+    void setLowLatency(bool on)
+    {
+        g_lowLatencySetting = on;
+        if (g_device)
+            g_device->setLowLatency(on);
+    }
+
     void setGpu(int id) { g_gpuSetting = id; }
 
     int backend() { return static_cast<int>(g_device ? g_device->backend() : chooseBackend()); }
@@ -319,8 +369,16 @@ namespace present
         // [sa] DLSS (docs/UPSCALING.md "DLSS"): Streamline must be loaded before the Vulkan instance, so only when DLSS is the
         // upscaler at the start (sa.ini / SA_UPSCALE=10), or SA_DLSS_PRELOAD=1 (tests: `upscale dlss` later in the run); the
         // backend ignores it where it has no Streamline
-        desc.streamline = render::upscale::kind() == rhi::UpscalerKind::Dlss || g_frameGenSetting >= 2 || sa_env::is1("SA_DLSS_PRELOAD");
+        // [sa] Reflex is its own setting (display.reflex, default On): the Reflex plugin loads with DLSS Super Resolution alone, or with
+        // no DLSS at all, when the Vulkan renderer runs on an NVIDIA card (the markers are what Reflex needs). Nothing is loaded on any
+        // other card. SA_REFLEX=0 (the setting Off) loads nothing unless DLSS / frame generation asks for it.
+        const bool reflexNeeded = g_reflexSetting > 0 && reflexCard(desc.backend, g_gpuSetting);
+        desc.streamline = render::upscale::kind() == rhi::UpscalerKind::Dlss || g_frameGenSetting >= 2 || sa_env::is1("SA_DLSS_PRELOAD") || reflexNeeded;
         desc.dlssFrameGen = desc.streamline ? g_frameGenSetting : 0; // [sa] P3: DLSS Frame Generation (setDlssFrameGen before init)
+        desc.reflexMode = desc.streamline ? g_reflexSetting : 0;
+        // [sa] SA_FG_PRELOAD=1: DLSS-G loaded with frame generation off, so it can be switched on while playing (no restart). Off by
+        // default: with DLSS-G loaded the swapchain is Streamline's (6 buffers) even while it generates nothing.
+        desc.dlssFrameGenPreload = desc.streamline && reflexCard(desc.backend, g_gpuSetting) && sa_env::is1("SA_FG_PRELOAD");
         if (desc.backend == rhi::Backend::Metal && !desc.offscreen)
             desc.metalLayer = platform::metalLayer();
         desc.width = static_cast<uint32_t>(std::max(width, 1));
@@ -342,6 +400,8 @@ namespace present
             g_device->setFrameLimitUs(g_reflexLimitUs);
         if (g_frameGenSetting >= 2 && g_device->backend() == rhi::Backend::Metal) // [sa] M1: MetalFX frame generation chosen before the device
             g_device->setFrameGenMultiplier(g_frameGenSetting);
+        if (g_lowLatencySetting) // [sa] "Low latency" chosen before the device existed
+            g_device->setLowLatency(true);
         rhi::setDeviceReport({rhi::backendName(g_device->backend()), g_device->adapterName(), "", ""}); // [sa] docs/DEBUGGING.md
 
         const render::GsShaders &shaders = render::gsShaders(g_device->backend());
