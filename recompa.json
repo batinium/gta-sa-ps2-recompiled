@@ -1,0 +1,23 @@
+{
+  "$schema": "https://recompa.app/schema/recompa.json",
+  "format": 1,
+  "name": "GTA San Andreas PS2 Recompiled",
+  "game": "Grand Theft Auto: San Andreas",
+  "original_platform": "ps2",
+  "type": "recomp",
+  "upstream": "https://github.com/gothamor/gta-vcs-recomp",
+  "license": "GPL-3.0",
+  "description": "Native recompilation of the PS2 version of San Andreas with mod support. Needs your own USA v1.03 disc image and a game pack made from it, best on a computer.",
+  "genres": ["action", "adventure"],
+  "assets": [
+    {
+      "id": "iso",
+      "label": "GTA San Andreas disc image (PS2, USA v1.03, SLUS-20946)",
+      "accepted": [
+        { "sha1": "66cb01a8281cc132e023a1e52afc75d1fad3fbe1", "label": "USA v1.03", "format": "iso" }
+      ],
+      "delivery": { "mode": "in_app_picker" },
+      "instructions_md": "Pick the disc image in the app. You also need a game pack made from the same disc: see the project's README."
+    }
+  ]
+}
