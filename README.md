@@ -18,7 +18,7 @@ It is an early version. Expect bugs and keep copies of your saves.
   touch controls ([Controls](docs/CONTROLS.md)).
 - **A better picture:** widescreen up to 32:9, more than 30 fps, higher resolution and longer draw distance.
 - **Upscaling and frame generation:** MetalFX (Mac, iOS), DLSS (Windows with an RTX card, after the optional
-  **Get DLSS files** step in the launcher and a build), LSFG for Android (needs your own copy of Lossless Scaling). What works depends on your GPU ([Upscaling](docs/UPSCALING.md)).
+  **Get DLSS files** step in the launcher and a build), LSFG for Android (needs your own copy of Lossless Scaling), NVIDIA Reflex on RTX cards. What works depends on your GPU ([Upscaling](docs/UPSCALING.md)).
 - **Two player mayhem couch co-op** with a second controller, you can configure the controls in **(F2)** settings.
   **Works on Android phones too** (tried with an Xbox and a Switch Pro controller): connect both, press a button on each
   and start from a red two-player marker or **Start co-op now** in the menu ([Two players](docs/CONTROLS.md#two-players)).
@@ -80,7 +80,8 @@ never overwritten. If a mod is packed for Mod Loader and only changes game files
 animations, maps), it usually works as it is.
 
 Drop a `.zip`, `.7z`, `.rar` or folder on the game window, or put it in the mods folder through the launcher
-(recommended), then switch mods on and off in the Mod Manager. It also shows when two mods want the same file.
+(recommended), then switch mods on and off in the Mod Manager. It also shows when two mods want the same file. On a computer,
+`.rar` and `.7z` need an unpacking tool installed (7-Zip or unar).
 
 <p align="center"><img src="docs/images/mods.jpg" alt="The Mods page in the launcher"></p>
 
