@@ -10,6 +10,7 @@
 #include "game/sa_mods.h"
 #include "game/sa_rwpc.h"
 #include "game/sa_modmgr_catalog.h"
+#include "game/sa_imgtxd.h" // [sa] dictionaries inside a mod's .img archive
 #include "game/sa_teximage.h"
 #include "game/sa_trainer.h"
 #include "runtime/gs/gs_hw.h"
@@ -223,6 +224,11 @@ namespace sa::texmod
             for (const std::string &name : disc.discImgNames(".txd"))
                 if (disc.discImgEntry(name, bytes))
                     add(name.substr(0, name.size() - 4));
+            // [sa] the interiors' dictionaries (gta_int.img): SA_TEXMOD_INTERIORS=0 = not indexed, as before
+            if (sa_env::defaultOn("SA_TEXMOD_INTERIORS"))
+                for (const std::string &name : disc.discInteriorNames(".txd"))
+                    if (disc.discImgEntry(name, bytes, true))
+                        add(name.substr(0, name.size() - 4));
             for (const std::string &path : disc.discLooseFiles(".txd"))
                 if (disc.discLooseFile(path, bytes))
                 {
@@ -247,6 +253,8 @@ namespace sa::texmod
             int64_t stamp = 0;
             uint64_t bytes = 0;
             uint64_t serial = 0; // its host texture keys (kept while the file is unchanged)
+            uint64_t offset = 0, length = 0; // a dictionary inside an .img archive (ModDisc::PcFile); 0: the whole file
+            std::string file() const { return u8(path) + (length ? "@" + std::to_string(offset) : std::string()); }
         };
         struct Rep // one replacement id: a source at one original size
         {
@@ -291,6 +299,11 @@ namespace sa::texmod
         // replacements not drawn for a while (the old behaviour, was 1024 MB by default). Memory pressure is handled by the estimate and
         // the warning below, the size cap SA_TEXMOD_MAX_DIM, and failures that keep the game's texture.
         int64_t g_budget = 0;
+        // [sa] a pack that would not fit if all of it were drawn (a whole-map pack out of .img archives: 25 000 textures, 45 GB) gets a
+        // cap of its own, three quarters of what the device can take: textures not drawn for 10 s are dropped, oldest first, and read
+        // again when they are drawn. Packs that fit are never dropped, as before. SA_TEXMOD_AUTOCAP=0: no cap. 0 = not needed
+        std::atomic<int64_t> g_autoCap{0};
+        int64_t budgetBytes() { return g_budget > 0 ? g_budget : g_autoCap.load(); }
         uint32_t g_maxDim = 0; // SA_TEXMOD_MAX_DIM: 0 = off; else the longest side of a replacement when it is loaded
         bool g_retryFailed = false;
 
@@ -306,7 +319,7 @@ namespace sa::texmod
 
         std::string identity(const Source &s)
         {
-            return u8(s.path) + "|" + s.pcName + "|" + std::to_string(s.stamp) + "|" + std::to_string(s.bytes);
+            return s.file() + "|" + s.pcName + "|" + std::to_string(s.stamp) + "|" + std::to_string(s.bytes);
         }
 
         // ---- memory: what the replacements cost, what the device can take ----
@@ -449,7 +462,9 @@ namespace sa::texmod
                 }
                 std::vector<uint8_t> bytes;
                 std::vector<std::string> names;
-                if (!readFile(pf.path, bytes, 256ull << 20) || !sa::rwpc::listTxdNames(bytes.data(), bytes.size(), names))
+                // [sa] inside an .img archive: the chunk headers only (a pack's archives hold gigabytes)
+                if (pf.length ? !sa::imgtxd::textureNames(pf.path, pf.offset, pf.length, names)
+                              : !readFile(pf.path, bytes, 256ull << 20) || !sa::rwpc::listTxdNames(bytes.data(), bytes.size(), names))
                 {
                     log += "[sa-texmod] unreadable PC dictionary " + u8(pf.path) + "\n";
                     continue;
@@ -469,6 +484,8 @@ namespace sa::texmod
                     s.pcName = s.name;
                     s.stamp = pf.stamp;
                     s.bytes = pf.bytes;
+                    s.offset = pf.offset;
+                    s.length = pf.length;
                     byKey[s.scope + "|" + s.name] = std::move(s);
                 }
             }
@@ -511,7 +528,7 @@ namespace sa::texmod
             std::map<std::string, size_t> perPc; // PC dictionary path -> its textures taken
             for (const Source &s : sources)
                 if (!s.pcName.empty())
-                    ++perPc[u8(s.path)];
+                    ++perPc[s.file()];
             for (const Source &s : sources)
             {
                 ModMem &m = byMod[s.mod];
@@ -520,7 +537,7 @@ namespace sa::texmod
                 uint64_t b = 0;
                 uint32_t dim = 0;
                 if (!s.pcName.empty())
-                    b = s.bytes * 6 / std::max<size_t>(1, perPc[u8(s.path)]);
+                    b = s.bytes * 6 / std::max<size_t>(1, perPc[s.file()]);
                 else
                 {
                     std::vector<uint8_t> head;
@@ -546,6 +563,8 @@ namespace sa::texmod
                 e.mods.push_back(std::move(m));
             std::sort(e.mods.begin(), e.mods.end(), [](const ModMem &a, const ModMem &b) { return a.bytes > b.bytes; });
             e.over = e.total > e.device;
+            const bool capped = e.over && g_budget <= 0 && sa_env::defaultOn("SA_TEXMOD_AUTOCAP");
+            g_autoCap = capped ? int64_t(e.device / 4 * 3) : 0;
             std::string warn;
             if (e.files)
             {
@@ -553,7 +572,14 @@ namespace sa::texmod
                 std::snprintf(line, sizeof(line), "[sa-texmod] memory: %zu replacements would take about %s if all were drawn (the device can take about %s: %s)\n",
                               e.files, mbText(e.total).c_str(), mbText(e.device).c_str(), e.deviceHow.c_str());
                 log += line;
-                if (e.over)
+                if (capped)
+                {
+                    char cap[200];
+                    std::snprintf(cap, sizeof(cap), "[sa-texmod] memory: more than the device can take: at most %s are kept, textures not drawn for a while are dropped and read again\n",
+                                  mbText(uint64_t(g_autoCap.load())).c_str());
+                    log += cap;
+                }
+                else if (e.over)
                 {
                     warn = "Texture mods need about " + mbText(e.total) + " of memory (" + std::to_string(e.files) + " replacements) but this device can take about " +
                            mbText(e.device) + ". ";
@@ -641,6 +667,7 @@ namespace sa::texmod
             std::unordered_map<std::string, uint32_t> srcOf;
             for (uint32_t i = 0; i < table->sources.size(); ++i)
                 srcOf[table->sources[i].scope + "|" + table->sources[i].name] = i;
+            const std::unordered_map<std::string, std::string> parents = disc.txdParents();
             std::map<std::tuple<uint32_t, uint16_t, uint16_t>, uint32_t> repOf;
             auto gs = std::make_shared<GSHwTexReplaceTable>();
             if (index)
@@ -650,6 +677,19 @@ namespace sa::texmod
                     if (excluded(t.name))
                         continue;
                     auto s = srcOf.find(t.txd + "|" + t.name);
+                    // [sa] not in the mods' dictionary of that name: in the parent their `txdp` lines give it, as the PC game looks
+                    if (s == srcOf.end() && !parents.empty())
+                    {
+                        std::string d = t.txd;
+                        for (int up = 0; up < 4 && s == srcOf.end(); ++up)
+                        {
+                            const auto p = parents.find(d);
+                            if (p == parents.end())
+                                break;
+                            d = p->second;
+                            s = srcOf.find(d + "|" + t.name);
+                        }
+                    }
                     if (s == srcOf.end())
                         s = srcOf.find("|" + t.name);
                     if (s == srcOf.end())
@@ -804,13 +844,30 @@ namespace sa::texmod
         {
             if (!s.pcName.empty())
             {
-                const std::string id = u8(s.path) + "|" + std::to_string(s.stamp);
+                // [sa] a big dictionary many others share (an archive's la_gene.txd, 44 MB) is asked for in between others: only the
+                // wanted texture is decoded, instead of all of them each time
+                if (s.length && s.bytes > (8ull << 20))
+                {
+                    std::vector<uint8_t> bytes;
+                    if (!sa::imgtxd::readFileOrRange(s.path, s.offset, s.length, 256ull << 20, bytes))
+                        return err = readFailReason(s.path), false;
+                    std::vector<sa::rwpc::Texture> one;
+                    const std::unordered_set<std::string> only{s.pcName};
+                    if (!sa::rwpc::parseTxd(bytes.data(), bytes.size(), one, err, nullptr, &only) || one.empty())
+                        return err = err.empty() ? "texture not readable in the PC dictionary (format not supported)" : err, false;
+                    img.width = one[0].width, img.height = one[0].height;
+                    img.hasAlpha = one[0].hasAlpha;
+                    format = "PC txd " + one[0].format;
+                    img.rgba = std::move(one[0].rgba);
+                    return img.rgba.size() == size_t(img.width) * img.height && img.width && img.height;
+                }
+                const std::string id = s.file() + "|" + std::to_string(s.stamp);
                 if (id != g_pcCacheId)
                 {
                     g_pcCacheId.clear();
                     g_pcCache.clear();
                     std::vector<uint8_t> bytes;
-                    if (!readFile(s.path, bytes, 256ull << 20))
+                    if (!sa::imgtxd::readFileOrRange(s.path, s.offset, s.length, 256ull << 20, bytes))
                         return err = readFailReason(s.path), false;
                     std::vector<std::string> skipped;
                     if (!sa::rwpc::parseTxd(bytes.data(), bytes.size(), g_pcCache, err, &skipped))
@@ -1050,7 +1107,8 @@ namespace sa::texmod
                     gtasa::diag::health::note("texmod", "memory: " + w);
                     gtasa::trainer::showToast(w, 12.0f);
                 }
-                if (g_budget <= 0 || int64_t(g_registeredBytes) <= g_budget) // no cap by default: nothing is dropped
+                const int64_t budget = budgetBytes();
+                if (budget <= 0 || int64_t(g_registeredBytes) <= budget) // no cap for packs that fit: nothing is dropped
                     return;
                 std::vector<std::pair<int64_t, uint64_t>> byAge; // drop what was not drawn for longest (not in the last 10 s)
                 for (const auto &[serial, d] : g_decoded)
@@ -1059,7 +1117,7 @@ namespace sa::texmod
                 std::sort(byAge.begin(), byAge.end());
                 for (const auto &[t, serial] : byAge)
                 {
-                    if (int64_t(g_registeredBytes) <= g_budget * 3 / 4)
+                    if (int64_t(g_registeredBytes) <= budget * 3 / 4)
                         break;
                     Decoded &d = g_decoded[serial];
                     release.insert(release.end(), d.keys.begin(), d.keys.end());
@@ -1160,7 +1218,7 @@ namespace sa::texmod
                 std::lock_guard<std::mutex> elock(g_estMutex);
                 std::string out = "ok estimate=" + mbText(g_est.total) + " files=" + std::to_string(g_est.files) + " device_limit=" + mbText(g_est.device) +
                                   " (" + g_est.deviceHow + ") over=" + (g_est.over ? "yes" : "no") + " held_now=" + mbText(g_registeredBytes) +
-                                  " max_dim=" + std::to_string(g_maxDim) + " budget=" + (g_budget > 0 ? mbText(uint64_t(g_budget)) : std::string("none"));
+                                  " max_dim=" + std::to_string(g_maxDim) + " budget=" + (budgetBytes() > 0 ? mbText(uint64_t(budgetBytes())) : std::string("none"));
                 for (const ModMem &m : g_est.mods)
                     out += " ;; " + m.mod + ": " + mbText(m.bytes) + ", " + std::to_string(m.files) + " textures, largest side " + std::to_string(m.maxDim) +
                            " px" + (m.unmeasured ? ", " + std::to_string(m.unmeasured) + " unreadable" : std::string());
@@ -1299,7 +1357,7 @@ namespace sa::texmod
                           "budget_mb=%lld(0=none) requests=%llu decodes=%llu "
                           "evictions=%llu binds=%llu index=%s dictionaries=%zu textures=%zu index_ms=%lld pc_model_txds=%zu gen=%llu",
                           g_enabled ? "on" : "off", table ? table->sources.size() : 0, covered, table ? table->reps.size() : 0, ready, failed,
-                          g_registeredBytes / 1048576.0, estMb, deviceMb, unsigned(g_maxDim), (long long)(g_budget >> 20), (unsigned long long)g_requestCount,
+                          g_registeredBytes / 1048576.0, estMb, deviceMb, unsigned(g_maxDim), (long long)(budgetBytes() >> 20), (unsigned long long)g_requestCount,
                           (unsigned long long)g_decodes, (unsigned long long)g_evictions, (unsigned long long)drawn, index ? "yes" : "no",
                           index ? index->dictionaries : 0, index ? index->tex.size() : 0, (long long)(index ? index->ms : 0),
                           table ? table->ignoredPc : 0, (unsigned long long)(table ? table->modsGen : 0));
@@ -1387,7 +1445,9 @@ namespace sa::texmod
                                     mbText(g_est.total) + ").";
                     if (m.unmeasured)
                         t += " " + std::to_string(m.unmeasured) + " could not be read (listed as failed in `texmod list`; the game's textures stay).";
-                    if (g_est.over)
+                    if (g_est.over && g_autoCap.load() > 0)
+                        t += " Only the textures in use are kept, at most " + mbText(uint64_t(g_autoCap.load())) + ".";
+                    else if (g_est.over)
                         t += " WARNING: too much for this device. Switch off the biggest texture mod (" + g_est.mods.front().mod +
                              "), use a smaller pack" + (g_maxDim ? std::string(".") : ", or start with SA_TEXMOD_MAX_DIM=2048 to shrink big textures.");
                     return t;

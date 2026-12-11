@@ -275,6 +275,11 @@ namespace launcher
         // the command, then the list again. Mod tasks never take the window: a failure is modsError (the sheet shows it).
         Json mods;
         std::string modsError, modsNote;
+        bool modsErrorOfList = false; // the error came from reading the list: the next good list clears it (a failed install's stays)
+        // a mod over the size limit (mod_ask_big): the question, and the command that is the yes (the same one with --big)
+        std::string modsAsk;
+        std::vector<std::string> modsAskArgs;
+        std::string modsAskTitle;
         // the same commands without Python (model/mods_native.h): on a phone (no tools to run), or with --native-mods
         
 #ifdef SA_NO_TOOLS

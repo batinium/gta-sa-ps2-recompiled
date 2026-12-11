@@ -28,6 +28,7 @@
 #include "util/kv.h"             // falsy / iniSections / splitLine: the shared key=value helpers
 #include "util/str.h"            // lower / trim: the shared string helpers
 #include "game/sa_mapmods.h"
+#include "game/sa_imgtxd.h" // [sa] dictionaries read inside a mod's .img
 #include "game/sa_paintjobs.h"
 #include "runtime/ps2_control.h"
 
@@ -1155,6 +1156,68 @@ namespace gtasa::mods
                     const std::string nk = IsoImage::normalizePath(rel);
                     scriptImg = (nk == "DATA/SCRIPT/SCRIPT.IMG" || nk == "DATA/PATHS/CARREC.IMG") && sa_env::defaultOn("SA_MODS_SCRIPTIMG");
                 }
+                // [sa] texture dictionaries inside an archive the disc does not have (a texture pack's rosa_a.img): the ones that bear a disc
+                // dictionary's name, or all of them when the archive holds nothing else (or is too big for the new models below), are read
+                // in place by the host drawer and the texture mods, whatever the archive's size. SA_MODS_IMGTXD=0: not looked at
+                std::set<std::string> taken;
+                if (ext == ".img" && !scriptImg && !imgNotes.count(rel) && sa_env::defaultOn("SA_MODS_IMGTXD"))
+                {
+                    const formats::Handler *txdH = formats::find(".txd");
+                    std::vector<sa::imgtxd::Entry> dir;
+                    IsoEntry de;
+                    const std::string nk = IsoImage::normalizePath(rel);
+                    if (txdH && txdH->probe && txdH->hostDrawable && !m_iso.find(nk, de) && !m_iso.find("MODELS/" + IsoImage::normalizePath(leaf), de) &&
+                        sa::imgtxd::readArchiveDirectory(file, dir))
+                    {
+                        const bool tooBig = fr.bytes > (512ull << 20); // the limit of the new models' archive below
+                        const bool onlyTxd = std::all_of(dir.begin(), dir.end(), [](const sa::imgtxd::Entry &x) { return formats::extensionOf(x.name) == ".txd"; });
+                        std::error_code te;
+                        const auto t = fs::last_write_time(file, te);
+                        const int64_t stamp = te ? 0 : static_cast<int64_t>(t.time_since_epoch().count());
+                        std::ifstream in(file, std::ios::binary);
+                        size_t matched = 0, others = 0;
+                        for (const sa::imgtxd::Entry &x : dir)
+                        {
+                            if (formats::extensionOf(x.name) != ".txd")
+                                continue;
+                            const auto bn = m_basenames.find(x.name);
+                            const bool onDisc = m_imgByName.count(x.name) || sideOf(x.name) >= 0 || (bn != m_basenames.end() && bn->second.size() == 1);
+                            if (!onDisc && !onlyTxd && !tooBig)
+                                continue;
+                            std::vector<uint8_t> head;
+                            if (!sa::imgtxd::readRange(in, x.offset, std::min<uint64_t>(x.bytes, 64), head) || txdH->probe(head).format != formats::Format::Pc)
+                                continue;
+                            taken.insert(x.name);
+                            ++(onDisc ? matched : others);
+                            // as in the PC game's Mod Loader, a file beside the archive in the same mod wins over the archive's entry
+                            if (const auto have = snap->pc.find(x.name); have != snap->pc.end() && have->second.mod == name && !have->second.length)
+                                continue;
+                            PcFile pf{name, nullptr, file, sa::imgtxd::dictionaryBytes(head, x.bytes), stamp, !m_imgByName.count(x.name)};
+                            pf.offset = x.offset;
+                            pf.length = pf.bytes;
+                            if (auto o = pcOwner.find(x.name); o != pcOwner.end()) // an earlier mod's file of that name
+                            {
+                                FileReport &lost = snap->mods[o->second.first].entries[o->second.second];
+                                lost.status = FileStatus::Overridden;
+                                lost.by = name;
+                                lost.detail = "replaced by " + name + " (higher priority)";
+                                pcOwner.erase(o);
+                            }
+                            snap->pc[x.name] = std::move(pf);
+                        }
+                        const size_t left = dir.size() - taken.size();
+                        if (!taken.empty() && (onlyTxd || tooBig || !useNewIds))
+                        {
+                            addReport(FileStatus::Loaded, "texture archive: " + std::to_string(matched) + " dictionaries replace the disc's textures by name, read from the archive" +
+                                                              (others ? ", " + std::to_string(others) + " more hold shared textures" : "") +
+                                                              (left ? "; " + std::to_string(left) + " other entries (models ...) not loaded" + (tooBig ? ": the archive is over 512 MB" : "") : ""));
+                            ++mi.files;
+                            continue;
+                        }
+                        if (!taken.empty())
+                            snap->newNotes.push_back(name + "/" + rel + ": " + std::to_string(matched) + " dictionaries replace the disc's textures by name, read from the archive");
+                    }
+                }
                 if (useNewIds && ext == ".img" && !scriptImg)
                 {
                     std::string key = IsoImage::normalizePath(rel);
@@ -1210,7 +1273,7 @@ namespace gtasa::mods
                                                              " entries (" + std::to_string(cs.col3 + cs.col4) + " converted from COL3/4), COLFILE line");
                                     continue;
                                 }
-                                if ((iext != ".dff" && iext != ".txd") || it.name.size() > 23)
+                                if ((iext != ".dff" && iext != ".txd") || it.name.size() > 23 || taken.count(ln))
                                     continue;
                                 const size_t at = static_cast<size_t>(it.offset) * kSector;
                                 const size_t n = std::min<size_t>(static_cast<size_t>(it.sectors) * kSector, bytes->size() - std::min(at, bytes->size()));
@@ -1812,6 +1875,27 @@ namespace gtasa::mods
                 taken[static_cast<size_t>(car.id)] = true;
                 newCars[car.model] = car;
             }
+        }
+
+        // [sa] shared texture dictionaries (a texture pack's `txdp` lines, sa_imgtxd.h): a parent the host reads from a mod's archive is
+        // looked up by the texture mods, and its lines leave the IDE text, which would cost the game a dictionary slot per parent
+        {
+            std::vector<std::pair<std::string, std::string>> parents;
+            const auto hostOwned = [&](const std::string &p) {
+                const std::string n = p + ".txd";
+                const auto f = snap->pc.find(n);
+                return f != snap->pc.end() && f->second.length && !m_imgByName.count(n) && !m_basenames.count(n);
+            };
+            for (auto &[key, cands] : looseCands)
+                if (key.size() > 4 && key.compare(key.size() - 4, 4, ".IDE") == 0)
+                    for (File &c : cands)
+                        if (c.data)
+                            if (auto out = sa::imgtxd::takeTxdParents(*c.data, hostOwned, parents); out.size() != c.data->size())
+                                c.data = std::make_shared<std::vector<uint8_t>>(std::move(out));
+            for (const auto &[child, parent] : parents)
+                snap->txdParents[child] = parent;
+            if (!parents.empty())
+                snap->newNotes.push_back("texture archives: " + std::to_string(snap->txdParents.size()) + " dictionaries share textures through the mods' own parents (txdp lines, read by the host)");
         }
 
         // [sa] map mods (sa_mapmods.h, docs/MODS_MAPS.md): the IDE and text IPL files of PC map mods use the PC game's model ids;
@@ -3051,6 +3135,12 @@ namespace gtasa::mods
         return out;
     }
 
+    std::unordered_map<std::string, std::string> ModDisc::txdParents() const // [sa]
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_snap ? m_snap->txdParents : std::unordered_map<std::string, std::string>{};
+    }
+
     std::unordered_map<std::string, ModDisc::PcFile> ModDisc::pcFiles() const // [sa]
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -3104,6 +3194,18 @@ namespace gtasa::mods
             if (n.size() > lowerExt.size() && n.compare(n.size() - lowerExt.size(), lowerExt.size(), lowerExt) == 0)
                 out.push_back(n);
         }
+        return out;
+    }
+
+    std::vector<std::string> ModDisc::discInteriorNames(const std::string &lowerExt) const // [sa]
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        std::vector<std::string> out;
+        for (const SideArchive &a : m_side)
+            if (a.label == "gta_int.img")
+                for (const ImgEntry &e : a.entries)
+                    if (e.name.size() > lowerExt.size() && e.name.compare(e.name.size() - lowerExt.size(), lowerExt.size(), lowerExt) == 0 && !m_imgByName.count(e.name))
+                        out.push_back(e.name);
         return out;
     }
 

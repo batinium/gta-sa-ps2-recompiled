@@ -133,8 +133,8 @@ namespace gtasa::modinstall
                 }
                 if (e.method != 0 && e.method != 8)
                     return "unsupported compression method " + std::to_string(e.method) + " in " + rel;
-                if (e.size > o.limits.maxFileBytes)
-                    return rel + " is larger than " + std::to_string(o.limits.maxFileBytes >> 20) + " MB";
+                if (const uint64_t most = extOf(rel) == ".img" ? std::max(o.limits.maxFileBytes, o.limits.maxImgArchived) : o.limits.maxFileBytes; e.size > most)
+                    return rel + " is larger than " + std::to_string(most >> 20) + " MB" + (most < o.limits.maxImgFolder && extOf(rel) == ".img" ? " (unpack it and install the folder)" : "");
                 totalBytes += e.size;
                 if (totalBytes > o.limits.maxTotalBytes)
                     return "the zip unpacks to more than " + std::to_string(o.limits.maxTotalBytes >> 20) + " MB";
@@ -160,11 +160,17 @@ namespace gtasa::modinstall
         }
 
         // Copies a folder into `dest`: links are not followed, skipped types are not copied.
-        std::string copyFolder(const fs::path &src, const fs::path &dest, const Options &o, Skips &skips)
+        std::string copyFolder(const fs::path &src, const fs::path &dest, const Options &o, Skips &skips, bool &askBig)
         {
             std::error_code ec;
             uint64_t total = 0;
-            size_t count = 0;
+            struct Item
+            {
+                fs::path path;
+                std::string rel;
+                uint64_t bytes;
+            };
+            std::vector<Item> files;
             fs::recursive_directory_iterator it(src, fs::directory_options::skip_permission_denied, ec), end;
             if (ec)
                 return "cannot read the folder: " + ec.message();
@@ -199,12 +205,11 @@ namespace gtasa::modinstall
                     continue;
                 }
                 const uint64_t sz = fs::file_size(p, ec);
-                if (sz > o.limits.maxFileBytes)
-                    return rel + " is larger than " + std::to_string(o.limits.maxFileBytes >> 20) + " MB";
+                if (const uint64_t most = extOf(rel) == ".img" ? std::max(o.limits.maxFileBytes, o.limits.maxImgFolder) : o.limits.maxFileBytes; sz > most)
+                    return rel + " is larger than " + std::to_string(most >> 20) + " MB";
                 total += sz;
-                if (total > o.limits.maxTotalBytes || ++count > o.limits.maxEntries)
-                    return "the folder is too big (over " + std::to_string(o.limits.maxTotalBytes >> 20) + " MB or " +
-                           std::to_string(o.limits.maxEntries) + " files)";
+                if (files.size() >= o.limits.maxEntries)
+                    return "the folder has more than " + std::to_string(o.limits.maxEntries) + " files";
                 {
                     std::ifstream f(p, std::ios::binary);
                     uint8_t head[8] = {};
@@ -212,10 +217,23 @@ namespace gtasa::modinstall
                     if (looksNative(head, static_cast<size_t>(f.gcount())))
                         return refuseNative(rel);
                 }
-                fs::create_directories((dest / fs::u8path(rel)).parent_path(), ec);
-                fs::copy_file(p, dest / fs::u8path(rel), fs::copy_options::overwrite_existing, ec);
-                if (ec)
-                    return "cannot copy " + rel + ": " + ec.message();
+                files.push_back({p, rel, sz});
+            }
+            // nothing is copied until the whole folder was looked at
+            if (total > o.limits.maxTotalBytes && !o.allowBig)
+            {
+                if (!SA_MODEXT_RUNS) // a phone: no question, too much for it
+                    return "the folder is too big (over " + std::to_string(o.limits.maxTotalBytes >> 20) + " MB)";
+                askBig = true;
+                return bigQuestion(src.filename().string(), total);
+            }
+            FolderCopy copier(total);
+            for (const Item &f : files)
+            {
+                const fs::path to = dest / fs::u8path(f.rel);
+                fs::create_directories(to.parent_path(), ec);
+                if (std::string err = copier.copy(f.path, to, f.bytes); !err.empty())
+                    return err;
             }
             return {};
         }
@@ -703,7 +721,8 @@ namespace gtasa::modinstall
         const fs::path rootC = fs::weakly_canonical(modsRoot, ec), srcC = fs::weakly_canonical(source, ec);
         {
             const std::string a = srcC.generic_string(), b = rootC.generic_string();
-            if (a == b || a.rfind(b + "/", 0) == 0)
+            const bool inbox = options.fromInbox && a.rfind(b + "/_install/", 0) == 0;
+            if (!inbox && (a == b || a.rfind(b + "/", 0) == 0))
                 return {false, "that is already in the mods folder", {}, {}};
             if (fs::is_directory(st) && b.rfind(a + "/", 0) == 0)
                 return {false, "that folder holds the mods folder itself", {}, {}};
@@ -735,8 +754,9 @@ namespace gtasa::modinstall
 
         Skips skips;
         std::string err;
+        bool askBig = false;
         if (fs::is_directory(st))
-            err = copyFolder(src, staging / fs::u8path(cleanName(stem)), options, skips);
+            err = copyFolder(src, staging / fs::u8path(cleanName(stem)), options, skips, askBig);
         else
         {
             std::string kind = extOf(sourceName);
@@ -816,7 +836,7 @@ namespace gtasa::modinstall
         if (!err.empty())
         {
             say("not installed: " + err);
-            return {false, err, {}, skips.notes()};
+            return {false, err, {}, skips.notes(), askBig};
         }
         Result res = place(staging, cleanName(stem), modsRoot, options, sourceName);
         res.notes = skips.notes();

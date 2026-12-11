@@ -171,8 +171,13 @@ namespace gtasa::mods
             uint64_t bytes = 0;
             int64_t stamp = 0; // the file's modification time (a changed file is read again after a rescan)
             bool loose = false; // a loose disc file (models/generic/vehicle.txd), not an archive entry
+            // [sa] a dictionary inside a mod's .img archive, read in place: `length` bytes of `path` from `offset` (0: the whole file)
+            uint64_t offset = 0, length = 0;
+            std::string id() const { return path.string() + (length ? "@" + std::to_string(offset) : std::string()); } // which file / entry it is
         };
         std::unordered_map<std::string, PcFile> pcFiles() const;
+        // [sa] disc dictionary -> the mods' PC dictionary that holds its shared textures (`txdp` lines; sa_imgtxd.h), lowercase, no extension
+        std::unordered_map<std::string, std::string> txdParents() const;
         // [sa] The disc's own bytes of a gta3.img entry (as on the ISO, whatever a mod replaced); `otherArchives`: else of an
         // entry of that name in one of the other archives (cutscene.img ...). false = no such entry.
         bool discImgEntry(const std::string &lowerName, std::vector<uint8_t> &out, bool otherArchives = false) const;
@@ -181,6 +186,7 @@ namespace gtasa::mods
         // [sa] Texture index (sa_texmod.h): the disc's gta3.img entry names ending in `ext` (".txd"), the disc's loose files
         // (normalized paths) ending in it, and a loose file's disc bytes.
         std::vector<std::string> discImgNames(const std::string &lowerExt) const;
+        std::vector<std::string> discInteriorNames(const std::string &lowerExt) const; // the same of gta_int.img (names gta3.img lacks)
         std::vector<std::string> discLooseFiles(const std::string &lowerExt) const;
         bool discLooseFile(const std::string &normalizedPath, std::vector<uint8_t> &out) const;
         // [sa] Text tables the disc lacks, served from the languages folder
@@ -207,6 +213,7 @@ namespace gtasa::mods
             std::vector<std::string> unmatched; // "mod/relative path"
             std::vector<std::string> merges;    // [sa] M3: one line per merged data file (+ conflicts)
             std::unordered_map<std::string, PcFile> pc; // [sa] PC-format .dff / .txd for the host drawer
+            std::unordered_map<std::string, std::string> txdParents; // [sa] child dictionary -> parent (sa_imgtxd.h)
             std::unordered_map<std::string, std::shared_ptr<const std::vector<uint8_t>>> logic; // [sa] CARLOGIC: the stand-in DFF served as the disc entry (key: entry name)
             std::vector<Conflict> conflicts;    // [sa] mod manager
             // [sa] new IDs (sa_newids.h): the console stand-in the game reads for a new PC-format model (lowercase entry name),

@@ -136,8 +136,13 @@ A first install shows a short warning. What the installer does, on both (one sha
   one step. An existing mod is never overwritten (a second copy becomes `name-2`); saves, settings and the disc are never
   touched.
 - It refuses the whole mod for: paths that leave the mods folder (absolute, `..`, drive letters), links, password-protected
-  or zip64 archives, a file over 256 MB, more than 2 GB or 20 000 files in all, and any native code for a phone or computer
+  or zip64 archives, a file over 256 MB (an `.img`: 1 GB out of an archive, 8 GB in a folder; phones and tablets 256 MB), an
+  archive with more than 2 GB or 20 000 files in all, and any native code for a phone or computer
   (`.so`, `.dex`, `.apk`, `.jar`, `.dylib` ..., or a file that starts like an executable whatever its name).
+- An unpacked folder over 2 GB is not refused: the launcher says its size and asks first (`tools/mods.py install --big` /
+  `install-inbox --big` is the yes). The game's own installer does not ask: it points to the launcher. Nothing is copied
+  when the disk would be left with less than 1 GB free. The numbers live in `src/game/sa_mod_limits.h` and `tools/mods.py`
+  (`tools/imgtxd_check.py` compares them).
 - It leaves out, with a note in the result: PC plug-ins and programs (`.asi`, `.dll`, `.exe`, `.cleo`, `.bat` ...), the
   `__MACOSX` folder and other system files, and file types the game does not use (PDFs, web links ...).
 - A single CLEO script (`.cs`, `.csa`, `.csi`, `.cs3`, `.cs4`, `.cm`) becomes a mod of its own with the script in its `cleo/` folder; a single Lua
@@ -408,7 +413,7 @@ homepage=https://example.org
 | `.wav` `.ogg` `.mp3` sound effects in the PC bank layout (`GENRL/Bank_096/sound_001.wav`) | Replace that sound of the game's sound banks, mixed by the host (see "Sounds"). |
 | `.fxt` text files, PC `.gxt` text tables | Merged by key into the game's text, the disc's file is never changed (see "Text"). |
 | `.png` `.dds` `.tga` loose textures named after a texture | Replace that texture wherever the game uses it (see "Textures"). |
-| `.img` inside a mod | A PC `gta3.img` / `player.img` / `gta_int.img` / `cutscene.img` / `cuts.img` (VER2) is unpacked once into `_unpacked_<name>/` beside it and its entries are matched like loose files (PC-format models, priority, conflicts). Over 2000 entries (a vanilla copy) is not unpacked unless `mod.ini` has `img_full=1`; `SA_MODS_UNPACK_IMG=0` = not unpacked. An archive the disc does not have (`models/myths.img`) is a new archive ("New models"). |
+| `.img` inside a mod | A PC `gta3.img` / `player.img` / `gta_int.img` / `cutscene.img` / `cuts.img` (VER2) is unpacked once into `_unpacked_<name>/` beside it and its entries are matched like loose files (PC-format models, priority, conflicts). Over 2000 entries (a vanilla copy) is not unpacked unless `mod.ini` has `img_full=1`; `SA_MODS_UNPACK_IMG=0` = not unpacked. An archive the disc does not have (`models/myths.img`) is a new archive ("New models"). Its PC `.txd` entries that have the name of a disc dictionary (all of them when it holds only `.txd` files or is over 512 MB) are texture replacements, read straight out of the archive, with no unpacking; `txdp` lines of the mod's `.ide` that name a dictionary only the mod has are followed by the host and take no dictionary slot. This is how whole-map retextures (RoSA Project Evolved) work. `SA_MODS_IMGTXD=0`: as before; `SA_TEXMOD_INTERIORS=0`: `gta_int.img` textures are not matched. |
 | `preview.png`, `mod.ini`, `readme*` | The mod's own files; not game files. |
 
 ## If you know Mod Loader you already know this
@@ -918,16 +923,17 @@ mods/
   removed or switched-off one goes back to the game's texture with the next frame. A replacement is read the first time the
   game draws its texture (a few ms, on a worker thread, never on the game's thread; the game's own texture is drawn until
   then).
-- **Memory.** A replacement is never dropped to save memory. A 4K picture takes about 85 MB once it is held (pixels and mip
+- **Memory.** A replacement is not dropped to save memory while the mods' textures fit the device (below for when they do not). A 4K picture takes about 85 MB once it is held (pixels and mip
   levels), a 2K one 21 MB; only textures the game has drawn are held. At every load and reload the mods' replacements are
   counted (from the file headers; PC dictionaries from their size): the Mod Bay's detail page of a texture mod shows
   "Texture memory: N textures, about X MB if all are drawn", and `texmod mem` lists it per mod. When the total is more than the
   device can take (a safe share of its memory: 60 % of what iOS gives the app, 25 % of a phone's RAM, 40 % of a computer's;
-  `SA_TEXMOD_DEVICE_MB` sets it by hand), a warning names the biggest mods in the log, as a toast and in the Reports page:
+  `SA_TEXMOD_DEVICE_MB` sets it by hand), at most three quarters of that share are kept: textures not drawn for 10 s are
+  dropped, oldest first, and read again when they are drawn (the log says so; `texmod` shows `budget_mb` and `evictions`).
+  With `SA_TEXMOD_AUTOCAP=0` nothing is dropped and a warning names the biggest mods in the log, as a toast and in the Reports page:
   switch the biggest one off in the Mod Bay, use a smaller pack, or start with `SA_TEXMOD_MAX_DIM=2048` (the longest side of a
   replacement is shrunk to that when it is loaded; default off). A second warning comes when the memory held after play
-  passes the same limit. `SA_TEXMOD_BUDGET_MB=N` is the old behaviour as an opt-in cap (replacements not drawn for 10 s are
-  dropped and read again when drawn; default none).
+  passes the same limit. `SA_TEXMOD_BUDGET_MB=N` sets the cap by hand, for any pack.
 - **A replacement that cannot be loaded** (file gone, over 256 MB or 16384 px, damaged, a format not supported, out of memory)
   never stops the game: the game's own texture is drawn, and `texmod list` shows the file as FAILED with the reason.
   `texmod reload` tries the failures again.

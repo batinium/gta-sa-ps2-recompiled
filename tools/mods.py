@@ -27,7 +27,7 @@ build/sa.ini, else <data>/mods (<data>: tools/backup.py). `install` lays a mod o
 "modloader/" folder holds one mod per sub folder, a folder whose sub folders each hold mod files is a pack split into one
 mod per part unless --one). It is unpacked into <mods>/.staging first and moved into place only when the layout is
 known. Zip entries with absolute paths, "..", drive letters or links are refused; limits: 20 000 entries, 256 MB per
-file, 2 GB per mod. A .7z / .rar is unpacked by an unpacker that is already installed (unar, 7zz / 7z / 7za, unrar, bsdtar,
+file (an .img: 1 GB out of an archive, 8 GB in a folder), 2 GB per mod out of an archive; a folder over 2 GB needs --big. A .7z / .rar is unpacked by an unpacker that is already installed (unar, 7zz / 7z / 7za, unrar, bsdtar,
 looked up in PATH, run with an argument list, never a shell, nothing downloaded; SA_MODS_EXTERNAL=0 turns it off) into the
 staging folder and checked like a zip (entries, sizes, unsafe names, links); without one, or when it fails, the archive is
 copied into the inbox and the game opens it with libarchive (and the same unpackers) before it starts. docs/MODS.md says
@@ -49,8 +49,12 @@ import toolchain as tc  # noqa: E402
 import backup  # noqa: E402  (data_dir)
 
 MAX_ENTRIES = 20000
-MAX_FILE = 256 << 20
-MAX_TOTAL = 2048 << 20
+MAX_FILE = 256 << 20          # the size rules of src/game/sa_mod_limits.h (tools/imgtxd_check.py compares them)
+MAX_TOTAL = 2048 << 20        # out of an archive; a folder over it: asked first (--big is the yes), then the free space counts
+MAX_IMG_ARCHIVED = 1024 << 20  # an .img: the loader reads its entries one at a time
+MAX_IMG_FOLDER = 8192 << 20
+DISK_RESERVE = 1024 << 20     # left free after a big copy
+ASK_BIG = "mod_ask_big"       # the failure code whose message is a question: the same command with --big is the yes
 
 DISC = {".dff", ".txd", ".col", ".ifp", ".png", ".tga", ".dds", ".bmp"}
 DATA = {".ide", ".ipl", ".dat", ".cfg", ".zon"}
@@ -151,6 +155,13 @@ def safe_member(name):
     return "/".join(parts)
 
 
+def check_archived_size(rel, size):
+    img = ext(rel) == ".img"
+    most = MAX_IMG_ARCHIVED if img else MAX_FILE
+    if size > most:
+        tc.fail("%s is larger than %d MB%s" % (rel, most >> 20, " (unpack it and install the folder)" if img else ""), "mod_too_big")
+
+
 def unzip(path, dest):
     with zipfile.ZipFile(path) as z:
         infos = z.infolist()
@@ -166,8 +177,7 @@ def unzip(path, dest):
                 tc.fail("the zip holds a link (%s): refused" % info.filename, "mod_unsafe")
             if not rel or info.is_dir():
                 continue
-            if info.file_size > MAX_FILE:
-                tc.fail("%s is larger than %d MB" % (rel, MAX_FILE >> 20), "mod_too_big")
+            check_archived_size(rel, info.file_size)
             total += info.file_size
             if total > MAX_TOTAL:
                 tc.fail("the zip unpacks to more than %d MB" % (MAX_TOTAL >> 20), "mod_too_big")
@@ -284,8 +294,7 @@ def unpack_external(archive, dest):
                 if stat.S_ISLNK(st.st_mode) or not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode)):
                     os.remove(p)  # links and special files are never kept
                 elif stat.S_ISREG(st.st_mode):
-                    if st.st_size > MAX_FILE:
-                        tc.fail("%s is larger than %d MB" % (rel, MAX_FILE >> 20), "mod_too_big")
+                    check_archived_size(rel, st.st_size)
                     total += st.st_size
                     if total > MAX_TOTAL:
                         tc.fail("the archive unpacks to more than %d MB" % (MAX_TOTAL >> 20), "mod_too_big")
@@ -300,24 +309,56 @@ def unpack_external(archive, dest):
     return False, why
 
 
-def copy_folder(src, dest):
-    total = count = 0
-    for d, dirs, files in os.walk(src):
+def gb_text(n):
+    """8.5 GB, 340 MB (gbText of src/game/sa_mod_limits.h)."""
+    return "%.1f GB" % (n / (1 << 30)) if n >= 1000 << 20 else "%d MB" % ((n + (1 << 20) - 1) >> 20)
+
+
+def big_question(name, size):
+    return "%s is %s. Big mods take disk space and memory. Install it anyway?" % (name, gb_text(size))
+
+
+def clone_file(src, dst):
+    """The copy of a file that shares its blocks (APFS): takes no time and no space. False: not possible here."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        import ctypes
+        return ctypes.CDLL(None).clonefile(os.fsencode(src), os.fsencode(dst), 0) == 0
+    except (OSError, AttributeError):
+        return False
+
+
+def copy_folder(src, dest, big=False):
+    files, total = [], 0
+    for d, dirs, names in os.walk(src):
         dirs[:] = [x for x in dirs if not os.path.islink(os.path.join(d, x))]
         rel = os.path.relpath(d, src)
         os.makedirs(os.path.join(dest, rel), exist_ok=True)
-        for f in files:
+        for f in names:
             p = os.path.join(d, f)
             if os.path.islink(p) or not os.path.isfile(p):
                 continue
             size = os.path.getsize(p)
-            if size > MAX_FILE:
-                tc.fail("%s is larger than %d MB" % (f, MAX_FILE >> 20), "mod_too_big")
+            most = MAX_IMG_FOLDER if ext(f) == ".img" else MAX_FILE
+            if size > most:
+                tc.fail("%s is larger than %d MB" % (f, most >> 20), "mod_too_big")
             total += size
-            count += 1
-            if total > MAX_TOTAL or count > MAX_ENTRIES:
-                tc.fail("the folder is too big (over %d MB or %d files)" % (MAX_TOTAL >> 20, MAX_ENTRIES), "mod_too_big")
-            shutil.copy2(p, os.path.join(dest, rel, f))
+            files.append((p, os.path.join(dest, rel, f), size))
+            if len(files) > MAX_ENTRIES:
+                tc.fail("the folder has more than %d files" % MAX_ENTRIES, "mod_too_big")
+    if total > MAX_TOTAL and not big:
+        tc.fail(big_question(os.path.basename(src), total), ASK_BIG)
+    left, checked = total, total <= MAX_FILE
+    for p, to, size in files:
+        if not (size >= 16 << 20 and clone_file(p, to)):
+            if not checked:  # the first real copy: a full disk is said now, not after 6 GB
+                checked = True
+                free = shutil.disk_usage(dest).free
+                if free < left + DISK_RESERVE:
+                    tc.fail("not enough disk space: it needs %s, %s is free" % (gb_text(left + DISK_RESERVE), gb_text(free)), "no_space")
+            shutil.copy2(p, to)
+        left -= size
 
 
 def sub_mods(folder):
@@ -394,7 +435,7 @@ def place(staging, fallback, root, one, source_name):
     return made, packs
 
 
-def install(source, one=False, keep=True):
+def install(source, one=False, keep=True, big=False, inbox=False):
     """One source; returns (names made, packs, archive not unpacked or None, why). A .7z / .rar that no installed unpacker could
     open is copied into the inbox (keep; the inbox installer passes False: it is there already) and named. Failures stop the
     whole command (tc.fail)."""
@@ -415,9 +456,9 @@ def install(source, one=False, keep=True):
     try:
         fallback = without_site_id(os.path.splitext(os.path.basename(source))[0] if os.path.isfile(source) else os.path.basename(source))
         if os.path.isdir(source):
-            if os.path.commonpath([source, os.path.abspath(root)]) in (source, os.path.abspath(root)):
+            if not inbox and os.path.commonpath([source, os.path.abspath(root)]) in (source, os.path.abspath(root)):
                 tc.fail("that folder is (or holds) the mods folder itself", "mod_unsafe")
-            copy_folder(source, os.path.join(staging, without_site_id(os.path.basename(source))))
+            copy_folder(source, os.path.join(staging, without_site_id(os.path.basename(source))), big)
         elif e == ".zip":
             try:
                 unzip(source, staging)
@@ -436,10 +477,13 @@ def install(source, one=False, keep=True):
     return made, packs, None, ""
 
 
-def install_many(sources, one=False):
+def install_many(sources, one=False, big=False):
     made, packs, queued, why = [], [], [], ""
+    for source in sources if not big else ():  # asked before anything is installed: the yes runs the whole command again
+        if os.path.isdir(source) and folder_bytes(source) > MAX_TOTAL:
+            tc.fail(big_question(os.path.basename(os.path.abspath(source)), folder_bytes(source)), ASK_BIG)
     for source in sources:
-        m, p, q, w = install(source, one)
+        m, p, q, w = install(source, one, big=big)
         made += m
         packs += p
         if q:
@@ -581,7 +625,7 @@ def read_inbox(root):
     return waiting
 
 
-def install_inbox():
+def install_inbox(big=False):
     """Install what waits in the inbox now: archives in the mods folder and in `_install`, and folders in `_install`. A .7z / .rar
     is unpacked with an installed unpacker (unpack_external); with none, or none that can open it, it stays in the inbox and the
     message says why (the install hint). Any other failed item stays too; the others still go."""
@@ -599,20 +643,22 @@ def install_inbox():
                 continue
             if (os.path.isfile(p) and ext(n) in ARCHIVES) or (os.path.isdir(p) and folder != root):
                 items.append(p)
-    made, packs, held, why, installed = [], [], [], "", 0
+    made, packs, held, why, installed, question = [], [], [], "", 0, ""
     done = os.path.join(inbox, ".installed")
     for z in items:
-        # the installer refuses a source inside the mods folder: it opens a copy outside it
-        scratch = tempfile.mkdtemp(prefix="sa-inbox-")
-        try:
-            copy = os.path.join(scratch, os.path.basename(z))
-            if os.path.isdir(z):
-                shutil.copytree(z, copy)
-            else:
+        if os.path.isdir(z):  # read where it is: a folder can be gigabytes
+            if not big and folder_bytes(z) > MAX_TOTAL:  # it waits for the person's yes; the others go on
+                question = question or big_question(os.path.basename(z), folder_bytes(z))
+                continue
+            m, p, q, w = install(z, keep=False, big=big, inbox=True)
+        else:  # an archive: opened outside the mods folder
+            scratch = tempfile.mkdtemp(prefix="sa-inbox-")
+            try:
+                copy = os.path.join(scratch, os.path.basename(z))
                 shutil.copy2(z, copy)
-            m, p, q, w = install(copy, keep=False)
-        finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+                m, p, q, w = install(copy, keep=False)
+            finally:
+                shutil.rmtree(scratch, ignore_errors=True)
         if q:  # no unpacker (or none could open it): it stays in the inbox
             held.append(q)
             why = why or w
@@ -627,6 +673,8 @@ def install_inbox():
         elif os.path.exists(target):
             os.remove(target)
         shutil.move(z, target)
+    if question and not installed:
+        tc.fail(question, ASK_BIG)
     parts = []
     if installed:
         parts.append("Installed %d mod%s from %d item%s in the inbox" % (len(made), "" if len(made) == 1 else "s", installed,
@@ -639,7 +687,8 @@ def install_inbox():
             tc.fail(parts[-1], "mod_failed")
     message = ". ".join(parts) or "Nothing to install in the inbox"
     print("[mods] " + message)
-    tc.event(result="ok", command="install-inbox", mods=made, queued=[], message=message, root=root)
+    tc.event(result="ok", command="install-inbox", mods=made, queued=[], message=message, root=root,
+             **({"ask_big": question} if question else {}))
 
 
 def listing():
@@ -826,7 +875,8 @@ def main():
     i = sub.add_parser("install", parents=[after])
     i.add_argument("path", nargs="+")
     i.add_argument("--one", action="store_true", help="keep a pack together as one mod")
-    sub.add_parser("install-inbox", parents=[after])
+    for p in (i, sub.add_parser("install-inbox", parents=[after])):
+        p.add_argument("--big", action="store_true", help="yes, install a folder over %d MB" % (MAX_TOTAL >> 20))
     sub.add_parser("enable-all", parents=[after])
     sub.add_parser("disable-all", parents=[after])
     for verb in ("enable", "disable"):
@@ -846,9 +896,9 @@ def main():
         print(mods_root())
         tc.event(result="ok", command="where", root=mods_root())
     elif a.cmd == "install":
-        install_many(a.path, a.one)
+        install_many(a.path, a.one, a.big)
     elif a.cmd == "install-inbox":
-        install_inbox()
+        install_inbox(a.big)
     elif a.cmd in ("enable-all", "disable-all"):
         switch_all(a.cmd == "enable-all")
     elif a.cmd in ("earlier", "later"):

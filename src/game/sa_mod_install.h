@@ -19,6 +19,8 @@
 //   - a single CLEO script (.cs .csa .csi .cs3 .cs4 .cm) becomes a mod of its own with the script in its cleo/ folder.
 #pragma once
 
+#include "game/sa_mod_limits.h" // the size rules
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -32,8 +34,10 @@ namespace gtasa::modinstall
     struct Limits
     {
         size_t maxEntries = 20000;                       // files in one zip / folder
-        uint64_t maxFileBytes = 256ull * 1024 * 1024;    // one file
-        uint64_t maxTotalBytes = 2048ull * 1024 * 1024;  // everything one install unpacks
+        uint64_t maxFileBytes = kMaxFileBytes;           // one file
+        uint64_t maxTotalBytes = kMaxTotalBytes;         // everything one install unpacks (a folder: Options::allowBig)
+        uint64_t maxImgArchived = kMaxImgArchived;       // an .img out of an archive
+        uint64_t maxImgFolder = kMaxImgFolder;           // an .img in a folder
     };
 
     // Raw deflate of `size` bytes into `out` (at most `limit` bytes). The game passes platform::inflate; the Android library
@@ -44,6 +48,8 @@ namespace gtasa::modinstall
     {
         Limits limits;
         bool onePack = false;     // keep a pack (sub folders that each hold mod files) together as one mod
+        bool allowBig = false;    // a folder over maxTotalBytes: the person said yes (else Result::askBig)
+        bool fromInbox = false;   // `source` is an item of `modsRoot`/_install: a folder is read there, without a copy in between
         std::string sourceName;   // the name the user picked ("cool_car.zip"); default: the source's file name
         Inflater inflate;         // needed for deflated zip entries
     };
@@ -54,6 +60,7 @@ namespace gtasa::modinstall
         std::string message;            // one or two plain sentences for the user
         std::vector<std::string> mods;  // folder names created under the mods folder
         std::vector<std::string> notes; // what was skipped on the way ("2 PC plugin / program files not installed")
+        bool askBig = false;            // nothing was done: the folder is over the limit, `message` asks; again with allowBig
     };
 
     // Installs a .zip, a folder or a single mod file into `modsRoot` (created when missing). Blocking (call it off the UI

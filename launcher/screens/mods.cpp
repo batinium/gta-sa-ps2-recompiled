@@ -1452,6 +1452,30 @@ namespace screens
             return y + px(theme::minTap() + 10);
         }
 
+        // a mod over the size limit: the installer's question and its two answers (yes = the same command with --big); its height
+        float askBigBar(App &app, float x, float y, float w)
+        {
+            if (app.modsAsk.empty() || app.modsBusy())
+                return 0;
+            const float bh = px(theme::tap(38));
+            const float textH = ui::paragraphHeight(kFontBody, px(theme::smallText()), w - px(24), app.modsAsk);
+            const float h = px(12) + textH + px(10) + bh + px(12);
+            rect({x, y, w, h}, withAlpha(theme::kAmber, 0.10f), px(12));
+            ui::paragraph(kFontBody, px(theme::smallText()), {x + px(12), y + px(12), w - px(24), 0}, theme::kText, app.modsAsk);
+            const float by = y + px(12) + textH + px(10);
+            const std::string yes = tr("Install anyway"), no = tr("Not now");
+            const float yw = ui::buttonWidth(yes), nw = ui::buttonWidth(no);
+            if (ui::button(yes, {x + px(12), by, yw, bh}, ButtonStyle::Primary, 0, !app.busy()))
+            {
+                const std::vector<std::string> args = app.modsAskArgs; // the start below clears the question
+                const std::string title = app.modsAskTitle;
+                app.startModsCommand(args, title);
+            }
+            else if (ui::button(no, {x + px(20) + yw, by, nw, bh}, ButtonStyle::Ghost))
+                app.modsAsk.clear();
+            return h + px(10);
+        }
+
         // the one line under the title: the task running, its answer, or the counts (and the changes that wait for a start, amber)
         void statusLine(App &app, Rect r, int on, int total, int waiting, int changed)
         {
@@ -1593,6 +1617,7 @@ namespace screens
                     if (ui::button(tr("Install all"), {x0, y, w, px(theme::minTap())}, ButtonStyle::Primary, theme::icon::kDownload, idle && waiting > 0))
                         app.startModsCommand({"install-inbox"}, tr("Installing the inbox"));
                     y += px(theme::minTap() + 8);
+                    y += askBigBar(app, x0, y, w);
                     statusLine(app, {x0, y, w, px(22)}, on, total, waiting, changes(list));
                     y += px(32);
                     Rect bottom{x0, y, w, 0};
@@ -1639,6 +1664,7 @@ namespace screens
             }
             if (!app.modsError.empty() && !app.modsBusy())
                 y += ui::paragraph(kFontBody, px(theme::smallText()), {x0, y, w, 0}, theme::kRed, app.modsError) + px(8);
+            y += askBigBar(app, x0, y, w);
             if (pg.moreOpen)
                 y = morePanel(app, x0, w, y, waiting, on, total);
 
@@ -1982,6 +2008,8 @@ namespace screens
             ui::label(kFontBody, px(theme::smallText()), {main.x, y, main.w, px(22)}, theme::kTeal, app.modsNote);
             y += px(28);
         }
+
+        y += askBigBar(app, main.x, y, main.w);
 
         // ---- the body ------------------------------------------------------------------------------------------------------------
         const Rect body{main.x, y, main.w, main.bottom() - y};

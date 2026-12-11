@@ -1540,3 +1540,4 @@ V-sync is off while frame generation runs (Vulkan has no V-sync with it). Use a 
 NVIDIA Reflex	NVIDIA Reflex
 On + Boost	An + Boost
 Less delay from input to picture on an NVIDIA RTX card. Frame generation turns it on by itself. Needs a game restart.	Weniger Verzögerung von der Eingabe bis zum Bild auf einer NVIDIA-RTX-Karte. Die Bildgenerierung schaltet es selbst ein. Braucht einen Neustart des Spiels.
+Install anyway	Trotzdem installieren

@@ -493,10 +493,12 @@ namespace launcher::modsnative
         }
 
         // ---- install ----
-        mi::Options installOptions(bool one)
+        constexpr const char *kAskBig = "mod_ask_big"; // the message is a question: the same command with --big is the yes
+        mi::Options installOptions(bool one, bool big = false)
         {
             mi::Options o;
             o.onePack = one;
+            o.allowBig = big;
 #ifdef SA_MODS_ZLIB
             o.inflate = mi::inflateZlib;
 #endif
@@ -613,11 +615,13 @@ namespace launcher::modsnative
 
         std::string installMany(const fs::path &root, const std::vector<std::string> &args)
         {
-            bool one = false;
+            bool one = false, big = false;
             std::vector<fs::path> sources;
             for (size_t i = 1; i < args.size(); ++i)
                 if (args[i] == "--one")
                     one = true;
+                else if (args[i] == "--big")
+                    big = true;
                 else
                     sources.push_back(pathOf(args[i]));
             if (sources.empty())
@@ -625,6 +629,11 @@ namespace launcher::modsnative
             std::vector<std::string> made, queued, held;
             std::string single;
             std::error_code ec;
+            if (!big && kUnpacksHere) // asked before anything is installed: the yes runs the whole command again
+                for (const fs::path &s : sources)
+                    if (fs::is_directory(s, ec))
+                        if (const unsigned long long n = folderBytes(s); n > mi::kMaxTotalBytes)
+                            throw Fail{kAskBig, mi::bigQuestion(u8(s.filename()), n)};
             for (const fs::path &s : sources)
             {
                 if (!fs::exists(s, ec))
@@ -634,9 +643,11 @@ namespace launcher::modsnative
                     queued.push_back(queue(root, s));
                     continue;
                 }
-                const mi::Result r = mi::install(s, root, installOptions(one));
+                const mi::Result r = mi::install(s, root, installOptions(one, big));
                 if (!r.ok)
                 {
+                    if (r.askBig)
+                        throw Fail{kAskBig, r.message};
                     if (isArchive7r(s) && noUnpackerYet(r.message)) // kept in the inbox, with the hint
                     {
                         queued.push_back(queue(root, s));
@@ -677,13 +688,14 @@ namespace launcher::modsnative
         // the items waiting in the inbox now. A computer installs all of them, a .7z / .rar with an installed unpacker (see
         // kUnpacksHere); a phone only the .zip files and folders (the game takes a .7z / .rar at its next start; those stay). A
         // failed item stays in the inbox and the others still go; the first failure is reported at the end.
-        std::string installInbox(const fs::path &root)
+        std::string installInbox(const fs::path &root, bool big)
         {
             std::vector<std::string> made;
             int items = 0, waiting = 0; // waiting: .7z / .rar, which only the game can try (at its next start)
             int gaveUp = 0;             // ... and those it has tried and could not
             Fail firstFail;
             bool failed = false;
+            std::string question; // the first folder over the size limit
             for (const mi::InboxItem &item : mi::inboxScan(root, 0))
             {
                 if (!kUnpacksHere && !item.folder && extOf(item.path) != ".zip") // a phone: only the game can try a .7z / .rar
@@ -696,22 +708,37 @@ namespace launcher::modsnative
                 if (!item.duplicate)
                 {
                     std::error_code ec;
-                    const fs::path tmp = scratchFolder(root);
-                    if (tmp.empty())
+                    mi::Result r;
+                    const fs::path tmp = item.folder ? fs::path() : scratchFolder(root);
+                    if (item.folder) // read where it is: a folder can be gigabytes
+                    {
+                        mi::Options o = installOptions(false, big);
+                        o.fromInbox = true;
+                        r = mi::install(item.path, root, o);
+                    }
+                    else if (tmp.empty())
                     {
                         if (!failed)
                             firstFail = {"error", "cannot make a scratch folder to unpack " + item.name};
                         failed = true;
                         continue;
                     }
-                    fs::copy(item.path, tmp / item.path.filename(), fs::copy_options::recursive, ec);
-                    mi::Result r;
-                    if (ec)
-                        r = {false, "cannot copy " + item.name + ": " + ec.message(), {}, {}};
-                    else
-                        r = mi::install(tmp / item.path.filename(), root, installOptions(false));
-                    fs::remove_all(tmp, ec);
-                    fs::remove(tmp.parent_path(), ec); // the .sa-inbox-tmp folder, when empty
+                    if (!item.folder)
+                    {
+                        fs::copy(item.path, tmp / item.path.filename(), fs::copy_options::recursive, ec);
+                        if (ec)
+                            r = {false, "cannot copy " + item.name + ": " + ec.message(), {}, {}};
+                        else
+                            r = mi::install(tmp / item.path.filename(), root, installOptions(false));
+                        fs::remove_all(tmp, ec);
+                        fs::remove(tmp.parent_path(), ec); // the .sa-inbox-tmp folder, when empty
+                    }
+                    if (r.askBig) // it waits for the person's yes; the others go on
+                    {
+                        question = question.empty() ? r.message : question;
+                        --items;
+                        continue;
+                    }
                     if (!r.ok)
                     {
                         // an archive no installed unpacker could open (or none installed): it stays, the message has the hint
@@ -730,6 +757,8 @@ namespace launcher::modsnative
                     failed = true;
                 }
             }
+            if (!question.empty() && made.empty())
+                throw Fail{kAskBig, question};
             if (failed && made.empty())
                 throw firstFail;
             std::string message = items ? "Installed " + std::to_string(made.size()) + " mod" + (made.size() == 1 ? "" : "s") + " from " +
@@ -743,7 +772,8 @@ namespace launcher::modsnative
                           " the game could not unpack: repack as .zip on a computer";
             if (failed)
                 message += ". Not installed: " + firstFail.message;
-            return done("install-inbox", "", message, ", \"mods\": " + jsonList(made) + ", \"queued\": []");
+            return done("install-inbox", "", message, ", \"mods\": " + jsonList(made) + ", \"queued\": []" +
+                                                          (question.empty() ? std::string() : ", \"ask_big\": " + jsonQuote(question)));
         }
     }
 
@@ -783,7 +813,7 @@ namespace launcher::modsnative
             else if (cmd == "install")
                 out.json = installMany(modsRoot, args);
             else if (cmd == "install-inbox")
-                out.json = installInbox(modsRoot);
+                out.json = installInbox(modsRoot, args.size() > 1 && args[1] == "--big");
             else if (cmd == "enable-all" || cmd == "disable-all")
                 out.json = switchAll(modsRoot, cmd == "enable-all");
             else if ((cmd == "enable" || cmd == "disable") && args.size() > 2)

@@ -47,8 +47,8 @@ namespace gtasa::modmgr
     {
         // ---- limits of the extractor / copier ----
         constexpr size_t kMaxEntries = 20000;
-        constexpr uint64_t kMaxFileBytes = 256ull * 1024 * 1024;   // one file
-        constexpr uint64_t kMaxTotalBytes = 2048ull * 1024 * 1024; // one mod
+        using modinstall::kMaxFileBytes; // one file, one mod (sa_mod_limits.h)
+        using modinstall::kMaxTotalBytes;
         constexpr uint64_t kMaxCentralDir = 64ull * 1024 * 1024;
 
         using sa_util::lower;
@@ -105,8 +105,9 @@ namespace gtasa::modmgr
                 {
                     if (e.method != 0 && e.method != 8)
                         return "unsupported compression method " + std::to_string(e.method) + " in " + rel;
-                    if (e.size > kMaxFileBytes)
-                        return rel + " is larger than " + std::to_string(kMaxFileBytes >> 20) + " MB";
+                    const bool img = lower(fs::path(rel).extension().string()) == ".img";
+                    if (const uint64_t most = img ? modinstall::kMaxImgArchived : kMaxFileBytes; e.size > most)
+                        return rel + " is larger than " + std::to_string(most >> 20) + " MB" + (img ? " (unpack it and install the folder)" : "");
                     totalBytes += e.size;
                     if (totalBytes > kMaxTotalBytes)
                         return "the zip unpacks to more than " + std::to_string(kMaxTotalBytes >> 20) + " MB";
@@ -148,7 +149,7 @@ namespace gtasa::modmgr
         {
             std::error_code ec;
             uint64_t total = 0;
-            size_t count = 0;
+            std::vector<std::pair<fs::path, uint64_t>> files;
             for (fs::recursive_directory_iterator it(src, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
             {
                 const fs::path p = it->path();
@@ -163,15 +164,22 @@ namespace gtasa::modmgr
                 if (!it->is_regular_file(ec))
                     continue;
                 const uint64_t sz = fs::file_size(p, ec);
-                if (sz > kMaxFileBytes)
-                    return p.filename().string() + " is larger than " + std::to_string(kMaxFileBytes >> 20) + " MB";
+                if (const uint64_t most = lower(p.extension().string()) == ".img" ? modinstall::kMaxImgFolder : kMaxFileBytes; sz > most)
+                    return p.filename().string() + " is larger than " + std::to_string(most >> 20) + " MB";
                 total += sz;
-                if (total > kMaxTotalBytes || ++count > kMaxEntries)
-                    return "the folder is too big (over " + std::to_string(kMaxTotalBytes >> 20) + " MB or " + std::to_string(kMaxEntries) + " files)";
+                if (files.size() >= kMaxEntries)
+                    return "the folder has more than " + std::to_string(kMaxEntries) + " files";
+                files.emplace_back(rel, sz);
+            }
+            if (total > kMaxTotalBytes) // nobody is asked here (a start, a drop): the launcher's Mods page does that
+                return src.filename().string() + " is " + modinstall::gbText(total) +
+                       (SA_MODEXT_RUNS ? ": mods this big are installed from the launcher (Mods > Install all), which asks first" : ": too big for this device");
+            modinstall::FolderCopy copier(total);
+            for (const auto &[rel, sz] : files)
+            {
                 fs::create_directories((dest / rel).parent_path(), ec);
-                fs::copy_file(p, dest / rel, fs::copy_options::overwrite_existing, ec);
-                if (ec)
-                    return "cannot copy " + rel.generic_string() + ": " + ec.message();
+                if (std::string err = copier.copy(src / rel, dest / rel, sz); !err.empty())
+                    return err;
             }
             return {};
         }

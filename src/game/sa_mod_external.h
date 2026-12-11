@@ -33,16 +33,7 @@
 #include <thread>
 #include <vector>
 
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
-#ifndef SA_MODEXT_RUNS // (a test may define it as 0 to check the phone behaviour on a computer)
-#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
-#define SA_MODEXT_RUNS 0
-#else
-#define SA_MODEXT_RUNS 1
-#endif
-#endif
+#include "game/sa_mod_limits.h" // SA_MODEXT_RUNS: 0 on a phone
 
 #if SA_MODEXT_RUNS
 #if defined(_WIN32)

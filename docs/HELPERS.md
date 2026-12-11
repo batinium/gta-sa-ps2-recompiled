@@ -79,7 +79,7 @@ search for it: `python3 tools/find_helper.py <words>`; before using a game addre
 - `src/util/vec3.h`: `dist3Sq`, `dist3`
 - `src/util/zip.h`: `findEnd`, `readDirEntry`, `dirReadText`, `readDirectory`, `dataStart`, `openArchive`, `readEntry`
 - `src/util/zlib_util.h`: `zlibInflate`, `zlibDeflateRaw`
-- `tools/android_env.py`: `exe`, `local_java_home`, `find_sdk`, `sdkmanager`, `apply_env`, `download`, `by_hand`, `jdk_package`, `install_jdk`, `cmdline_tools_package`, `install_sdk_tools`, `status`
+- `tools/android_env.py`: `exe`, `local_java_home`, `find_sdk`, `tools_revision`, `usable_sdkmanager`, `sdkmanager`, `apply_env`, `download`, `by_hand`, `jdk_package`, `install_jdk`, `cmdline_tools_package`, `install_sdk_tools`, `status`
 - `tools/build_dir.py`: `norm`, `is_build_folder`, `resolve`, `writable`, `check`, `set_dir`
 - `tools/codeindex.py`: `tokenize`, `norm_token`, `token_code`, `split_name`, `synonyms`, `tags_for`, `scan_c`, `address_literals`, `scan_py`, `text_or_empty`, `scan_file`, `in_scope`, `list_files`, `default_cache`, ...
 - `tools/deps.py`: `this_platform`, `cmake_files`, `streamline`, `install_streamline_dlls`, `verify`, `declared`, `download`, `fetch`, `check`
@@ -95,7 +95,7 @@ search for it: `python3 tools/find_helper.py <words>`; before using a game addre
 - `tools/slots.py`: `count`, `acquire`, `status`
 - `tools/toolchain.py`: `read_build_pointer`, `show`, `exe`, `ghidra_home`, `game_exe`, `tool`, `set_json_progress`, `stage`, `fail`, `ini_value`, `find_iso`, `source_version`, `game_input_files`, `game_inputs_hash`, ...
 
-Feature headers in `src/` export their module's API too (202 headers); search them with find_helper.py.
+Feature headers in `src/` export their module's API too (204 headers); search them with find_helper.py.
 
 ## Copied helpers (defined in >= 4 files): use the home, do not add a copy
 
@@ -121,6 +121,7 @@ Feature headers in `src/` export their module's API too (202 headers); search th
 | `find` | 7 | - |
 | `hook` | 7 | `src/game/sa_hook.h` |
 | `inRam` | 7 | `src/game/sa_guest.h` |
+| `say` | 7 | - |
 | `sizeText` | 7 | `src/util/str.h` |
 | `compare` | 6 | - |
 | `current` | 6 | - |
@@ -130,7 +131,6 @@ Feature headers in `src/` export their module's API too (202 headers); search th
 | `openFolder` | 6 | - |
 | `parse` | 6 | - |
 | `r32` | 6 | `src/game/sa_guest.h` |
-| `say` | 6 | - |
 | `snapshot` | 6 | - |
 | `start` | 6 | - |
 | `text` | 6 | - |

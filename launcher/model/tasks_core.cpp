@@ -810,7 +810,8 @@ namespace launcher
             const bool change = t.kind == "mods";
             if (t.ok())
             {
-                modsError.clear();
+                if (change || modsErrorOfList) // the list read after a failed install must not wipe its reason
+                    modsError.clear();
                 if (!change)
                     mods = t.result;
                 else
@@ -819,10 +820,16 @@ namespace launcher
                     queuedArchives.clear();
                     for (size_t i = 0; i < t.result["queued"].size(); ++i)
                         queuedArchives += (i ? ", " : "") + t.result["queued"][i].str();
+                    modsAsk = t.result["ask_big"].str(); // the others are installed, this one waits for a yes
                 }
             }
+            else if (change && t.errorCode == "mod_ask_big")
+                modsAsk = t.errorMessage;
             else
+            {
                 modsError = t.errorMessage.empty() ? trf("{0} failed", {t.title}) : t.errorMessage;
+                modsErrorOfList = !change;
+            }
             if (!change && m_bootPending) // a game started before the list was read: its boot log's header
                 writeBootLog();
             task.reset();
@@ -1057,7 +1064,15 @@ namespace launcher
 
     void App::startModsCommand(const std::vector<std::string> &args, const std::string &title)
     {
-        modsNote.clear();
+        if (!busy())
+        {
+            modsNote.clear();
+            modsError.clear();
+            modsAsk.clear();
+            modsAskArgs = args;
+            modsAskArgs.insert(modsAskArgs.begin() + (args.empty() ? 0 : 1), "--big"); // used when the answer is a question
+            modsAskTitle = title;
+        }
         if (nativeMods())
             return runModsNative("mods", title, args);
 #ifndef SA_NO_TOOLS

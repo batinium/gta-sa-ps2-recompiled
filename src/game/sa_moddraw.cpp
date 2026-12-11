@@ -12,6 +12,7 @@
 
 #include "game/sa_mod_formats.h"
 #include "game/sa_mods.h"
+#include "game/sa_imgtxd.h" // [sa] dictionaries inside a mod's .img archive
 #include "game/sa_paintjobs.h"
 #include "game/sa_pedpose.h" // [sa] PC peds posed with their own skeleton
 #include "game/sa_rwpc.h"
@@ -289,55 +290,10 @@ namespace sa::moddraw
         {
             if (f.data)
                 return f.data;
-            std::ifstream in(f.path, std::ios::binary | std::ios::ate);
-            if (!in)
-                return nullptr;
-            const std::streamoff n = in.tellg();
-            if (n <= 0 || n > (std::streamoff(256) << 20))
-                return nullptr;
-            auto d = std::make_shared<std::vector<uint8_t>>(static_cast<size_t>(n));
-            in.seekg(0);
-            if (!in.read(reinterpret_cast<char *>(d->data()), n))
+            auto d = std::make_shared<std::vector<uint8_t>>();
+            if (!sa::imgtxd::readFileOrRange(f.path, f.offset, f.length, 256ull << 20, *d))
                 return nullptr;
             return d;
-        }
-
-        // the texture names of a dictionary file, reading only the chunk headers (a pack's dictionaries are hundreds of MB)
-        bool txdNamesOfFile(const std::filesystem::path &path, std::vector<std::string> &out)
-        {
-            out.clear();
-            std::ifstream in(path, std::ios::binary);
-            uint32_t h[3];
-            if (!in.read(reinterpret_cast<char *>(h), 12) || h[0] != 0x16u)
-                return false;
-            uint32_t s[3];
-            if (!in.read(reinterpret_cast<char *>(s), 12) || s[0] != 0x01u)
-                return false;
-            in.seekg(s[1], std::ios::cur);
-            for (int guard = 0; guard < 4096; ++guard)
-            {
-                uint32_t c[3];
-                if (!in.read(reinterpret_cast<char *>(c), 12))
-                    break;
-                const std::streamoff next = std::streamoff(in.tellg()) + c[1];
-                if (c[0] == 0x15u)
-                {
-                    uint32_t st[3];
-                    char body[40];
-                    if (in.read(reinterpret_cast<char *>(st), 12) && st[0] == 0x01u && in.read(body, 40))
-                    {
-                        std::string n(body + 8, strnlen(body + 8, 32));
-                        for (char &ch : n)
-                            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                        out.push_back(n);
-                    }
-                }
-                else if (c[1] > (1u << 28))
-                    break;
-                in.clear();
-                in.seekg(next);
-            }
-            return true;
         }
 
         // ---- textures --------------------------------------------------------------------------------------------
@@ -573,14 +529,14 @@ namespace sa::moddraw
             if (auto it = pcs.find("vehicle.txd"); it != pcs.end())
             {
                 src = &it->second;
-                id = src->path.string() + "|" + std::to_string(src->stamp);
+                id = src->id() + "|" + std::to_string(src->stamp);
             }
             // [sa] paintjobs: a PC vehshare.txd (the shared dictionary under its other name) adds its textures to it
             const ModDisc::PcFile *share = nullptr;
             if (auto it = pcs.find("vehshare.txd"); it != pcs.end() && sa::paintjobs::on())
             {
                 share = &it->second;
-                id += "|" + share->path.string() + "|" + std::to_string(share->stamp);
+                id += "|" + share->id() + "|" + std::to_string(share->stamp);
             }
             std::lock_guard<std::mutex> lock(g_sharedMutex);
             if (g_shared && g_sharedId == id)
@@ -794,7 +750,7 @@ namespace sa::moddraw
             std::atomic<uint32_t> demand{0}; // [sa] not-ready marks since it was queued (load order: most wanted per triangle first)
             std::atomic<int64_t> reqMs{0};   // [sa] when it was queued (ready latency)
             const uint32_t made = g_reloadGen.load(); // [sa] the `moddraw reload` count it was made under
-            std::string identity() const { return mod + "|" + file.path.string() + "|" + std::to_string(file.stamp) + "|" + (hasTxd ? txd.path.string() + "|" + std::to_string(txd.stamp) : "") + "|" + std::to_string(made); }
+            std::string identity() const { return mod + "|" + file.path.string() + "|" + std::to_string(file.stamp) + "|" + (hasTxd ? txd.id() + "|" + std::to_string(txd.stamp) : "") + "|" + std::to_string(made); }
         };
 
         bool isWheel(const std::string &n) { return n == "wheel" || n.rfind("wheel_", 0) == 0; }
@@ -2035,7 +1991,7 @@ namespace sa::moddraw
             reg.indexed = true;
             std::vector<std::string> names;
             for (const auto &[k, f] : reg.pcs)
-                if (k.size() > 4 && k.compare(k.size() - 4, 4, ".txd") == 0 && k != "vehicle.txd" && k != "vehshare.txd" && txdNamesOfFile(f.path, names))
+                if (k.size() > 4 && k.compare(k.size() - 4, 4, ".txd") == 0 && k != "vehicle.txd" && k != "vehshare.txd" && sa::imgtxd::textureNames(f.path, f.offset, f.length, names))
                     for (const std::string &n : names)
                         reg.texIndex.emplace(n, k);
         }
