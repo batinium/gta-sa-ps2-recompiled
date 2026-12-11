@@ -1573,6 +1573,13 @@ int launcherMain(const std::vector<std::string> &argsIn)
                 break;
             }
     }
+    // [sa] under RecompLauncher (RECOMPLAUNCHER=1) it installs the releases: no update check and no self-update here
+    if (sa_env::is1("RECOMPLAUNCHER"))
+    {
+        Caps c = caps();
+        c.hasUpdateCheck = false;
+        setCaps(c);
+    }
     // --native-mods (or SA_LAUNCHER_NATIVE_MODS=1): the Mods page without Python, as on a phone (model/mods_native.h)
     {
         Caps c = caps();

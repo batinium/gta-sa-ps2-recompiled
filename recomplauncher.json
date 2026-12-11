@@ -1,0 +1,39 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "GTA San Andreas PS2 Recompiled",
+  "repo": "batinium/gta-sa-ps2-recompiled",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc image (.iso) of GTA San Andreas for the PlayStation 2, USA version 1.03 (SLUS-20946).",
+      "formats": [{ "type": "file", "extensions": ["iso"] }],
+      "check": { "iso9660": "SLUS_209.46" },
+      "dumps": [{ "name": "USA v1.03", "size": 4499767296, "crc32": "1c5e0eee" }]
+    }
+  ],
+  "prepare": {
+    "program": ["recomplauncher.cmd", "recomplauncher.sh"],
+    "args": ["prepare"],
+    "env": { "SA_ISO": "{input:game}" },
+    "label": "Building the game from your disc. The first time takes a long while and downloads the build tools.",
+    "done": ["{data}/h/recomplauncher-ready.txt"]
+  },
+  "start": {
+    "program": ["recomplauncher.cmd", "recomplauncher.sh"],
+    "args": ["play"],
+    "env": { "SA_ISO": "{input:game}" }
+  },
+  "saves": ["{data}/h/data/mc0", "{data}/h/data/mc1"],
+  "folders": {
+    "mods": [{ "path": "{data}/h/data/mods" }],
+    "logs": [{ "path": "{data}/h/logs" }]
+  },
+  "actions": [{ "id": "mods", "label": "Open Mods Folder", "open": "mods" }],
+  "exit_codes": {
+    "2": "The game could not find your disc image. Choose it again on the game's page.",
+    "3": "The game could not read your disc image. Check the file, or choose it again.",
+    "4": "That disc is not supported: the game needs GTA San Andreas, PS2, USA version 1.03 (SLUS-20946).",
+    "64": "The game isn't built yet. Press Set Up again."
+  }
+}
