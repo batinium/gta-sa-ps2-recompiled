@@ -2,6 +2,8 @@
 
 <p align="center"><img src="docs/images/cover.jpg" alt="GTA San Andreas PS2 Recompiled: Windows, Mac, Linux, iOS, Android and mod support"></p>
 
+<p align="center"><a href="https://youtu.be/oR_wu3kqYiw"><b>Watch the release video and devlog</b></a></p>
+
 > **Bring your own disc.** You need an image of GTA San Andreas for the PS2, **USA, version 1.03** (`SLUS_209.46`).
 > This project ships no disc image, no game code and no game assets, and does not help you get them.
 
