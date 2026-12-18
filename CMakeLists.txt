@@ -708,8 +708,15 @@ endif()
 # first. The header (its text is the pack interface id) and tools/vu1_recomp.py (a recompile stamp input) stay as released, so
 # the generated files get <cstddef> from the compiler line. APPENDed here, after the debug info's COMPILE_OPTIONS above, which
 # would replace it. Nothing changes on the other systems.
+# 2026-12-18: the fast parts (vu1_fast_part*.cpp) and the runtime's ps2_vu1_fast.cpp include it the same way; with the
+# AppImage's libstdc++ 12 they failed to compile (0.1.2 AppImage, issue #52).
 if(SA_VU1_SOURCES AND SA_BUILD_GAME_RUNNER AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_property(SOURCE ${SA_VU1_SOURCES} TARGET_DIRECTORY ps2EntryRunner APPEND PROPERTY COMPILE_OPTIONS -include cstddef)
+    if(_sa_fast_sources)
+        set_property(SOURCE ${_sa_fast_sources} TARGET_DIRECTORY ps2EntryRunner APPEND PROPERTY COMPILE_OPTIONS -include cstddef)
+    endif()
+    set_property(SOURCE "${CMAKE_SOURCE_DIR}/third_party/PS2Recomp/ps2xRuntime/src/lib/vu/ps2_vu1_fast.cpp" TARGET_DIRECTORY ps2_runtime
+                 APPEND PROPERTY COMPILE_OPTIONS -include cstddef)
 endif()
 # llvm-mingw: the profiler's __try / __except (src/debug/profiler.cpp) need the Microsoft extensions clang-cl has on
 # (here, after the debug info's COMPILE_OPTIONS above, which would replace them)
