@@ -571,6 +571,11 @@ namespace gtasa::addr::worldrender // (one namespace for the block: `using names
         constexpr uint32_t kRwCamViewWindow = 0x68u, kRwCamFarPlane = 0x84u; // RwCamera fields ScanWorld reads (0x270A40, 0x270A48)
         using drawdist::kFnAddEntityToRenderList; // (entity, f12 distance): what ScanSectorList_Sub does with a visible entity
         using drawdist::kAlphaEntityList;
+        // the transparent-list fade draw (issue #58): the draw callback stored in every alpha-list node. It computes the
+        // fade alpha from the node's distance (f12) and the model's draw distance (CBaseModelInfo +0x18) times the
+        // camera LODDistMultiplier (0x292334..0x2923d0), then applies it to the atomics (0x290C30). Hooked by
+        // alphaDrawHook in sa_foliage.cpp to use the same LODDistMultiplier as the foliage visibility wrapper.
+        constexpr uint32_t kFnAlphaDraw = 0x002922B0u; // (entity, f12 distance): the fade alpha of one alpha-list entity
         using population::kFnIsOnScreen;
         using ::gtasa::addr::kFnRequestModel;
         constexpr uint32_t kFnPlantQueue = 0x0048C790u; // queues one location triangle's descriptor (0x54 bytes, plant count u16 at +0x26) for the VU1

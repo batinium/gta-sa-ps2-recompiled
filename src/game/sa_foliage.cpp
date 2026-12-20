@@ -20,6 +20,10 @@
 // restored after) and LODDistMultiplier is 1.0 during the call. The game then sees an object at D / M with the model's
 // own draw distance: no remap (dd <= 299), the fade band (10 + dd / 15) and the model's streaming request grow with M, and
 // the cut is where dd x M says. At M = 1 nothing is changed. `SA_FOLIAGE=0`: the wrapper only observes (`foliage track`).
+// The alpha-list fade draw (0x2922B0) recomputes the alpha from the node distance and dd x LODDistMultiplier: for the
+// vegetation the wrapper scaled it is wrapped too and LODDistMultiplier is 1.0 there, the value the visibility call saw
+// (issue #58: with the live multiplier, below 1 while driving fast, the threshold dd x lod fell under the scaled node
+// distance and the fade popped from 0 to 1 in one frame).
 
 #include "game/sa_wideids.h" // [sa] wide ids: the model-info table's address
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
@@ -66,7 +70,7 @@ namespace gtasa::foliage
         std::atomic<float> g_lastM{1.0f};
 
         uint8_t *g_ram = nullptr;
-        PS2Runtime::RecompiledFunction g_origSetup = nullptr;
+        PS2Runtime::RecompiledFunction g_origSetup = nullptr, g_origAlphaDraw = nullptr;
 
         std::mutex g_mutex;
         struct Tr
@@ -1312,6 +1316,29 @@ namespace gtasa::foliage
             }
         }
 
+        // [sa] issue #58: the fade draw of the transparent list (0x2922B0: entity in a0, node distance in f12) computes
+        // alpha = clamp((20 + min(dd x LODDistMultiplier, far) - d) / band, 0, 1). setupHook measured the vegetation it scaled
+        // with LODDistMultiplier 1.0 (the camera distance was divided by lod x setting instead), so this draw has to use the
+        // same 1.0 for it: with the live multiplier (70 / FOV, 0.8 - 0.86 while driving fast) the threshold dropped below the
+        // node distance and the palm went from alpha 0 to 1 in one frame when its distance switched to the unscaled one.
+        PS2_GUEST_CC void alphaDrawHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            const uint32_t ent = GPR_U32(ctx, 4) & 0x1FFFFFFFu;
+            const int16_t id = ent ? static_cast<int16_t>(rd32(ent + 0x20) >> 16) : int16_t(-1);
+            if (g_on.load(std::memory_order_relaxed) && id >= kFoliageFirst && id <= kFoliageLast && foliageModel(id))
+            {
+                const float lod = rdf(kLodDistMult);
+                if (std::fabs(lod - 1.0f) > 1e-4f)
+                {
+                    wrf(kLodDistMult, 1.0f);
+                    g_origAlphaDraw(rdram, ctx, runtime);
+                    wrf(kLodDistMult, lod);
+                    return;
+                }
+            }
+            g_origAlphaDraw(rdram, ctx, runtime);
+        }
+
         // ---- Far scan (FOLIAGE_REPORT 2026-11-29) ---------------------------------------------------------------------------
         // Why the trees still stopped at 300 - 410 units with the wrapper above: CRenderer::ScanWorld (0x270A00) hands
         // ScanSectorList_Sub (0x2725E0) only the world sectors (50 units) inside the view frustum cut at 300 units (lui 0x4396 at
@@ -1692,6 +1719,8 @@ namespace gtasa::foliage
             return;
         if (disabled)
             std::fprintf(stderr, "[sa-foliage] off (SA_FOLIAGE=0): the game's own culling, only `foliage track` is available\n");
+        if (!disabled && !sa_hook::replace(runtime, kFnAlphaDraw, &alphaDrawHook, g_origAlphaDraw, "foliage", nullptr))
+            std::fprintf(stderr, "[sa-foliage] alpha fade draw not hooked\n");
 
         // far scan: the world sectors beyond the game's 300-unit scan, vegetation only (SA_FOLIAGE_SCAN=0: the game's scan)
         g_scanEnvOff = sa_env::off("SA_FOLIAGE_SCAN");
