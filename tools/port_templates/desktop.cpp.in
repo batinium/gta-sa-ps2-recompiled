@@ -1,0 +1,43 @@
+// Local adapter. Install only verified game hooks in installGuest.
+#include "core/boot/desktop.h"
+#include "core/host.h"
+#include "core/input/desktop_keys.h"
+#include "core/input/prompt_art.h"
+#include "ui/port_menu.h"
+
+namespace core::host
+{
+    const GameInfo &game()
+    {
+        static constexpr GameInfo info{"@id@", @title@, "@id@Recomp", "", "@env@_DATA_DIR",
+                                       "@id@_", "@id@.ini", @port@};
+        return info;
+    }
+    std::string promptKeyName(prompts::Button button)
+    {
+        return prompts::boundKeyName(button, desktopkeys::bindings);
+    }
+    std::string promptTouchWord(prompts::Button) { return {}; }
+}
+
+namespace
+{
+    int installGuest(PS2Runtime &, const std::filesystem::path &data)
+    {
+        ui::port::registerMenuRows();
+        std::vector<settings::layout::GameRow> rows;
+        core::desktopkeys::install(rows, core::host::game().id);
+        settings::layout::setGameRows(rows);
+        ui::port::install(data / core::host::game().settingsFile);
+        return core::boot::kOk;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    const auto &game = core::host::game();
+    const core::boot::Desktop host{
+        {game.displayName, "@elf@", "@sha1@"}, "@env@_ISO", nullptr,
+        [](PS2Runtime &runtime) { ui::port::attachMenus(runtime); }, installGuest};
+    return core::boot::runDesktop(argc, argv, game, host);
+}

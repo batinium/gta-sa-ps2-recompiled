@@ -6,6 +6,7 @@
 #include "module_factories.h"
 #include "ps2x/iop/ps2_path.h"
 
+#include <cstdlib>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -120,7 +121,15 @@ namespace ps2x::iop
         if (!parsed)
             return {true, -1, -1};
 
-        if (parsed.device != Ps2PathDevice::Rom0)
+        // [gta-recomp] PS2X_IOP_HLE_MODULES=dbcman,mc2_d: these are answered by the host although the disc has them. For drivers that
+        // talk to the controller port's chip (SIO2), which is not emulated: their start code waits for it for ever.
+        static const std::string hostModules = [] {
+            const char *e = std::getenv("PS2X_IOP_HLE_MODULES");
+            return e ? "," + std::string(e) + "," : std::string();
+        }();
+        const bool byHost = !hostModules.empty() && hostModules.find("," + ps2PathLeafKey(path) + ",") != std::string::npos;
+
+        if (parsed.device != Ps2PathDevice::Rom0 && !byHost)
         {
             ModuleLoadResult physical = m_impl->emulator.loadModule(path, arguments, argumentSize);
             if (physical.moduleId > 0)
@@ -135,7 +144,7 @@ namespace ps2x::iop
         if (hle.moduleId > 0)
         {
             m_impl->rebuildRoutes();
-            if (parsed.device != Ps2PathDevice::Rom0)
+            if (parsed.device != Ps2PathDevice::Rom0 && !byHost)
                 m_impl->recordLoadOutcome(path, true);
         }
         else

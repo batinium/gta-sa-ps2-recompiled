@@ -3,6 +3,7 @@
   "id": "dyom",
   "needs_launcher": "0.1.3",
   "name": "DYOM (Design Your Own Mission)",
+  "category": "missions",
   "tag": "DYOM",
   "version": "8.1",
   "authors": [
@@ -25,9 +26,9 @@
   "platforms": {
     "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
   },
   "parts": [
     {

@@ -22,7 +22,29 @@ namespace gtasa::trainer::wardrobe
     bool wardrobeEnabled();
     const char *wardrobePageTitle(int page, int arg);
     void buildWardrobePage(int page, int arg, std::vector<world::Row> &rows);
+    // every piece of the game's price list, for whoever needs the list itself (sa_net_look.cpp); empty: no list (yet)
+    struct ListedPiece
+    {
+        int part;
+        std::string texture, shape; // the names; a tattoo has no shape
+        uint32_t textureKey, shapeKey;
+        bool plain; // what CJ wears there with nothing chosen
+    };
+    std::vector<ListedPiece> listedPieces();
     void install(); // after the trainer's frame hook: the frame step that builds CJ again after a change
+    // ---- the same pieces for another screen (sa_net_create.cpp): without the trainer's own rules about when. Body parts 0 to 17: torso, haircut,
+    // legs, shoes, tattoos 4 to 12, necklace, watch, glasses, hat, costume. A piece: its place in the part's list, -1 none, -2 not in the list.
+    constexpr int kBodyParts = 18;
+    bool pieceListRead();
+    int piecesFor(int part);
+    int plainPiece(int part);                     // what CJ wears there with nothing chosen (torso, haircut, legs, shoes), -1: nothing
+    int pieceWorn(int part);                      // what the game holds
+    std::string pieceLabel(int part, int piece);  // the game's own name, in the player's language
+    const char *bodyPartLabel(int part);              // English
+    int32_t pieceKey(int part, int piece);        // the shop's number for it, 0: none
+    void putPieceOn(int part, int piece);         // CJ is built again a moment after the last one
+    void buildAgain();
+    bool building();                              // what was put on does not show yet
     // `trainer wardrobe ...`; false: not this verb
     bool command(const std::string &verb, const std::string &rest, const std::function<void(const std::string &)> &reply);
 }

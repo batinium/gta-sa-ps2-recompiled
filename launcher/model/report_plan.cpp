@@ -4,6 +4,7 @@
 #include "core/files.h"
 #include "core/text.h"
 #include "json.h"
+#include "library.h"
 #include "os.h"
 #include "system.h"
 #include "tasklog.h"
@@ -153,7 +154,8 @@ namespace launcher::report
         f.mods = app.modsFolder();
         f.memoryCard = app.savesFolder() / "mc0";
         f.reports = app.gameBuild() / "reports";
-        f.version = app.sourceVersion;
+        f.version = app.installedVersionText();
+        f.titleId = core::openTitle().id;
         // [android] the game's own logs, crash reports, captures and sa.ini are in the app's private folder (SA_HOME, what
         // SAActivity gives the game as SA_APP_DIR), not where the launcher keeps its files
         if (os::kAndroid)
@@ -393,11 +395,6 @@ namespace launcher::report
     std::string summary(const Folders &f)
     {
         const Json device = Json::parse(core::readTail(f.logs / "device.json", 4u << 20));
-        const Json info = Json::parse(core::readTail(f.build / "build_info.json", 1u << 16));
-        std::string version = f.version.empty() ? "?" : f.version;
-        const std::string commit = pick(info, {"source", "commit"});
-        if (!commit.empty() && version.find(commit.substr(0, 7)) == std::string::npos)
-            version += ", game built from " + commit.substr(0, 10);
         std::string osText = pick(device, {"system", "os"});
         if (osText.empty())
             osText = platformName();
@@ -420,7 +417,14 @@ namespace launcher::report
         const std::string driverInfo = pick(device, {"graphics", "vulkan", "device", "driver_info"});
         if (!driverInfo.empty())
             driver += (driver.empty() ? "" : " ") + driverInfo;
-        std::string line = core::kGame.shortName + (" " + version) + " | " + osText;
+        std::string line = core::kGame.shortName;
+        const Json info = Json::parse(core::readTail(f.build / "build_info.json", 1u << 16));
+        const std::string builtVersion = pick(info, {"source", "version"});
+        const std::string context = library::feedbackBuildContext(f.titleId,
+            update::installedVersion(builtVersion).ok ? builtVersion : f.version);
+        if (!context.empty())
+            line += " | " + context;
+        line += " | " + osText;
         if (!machine.empty())
             line += " | " + machine;
         line += " | GPU " + (gpu.empty() ? std::string("unknown (no game run on this device yet)") : gpu);
@@ -435,15 +439,9 @@ namespace launcher::report
 
     std::string whenText(double unixTimeValue) { return core::localTime(std::time_t(unixTimeValue), "%Y-%m-%d %H:%M"); }
 
-    std::string issueUrl()
+    std::string issueUrl(const App &app)
     {
-        // update::url() checks SA_UPDATE_REPO (owner/repo of letters, digits, - _ .) and falls back to the project's own
-        const std::string api = update::url();
-        const std::string head = "https://api.github.com/repos/";
-        const size_t end = api.find("/releases");
-        if (api.rfind(head, 0) != 0 || end == std::string::npos)
-            return {};
-        return std::string(update::kPageHost) + api.substr(head.size(), end - head.size()) + "/issues/new";
+        return library::feedbackPage(core::openTitle().id, library::Feedback::Report, app.feedbackRepository());
     }
 
     bool urlAllowed(const std::string &url)

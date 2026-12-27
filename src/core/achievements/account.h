@@ -18,7 +18,7 @@
 #pragma once
 
 #include "core/achievements/net.h"
-#include "core/achievements/store.h"
+#include "core/achievements/shared_login.h"
 
 #include <filesystem>
 #include <memory>
@@ -65,9 +65,11 @@ namespace core::ach
             std::string testOrigin;          // testOriginFrom(env): "" in production
             StoreKind store = StoreKind::Auto;
             HttpServer *server = nullptr;    // borrowed (the game's, shared with its rc_client); null = made when first needed
+            bool onByDefault = false;
+            std::filesystem::path sharedRoot{}; // tests may supply an isolated root
         };
         // the setting alone, read from settings.ini without opening the token store (the game asks this before it creates anything)
-        static bool readEnabled(const std::filesystem::path &dir);
+        static bool readEnabled(const std::filesystem::path &dir, bool onByDefault = false);
         explicit Account(Options options);
         ~Account();
         Account(const Account &) = delete;
@@ -84,12 +86,15 @@ namespace core::ach
         // ---- sign in / out -----------------------------------------------------------------------------------------------
         // One request, asynchronous. Returns false (and sends nothing) when achievements are off, a sign-in is already running or the
         // user name is empty. `password` is wiped before the call returns (and on every path).
-        bool signIn(const std::string &user, std::string &password);
+        bool signIn(const std::string &user, std::string &password, bool share = false);
         // The player's Cancel while a sign-in is on its way: the answer is dropped when it comes (nothing is kept, no state changes
         // but "not signing in"); an earlier token stays as it was. false when no sign-in was running.
         bool cancelSignIn();
         // Deletes the token (and every copy the store made), clears the user name, ends a pending sign-in. Needs no network.
-        void signOut();
+        bool signOut();
+        bool canShare() const { std::lock_guard<std::mutex> lk(mutex_); return sharing_.available(); }
+        bool shared() const { std::lock_guard<std::mutex> lk(mutex_); return sharing_.linked(); }
+        bool takeRevocation() { return revoked_.exchange(false); }
         // The token for rc_client's login by token ("" user = none). The caller wipes it (wipeCredentials).
         bool loadToken(Credentials &out) const;
         // The server refused the kept token (the game found out): state SignInAgain until a new sign-in (the token file stays until then).
@@ -103,14 +108,22 @@ namespace core::ach
         HttpServer &server(); // made on first use; never made while the setting is off and nothing asked
         bool hasServer() const;
         const std::filesystem::path &dir() const { return opt_.dir; }
-        const TokenStore &store() const { return *store_; }
+        TokenStore store() const { std::lock_guard<std::mutex> lk(mutex_); return *store_; }
 
     private:
         void readSettings();
         void writeSettings();
-        void finishSignIn(int status, const std::string &body);
+        void finishSignIn(uint64_t generation, int status, const std::string &body);
 
+        bool clearLogin(bool external);
+        void inspectLogin();
+        void guardLogin();
         Options opt_;
+        SharedLogin sharing_;
+        bool publish_ = false;
+        bool waitingForFirstLogin_ = true; // never adopt a replacement identity in a running session
+        std::atomic<bool> revoked_{false};
+        std::chrono::steady_clock::time_point inspect_{};
         std::unique_ptr<TokenStore> store_;
         std::unique_ptr<HttpServer> ownServer_;
         mutable std::mutex mutex_;

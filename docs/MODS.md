@@ -50,7 +50,7 @@ Dropping a file on the game window still works on a computer, and `mods install 
 | Windows | `%LOCALAPPDATA%\GTASARecomp\SA\mods` (Mod Bay: O opens it) |
 | macOS | `~/Library/Application Support/GTASARecomp/SA/mods` (Mod Bay: O opens it in Finder) |
 | Linux | `~/.local/share/GTASARecomp/SA/mods` (`$XDG_DATA_HOME/GTASARecomp/SA/mods` when set) |
-| Android | The game's own `files/userdata/mods` is **private** to the app (not reachable without root). Drop archives in `Android/data/<app id>/files/mods` (USB cable, `adb push`, a file manager that can open `Android/data`) or use the launcher's Mods page ("Install files..." or "Install a folder..."), or the in-game Mods tab's "Choose mods folder..." (Downloads, a `SAMods` folder; little tested). Files from the drop folder and the chosen folder go to the app's inbox and are installed from the game's Mods tab or from the launcher's Mods page (Install all; .zip files and folders, a .7z / .rar waits for the game) |
+| Android | The game's own `files/userdata/mods` is **private** to the app (not reachable without root). Drop archives in `Android/data/<app id>/files/mods` (USB cable, `adb push`, a file manager that can open `Android/data`) or use the launcher's Mods page (Add mod > "Install files..." or "Install a folder..."), or the in-game Mods tab's "Choose mods folder..." (Downloads, a `SAMods` folder; little tested). Files from the drop folder and the chosen folder go to the app's inbox and are installed from the game's Mods tab or from the launcher's Mods page (Install all; .zip files and folders, a .7z / .rar waits for the game) |
 | iPad / iPhone | **On My iPad > GTA SA Recomp > mods** in the Files app (`Documents/mods`; put archives in its `_install` folder, installed when the game starts, or use the launcher's Mods page). |
 
 With a data home set (`src/util/sa_home.h`) the desktop folder is that home's `data/mods`; `SA_MODS_DIR` / `mods_dir=` override everywhere.
@@ -59,7 +59,10 @@ With a data home set (`src/util/sa_home.h`) the desktop folder is that home's `d
 author's page (we never host or download it), choose the file, install. **Mods > Catalogue** does the same for single mods. What it knows about a pack is a small recipe
 ([MOD_PACKS.md](MOD_PACKS.md)). `python3 tools/mods.py install FILE --progress json` prints `@sa` lines with real numbers: a
 `stage` (`check`, `space`, `unpack`, `sort`, `finish`) and `progress` lines with `bytes_done` / `bytes_total`, `mods_done` /
-`mods_total` and the `mod` being written. The free space is checked before anything is written (`no_space`, and `SA_MODS_FREE_BYTES`
+`mods_total` and the `mod` being written; an install of several files (a drop, the inbox) sends an `item` line (`item`, `items`, `name`)
+before each file. The launcher shows all of it in one card at the top of the Mods page, outside the list's scroll: the stage, a bar with
+the percent and the megabytes, "File 2 of 6", Cancel, then one line with what was installed or why not, until it is closed or the next
+mods command starts (`launcher/screens/mods.cpp` installCard; `SA_MODS_TEST_SLOW_MS` slows the C++ installer down for pictures). The free space is checked before anything is written (`no_space`, and `SA_MODS_FREE_BYTES`
 fakes a full disk in a test); a damaged zip is `mod_bad_archive`, a path that escapes `mod_unsafe`. The install is all or nothing:
 it keeps a journal (`mods/.install-journal.json`) and a stop (Cancel, SIGTERM, an error) undoes what was moved. Once the last new mod
 is in place the journal says `committed`: from then on nothing is undone, only the older parts still go to `mods-removed` (if that folder
@@ -155,7 +158,7 @@ PC, and some mods that run on a computer will crash the game or look wrong there
 
 **Install a mod**
 
-- **Android**: the launcher's **Mods** page > **...** > **Install files...** (a `.zip`, `.7z`, `.rar` or a single mod file: `.dff`, `.txd`,
+- **Android**: the launcher's **Mods** page > **Add mod** > **Install files...** (a `.zip`, `.7z`, `.rar` or a single mod file: `.dff`, `.txd`,
   `.cs`, `.lua` ...) or **Install a folder...**, in the system's file picker. Installed mods are listed with an on / off
   switch per mod; a mod's page has **Remove** (asks first; the folder moves to `mods-removed`). The mods folder is inside
   the app's private storage (`files/userdata/mods`), so other apps can't reach it; removing the app removes it. Files for
@@ -287,11 +290,13 @@ also brings back the plain rows of this tab (no chips, no second line).
 What counts (`judgeMod` in `src/game/sa_modmgr_verdict.cpp`, from what the loader did with each file and what the scripts did):
 
 - never against a mod: readmes, pictures, settings and saved files, a second copy of a file, a map mod's binary IPL streams, files
-  another mod replaces ("It works. Files that another mod replaces: 34"), and a PC plug-in beside content that works ("Its PC
-  plug-in is left out");
+  another mod replaces ("It works. Files that another mod replaces: 34"), a PC plug-in beside content that works ("Its PC
+  plug-in is left out"), a data file that is the same as the disc's, and scripts of a mod that its running script has not started yet;
+- a data file none of whose lines fit the console's format is not in use: it counts as left out;
 - a refused model, collision, animation, sound or map file: PARTLY when more than 1 in 20 of the mod's files are refused, else a note;
 - a texture dictionary or data file nothing here uses: PARTLY when there are as many of them as files in use;
-- always PARTLY: an archive of the whole game's files that is not unpacked, a refused `main.scm`, a missing mod it needs, one of
+- always PARTLY: a kind of content of which nothing is used (all its movies, sounds, models or animations; the game plays the disc's
+  movies), a script that did not start and needs commands this version lacks, an archive of the whole game's files that is not unpacked, a refused `main.scm`, a missing mod it needs, one of
   several scripts that stopped;
 - a script that stops within a minute of play at something only the PC game has (memory addresses, a `.dll`) and nothing else in the
   mod: NOT SUPPORTED. One that stops later, or by a fault: PARTLY.
@@ -366,7 +371,7 @@ The page is ordinary rows of the menu: Compact layout, the bottom sheet on an up
 
 **Which keys are yours.** On a new install the port's tools are **Ctrl+Shift** chords (*Tool keys* = Chord: Ctrl+Shift+F3 / F4 / F8 / F9 / F12,
 and no key at all for the report page), so the plain **F1, F3, F4, F8 - F12** are the mods'. The port keeps **Esc, F2 (settings), F5 and
-Insert** (the hub), **F6** (quick save) and **F7** (quick load; both can be moved or cleared in F2 > Controls > Menu keys): those are never handed to a CLEO or Lua script (`0AB0`, `keys.down`, `keys.on` read them as not pressed), in
+Insert** (the hub), **F6** (quick save) and **F7** (quick load; both can be moved or cleared in F2 > Controls > Menu and tool keys): those are never handed to a CLEO or Lua script (`0AB0`, `keys.down`, `keys.on` read them as not pressed), in
 every mode, and while a tool's chord is held (Ctrl+Shift+F9) a script does not see F9 either, so a mod on plain F9 and the bug capture
 never fire together. With *Tool keys* = Plain F-keys (an sa.ini from before `defaults.version` 5, `SA_TOOL_KEYS=2`) the tool keys are the
 port's again and both react, as before; Off frees them all. The page and the control command `modkeys reserved` read this one table
@@ -418,7 +423,7 @@ the other keys of the port cannot be chosen (the game says why).
 about a third of a second (a word: once), as if you had pressed it. Nothing else sees it.
 
 **Where it is saved.** `modkeys.ini` next to `sa.ini` (the settings home): one `modkey.<mod>|<file>|<k|w|l>|<ask>.t = <your key>` line per change. It is
-a member of the settings **profiles** (F2 > Settings profiles), so a profile carries it; a mod update, or switching the mod off and on, does not touch it;
+a member of the settings **profiles** (F2 > General > Profiles), so a profile carries it; a mod update, or switching the mod off and on, does not touch it;
 a damaged line is skipped and the rest still works. The format is read and written by one module (`src/core/mods/mod_keymap_core.*`), shared with the
 launcher.
 
@@ -446,7 +451,7 @@ limits, no network, no clock). Mods installed before get it once, on their first
 `tools/modmgr_meta_check.py` checks all of this headless, including that the same fake mod described twice (files created in a
 different order) is byte-identical.
 
-### Categories (Vehicles, Weapons, Peds / Skins, Maps / World, Audio, Scripts / CLEO, UI / Textures, Other)
+### Categories (Vehicles, Weapons, Peds / Skins, Maps / World, Audio, Scripts / CLEO, UI / Textures, Missions, Whole game, Other)
 A mod's categories come from its file names alone (no archive is opened, no game table is read, so the same folder always gives the
 same answer; `classifyFolder` in `src/core/mods/mod_meta.h`, pure functions with no UI). Each file votes once: a `cleo/` or
 `scripts/` folder, `.cs .csa .csi .cleo .lua .asi .dll .fxt .scm` and `script.img` are *Scripts / CLEO*; `.wav .mp3 .ogg .flac .adf`
@@ -459,8 +464,9 @@ A mod may touch several kinds (a total conversion: maps, audio, scripts) but has
 ("Other" only when nothing else is there; a tie goes to the first in the list above). The filter chips use the primary category only, so
 a mod is in one list and the counts add up; the other kinds are small `+Scripts` marks on the row and an *also touches* line in the
 details. *Also match mods that only touch it* (a row on the list, the *also touches* chip / G on the card page; off by default) lets a
-chip match the other kinds too. `category=vehicles` (a key: `vehicles weapons peds maps audio scripts ui other`, or
-the label) in the mod's `mod.ini` replaces the primary one and adds it to the set; an unknown value is ignored. The launcher's Mods
+chip match the other kinds too. *Missions* and *Whole game* (a total conversion) are never guessed from
+file names: a `mod.ini` or an entry of the catalogue says them. `category=vehicles` (a key: `vehicles weapons peds maps audio scripts ui
+missions whole_game other`, or the label) in the mod's `mod.ini` replaces the primary one and adds it to the set; an unknown value is ignored. The launcher's Mods
 page shows the primary category on each row (`Vehicles +1`: one more), all of them in the details, and filter chips (*All* and the
 categories that exist, with counts; the launcher still counts a mod under every kind it touches); the in-game card page (F5 > Mods > Mod Bay (card view)) shows the same chips, category per card and category line in
 the details (it classifies from the file list the loader reported, so it needs no second walk of the folder).
@@ -536,6 +542,7 @@ homepage=https://example.org
 | `modloader.ini` `[Profiles.<name>.Priority]`, `[Folder.Config] Profile=` | read (in `mods/` or `mods/modloader/`) |
 | `IgnoreMods`, `ExcludeMods`, `IgnoreFiles` | read (also `ignore_files=` in a mod's `mod.ini` and in `mods.ini`) |
 | priority 1-100, higher wins, 0 = off | the same |
+| a single file wins over a replaced `gta3.img`, whatever the priority | the same ("A single file and a whole game archive") |
 | a `.disabled` suffix or a leading `#` on a folder | the mod is off |
 | `[p70]` in a folder name | ours: priority 70 |
 | a mod's own `mod.ini` | optional extras: `priority`, `enabled`, `merge=0`, `name`, `author`, `version`, `description`, `icon`, `category` |
@@ -559,7 +566,7 @@ mods unpack as they are:
 ```
 mods/
   mods.ini              optional: load order, priorities, disabled mods, ignored files
-  modmanager.ini        written by the in-game manager: on / off and priorities (wins over the rest)
+  modmanager.ini        written by the in-game manager and the launcher: on / off, priorities, chosen winners (wins over the rest)
   modresults.ini        written by the game: what each mod did at its last start (the launcher's chips)
   modpacks.ini          written by the launcher and the game: the parts of a pack that stay off when it is switched on again
   modloader.ini         optional: a PC modloader.ini; its priorities and ignore lists are read
@@ -586,7 +593,7 @@ Files that match nothing are listed in the log and ignored. Not treated as game 
 `readme*`, `*.lua`, and the `scripts/` and `save/` folders of a mod. Files directly in `mods/` and folders whose name
 starts with `.` are not mods (a folder named `modloader` is an alias: its sub folders are mods) (`.cache` is used by the game, see below).
 
-**A mod's letters can be switched off.** Settings (F2) > Gameplay > Mods > **Mod fonts** (on by default; applies at the
+**A mod's letters can be switched off.** Settings (F2) > Gameplay > Advanced > Mods > **Mod fonts** (on by default; applies at the
 next start): off, no mod replaces `fonts.txd` and the game's own text stays. The rest of each mod loads as before. A mod's
 own `data/fonts.dat` (letter widths) still applies.
 
@@ -611,6 +618,24 @@ Where a priority comes from (later overrides earlier): the mod's own `mod.ini` (
 mods folder (`[Profiles.<profile>.Priority]`, the profile named by `[Folder.Config] Profile=`, default `Default`; its
 `IgnoreMods` and `IgnoreFiles` sections are read too), then the `[priority]` section of `mods.ini`. A mod's own
 `mod.ini` may also say `enabled=0`.
+
+### A single file and a whole game archive
+
+A mod that brings a `gta3.img`, `gta_int.img`, `player.img`, `cutscene.img` or `cuts.img` (Proper Fixes) replaces that archive of the game. A
+file another mod has on its own (`cheetah.dff` of a car mod) wins over the entry of that name in it, whichever of the two mods loads
+later. That is how the PC game's Mod Loader works: it reads the archives first and lays the single files over them, without comparing
+priorities. So a car mod shows beside Proper Fixes with no ordering by hand.
+
+- Only the name counts, not the size. A mod's archive with a name of its own (`models/myths.img`, RoSA's `rosa_a.img`) goes by the load order.
+- Each file goes by its own name, as on the PC: a car mod with a `.dff` and no `.txd` gets the `.txd` of the archive.
+- A texture that the model needs and the winning `.txd` does not have comes from the `.txd` of that name that lost: the next mod in line, then the
+  disc. A mod's `taxi.txd` without a taxi's textures no longer leaves Proper Fixes' taxi with a blank sign and wheels. A texture the winner has
+  is never replaced. This goes further than the PC game. `SA_MODS_TXDFILL=0`: such textures stay blank.
+- Two single files, or two archives, still go by the load order. So do merged data files, new models, and the binary map streams (`.ipl`) of an area.
+- To turn it round, pick the other mod under **Which one wins?** on the launcher's Mods page. The choice is kept in `modmanager.ini` as a
+  `[wins]` line, `WINNER=LOSER`. A file without that section works as before. A launcher from before this rule ignores the section, and
+  drops it the next time it writes the file.
+- `SA_MODS_LOOSE_FIRST=0`: only the load order counts, as before.
 
 ## Data files
 
@@ -645,7 +670,7 @@ file is always the base (`merge=0` does not apply to these). `SA_MODS_DATAFILES=
 |---|---|---|---|
 | `timecyc.dat`, `timecycp.dat` | weather x hour (row n = weather n/8, hour n%8) | console row: 52 values; PC row: 58 (`Amb_bl` and `Amb_Obj_bl`, 3 values each after `Amb` and `Amb_Obj`, are PC only). 23 weathers x 8 hours both | 58 columns: the 6 PC-only values are dropped, the row is merged; 52: as it is; 51 (the last value, `DirMult`, left out): the disc row's is added; other counts: refused. Integer columns are rounded and limited to 0-255 (the console reads them with `%d`, a `22.0` would shift the rest of the row), a non-number refuses the row. A file with fewer rows is matched by its `//// WEATHER_NAME` headers (8 rows each); without headers, or with the 24-hour layout (552 rows, needs a PC plug-in), refused as a whole. Both tables are the same layout. The screen filter strengths (Alpha1, Alpha2) above 128 are halved: full is 255 on PC, 127 on the PS2 |
 | `ped.dat` | ped type | same layout | a type's `Hate / Dislike / Like / Respect` lines replace the disc's when they differ; a relation to a type the disc's file does not name, or a new type, is refused (the game reads a fixed list in order) |
-| `pedgrp.dat`, `cargrp.dat` | the group's `# POPCYCLE_GROUP_...` comment (position if a line has none) | same layout; the PC game has the same groups | names that are no model of the game (peds: `peds.ide` of the disc; cars: the merged `vehicles.ide`) are left out, a group with none left is refused, at most 32 names a group |
+| `pedgrp.dat`, `cargrp.dat` | the group's `# POPCYCLE_GROUP_...` comment (position if a line has none) | same layout; the PC game has the same groups | names that are no model of the game (`peds.ide` / `vehicles.ide` of the disc and what the mods add) are left out, a group with none left is refused, at most 32 names a group |
 | `pedstats.dat` | `STAT_` name | same: name + 10 values | other column count refused, new names refused |
 | `melee.dat` | `START_COMBO` name, `START_LEVELS` | same layout | the block replaces the disc's when it differs; a block whose lines or number of columns differ from the disc's is refused |
 | `object.dat` | object name (the lines before the first `*` line, which ends the table) | same columns (17, or 24 with the breakable columns) | changed lines replace the disc's; at most 64 new objects are added (the game's table size is not known), a non-number or other column count is refused. PC defaults that differ from the PS2's (a `0` where the PS2 has the breakable `200` ...) count as changes |
@@ -671,7 +696,7 @@ PC data files read by the PS2 game's parsers can do harm the PC game does not su
 | `carcols.dat` | `col` entries past the 128th are not applied | the colour table holds 128; the next one overwrites the wheel table |
 | `carmods.dat` `mods` | at most 62 parts a line (16 with `SA_CARMODS_WIDE=0`) and at most 500 characters a line (whole trailing parts are dropped, logged once per model); lines for a vehicle `vehicles.ide` does not know are not applied | the game reads 512 bytes a line: a longer line is split and a cut part name repeats the previous id; parts past the table overwrite the next field of the car's model info; an unknown car makes the game write near address 0 |
 | `*.ide` `objs` / `tobj` | texture dictionary `vehshare` becomes `vehicle` | the disc has no `vehshare` dictionary: the streamer would wait for it |
-| `*.ide` `weap` | the `weap` lines of a mod's other IDE files (`Weapons.ide`, `wpanims.ide` of PC weapon packs) are merged into `DEFAULT.IDE` by id instead of being loaded as a file of their own; a disc weapon keeps its model and texture names; an animation file the disc has no `.ifp` for (`ar15`, `twobar` ... of PC animation add-ons) keeps the disc's (a new weapon id with one is refused); a new weapon id only while the weapon model store has room (51 entries, the disc uses 50). `SA_MODS_WEAPIDE=0`: as shipped | every `weap` line makes a new weapon model info and the store has no bound check: the second extra one was written past it and the game stopped at boot |
+| `*.ide` `weap` | the `weap` lines of a mod's other IDE files (`Weapons.ide`, `wpanims.ide` of PC weapon packs) are merged into `DEFAULT.IDE` by id instead of being loaded as a file of their own; a disc weapon keeps its model and texture names; an animation file the disc has no `.ifp` for (`ar15`, `twobar` ... of PC animation add-ons) keeps the disc's (a new weapon id with one is refused); new weapon ids: up to 257, see [MODS_IDS.md](MODS_IDS.md) "New weapons". `SA_MODS_WEAPIDE=0`: as shipped | every `weap` line makes a new weapon model info and the store has no bound check: the second extra one was written past it and the game stopped at boot |
 
 The merged result is written to `mods/.cache/merged/<disc path>` so it can be checked. `handling.cfg`, `weapon.dat` and
 `pedstats.dat` are read again while the game plays (see "Changing mods while playing"); the other data files are read once when the
@@ -684,7 +709,16 @@ pictures (`.png`, `.dds`, `.tga`) beside it. This version does that itself: when
 mods' effects are added to the disc's list (an effect of a disc name takes its place), and the pictures they name go into
 `models/effects.txd` as console textures, at most 128 x 128 (bigger ones are scaled down). The plug-in's own `.asi` is not
 needed. A change shows after a restart. `SA_MODS_FX=0` switches it off. An archive with `models/effects/` next to
-`modloader/` installs that folder as one more part of the pack, "<pack> - Effects".
+`modloader/` installs that folder as one more part of the pack, "<pack> - Effects". That part is switched on like the others (up to 0.1.2 it was
+installed switched off, so such a pack's effects, the snow of SA Snow Conversion, did not show until it was switched on).
+
+### A script's own texture dictionary (models/txd)
+
+A PC CLEO script may load a dictionary of its own with `LOAD_TXD_DICTIONARY` and draw its pictures on the screen (Cold Water
+of SA Snow Conversion: a frost picture over the screen while the player swims in icy water). A mod's
+`models/txd/<name>.txd` that the disc does not have is served to the game as `models/txd/<name>.txd`: a PC dictionary is
+made a console one on the way (32 bits a pixel, at most 256 x 256; bigger pictures are scaled down), so the game's own
+commands load and draw it. Read at start: a change shows after a restart. `SA_MODS_SCRIPT_TXD=0` switches it off.
 
 ## PC-format files
 
@@ -701,12 +735,30 @@ model's parts the drawer draws the PC part of the same frame name instead, with 
 - Live: `mods reload`, the mod manager's switches and installs change the drawn models while playing, with no restart. A
   model switched off while its car is on screen goes back to the disc's model with the next frame; its textures and meshes
   are released.
-- A model with a moving texture (the file begins with a UV animation dictionary: neon signs, running water, light chains) is drawn,
-  but the texture stands still; the mod report says so. A PS2-format file of this kind goes to the game as it is, which moves it.
+- A model with a moving texture (the file begins with a UV animation dictionary: neon signs, running water, light chains) is drawn
+  with its texture moving, as on the PC: each material with the UV transform effect follows its animation, looped on the clock.
+  `SA_MODDRAW_UVANIM=0` / `moddraw uvanim off` make them stand still (as up to 0.1.2); `moddraw uvanim` counts the moved draws.
+  A PS2-format file of this kind goes to the game as it is, which moves it.
 - Placement: each part is placed against the car's chassis. The game's motion of the disc part from its rest pose (a
   door's swing, a wheel's spin, steer and suspension) is applied to the PC part's own rest pose, so a PC car of other
   proportions keeps its own wheel positions and hinges (`SA_MODDRAW_PLACE=0`: each PC part on its disc part instead).
-- Part names: `body` / `body_vlo` stand for `chassis` / `chassis_vlo`, `bonnet_hi_ok` for `bonnet_ok`.
+- Part names: `body` / `body_vlo` stand for `chassis` / `chassis_vlo`, `bonnet_hi_ok` for `bonnet_ok`. Where the PC file has
+  no frame of the disc part's name, the part is found the way the PC game finds it, by the frame tree: the body may be called
+  `chassis_ok`, `body_hi_ok` or anything below `chassis_dummy` (its biggest mesh that is no door, bumper, bonnet, boot,
+  windscreen or wheel), a wheel anything below `wheel_rf_dummy`. Every other PC mesh is drawn on its nearest matched parent
+  (else on the body), and the disc car's parts the PC file lacks are hidden. Lamp glows come from lamp dummies only, not from
+  meshes that carry a lamp's name. `SA_MODDRAW_CARPARTS=0` / `moddraw carparts off`: names only, as before.
+- A disc part with no PC part of its name takes the nearest PC part of the same kind (door, bonnet, boot, bumper,
+  windscreen ...), never one of another kind (`SA_MODDRAW_HINGEKIND=0` / `moddraw hingekind off`: any part, as before).
+- Paint: PC parts painted in the secondary colour (rims of many mods) take the car's secondary colour, also when the disc
+  car itself is one colour (`SA_MODDRAW_SECPAINT=0` / `moddraw secpaint off`: the primary colour, as before).
+- Damage: a damaged disc part (`door_lf_dam`) of a PC car with no damaged variant of it keeps the PC car's intact part, as the
+  PC game does, instead of disappearing (`SA_MODDRAW_DAMOK=0` / `moddraw damok off`).
+- Glass and other see-through parts: the "Car mods look" reflection follows the material's own reflection texture (a dark one
+  keeps the glass dark) and the reflection and highlight show at the material's transparency (`SA_MODDRAW_ENVOWN=0`,
+  `SA_MODDRAW_PASSALPHA=0`: as before).
+- Far away: a PC car with no `_vlo` part shows the disc car's low-detail model beyond about 80 m (the PC game shows only its wheels
+  there).
 - Damage: the game switches a part from `_ok` to `_dam`; the PC file's `_dam` part is drawn where its `_ok` part is (PC
   files often keep the damaged variant a few metres beside the car; `SA_MODDRAW_DAMREST=0`: the file's own place). A
   `_dam` part the disc car has no part for is never shown. A part the game knocks off (a door, a bumper) is no longer drawn
@@ -798,6 +850,13 @@ model's parts the drawer draws the PC part of the same frame name instead, with 
   from the shared vehicle textures as well, so install a PC `vehicle.txd` with them. A cutscene car whose disc parts are
   the very same meshes as a game vehicle's (the cutscene police car's wheels and doors are `copcarla`'s) is also used for
   those parts of that game vehicle when no PC model of the game vehicle is installed.
+  A PC car mod of a game vehicle reaches its cutscene car too: with `copcarla.dff` installed and no
+  `cscopcarla92.dff`, the police car of the opening cutscene is drawn with the PC `copcarla`. The cutscene car is found by
+  its name: `cs` + the vehicle's name, with a number behind it left out (`cstaxi92` is `taxi`) or the vehicle's name as its
+  start (`csgreenwood` is `greenwoo`). A PC `cs*.dff` of its own wins. The other cutscene models are known to the car
+  identity too, so a mesh a cutscene car shares with another vehicle (the cutscene police car's wheels are `feltzer`'s) is
+  no longer drawn as that vehicle's PC part. `SA_MODDRAW_CUTCAR=0`, `moddraw cutcar off` then `moddraw reload`: as before;
+  the `moddraw` line shows `cutcar=` and `cut_aliases=` (cutscene cars drawn with a PC car).
 - Muzzle flash: a PC weapon's `gunflash` atomic (also `muzzle*`, `flash`) is drawn with the game's flash: the game draws
   the disc weapon's `gunflash` part every frame with alpha 0 and raises the alpha at a shot (fading out over ~15 frames),
   so the PC flash takes that alpha and is skipped at 0 (before, the PC material's opaque alpha showed the flash all the
@@ -807,8 +866,8 @@ model's parts the drawer draws the PC part of the same frame name instead, with 
   stays); a two-part upgrade (`fbmp_a_f` with its `_dam`) whose frames carry another part's name maps intact to intact.
 - Textures come from the model's own `.txd`, then from a PC `vehicle.txd` in the mods (the shared vehicle textures:
   lights, plates, tyres; a loose PC `models/generic/vehicle.txd` is given to the drawer, never to the game), then from any
-  other PC `.txd` in the mods. Without a PC `vehicle.txd`, small made-up textures stand in for `vehiclelights128`,
-  `carplate`, `vehicletyres128` and the other common ones.
+  other PC `.txd` in the mods. What no PC `vehicle.txd` brings of the shared vehicle textures comes
+  from your own disc's dictionary of that name (`SA_MODDRAW_DISCVEH=0`: small made-up pictures, as before).
 - Shine: materials with the PC environment-map effect get an additive environment pass (`vehicleenvmap128`), 0.15 times the
   material's coefficient (`moddraw env 0.3` changes it while playing, `SA_MODDRAW_ENV=0` turns it off).
   Weapons, held items and other models that are not cars (a one-part weapon pack such as black metal with a flat blue sky
@@ -897,8 +956,8 @@ as Mod Loader replaces them):
 - Limits: environment-map (shiny) and UV-animated materials of the PC file are drawn plain; a disc object drawn by another
   program than the building ones is drawn with the vehicle lighting (`worldobj list`: "other programs"). New map objects (models
   the disc has no name for) are supported: a free PS2 id, a console stand-in the drawer replaces, the mod's own IDE / IPL / COL
-  served as new disc files ([MODS_MAPS.md](MODS_MAPS.md) "New objects"); not supported are timed (`tobj`) and `anim` objects of
-  new names, skinned models as objects and binary IPLs (see Limits).
+  served as new disc files ([MODS_MAPS.md](MODS_MAPS.md) "New objects"); timed (`tobj`) and animated
+  (`anim`) ones too; not supported are skinned models as objects.
 
 ### Paintjobs
 
@@ -935,7 +994,8 @@ vehicle state. All are on by default; F2 Gameplay > Vehicles > Vehicle features 
   damage) as described above; nothing extra is needed.
 - Lamps, by material colour: head lamps (255,175,0 / 0,255,200) light when the game turns the car's lights on; tail lamps
   (185,255,0 / 255,60,0) with the lights, and brighter when braking if the car has no brake lamps of its own; brake lamps
-  (184,255,0 / 255,59,0) when braking or with the handbrake; reverse lamps (255,173,0 / 0,255,198) when reversing; turn
+  (184,255,0 / 255,59,0) when the game lights its own cars' brake lamps (a driver braking, handbrake off; a parked empty
+  car stays dark, `SA_VEHFEAT_BRAKE_OLD=1`: lit by the pedal or the handbrake as before); reverse lamps (255,173,0 / 0,255,198) when reversing; turn
   signals (front 183,255,0 / 255,58,0, side 182,255,0 / 255,57,0, rear 181,255,0 / 255,56,0); fog lamps (255,174,0 /
   0,255,199, with the headlights when "Fog lights" is on). The first colour of each pair is the left lamp. A lit lamp is
   drawn at full brightness whatever the lighting, with the `...lightson` texture where there is one; an unlit lamp of the
@@ -948,7 +1008,7 @@ vehicle state. All are on by default; F2 Gameplay > Vehicles > Vehicle features 
   lamp's centre; cars without such materials get it at their lamp dummies (`breaklight_l`, `revlight_r`, `indicator_lf`,
   `turnl_*`, `light_em*` ...). Head and tail lamps keep the game's own coronas.
 - Turn signals: traffic signals while its wheels are turned into a corner and a second after. Your car: Controls >
-  Turn signal keys (default `,` left, `.` right, `/` hazard lights); a left / right signal cancels itself once the wheel has
+  Vehicle keys (default `,` left, `.` right, `/` hazard lights); a left / right signal cancels itself once the wheel has
   turned that way and come back. Only PC car models have signal lamps to light (the colours above): the disc's own cars and
   bikes without such materials show nothing, though the signal itself (`vehfeat`) is on.
 - Which vehicle a draw belongs to: the drawer only sees the game's matrices, so at each chassis it compares the camera
@@ -970,7 +1030,8 @@ drew them and model. `SA_MODDRAW=0` turns the drawer off (PC files are refused a
 
 Limits: collision, handling and the wheel radius the physics uses stay the disc model's; Transfender parts are not drawn from PC files yet (paint jobs: see "Paintjobs"); no level of detail beyond the PC file's own `chassis_vlo` (most PC cars
 have one; the HD pack's heaviest models are 50,000-200,000 triangles, drawn in full up to the game's LOD distance);
-PC-only effects (specular maps, dirt levels, the PC game's plate text) are not drawn; vehicles whose disc model has no
+PC-only effects (specular maps, dirt levels) are not drawn; number plates carry the text the game gave the car (on the city's
+plate back when a PC `vehicle.txd` is installed; all cars of one model share one plate, as on the console); vehicles whose disc model has no
 counterpart part in the PC file (the HD pack's `tram.dff`) stay the disc's model.
 
 ## Animations and collision
@@ -1054,6 +1115,8 @@ mods/
   `ak47.txd`) and the sniper's `snipercrosshair` inside the model's txd; the game draws those from the same txd by the same
   names, so they replace the HUD icon and the scope (any size, alpha as made). `SA_TEXMOD_WEAPONICONS=0`: the whole model
   dictionary is left to the drawer (old behaviour).
+- **Button icons**: pictures for `ps2btns` (`cross`, `circle`, `l1` ...) and the arrows of a PC `pcbtns.txd` stand in the game's texts in
+  place of the disc's icons and of ours (CONTROLS.md "Button prompts").
 - **Ground grass**: a PC `models/grass/plant1.txd` changes the grass that grows on the ground. The PS2 game has the same eight
   pictures as two sheets in `particle.txd`; they are put together from the mod's (`SA_TEXMOD_GRASS=0`: off).
 - **Shared dictionaries.** The PC game keeps a road's textures in every dictionary that uses them; the PS2 disc keeps one copy in
@@ -1064,7 +1127,8 @@ mods/
   the same name; between mods the usual priorities apply.
 - **Font sheets** (`font1`, `font2` of `fonts.txd`): many PC packs draw only the letters. A cell the mod leaves blank keeps
   the game's own glyph, so digits, punctuation and accents do not go missing (`SA_FONT_FILL=0`: the sheet as it is). Glyph
-  widths stay the game's (the mod's `fonts.dat` is not read). More in [LANGUAGES.md](LANGUAGES.md).
+  widths stay the game's, except where a mod's letter is clearly wider than the game's: that width follows the letter on the sheet
+  (`SA_FONT_WIDTH=0`: the game's widths; not when a mod brings `data/fonts.dat`). More in [LANGUAGES.md](LANGUAGES.md).
 - A loose image without any see-through pixel is not used for a disc texture that has see-through parts (more than 2 % of
   its pixels, e.g. HUD icons, tattoos, fences): such files are pictures that only share a texture's name (a CLEO pack's
   tool folder has `fist.png`, `m4icon.png` ... with a white background, which drew opaque squares behind the HUD weapon
@@ -1096,9 +1160,15 @@ mods/
 textures itself from skin, clothes and tattoos, so they are not replaced by name. Instead each PC picture is written into
 the console dictionary as the game reads it from `PLAYER.IMG` (console size, 256 colours). A texture takes the PC texture of
 its name; a dictionary with one texture takes the only PC texture whatever it is called. CJ changes when the game next
-builds him (a new start, or a change of clothes). PC clothing *meshes* (`.dff`) are not applied: the game's shapes stay.
-`texmod clothes` lists what was read and what was not applied; `SA_TEXMOD_CLOTHES=0` turns it off. Loose images (`.png` ...)
-are not applied to CJ's clothes.
+builds him (a new start, or a change of clothes). `SA_TEXMOD_CLOTHES=0` turns it
+off, shapes included. Loose images (`.png` ...) are not applied to CJ's clothes.
+
+The *shapes* (`.dff`) of a `player.img` replace the disc's piece of the same name, in every slot (hair, hats, glasses, chains, watches, tops, trousers,
+shoes). The game mixes and joins them itself, so they follow CJ's movements, his clothes and his saves as the disc's do. A PC piece has three
+shapes, Normal, Fat and Ripped, which the game mixes with CJ's fat and muscle; a file with one shape looks the same on a thin, fat or muscular CJ.
+The disc's piece stays, and `texmod clothes` says why, when a file has no bone weights, uses bones CJ does not have, or is too big for the
+game to stream (about 430 KB once converted, some 2,200 vertices for one piece). A piece with a name the disc does not have is not added: it
+has no place in the shops. A clothing mod switched on or off while you play shows at the next change of clothes. `SA_CLOTHES_MESHES=0` keeps the disc's shapes and applies the pictures only.
 
 How it works: the textures of the disc's dictionaries reach the graphics chip exactly as they are stored in the
 dictionaries. The game is not changed; when a texture mod is there, the disc's dictionaries are read once (about half a
@@ -1149,7 +1219,9 @@ mods/
 
 - Numbering is the PC game's: `Bank_N` and `sound_M` count from 1 and name the same sounds as on the PC (the console's banks
   are in the same order). In a `Bank_N` folder the last number in a file's name is the sound (`sound_001.wav`, `001.wav`,
-  `1.wav`); outside one, a name with two numbers is bank and sound. GENRL unless a folder or the name's start names another pack.
+  `1.wav`); outside one, a name made only of a pack's name, `bank`, `sound`, `snd`, `sfx` and two
+  numbers is bank and sound (`bank_033_sound_005`, `genrl_096_001`); any other name, such as a mod's own `X2A001.wav`, is not a sound
+  of the game (`SA_SFXMOD_ANYNAME=1`: any name with two numbers, as before). GENRL unless a folder or the name's start names another pack.
 - The game keeps playing its own sound for timing: when it starts a replaced sound, the replacement is played in its place
   with the game's pitch, volume, envelope and panning. Pitch is relative to the sound's original rate, so an engine revs over
   the replacement exactly as over the original, and a file's own sample rate is kept (no conversion to the console's format,
@@ -1274,10 +1346,17 @@ like at start, the mods layer gives it the mod's merged file), and puts the plac
 list of known files and the runtime's file search cache are pointed at the file served now.
 
 If the reload cannot be done (the loader does not come back within 25 s, the overlay cannot be read) the file falls back to "restart
-needed" with the usual marks, and a hang turns the live reload off for the rest of the run. Settings: F2 > Gameplay > Mods > *Reload data
+needed" with the usual marks, and a hang turns the live reload off for the rest of the run. Settings: F2 > Gameplay > Advanced > Mods > *Reload data
 mods while playing* (`mods.hot_reload_world`, default on; `SA_MODS_HOTRELOAD_WORLD=0` off): off, every data file asks for a restart
 as before. Control channel: `hotreload` (state), `hotreload run NAME|all [diff]` (read a file again now, `diff` lists the memory it
 changed), `hotreload probe`, `hotreload fail NAME` / `clear NAME` (test the fallback), `hotreload hash ADDR LEN`.
+
+**What a reload leaves alone.** Some files the game keeps reading through a table it made at the start: the main script by its
+mission offsets, an archive by its directory (new models, streamed scripts, car recordings), the map's `*.ide` / `*.ipl` files
+and streamed placements by their model ids, `weapon.dat` when the set of new weapon models changes. For these the running game keeps the set it started with, also when their mod goes
+off or another map mod comes on; the mod is marked "restart" and the change takes effect at the next start. Until 0.1.2 they changed under
+the running game, which could stop it (a mod with its own `main.scm` switched off; a map mod with new objects switched on).
+`SA_MODS_BOOTSET=0`: as in 0.1.2.
 
 Not read again yet, and why (each asks for a restart):
 
@@ -1346,7 +1425,7 @@ and peds it spawned are handed back to the game) and started again. A new mod fo
 `math`, `utf8`, `coroutine`, `os.clock`, `os.time`. Not available: `io`, `os` (otherwise), `package`, `debug`, binary
 chunks. Files: `fs.read(path)` reads a file inside the mod folder, `fs.write(path, text)` writes only below
 the mod's `save/` folder, `fs.exists(path)`, `fs.list(dir)`. `require("name")` loads `scripts/name.lua` of the same
-mod (dots are folders), once; `require("lib/mode")` and the other files of `modes/lib` come with the game.
+mod (dots are folders), once; `require("lib/mode")` and the other files of `modes/lib` come with the game, and so do `lib/race`, `lib/fight`, `lib/track` and `lib/way` (`src/core/net/rules`).
 
 ### API (version `game.api` = "0.9")
 
@@ -1565,7 +1644,7 @@ end)
 ### Drawing
 
 `hud.text` and `hud.rect` draw on top of the game's HUD, with the port's own text, after the upscaler and the frame generation
-(at the window's resolution, like the toasts and menus). They follow the HUD setting (Settings > Display > Window > HUD position: Keep 4:3,
+(at the window's resolution, like the toasts and menus). They follow the HUD setting (F2 > Customize screen > HUD > HUD position: Keep 4:3,
 Screen edges, Stretch), keep inside the safe area of a phone, and hide with the game's HUD (`hud_show` off).
 
 - **Space.** x runs 0 to 640 and y 0 to 448, the console's picture, shown 4:3. `hud.width` and `hud.height` hold the numbers.
@@ -1723,7 +1802,7 @@ now installed (all bytes arrived) with a note.
   - an archive: 2 GB (a 20-bit sector number), the disc's `gta3.img` with everything mods moved behind it included; a new archive is read entry by entry, so the PC file itself may be bigger;
   - a file the game reads itself: 2 GB; a PC `.txd`, `.dff` or picture: 4 GB. All of them also have to fit in memory when they are used;
   - `main.scm`: the numbers above, places in the game's program;
-  - new vehicles 384, new peds 64, new animation files 25: rows of the game's tables;
+  - new vehicles 384, new peds 64, new animation files 25: rows of the game's tables (new vehicles have their own handling and sound lines, [MODS_IDS.md](MODS_IDS.md));
   - a car's collision mesh: 16 KB, the console's scratchpad.
   A file that is left out is listed in `mods report` with the reason.
 - Models (`SA_MODS_EVICT=1`, off by default, not yet confirmed in a run with a replaced model): after a rescan the game evicts every loaded model whose archive entry a mod ever replaced and that nothing uses (reference
@@ -1736,8 +1815,8 @@ now installed (all bytes arrived) with a note.
 - Data files: handling, weapon and ped stats are read again while playing; the others are read once at startup (restart after a
   change). PC data files whose columns differ from the PS2 game's
   are merged as text all the same: the game reads them as it reads its own.
-- Pools: how many peds, cars, objects, buildings and collision models the game holds at once is set by F2 System > Memory and limits
-  (raised by default; see [SETTINGS.md](SETTINGS.md) "Limits"). When one is full the log says so
+- Pools: how many peds, cars, objects, buildings and collision models the game holds at once is about three times
+  the PS2's (see [SETTINGS.md](SETTINGS.md) "Limits"). When one is full the log says so
   (`[sa-limits] vehicles pool full ...`) and a toast shows it; `tools/gamectl.py limits` lists every pool's use.
 - Text: only the strings the game looks up by key; text baked into models or textures stays. A key in both a mission table and MAIN
   is served from the MAIN override even when the disc's mission table also has it. The console font has no Cyrillic, Greek, Polish or other

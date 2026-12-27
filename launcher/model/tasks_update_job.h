@@ -12,7 +12,9 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace launcher::updatejob
 {
@@ -21,17 +23,43 @@ namespace launcher::updatejob
         std::string check, git, download, verify, unpack, swap, restart;
     };
 
+    struct SourceAsset
+    {
+        std::string url, sha256;
+        uintmax_t bytes = 0;
+    };
+
+    struct SourceDelta
+    {
+        SourceAsset patch;
+        std::filesystem::path baseArchive;
+        std::string baseSha256;
+        uintmax_t baseBytes = 0;
+    };
+
+    // Local authorization for a redistributable source tarball and its optional
+    // zstd --patch-from delta. Populate only from independently approved inputs.
+    // A catalogue, release note or downloaded manifest cannot authorize this path.
+    struct ApprovedSourceTransfer
+    {
+        SourceAsset full;
+        std::optional<SourceDelta> delta;
+    };
+
     struct Request
     {
         std::filesystem::path root;       // the install: the source tree (a clone, or a tarball's)
+        std::vector<std::filesystem::path> playerPaths; // resolved local data, mods and build folders
         update::Channel channel = update::Channel::Releases;
         update::Release release;          // what the check found
         update::InstallFacts facts;       // gatherFacts' answer
         update::MethodChoice method;      // chooseMethod's answer
+        std::string projectId, projectRepo; // compiled launcher identity for project-bound source updates
         std::string installedVersion;     // VERSION's first line
         bool toolchainOk = true;          // the doctor's compiler check: no compiler, no update
         bool allowUnverified = false;     // the player agreed to install a download the release lists no hash for
         Texts texts;
+        std::optional<ApprovedSourceTransfer> approvedSource;
     };
 
     struct Events

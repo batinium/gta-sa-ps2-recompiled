@@ -7,6 +7,9 @@
 ;  10 = GET_CURRENT_HOUR      11 = the game's own hour (GET_TIME_OF_DAY, same expected)
 ;  12 = RANDOM_PERCENT 100 (1)    13 = RANDOM_PERCENT 0 (0)    14 = LOCATE_CAMERA_DISTANCE 1 m around the camera's own place, from GET_ACTIVE_CAMERA_COORDINATES (1)
 ;  15 = missing ini key: result unchanged (-5) and the test false (1)
+;  16 = the number in the line read back with 0AD7 (42)    17 = the number 0ADA scanned out of the file (7)
+;  18 = 0AD6 after the scan met the end (1)    19 = 0AD6 after 0AD5 back to the start (0)    20 = 0B1E of 0xFF from 1 byte (-1)
+;  21 = the argument a thread started by 0E6F got in its local 0 (5)
 0002 @+start
 :start
 03A4 'CLEOPLS'
@@ -141,7 +144,52 @@
 :cam_false
 0AB3 14 0
 :cam_end
+; ---- text files, sign extend, a thread from a label (CLEO 4 / CLEO+, after 0.1.3) ----
+00D6 0
+0A9A "plus_lines.txt" "wb" @20
+004D @fail
+0AD8 @20 "abc"
+0AD9 @20 " %d" 42 END
+0A9E @20 1 10
+0AD8 @20 "next 7"
+0A9B @20
+00D6 0
+0A9A "plus_lines.txt" "rb" @20
+004D @fail
+00D6 0
+0AD7 @20 @21v 16
+004D @fail
+0AD4 @21v "abc %d" @26 @25 END
+0AB3 16 @25
+0ADA @20 "next %d" @27 @28 END
+0AB3 17 @28
+00D6 0
+0AD6 @20
+004D @eof_false
+0AB3 18 1
+0002 @eof_after
+:eof_false
+0AB3 18 0
+:eof_after
+0AD5 @20 0 0
+00D6 0
+0AD6 @20
+004D @seek_false
+0AB3 19 1
+0002 @seek_after
+:seek_false
+0AB3 19 0
+:seek_after
+0A9B @20
+0006 @29 0xFF
+0B1E @29 1
+0AB3 20 @29
+0E6F @thread 5 END
+0001 300
 0AB3 30 4242
+0A93
+:thread
+0AB3 21 @0
 0A93
 :fail
 0AB3 30 -1

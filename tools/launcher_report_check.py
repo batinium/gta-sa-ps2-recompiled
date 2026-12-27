@@ -212,17 +212,21 @@ def main():
 
     # ---- the summary and the issue page ----
     s = results[True].get("summary", "")
-    version = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION")).read().strip()
+    # A player can update the launcher before rebuilding the installed game. The fixture
+    # intentionally carries an old build. A report must identify that build correctly.
+    with open(os.path.join(sc.dir, "home-native", "build_info.json"), encoding="utf-8") as f:
+        version = "Build: " + json.load(f)["source"]["version"]
     check(all(w in s for w in ("GTA SA Recompiled", version, "Android 15", "Fakecorp FC-1 Pro", "Fake GPU 7", "fake-driver v42.0.1", "last error:", "crash-20261124-140000_signal")),
           "the summary has version, OS, device, GPU, driver and the last error")
     check(USER not in s and "/Users" not in s and len(s) < 400, "the summary has no names and is short")
-    check(results[True].get("issue", "").startswith("https://github.com/") and results[True]["issue"].endswith("/issues/new"), "the issue page is on https://github.com/")
+    check(results[True].get("issue") == "https://github.com/batinium/gta-sa-ps2-recompiled/issues/new",
+          "before the rename the standalone game opens its existing issue page")
     home = sc.home("home-url")
     bad = run_report(exe, sc, home, {"only_summary": True}, True, "url")
-    env = sc.env(home, SA_UPDATE_REPO="evil.example/../x")
+    env = sc.env(home, SA_UPDATE_REPO="example/fork")
     r = subprocess.run([exe, "--report-test", os.path.join(sc.dir, "plan-url.json")], capture_output=True, text=True, env=env, timeout=60)
     url = [l.split(": ", 1)[1] for l in r.stdout.splitlines() if l.startswith("issue-url: ")]
-    check(bool(url) and url[0].startswith("https://github.com/") and ".." not in url[0] and "evil" not in url[0], "an odd SA_UPDATE_REPO never makes another host or a ..")
+    check(bool(url) and url[0].startswith("https://github.com/") and url[0] == results[True].get("issue"), "update repo overrides cannot change the report destination")
     del bad
 
     # ---- the panel draws ----

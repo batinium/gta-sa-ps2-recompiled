@@ -272,11 +272,15 @@ namespace sa_https
                 last = curlHop(request, url, post, body, cancel);
             if (last.error != Error::None || last.status < 300 || last.status >= 400 || last.status == 304)
                 break;
-            // a redirect: only to the same host (and port) over https (the loopback test server stays http)
+            // a redirect: only to the same host (and port) over https (the loopback test server stays http); with
+            // redirectToAllowedHosts also to another host the caller named, over https on the default port
             const std::string next = resolveLocation(url, last.location);
             std::string s2, h2, p2, q2;
-            if (next.empty() || !splitUrl(next, request.allowLoopbackHttp, s2, h2, p2, q2) || h2 != firstHost || p2 != firstPort ||
-                (s2 != "https" && !request.allowLoopbackHttp) || hop == std::max(0, request.maxRedirects))
+            const bool parsed = !next.empty() && splitUrl(next, request.allowLoopbackHttp, s2, h2, p2, q2);
+            const bool sameHost = parsed && h2 == firstHost && p2 == firstPort;
+            const bool otherAllowed = parsed && request.redirectToAllowedHosts && s2 == "https" && p2.empty() &&
+                                      std::find(request.allowHosts.begin(), request.allowHosts.end(), h2) != request.allowHosts.end();
+            if (!parsed || !(sameHost || otherAllowed) || (s2 != "https" && !request.allowLoopbackHttp) || hop == std::max(0, request.maxRedirects))
             {
                 last = Response();
                 last.error = Error::RedirectRefused;

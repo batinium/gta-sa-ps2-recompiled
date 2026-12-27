@@ -11,7 +11,7 @@ does with `mods report` (below) instead of guessing.
 | **Models, textures, sounds, animations** (`.dff`, `.txd`, `.ifp`, `.wav`) | One folder under `mods/`, files named like the disc's files they replace (PC or PS2 format). No Lua. | [MODS.md](MODS.md) "Layout", "File types"; [MODS_QUICKSTART.md](MODS_QUICKSTART.md) |
 | **Data tweak** (`handling.cfg`, `weapon.dat`, `carcols.dat`, `timecyc.dat`, `.fxt` ...) | Put the file in the mod folder; it is merged line by line with other mods. A changed line keeps the disc line's column count. | [MODS.md](MODS.md) "Data files", [MODS_COMPAT.md](MODS_COMPAT.md) "PC data files" |
 | **New vehicles, peds, objects** | Give them new names; the host assigns ids. | [MODS_IDS.md](MODS_IDS.md) |
-| **Map** (`.ide` / `.ipl`) | PC ids are rewritten to the game's ids by model name (text files only; binary stream IPLs stay out). | [MODS_MAPS.md](MODS_MAPS.md) |
+| **Map** (`.ide` / `.ipl`) | PC ids are rewritten to the game's ids by model name (text files; binary stream IPLs too when a mod ships whole areas with the IDE lines that name the ids). | [MODS_MAPS.md](MODS_MAPS.md) |
 | **PC CLEO script** (`.cs`, `.cs3`, `.cs4`) | Drop it in the mod folder; it runs through the checked CLEO layer. A command the layer lacks stops the script with the reason. | [CLEO.md](CLEO.md) |
 | **ASI / DLL plug-in** | Never runs. Rewrite its idea as a Lua script (`scripts/main.lua`) on the Lua API. What cannot be done yet: the ranked list below. | [MODS.md](MODS.md) "Scripts", [MODS_PORTING.md](MODS_PORTING.md) |
 | **A new gameplay idea** | Lua. | the API table in [MODS.md](MODS.md) "Scripts" |

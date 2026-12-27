@@ -105,14 +105,8 @@ namespace gtasa::overlaysync
         // From the first bone (the person's own place) to the head's joint. The bones may be one or more frames old; both are equally old.
         bool headFromRoot(uint32_t ped, float off[3])
         {
-            const uint32_t clump = rd32(ped + addr::kEntRwObject), link = inRam(clump, 0x10) ? rd32(clump + addr::kClumpAtomics) : 0;
-            if (!inRam(link, 0x10) || link == clump + addr::kClumpAtomics)
-                return false;
-            const uint32_t skin = link - addr::kAtomicLink + rd32(addr::kHAnimInSkin), h = inRam(skin, 4) ? rd32(skin) : 0;
-            if (!inRam(h, 0x14))
-                return false;
-            const uint32_t n = std::min(rd32(h + 4u), 64u), matrices = rd32(h + 8u), ids = rd32(h + 0x10u);
-            if (!n || !inRam(matrices, 0x40u * n) || !inRam(ids, 0x10u * n))
+            uint32_t matrices = 0, ids = 0, n = 0;
+            if (!sa_guest::pedBones(ped, matrices, ids, n))
                 return false;
             for (uint32_t i = 1; i < n; ++i)
                 if (rd32(ids + 0x10u * i) == addr::kBoneHead)
@@ -352,7 +346,21 @@ namespace gtasa::overlaysync
         return true;
     }
 
-    bool shownHead(uint32_t ped, float p[3]) { return ped && shownPosition(ped + kHead, p); }
+    bool shownHead(uint32_t ped, float p[3])
+    {
+        if (!ped || !inRam(ped, 0x810u))
+            return false;
+        if (shownPosition(ped + kHead, p))
+            return true;
+        // Without a recorded picture, use the same bone anchor as readHead.
+        const Rows r = readRows(ped);
+        float off[3] = {};
+        if (!headFromRoot(ped, off))
+            off[2] = 0.68f;
+        for (int i = 0; i < 3; ++i)
+            p[i] = r.m[3][i] + off[i];
+        return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);
+    }
 
     std::string report(bool reset)
     {

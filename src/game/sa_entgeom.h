@@ -5,6 +5,7 @@
 #pragma once
 
 #include "game/sa_guest.h"
+#include "runtime/ps2_big_angle.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,7 +32,7 @@ namespace sa_entgeom
             return true;
         }
         const auto f = [&](uint32_t a) { return sa_guest::asFloat(sa_guest::rd32Masked(ram, a)); };
-        const float h = f(ent + 0x10), cs = std::cos(h), sn = std::sin(h);
+        const float h = f(ent + 0x10), cs = ps2AngleCos(h), sn = ps2AngleSin(h);
         const float rows[4][3] = {{cs, sn, 0}, {-sn, cs, 0}, {0, 0, 1}, {f(ent + 4), f(ent + 8), f(ent + 0xC)}};
         std::memcpy(m, rows, sizeof(rows));
         return true;

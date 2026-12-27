@@ -51,14 +51,24 @@ namespace ui::prompts
 
     std::string modsKeyName() { return trainerMenuOn() ? "F5 > Mods" : "the launcher"; }
 
-    std::vector<Hint> settingsFooter(int level, bool capturing, bool anyRestart)
+    std::vector<Hint> settingsSearchFooter()
+    {
+        return {act(Act::Confirm, "open"), act(Act::Triangle, "type"), act(Act::Back, "back", "", "Esc"), finger("Tap a setting to go to it")};
+    }
+
+    std::vector<Hint> settingsFooter(int level, bool capturing, bool anyRestart, bool search)
     {
         if (capturing)
             return {text("press the new key"), act(Act::Back, "cancel")};
         if (anyRestart)
             return {text("* applies at the next start", "* applies at the next start")};
         if (level < 0)
-            return {act(Act::Confirm, "open"), act(Act::Back, "close"), finger("Tap a page"), finger("drag to scroll")};
+        {
+            std::vector<Hint> h{act(Act::Confirm, "open"), act(Act::Back, "close"), finger("Tap a page"), finger("drag to scroll")};
+            if (search)
+                h.insert(h.begin() + 1, act(Act::Square, "search", "", "F"));
+            return h;
+        }
         return {act(Act::Change, "change"), act(Act::Confirm, "run"), act(Act::Back, "back"), act(Act::Switch, "page"),
                 finger("Tap < > or the switch to change"), finger("tap twice: run"), finger("drag: scroll")};
     }
@@ -200,14 +210,15 @@ namespace ui::prompts
     std::string reportPageWhere(Device d, const std::string &menuKey)
     {
         if (!trainerMenuOn()) // no Tools tab: the report key (Controls > Tool keys) is the only way
-            return menuKey.empty() ? "the report key (F2 > Controls > Tool keys)" : menuKey;
+            return menuKey.empty() ? "the report key (F2 > Controls > Menu and tool keys)" : menuKey;
         return d == Device::Keyboard ? (menuKey.empty() ? "F5 > Tools" : menuKey) : "the menu's Tools tab";
     }
 
     std::vector<Named> everything()
     {
         std::vector<Named> v;
-        v.push_back({"settings page list", settingsFooter(-1, false, false)});
+        v.push_back({"settings page list", settingsFooter(-1, false, false, true)});
+        v.push_back({"settings search", settingsSearchFooter()});
         v.push_back({"settings page", settingsFooter(0, false, false)});
         v.push_back({"settings key capture", settingsFooter(0, true, false)});
         v.push_back({"settings restart note", settingsFooter(0, false, true)});

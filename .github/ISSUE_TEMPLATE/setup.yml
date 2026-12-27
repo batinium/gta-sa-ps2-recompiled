@@ -14,7 +14,7 @@ body:
     id: device
     attributes:
       label: Device
-      description: Model, chip or graphics card, and system version.
+      description: "Model, chip or graphics card, and system version. Phones: only Snapdragon is tested. MediaTek, Exynos and Tensor phones, and phones without Vulkan 1.3, are not supported."
       placeholder: "Laptop, RTX 4060, Windows 11"
     validations:
       required: true

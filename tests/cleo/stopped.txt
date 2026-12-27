@@ -1,0 +1,29 @@
+; Asks "has it stopped?" on every turn, about CJ and about the vehicle he is in (tools/stopped_check.py). In variables no mission uses:
+; $43700 CJ, $43704 his vehicle (1 yes, 2 no, 0 none), $43708 the turns.
+03A4 'STOPTST'
+:loop
+0001 0
+0008 $43708 1
+00D6 0
+00EF $12 0.0 0.0 30000.0 30000.0 0
+004D @moves
+0004 $43700 1
+0002 @car
+:moves
+0004 $43700 2
+:car
+00D6 0
+00DF $12
+004D @none
+03C0 $12 @0
+00D6 0
+01C1 @0
+004D @rolls
+0004 $43704 1
+0002 @loop
+:rolls
+0004 $43704 2
+0002 @loop
+:none
+0004 $43704 0
+0002 @loop

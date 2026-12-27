@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "repository": "example/example-ps2-recompiled",
+  "distribution": "redistributable",
+  "version": "1.0.0",
+  "min_launcher_api": 1,
+  "min_runtime_api": 1,
+  "assets": [
+    {
+      "platform": "macos",
+      "arch": "arm64",
+      "abi": "example-abi-v1",
+      "kind": "full",
+      "origin": "project-runtime",
+      "url": "https://github.com/example/example-ps2-recompiled/releases/download/v1.0.0/example-runtime.tar",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 1,
+      "components": [
+        {
+          "id": "runtime",
+          "compatibility": "example-abi-v1",
+          "origin": "project-runtime",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    }
+  ]
+}

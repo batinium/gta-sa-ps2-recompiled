@@ -46,7 +46,7 @@ def state(g):
 
 def log(g):
     with open(g.log_path, errors="replace") as f:
-        return f.read()
+        return "".join(line for line in f if not line.startswith("[diag] earlier"))  # what another game on this computer once reported
 
 
 def in_world(g, seconds):
@@ -260,13 +260,12 @@ def two(a, check, picture):
         shutil.rmtree(mods, ignore_errors=True)
 
 
-def main():
-    ap = gamectl.hidden_parser(__doc__, 49310, keep=True)
+def freeroam_arguments(doc, port, more=lambda ap: None):
+    """the arguments of a free roam check, its counter and how it takes a picture"""
+    ap = gamectl.hidden_parser(doc, port, keep=True)
     ap.add_argument("--shots", help="a folder for pictures")
-    ap.add_argument("--minutes", type=float, default=10.0)
-    ap.add_argument("--part", choices=("one", "two", "both"), default="both")
+    more(ap)
     a = ap.parse_args()
-    check = gamectl.Checks()
     if a.shots:
         a.shots = os.path.abspath(a.shots)
         os.makedirs(a.shots, exist_ok=True)
@@ -275,6 +274,15 @@ def main():
         if a.shots:
             g.send("screenshot %s" % os.path.join(a.shots, name + ".png"))
 
+    return a, gamectl.Checks(), picture
+
+
+def main():
+    def own(ap):
+        ap.add_argument("--minutes", type=float, default=10.0)
+        ap.add_argument("--part", choices=("one", "two", "both"), default="both")
+
+    a, check, picture = freeroam_arguments(__doc__, 49310, own)
     if a.part != "two":
         one(a, check, picture)
     if a.part != "one":

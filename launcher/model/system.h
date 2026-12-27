@@ -24,6 +24,11 @@ namespace launcher
         return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
     }
 
+#if defined(__APPLE__) && !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+    bool macCommandLineTools();
+    // Show Apple's installer only after the player asks, and offer a fresh check or cancel.
+    bool recoverMacCommandLineTools();
+#endif
     std::filesystem::path exePath();
     enum class Folder
     {
@@ -33,6 +38,9 @@ namespace launcher
         LocalAppData // Linux: $XDG_DATA_HOME (~/.local/share), where the game keeps its saves too
     };
     std::filesystem::path knownFolder(Folder which);
+    // a text file inside the app package (Android: assets/, iOS: the bundle); "" when it is not there. Phones only: a computer's
+    // launcher has its files next to it
+    std::string packagedText(const std::string &name);
 
     void openFolder(const std::filesystem::path &dir);   // the file manager at the folder
     void revealFile(const std::filesystem::path &file);  // the file manager with the file selected

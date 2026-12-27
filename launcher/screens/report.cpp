@@ -581,9 +581,9 @@ namespace screens
             }
             if (!launcher::share::isSheet() && flow.button(tr("Copy the path") + "##rp", ButtonStyle::Secondary, theme::icon::kLink, s.made && !zip.empty()))
                 toast(launcher::copyText(zip) ? tr("The path is copied.") : tr("Couldn't reach the clipboard."), 0);
-            if (flow.button(tr("Open the issue page") + "##rp", ButtonStyle::Secondary, theme::icon::kOpen, !rp::issueUrl().empty()))
+            if (flow.button(tr("Open the issue page") + "##rp", ButtonStyle::Secondary, theme::icon::kOpen, !rp::issueUrl(app).empty()))
             {
-                const std::string url = rp::issueUrl();
+                const std::string url = rp::issueUrl(app);
                 if (rp::urlAllowed(url))
                     launcher::openUrl(url);
                 else
@@ -595,7 +595,8 @@ namespace screens
         }
         if (!s.separate.empty())
             para(r, y, tr("The recording is a separate file."), theme::kFaint);
-        para(r, y, tr("Describe the problem and drag the zip into the issue. You need a GitHub account."), theme::kFaint);
+        if (!rp::issueUrl(app).empty())
+            para(r, y, tr("Describe the problem and drag the zip into the issue. You need a GitHub account."), theme::kFaint);
         return y;
     }
 

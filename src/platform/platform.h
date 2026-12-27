@@ -104,6 +104,15 @@ namespace platform
 
     bool windowHidden(); // made with WindowDesc::hidden (or hidden by setWindowShown)
     bool windowMinimized(); // [sa] main thread; false for a hidden window
+    // [shared] One window with the launcher that started the game (platform/launcher_link.h). Main thread. While waitsForPicture(), the
+    // host loop says each frame whether its picture is a real one; windowHeld(): the window stays unopened (windowHidden() too) until it
+    // is, and nothing is drawn into it. pictureShown(): after each present. handBack(): the player ended the game, the launcher
+    // takes the place of our window before the rest is closed.
+    bool waitsForPicture();
+    bool windowHeld();
+    void offerPicture(bool real);
+    void pictureShown();
+    void handBack();
     // [stories] the window is a child of the one-process host's frame (stories.exe, platform/stories_child.h)
     bool hosted();
     // [dualworld] Main thread: the window hidden, or shown and raised to the front with the keyboard focus - at x, y
@@ -126,6 +135,10 @@ namespace platform
     uint32_t surfaceGeneration();
     // [android] True between SDL_EVENT_WILL_ENTER_BACKGROUND and SDL_EVENT_DID_ENTER_FOREGROUND: nothing can be shown.
     bool inBackground();
+    // [shared] The app is in the background or its window is minimised, so the game may stand still. Any thread, on every system; a
+    // window that is only behind another one, or has no focus, is not away. injectAway: the same through SDL's app events (tests).
+    bool windowAway();
+    void injectAway(bool away);
     // [android] Asks the system to run the display at `fps` for this window (ANativeWindow_setFrameRate, Android 11+: the
     // frame generation's output rate, rhi::VulkanWindow::setFrameRate). It may keep another rate. A no-op elsewhere.
     void setWindowFrameRate(float fps);
@@ -162,9 +175,11 @@ namespace platform
     void quitWatchdog(const char *why);
     // [sa] called (once, on the guard's thread) before the guard ends the process: the run log's "ended normally" marker.
     void setQuitHook(void (*hook)());
-    // [sa] called by exitNow after the output is flushed (Windows: the run log's pipes run empty, sa_diag.cpp)
+    // [sa] called by endWithoutHandover after the output is flushed (Windows: the run log's pipes run empty, sa_diag.cpp)
     void setExitHook(void (*hook)());
     // The process ends now, without the loader's DLL detach (ExitProcess can hang in a driver's): output flushed first.
+    [[noreturn]] void endWithoutHandover(int code);
+    // endWithoutHandover() for a game's own ways out. 0, the normal end, does afterShutdown() first, so no game can forget it.
     [[noreturn]] void exitNow(int code);
     void beginFrame();
     void endUiFrame();
@@ -184,6 +199,7 @@ namespace platform
     // A phone or tablet (Android, iOS): the game's first start picks a performance profile for it (game/sa_profile.h)
     bool handheld();
     uint64_t systemRamMb(); // the device's memory in MB (0 when unknown)
+    int batteryPercent();   // [shared] 0..100, -1 when there is none or it is not known; the system is asked every ten seconds at most (main thread)
     void delayPrecise(uint64_t ns); // sleep with sub-millisecond precision (any thread)
     // The process's CPU priority (any thread): 1 above normal, 0 normal, -1 below normal. Windows only; elsewhere nothing.
     void setProcessPriority(int level);
@@ -295,6 +311,13 @@ namespace platform
     // while the window is in the background.
     void setMouseCaptured(bool on);
     bool mouseCaptured();
+    // [shared] KBMPHONE: a keyboard and mouse on a phone or tablet (controls.kbm_phone; docs/ANDROID.md "Keyboard and mouse").
+    // 0 Auto: a key or the mouse used makes them the way of playing (the on-screen controls hide themselves, the mouse
+    // pointer is held for the camera) until a finger touches the screen. 1 On: while one is connected. 2 Off: the on-screen controls
+    // stay and the pointer is never held. Any thread. keyboardMouseActive: as it is now (Off: false); always
+    // false on a computer without a touch screen, where none of this applies.
+    void setKeyboardMouseMode(int mode);
+    bool keyboardMouseActive();
     // Raw mouse input while captured: counts straight from the mouse, no pointer speed or acceleration of the system
     // (SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE 0). Off: the system's pointer speed and acceleration curve apply. Any thread.
     void setRawMouseInput(bool on);
@@ -311,8 +334,17 @@ namespace platform
     float takeRealMouseActivity();
     void noteRealMouseActivity(float counts); // tests: as if the mouse had moved that much
 
-    // A key's name for menus ("A", "F2", "Left Shift", "Mouse 4", "Wheel up"); "?" for codes without one.
-    const char *keyName(int key);
+    // A key's name for menus ("A", "F2", "Left Shift", "Mouse 4", "Wheel up"); "?" for codes without one. [shared] KEYLAYOUT:
+    // letters, digits and punctuation read as the player's keyboard layout types them (French AZERTY's key at US "Q" is "A");
+    // updated when the layout changes. asciiOnly: for the game's own font (a key typing another character keeps its fixed name).
+    // Any thread; the text stays valid until the same thread has asked for 8 more names.
+    const char *keyName(int key, bool asciiOnly = false);
+    // The fixed name (a US keyboard's): for what is saved or handed to mods (key files, Lua key names, mod settings), so a name
+    // means the same key on every keyboard. Same lifetime as keyName's.
+    const char *keyId(int key);
+    // The key that types `ch` (lower case, without Shift) in the current layout; 0 when none does. For keys chosen by their
+    // letter's meaning (Y for yes, N for no).
+    int keyTyping(char32_t ch);
 
     // Audio output: interleaved 16-bit stereo at `rate`, pulled by `fill` on the audio thread.
     using AudioFill = void (*)(int16_t *stereo, uint32_t frames);
@@ -343,6 +375,12 @@ namespace platform
     void exitGame(const char *why);
     bool exitGameRequested();
     void afterShutdown();
+    // relaunchSelf() of a game whose launcher waits for it: false without one, else afterShutdown() starts `argv` in this same
+    // process, so the launcher keeps waiting and does not come back beside the new game. SA_RESTART_IN_PLACE=0: never (relaunchSelf's
+    // waiting shell, as without a launcher)
+    bool restartInPlace(std::vector<std::string> argv);
+    bool restarting();    // restartInPlace() took it: this process starts the game again
+    bool launcherAlive(); // the launcher that started the game still runs
     // [sa] Android only (UNTESTED): asks the activity to open the system folder chooser for the mods inbox (Storage Access
     // Framework, android/.../ModsFolder.java copies new items into the game's inbox). false on every other platform.
     bool requestExternalModsFolder();

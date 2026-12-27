@@ -1,6 +1,7 @@
 #include "mod_packs.h"
 
 #include "json.h"
+#include "mods_native.h"
 #ifdef SA_LAUNCHER_CATALOGUE_HEADER
 #include SA_LAUNCHER_CATALOGUE_HEADER // this game's entries (tools/mod_packs.py header --game G; launcher/CMakeLists.txt SA_CATALOGUE_HEADER)
 #else
@@ -11,6 +12,7 @@ namespace launcher::modpacks
 }
 #endif
 
+#include "../core/game.h"
 #include "../core/text.h"
 #include "../../src/core/mods/mod_external.h"
 #include "../../src/core/mods/mod_install.h"
@@ -50,6 +52,14 @@ namespace launcher::modpacks
             return true;
         }
 
+        std::vector<std::string> titlesOf(const Json &j)
+        {
+            std::vector<std::string> out;
+            for (size_t i = 0; i < j["titles"].size(); ++i)
+                out.push_back(j["titles"][i].str());
+            return out;
+        }
+
         bool statusOk(const std::string &s) { return s == "works" || s == "partly" || s == "not_yet" || s == "untested"; }
 
         // false: the reason in `why`
@@ -71,8 +81,12 @@ namespace launcher::modpacks
                     return why = "a known issue", false;
             for (size_t i = 0; i < j["steps"].size(); ++i)
             {
-                const std::string what = j["steps"][i]["do"].str(), file = j["steps"][i]["file"].str();
-                if (what == "leave_out" && !file.empty() && file != "." && file != ".." && file.find_first_of("/\\:*?\"<>|") == std::string::npos)
+                const std::string what = j["steps"][i]["do"].str(), file = j["steps"][i]["file"].str(), part = j["steps"][i]["part"].str();
+                if (what == "whole_archive" && file.empty() && !j["steps"][i].has("part"))
+                    r.wholeArchive = true;
+                else if (what == "whole_archive" && file.empty() && textOk(part, 80)) // of this part alone
+                    r.archiveOf.push_back(part);
+                else if (what == "leave_out" && !file.empty() && file != "." && file != ".." && file.find_first_of("/\\:*?\"<>|") == std::string::npos)
                     r.leaveOut.push_back(file);
                 else
                     return why = "a step", false;
@@ -80,6 +94,7 @@ namespace launcher::modpacks
             r.credits = j["credits"].str();
             r.performanceNote = j["performance_note"].str();
             r.pageNote = j["page_note"].str();
+            r.category = j["category"].str(); // never a reason to refuse: a newer list may have one this launcher does not know
             r.tag = j["tag"].str(); // a short name in a chip on the card
             if (!r.tag.empty() && !textOk(r.tag, 16))
                 return why = "tag", false;
@@ -87,6 +102,9 @@ namespace launcher::modpacks
                 r.authors.push_back(j["authors"][i].str());
             if (r.authors.empty())
                 return why = "authors", false;
+            r.titles = titlesOf(j);
+            if (j.has("titles") && (r.titles.empty() || !std::all_of(r.titles.begin(), r.titles.end(), [](const std::string &t) { return textOk(t, 16); })))
+                return why = "titles", false;
             r.page = j["page"].str();
             r.authorPage = j["page_is"].str() != "mod";
             for (size_t i = 0; i < j["replaces"].size(); ++i)
@@ -123,11 +141,13 @@ namespace launcher::modpacks
                 part.leaveOff = p["leave_off"].boolean();
                 part.priority = p.has("priority") ? static_cast<int>(p["priority"].num()) : -1;
                 part.note = p["note"].str();
+                part.onlyWith = p["only_with"].str();
                 part.choice = p["choice"].boolean();
                 part.unpackedMb = optionalMb(p["unpacked_mb"]);
                 part.memoryMb = optionalMb(p["memory_mb"]);
                 if (!statusOk(part.status) || (!part.note.empty() && !textOk(part.note, 200)) || part.match.find('/') != std::string::npos ||
-                    (part.choice && (part.match.empty() || part.unpackedMb < 0)))
+                    (part.choice && (part.match.empty() || part.unpackedMb < 0)) ||
+                    (p.has("only_with") && (!textOk(part.onlyWith, 80) || part.match.empty() || !part.leaveOff || part.main || (part.status != "works" && part.status != "untested"))))
                     return why = "a part", false;
                 r.parts.push_back(part);
             }
@@ -164,7 +184,7 @@ namespace launcher::modpacks
                 if (!needs.empty() && newerThanMe(needs))
                 {
                     if (textOk(name, 120))
-                        l.waiting.push_back({docs[i]["id"].str(), name, needs, docs[i]["kind"].str() == "mod"});
+                        l.waiting.push_back({docs[i]["id"].str(), name, needs, docs[i]["kind"].str() == "mod", titlesOf(docs[i])});
                     continue;
                 }
                 if (readRecipe(docs[i], r, why))
@@ -210,16 +230,28 @@ namespace launcher::modpacks
             return false;
         };
         bool ok = false;
-        const Json doc = Json::parse(text, &ok);
-        if (!ok || doc["format"].num() != 1 || doc["serial"].num() < 1)
+        const Json root = Json::parse(text, &ok);
+        const bool shared = root.has("projects");
+        const Json &doc = shared ? root["projects"][core::kGame.id] : root;
+        // A shared list always names the project twice. Never apply a legacy unnamed list from another slot.
+        if (shared && (root["schema"].num() != 1 || doc["game"].str() != core::kGame.id))
+            return no("missing or mismatched project catalogue");
+        const double serialValue = doc["serial"].num();
+        if (!ok || doc["format"].num() != 1 || !(serialValue >= 1 && serialValue <= 2147483647) ||
+            serialValue != static_cast<long>(serialValue))
             return no("not a catalogue this version can read");
-        const long number = static_cast<long>(doc["serial"].num());
+        const bool named = doc.has("game");
+        if (named ? doc["game"].str() != core::kGame.id : core::kGame.catalogueNamed)
+            return no("the list of another game");
+        const long number = static_cast<long>(serialValue);
         if (number <= loadedRecipes().serial)
             return no("");
         Loaded online;
         online.serial = number;
         readList(doc["recipes"], online);
-        if (online.recipes.empty() && online.waiting.empty())
+        // a list that names this game and has "recipes": [] is meant so (GTA Stories' first one); anything else without an entry is damaged
+        const bool empty = named && doc["recipes"].type() == Json::Type::Array && doc["recipes"].size() == 0;
+        if (!empty && online.recipes.empty() && online.waiting.empty())
             return no("no entry this version can read");
         // an entry written for a newer launcher: the one this build knows stays
         for (const Recipe &mine : bundled().recipes)
@@ -242,6 +274,11 @@ namespace launcher::modpacks
             if (r.id == id)
                 return &r;
         return nullptr;
+    }
+
+    bool forTitle(const std::vector<std::string> &titles, const std::string &open)
+    {
+        return titles.empty() || std::find(titles.begin(), titles.end(), open) != titles.end();
     }
 
     std::string recipeBadge(const Recipe &r)
@@ -607,6 +644,10 @@ namespace launcher::modpacks
         }
         for (const std::string &file : r.leaveOut)
             a.insert(a.end(), {"--leave-out", file});
+        if (r.wholeArchive)
+            a.push_back("--whole-archive");
+        for (const std::string &part : r.archiveOf)
+            a.insert(a.end(), {"--archive-of", part});
         return a;
     }
 
@@ -637,5 +678,35 @@ namespace launcher::modpacks
     std::string recipeMbText(long mb)
     {
         return mb < 0 ? std::string() : core::sizeText(static_cast<double>(mb) * 1048576.0);
+    }
+
+    namespace
+    {
+        // The inbox installs a file that surely is a catalogue mod with that entry's steps (leave_off parts stay off), the same as
+        // launcher/model/tasks_core.cpp withCatalogue does for a file installed any other way.
+        bool packForInboxItem(const fs::path &item, core::modinstall::PackOptions &pack)
+        {
+            std::vector<std::string> names;
+            int64_t size = 0;
+            if (!packFileNames(item, names, size))
+                return false;
+            const std::string fileName = sa_util::u8(item.filename());
+            for (const Recipe &r : recipes())
+                if (r.mod && match(r, names, size, fileName) == Match::Sure)
+                {
+                    pack.id = r.id, pack.name = r.name, pack.version = r.version, pack.replace = r.replaces, pack.leaveOut = r.leaveOut;
+                    pack.wholeArchive = r.wholeArchive, pack.archiveOf = r.archiveOf;
+                    for (const Part &p : r.parts)
+                    {
+                        if (!p.match.empty() && p.leaveOff)
+                            pack.leaveOff.push_back(p.match);
+                        if (!p.match.empty() && p.priority >= 0)
+                            pack.priority.emplace_back(p.match, p.priority);
+                    }
+                    return true;
+                }
+            return false;
+        }
+        [[maybe_unused]] const bool g_registered = (launcher::modsnative::setPackResolver(packForInboxItem), true); // wherever the recipes are linked in
     }
 }

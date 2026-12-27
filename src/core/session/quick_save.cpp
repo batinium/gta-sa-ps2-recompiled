@@ -5,7 +5,9 @@
 #include "platform/platform.h"
 #include "runtime/ps2_control.h"
 #include "settings/settings.h"
+#include "ui/ask_card.h"
 #include "ui/gametext.h"
+#include "ui/prompts.h"
 #include "ui/settings_menu.h"
 #include "util/settings_rows.h"
 
@@ -30,6 +32,23 @@ namespace core::quicksave
         saving.toggle("save.mission", TR_NOOP("Autosave after a mission"), TR_NOOP("Also saves after each mission you finish."), 1, "SA_AUTOSAVE_MISSION");
     }
 
+    void registerBeforeMission(const char *help)
+    {
+        const settings::Rows saving{"Game", "Saving"};
+        saving.toggle("save.before", TR_NOOP("Save before a mission"), help, 1, "SA_AUTOSAVE_BEFORE");
+    }
+    bool beforeMission() { return settings::value("save.before") != 0 && !(ps2control::hiddenMode() && !settings::overridden("save.before")); }
+
+    void offerRetry(bool test, std::function<void()> load)
+    {
+        ui::askcard::Ask ask;
+        ask.title = test ? TR_NOOP("Test failed") : TR_NOOP("Mission failed"), ask.text = TR_NOOP("Go back to before it and try again?");
+        ask.yes = TR_NOOP("Try again"), ask.no = TR_NOOP("No");
+        ask.key = settings::value(kLoadKey);
+        ask.onYes = std::move(load);
+        ui::askcard::showCard(std::move(ask));
+    }
+
     void registerQuickKeys()
     {
         const settings::Rows keys{"Keyboard & mouse", "Menus"};
@@ -50,7 +69,7 @@ namespace core::quicksave
     std::string quickKeyText()
     {
         const int k = settings::value(kSaveKey);
-        return k > 0 && !core::toolkeys::keylessScreen() ? platform::keyName(k) : "";
+        return k > 0 && !core::toolkeys::keylessScreen() && ui::prompts::device() != ui::prompts::Device::Touch ? platform::keyName(k) : "";
     }
 
     void AutosaveClock::tick(double now, bool playing)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""env.txt and the defaults.version 4 migration, desktop headless (tests/env_override/env_override_check.cpp): builds the check with
+"""env.txt and what an older build's sa.ini loads as, desktop headless (tests/env_override/env_override_check.cpp): builds the check with
 this computer's C++ compiler (platform/env_file.cpp + settings/settings.cpp only: no SDL, no game) and runs it once per case in a
 scratch folder. If build/sa.ini and build/play_release/sa.ini exist in the checkout (or the main checkout above a worktree), copies
 of them are also run through the migration; the originals are never touched and never leave the scratch folder.
@@ -45,7 +45,7 @@ def _atoi(text):
 
 def expected_load(path):
     """What the two rows of env_override_check.cpp must load as from the sa.ini at `path` (settings::load's rules, written out
-    for these rows only): (game.ram_mb, graphics.model_memory, dropped keys) as the check's argv strings."""
+    for these rows only): (display.frame_cap, graphics.model_memory, dropped keys) as the check's argv strings."""
     found = {}
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -56,22 +56,20 @@ def expected_load(path):
             found[k.strip()] = v.strip()
     has_mark = "defaults.version" in found
     version = _atoi(found["defaults.version"]) if has_mark else 0
-    dropped = ""
-    ram = 256  # default
-    if "game.ram_mb" in found:
-        r = _atoi(found["game.ram_mb"])
-        if version < 4 and r == 128:  # staleDefault 128, staleIn 4
-            dropped = "game.ram_mb"
-        elif r in (32, 64, 128, 256, 512):
-            ram = r
+    dropped = [k for k in ("game.limits", "game.ram_mb") if k in found]  # retired: whatever they say (std::set order)
     only_disc = all(k in ("defaults.version", "iso") for k in found)
-    legacy_from = -1 if (not has_mark and only_disc) or version >= 4 else version
-    if 0 <= legacy_from < 3 and "game.ram_mb" not in found and not dropped:  # legacyDefault 64, changedIn 3
-        ram = 64
-    mm = 24  # default; an explicit 0..160 is the player's choice
-    if "graphics.model_memory" in found and 0 <= _atoi(found["graphics.model_memory"]) <= 160:
-        mm = _atoi(found["graphics.model_memory"])
-    return str(ram), str(mm), dropped
+    mm = 80  # default; an explicit 0..80 is the player's choice, but the old default 24 before version 6 is not
+    if "graphics.model_memory" in found:
+        v = min(_atoi(found["graphics.model_memory"]), 80)
+        if version < 6 and v == 24:
+            dropped.append("graphics.model_memory")
+        elif v >= 0:
+            mm = v
+    legacy_from = -1 if (not has_mark and only_disc) or version >= 3 else version
+    cap = 30 if 0 <= legacy_from < 3 else 0  # legacyDefault 30, changedIn 3
+    if "display.frame_cap" in found and 0 <= _atoi(found["display.frame_cap"]) <= 240:
+        cap = _atoi(found["display.frame_cap"])
+    return str(cap), str(mm), ",".join(dropped)
 
 
 def main():
@@ -104,19 +102,22 @@ def main():
     d = os.path.join(work, "env")
     os.makedirs(d)
     run("env.txt: applied, real env wins, bad lines ignored, write", "env", d)
-    # migration: [file, ram, model memory, dropped keys]
-    run("stale 128 (no mark, like an old install) dropped", "load", ini("a.ini", "game.ram_mb=128\ngraphics.model_memory=80\n"), "256", "80", "game.ram_mb")
-    run("stale 128 in a version 3 file dropped", "load", ini("b.ini", "defaults.version=3\ngame.ram_mb=128\n"), "256", "24", "game.ram_mb")
-    run("real 512 kept", "load", ini("c.ini", "defaults.version=3\ngame.ram_mb=512\n"), "512", "24", "")
-    run("real 64 kept (version 3)", "load", ini("c2.ini", "defaults.version=3\ngame.ram_mb=64\n"), "64", "24", "")
-    run("128 in a version 4 file kept", "load", ini("d.ini", "defaults.version=4\ngame.ram_mb=128\n"), "128", "24", "")
-    run("model_memory=80 is a choice, kept", "load", ini("e.ini", "defaults.version=3\ngraphics.model_memory=80\n"), "256", "80", "")
-    run("empty file: nothing dropped", "load", ini("f.ini", ""), "256", "24", "")
-    run("commit: sa.ini.bak, line gone, mark 4", "commit", ini("g.ini", "game.ram_mb=128\ngraphics.model_memory=80\nother=1\n"))
-    run("128 chosen after the bump sticks", "choose", ini("h.ini", "game.ram_mb=128\ngraphics.model_memory=80\n"))
-    # and in a second process: the file the menu wrote is version 4, 128 stays
-    h = os.path.join(work, "h.ini")
-    run("... also at the next start", "load", h, "128", "80", "")
+    # migration: [file, frame cap, model memory, dropped keys]
+    both = "game.limits,game.ram_mb"
+    for mb in (32, 64, 128, 256):
+        run("game memory %d, no mark: dropped, still an old file" % mb, "load", ini("r%d.ini" % mb, "game.ram_mb=%d\n" % mb), "30", "80", "game.ram_mb")
+    run("version 2 file, 64 MB, PS2 pools", "load", ini("b.ini", "defaults.version=2\ngame.ram_mb=64\ngame.limits=0\n"), "30", "80", both)
+    run("version 5 file, 128 MB, raised pools", "load", ini("c.ini", "defaults.version=5\ngame.ram_mb=128\ngame.limits=1\n"), "0", "80", both)
+    run("this version's file: dropped too", "load", ini("d.ini", "defaults.version=6\ngame.ram_mb=32\n"), "0", "80", "game.ram_mb")
+    run("the old +24 dropped", "load", ini("e.ini", "defaults.version=5\ngraphics.model_memory=24\n"), "0", "80", "graphics.model_memory")
+    run("+8 is a choice, kept", "load", ini("e2.ini", "defaults.version=5\ngraphics.model_memory=8\n"), "0", "8", "")
+    run("+24 chosen in version 6, kept", "load", ini("e3.ini", "defaults.version=6\ngraphics.model_memory=24\n"), "0", "24", "")
+    run("empty file: nothing dropped", "load", ini("f.ini", ""), "0", "80", "")
+    old = "game.ram_mb=128\ngame.limits=1\ngraphics.model_memory=24\nother=1\n"
+    run("commit: sa.ini.bak, lines gone, mark", "commit", ini("g.ini", old))
+    run("+24 chosen after the bump sticks", "choose", ini("h.ini", old))
+    # and in a second process: the file the menu wrote has the mark, +24 stays
+    run("... also at the next start", "load", os.path.join(work, "h.ini"), "30", "24", "")
     # a new binding in an old file: its default key, unless another binding that clashes already has it
     run("new binding: default key", "yield", ini("k1.ini", "defaults.version=4\n"), "50")
     run("new binding: yields to a key already bound", "yield", ini("k2.ini", "controls.k_horn=50\n"), "0")
@@ -131,8 +132,8 @@ def main():
         src = find_fixture(*parts)
         if src:
             copy = shutil.copy(src, os.path.join(work, os.path.basename(os.path.dirname(src)) + "_fixture.ini"))
-            ram, mm, dropped = expected_load(copy)
-            run("%s (ram %s, model memory %s, dropped '%s')" % (label, ram, mm, dropped), "load", copy, ram, mm, dropped)
+            cap, mm, dropped = expected_load(copy)
+            run("%s (cap %s, model memory %s, dropped '%s')" % (label, cap, mm, dropped), "load", copy, cap, mm, dropped)
         else:
             print("skip", label, "(not on this machine)")
     shutil.rmtree(work, ignore_errors=True)

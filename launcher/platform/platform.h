@@ -7,6 +7,7 @@
 #pragma once
 
 #include "core/math.h"
+#include "util/launcher_link.h" // Place
 
 #include <cstdint>
 #include <filesystem>
@@ -52,7 +53,7 @@ namespace platform
     };
 
     // One finger. `id` tells the fingers of a gesture apart (0 for the first). A backend with real touch (a phone) feeds
-    // them through touchFeed(); the desktop backends never do, the touch layer (touch.cpp) makes them from the mouse
+    // them through touchFeed(), as does a primary Win32 touch. The touch layer also makes them from the mouse
     // when asked (touchSimulate). Positions are client pixels.
     struct Touch
     {
@@ -75,6 +76,9 @@ namespace platform
         bool down[3] = {}, pressed[3] = {}, released[3] = {};
         int clicks = 0;                    // on a left press: 1, or 2 for a double click
         float wheel = 0;                   // notches, positive away from the user
+        bool padActivate = false; // retained until pending file dialogs have been dispatched
+        bool padStep = false;     // shoulder traversal, separate from typing Tab
+        int padDirection = 0; // directional navigation, separate from keyboard and file-list arrows
         bool keyDown[256] = {}, keyPressed[256] = {}; // pressed: this frame, auto-repeat included
         std::u32string text;               // typed characters
         bool ctrl = false, shift = false, alt = false;
@@ -116,6 +120,8 @@ namespace platform
         float refreshHz = 60;
         bool minimized = false, maximized = false, focused = true;
         bool quitRequested = false;  // the close button, Alt+F4: the UI decides
+        bool steppedOut = false;     // the game has our window's place (stepOut): nothing is drawn
+        bool sessionEnding = false;  // the computer shuts down or the player logs off
         bool needsRedraw = true;     // input or an OS event since the last frame
         bool reducedMotion = false;  // Windows' "Show animations in Windows" is off
         bool darkMode = true;        // Windows' app mode is dark
@@ -139,6 +145,8 @@ namespace platform
     void touchFeed(int id, Touch::Phase phase, float x, float y);
     // The mouse is a finger (left button = touch, no hover): how a test drives the touch UI without a phone.
     void touchSimulate(bool on);
+    // Focus loss or a modal picker can swallow finger-up. Discard pending taps and the captured contact.
+    void resetTouchPointer();
     // Once per frame, after the events were pumped and before the UI reads input: turns fingers (or the simulated
     // mouse) into the pointer and the frame's events, and refreshes portrait / sizeClass. Keeps frames coming while
     // a tap is still on its way.
@@ -210,6 +218,14 @@ namespace platform
     void minimize();
     void toggleMaximize();
     void restoreAndRaise();  // back from the game
+    // One window with the game (screens/game_window.cpp, docs/LAUNCHER.md "The game's way back"). Places are the window's visible frame.
+    bool canTradePlaces();                          // false where no program may place or raise its window (Wayland, Steam's Game Mode)
+    launcher_link::Place framePlace();              // while maximized: the frame it goes back to
+    // at `place`, kept on its monitor's free area; a place in full screen or maximized: on that monitor, at our own size
+    void moveFrame(const launcher_link::Place &place);
+    void stepOut(long game); // hidden, out of the taskbar and the Dock; the game's process gets the focus
+    void stepIn();           // shown again, in front, with the focus
+    void letGameForward();   // Windows: only the program in front may let another one take the focus
     void setDarkFrame(bool dark); // the window's frame, border and menus to match the palette
     // The window's / Dock's / taskbar's icon, replaced while running: width x height pixels, 0xAARRGGBB (straight alpha).
     // The icon the app was built with stays what the file shows; this is the running window's. A backend that cannot
@@ -232,8 +248,8 @@ namespace platform
                         const std::vector<FileType> &types, const char *defaultExtension);
     bool openFolderDialog(std::filesystem::path &out, const char *title, const std::filesystem::path &start);
 
-    // Linux: the launcher's own dialog (screens/file_picker.h), used where the session has none that works: Steam's Game Mode, or no
-    // desktop portal, zenity and kdialog. SA_LAUNCHER_PICKER=own / system decides by hand. It blocks like the others.
+    // The in-window dialog for gamepad actions on native desktop backends. Linux also
+    // uses it in Game Mode or without a desktop picker (SA_LAUNCHER_PICKER=own / system).
     struct PickRequest
     {
         enum class Kind
@@ -247,7 +263,32 @@ namespace platform
         std::vector<FileType> types;
         std::filesystem::path start; // a folder; Save: the suggested file
     };
-    void setOwnPicker(bool (*pick)(const PickRequest &request, std::filesystem::path &out));
+    using PickCallback = bool (*)(const PickRequest &, std::filesystem::path &);
+    inline PickCallback ownPickerCallback = nullptr;
+    inline void setOwnPicker(PickCallback pick) { ownPickerCallback = pick; }
+#if defined(_WIN32) && !defined(SA_LAUNCHER_SDL3)
+    unsigned pickerDriveMask();
+#endif
+}
+
+namespace platform
+{
+    // moveFrame's arithmetic, one copy for every backend: `own` is our frame now, minW x minH the smallest it may be, x0, y0 .. x1, y1
+    // the free area of the monitor `place` is on
+    inline launcher_link::Place placeOnMonitor(const launcher_link::Place &place, const launcher_link::Place &own, int minW, int minH, int x0, int y0,
+                                               int x1, int y1)
+    {
+        const bool middle = place.fullscreen || place.maximized; // no frame to take over: our own size, in the monitor's middle
+        const int cx = own.x + own.w / 2, cy = own.y + own.h / 2;
+        if (middle && cx >= x0 && cx < x1 && cy >= y0 && cy < y1)
+            return own; // on that monitor already
+        launcher_link::Place p;
+        p.w = std::min(middle ? own.w : std::max(place.w, minW), x1 - x0);
+        p.h = std::min(middle ? own.h : std::max(place.h, minH), y1 - y0);
+        p.x = std::clamp(middle ? x0 + (x1 - x0 - p.w) / 2 : place.x, x0, x1 - p.w);
+        p.y = std::clamp(middle ? y0 + (y1 - y0 - p.h) / 2 : place.y, y0, y1 - p.h);
+        return p;
+    }
 }
 
 // The program (main.cpp), called by the platform's entry point (wWinMain / main) with the arguments in UTF-8.

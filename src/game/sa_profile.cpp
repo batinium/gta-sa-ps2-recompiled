@@ -55,10 +55,31 @@ namespace gtasa::profile
                 std::string("profile.") + (level == kBattery ? "battery" : level == kBalanced ? "balanced" : "high"), name(level),
                 help, settings::Type::Action);
             s.button = "Apply";
+            s.hidden = true; // no row of its own: the Performance choice below is the menu's; these keep their control names
             s.onChange = [level](int) { apply(level, "chosen in the menu"); };
+            settings::add(s);
+        }
+
+        // Graphics > Quality and speed > Performance: the three profiles as one choice (the value is worked out from the settings
+        // each time, like Look; choosing one applies it). "Custom": none of the three fits, choosing it changes nothing.
+        void levelChoice()
+        {
+            settings::Spec s = settings::Rows{"Display", "Performance profile"}.spec(
+                "profile.level", "Performance",
+                "Sets the frame rate, render scale, filtering, distances and traffic together. Battery: 30 fps and PS2 detail, cool and long on "
+                "battery. Balanced: 30 fps at twice the resolution, a little more traffic. High: 60 fps and more detail, for fast devices. "
+                "Custom: you changed something since.",
+                settings::Type::Choice, kCustom);
+            s.choices = {{name(kBattery), kBattery}, {name(kBalanced), kBalanced}, {name(kHigh), kHigh}, {"Custom", kCustom}};
+            s.transient = true; // the settings below hold it
+            s.derived = [] { return static_cast<int>(current()); };
+            s.onChange = [](int v) {
+                if (v != kCustom)
+                    apply(static_cast<Level>(v), "chosen in the menu");
+            };
             s.helpExtra = [] {
                 const Pick p = devicePick();
-                return ui::gametext::tagged("Now: {0}. For this device ({1}): {2}.", {name(current()), p.reason, name(p.level)});
+                return ui::gametext::tagged("For this device ({0}): {1}.", {p.reason, name(p.level)});
             };
             settings::add(s);
         }
@@ -82,12 +103,13 @@ namespace gtasa::profile
                                      "Scaling and similar): a fixed frame rate on v-sync, the game's own frame interpolation and "
                                      "upscaler off, the original resolution, the screen kept on. The game's window can be "
                                      "captured (it is not marked secure). No such app comes with the game and none is tested "
-                                     "by us. The Performance profile buttons undo it.",
+                                     "by us. The Performance choice in Graphics undoes it.",
                                      settings::Type::Action);
         s.button = "Apply";
         s.onChange = [](int) {
             for (const Value &v : extFramegenValues(settings::value("extfg.cap"), settings::value("extfg.hide_touch") != 0))
-                settings::set(v.key, v.value);
+                if (std::string(v.key) != "touch.mode" || v.value != 0 || settings::value(v.key) == 2) // Auto only takes our own Off back, not "Always on"
+                    settings::set(v.key, v.value);
             std::fprintf(stderr, "[profile] external frame generation applied\n");
             gtasa::trainer::notify("External frame generation: settings applied");
         };
@@ -107,6 +129,7 @@ namespace gtasa::profile
 #if defined(__ANDROID__)
         addExternalFrameGen();
 #endif
+        levelChoice();
         addButton(kBattery, "30 fps and PS2 detail. Cool and long on battery.");
         addButton(kBalanced, "30 fps at twice the resolution, light texture filtering, a little more traffic.");
         addButton(kHigh, "60 fps and more detail, for fast phones and tablets.");

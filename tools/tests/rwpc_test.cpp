@@ -72,6 +72,55 @@ static void selfTest()
         CHECK(ts[0].format == "0600/32", "depth-24 X8R8G8B8 read as %s", ts[0].format.c_str());
         CHECK(ts[0].rgba[0] == 0xFF0A141Eu && ts[0].rgba[3] == 0xFF0A1421u, "depth-24 texels %08x %08x", ts[0].rgba[0], ts[0].rgba[3]);
     }
+
+    // [sa] moving textures: a stepped v offset (two keys a moment apart) and a linear scroll, the parameter form (0x1C1)
+    UvAnim a;
+    a.type = 0x1C1;
+    a.duration = 3.0f;
+    a.keys = {{0.0f, {0, 1, 1, 0, 0, 0}}, {1.0f, {0, 1, 1, 0, 0, 0}}, {1.001f, {0, 1, 1, 0, 0, -0.25f}}, {3.0f, {0, 1, 1, 0, 0, -0.25f}}};
+    float um[6];
+    CHECK(uvAnimMatrix(a, 0.5, um) && std::fabs(um[5]) < 1e-6f && std::fabs(um[0] - 1) < 1e-6f && std::fabs(um[3] - 1) < 1e-6f, "uv step before: %f", um[5]);
+    CHECK(uvAnimMatrix(a, 2.0, um) && std::fabs(um[5] + 0.25f) < 1e-6f, "uv step after: %f", um[5]);
+    CHECK(uvAnimMatrix(a, 3.5, um) && std::fabs(um[5]) < 1e-6f, "uv wraps by the duration: %f", um[5]);
+    a.keys = {{0.0f, {0, 1, 1, 0, 0, 0}}, {1.0f, {0, 1, 1, 0, 0, 1}}};
+    a.duration = 1.0f;
+    CHECK(uvAnimMatrix(a, 0.25, um) && std::fabs(um[5] - 0.25f) < 1e-5f, "uv scroll: %f", um[5]);
+    a.type = 0x1C0; // the matrix form
+    a.keys = {{0.0f, {2, 0, 0, 3, 0.5f, 0.75f}}};
+    CHECK(uvAnimMatrix(a, 0.3, um) && um[0] == 2 && um[3] == 3 && um[4] == 0.5f && um[5] == 0.75f, "uv matrix form");
+    a.keys.clear();
+    CHECK(!uvAnimMatrix(a, 0.3, um) && um[0] == 1 && um[5] == 0, "uv no keys: identity");
+
+    // [sa] PCLOOK: a material with MatFX BUMPENVMAP (bump slot with one bump texture, then the env slot), the reflection and the
+    // specular plugins: the env coefficient behind the bump slot, the reflection values, the specular level
+    std::vector<uint8_t> mt;
+    auto w32 = [&](uint32_t v) { for (int k = 0; k < 4; ++k) mt.push_back(uint8_t(v >> (8 * k))); };
+    auto wf = [&](float f) { uint32_t v; std::memcpy(&v, &f, 4); w32(v); };
+    auto hdr = [&](uint32_t type, uint32_t size) { w32(type); w32(size); w32(0x1803FFFFu); };
+    const uint32_t texChunk = 12 + 12 + 4;                          // texture (6): one string chunk of 4 bytes
+    const uint32_t fx = 4 + (4 + 4 + 4 + texChunk + 4) + (4 + 4 + 4 + 4); // type, bump slot, env slot
+    const uint32_t ext = (12 + fx) + (12 + 24) + (12 + 28);
+    hdr(7, (12 + 28) + (12 + ext));
+    hdr(1, 28);
+    w32(0); w32(0xFF204080u); w32(0); w32(0); wf(1); wf(0); wf(1);
+    hdr(3, ext);
+    hdr(0x120, fx);
+    w32(4);                          // BUMPENVMAP
+    w32(1); wf(0.3f); w32(1);        // bump slot: coefficient, a bumped texture ...
+    hdr(6, 12 + 4); hdr(2, 4); w32(0x00706d62u); // ("bmp")
+    w32(0);                          // ... and no bump texture
+    w32(2); wf(0.75f); w32(0); w32(0); // env slot: coefficient, frame buffer alpha, no texture
+    hdr(0x253F2FCu, 24);
+    wf(0.5f); wf(0.25f); wf(0.1f); wf(0.2f); wf(0.6f); w32(0);
+    hdr(0x253F2F6u, 28);
+    wf(0.4f);
+    for (int k = 0; k < 6; ++k) w32(0);
+    Material mat;
+    CHECK(parseMaterialChunk(mt.data(), mt.size(), mat), "material chunk parsed");
+    CHECK(mat.envMap && std::fabs(mat.envCoef - 0.75f) < 1e-6f, "env slot behind the bump slot: env %d coef %f", int(mat.envMap), mat.envCoef);
+    CHECK(std::fabs(mat.reflIntensity - 0.6f) < 1e-6f && mat.reflScale[0] == 0.5f && mat.reflScale[1] == 0.25f && std::fabs(mat.reflOffset[1] - 0.2f) < 1e-6f,
+          "reflection plugin: intensity %f", mat.reflIntensity);
+    CHECK(std::fabs(mat.specLevel - 0.4f) < 1e-6f, "specular plugin: %f", mat.specLevel);
 }
 
 int main(int argc, char **argv)
@@ -115,9 +164,17 @@ int main(int argc, char **argv)
                 else
                     CHECK(g.nativePackets.size() == g.nativeMeshMaterial.size(), "native packets %zu vs meshes %zu", g.nativePackets.size(), g.nativeMeshMaterial.size());
                 for (const auto &m : g.materials)
-                    std::printf("      material %3u %3u %3u %3u tex '%s'%s\n", m.color[0], m.color[1], m.color[2], m.color[3], m.texture.c_str(), m.envMap ? " env" : "");
+                {
+                    std::printf("      material %3u %3u %3u %3u tex '%s'", m.color[0], m.color[1], m.color[2], m.color[3], m.texture.c_str());
+                    if (m.envMap) std::printf(" env %.2f", m.envCoef);
+                    if (m.specLevel >= 0.0f) std::printf(" spec %.3f", m.specLevel); // [sa] CARSHINE
+                    if (m.reflIntensity >= 0.0f) std::printf(" refl %.2f", m.reflIntensity); // [sa] PCLOOK
+                    std::printf("%s%s\n", m.uvTransform ? " uvfx" : "", m.uvAnim >= 0 ? (" uvanim '" + c.uvAnims[size_t(m.uvAnim)].name + "'").c_str() : "");
+                    CHECK(m.uvAnim < int(c.uvAnims.size()) && (m.uvAnimName[0].empty() || m.uvAnim >= 0), "uv animation '%s' not found", m.uvAnimName[0].c_str());
+                    CHECK(m.specLevel < 0.0f || std::isfinite(m.specLevel), "specular level");
+                }
             }
-            std::printf("  triangles in atomics: %zu\n", tris);
+            std::printf("  triangles in atomics: %zu, uv animations %zu\n", tris, c.uvAnims.size());
         }
         else
         {

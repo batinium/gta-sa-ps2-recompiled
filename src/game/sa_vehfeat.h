@@ -23,7 +23,7 @@ namespace sa::vehfeat
         uint32_t addr = 0;     // the CVehicle (guest address)
         int16_t model = -1;
         float steer = 0.0f;    // front wheel angle (rad, + = left)
-        bool brake = false;    // brake pedal (traffic holds it while stopped) or handbrake
+        bool brake = false;    // brake lamps lit: as the game's own cars (pedal, handbrake off, a driver; traffic holds the pedal while stopped)
         bool reverse = false;  // reverse gear / reversing
         bool lights = false;   // the game's lights-on flag (night, tunnels, bad weather)
         bool siren = false;    // siren / alarm on

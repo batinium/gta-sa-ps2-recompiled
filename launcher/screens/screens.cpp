@@ -1,9 +1,13 @@
 // The window's frame: which mode is shown and the transitions between them, the readings of the model the screens
 // share, and the actions several screens start.
+#include "model/phone_hooks.h"
 #include "util/env.h"
+#include "util/u8path.h"
 #include "shell.h"
+#include "library_wave.h"
 
 #include "file_picker.h"
+#include "game_window.h"
 #include "mod_packs.h"
 
 #include "core/i18n.h"
@@ -11,10 +15,14 @@
 #include "model/achievements.h"
 #include "model/game_part.h"
 #include "model/offline.h"
+#include "model/recomp_play.h"
 #include "model/system.h"
 #include "platform/platform.h"
 
+#include <utility>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <ctime>
 
 namespace fs = std::filesystem;
@@ -40,9 +48,11 @@ namespace screens
         const platform::Insets &in = platform::window.safeArea;
         ui::animate(layout.keyboard, platform::window.keyboardHeight, 18);
         // the keyboard covers the strip (a field has the keyboard's room, not the tabs')
-        layout.tabs = layout.keyboard > px(1) ? 0.0f : px(theme::tap(phoneSideways() ? theme::kTabStripShort : theme::kTabStrip)) + in.bottom;
-        const float bottom = layout.keyboard > px(1) ? window.bottom() - layout.keyboard : window.bottom() - layout.tabs;
+        layout.tabs = layout.keyboard > px(1) || libraryPage(shell.sheet) ? 0.0f :
+            px(theme::tap(phoneSideways() ? theme::kTabStripShort : theme::kTabStrip)) + in.bottom;
+        const float bottom = window.bottom() - std::max({layout.keyboard, layout.tabs, float(in.bottom)});
         layout.content = {window.x + in.left, window.y + in.top, window.w - in.left - in.right, bottom - window.y - in.top};
+        core::cutTop(layout.content, drawTouchHeader(layout.content));
         platform::Chrome chrome; // no title bar to drag: the phone has none
         platform::setChrome(chrome);
         return layout.content;
@@ -51,8 +61,6 @@ namespace screens
     namespace
     {
         int g_forcedMode = -1; // --screen: a mode shown whatever the model says
-        float g_hero = 0;
-        bool g_wasPlaying = false;
         float g_dark = -1; // the palette, 1 dark, 0 light: fades across when it changes
 
         // the folder warnings that need action; the doctor marks the others level "info" (they work as they are)
@@ -84,6 +92,21 @@ namespace screens
                 app.doctor = launcher::Json::parse("{}", &ok); // not "Checking": a script's clicks come before the real answer does
                 app.doctorDone = true;
                 app.doctorCached = false;
+                return;
+            }
+            if (demo == "transition" || demo == "transition-note" || demo == "announcement")
+            {
+                if (demo == "announcement")
+                    app.announcement = {"example", app.newsSentenceText(), 4102444800LL};
+                else
+                {
+                    app.newsText = app.newsSentenceText();
+                    app.newsOpen = !app.newsText.empty();
+                    app.updateResult = update::transitionResult(200,
+                        R"([{"tag_name":"disctailor-v1.0.0","draft":false,"prerelease":false,"html_url":"https://github.com/batinium/DiscTailor/releases/tag/disctailor-v1.0.0","assets":[{"name":"DiscTailor-1.0.0-android.apk","size":100,"browser_download_url":"https://github.com/batinium/DiscTailor/releases/download/disctailor-v1.0.0/DiscTailor-1.0.0-android.apk"}]}])",
+                        update::parseVersion("0.1.3"), false, "android");
+                    app.updateNoteOpen = demo == "transition-note";
+                }
                 return;
             }
             if (demo == "update") // the update banner, from canned release JSON (no network)
@@ -150,6 +173,12 @@ namespace screens
                     "- The map no longer flickers\\n- Touch controls remember their place\\n\\nsha256: "
                     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}",
                     update::parseVersion("0.1.0"), false);
+                if (const char *notesFile = sa_env::nonEmpty("SA_LAUNCHER_DEMO_NOTES")) // tests: a real release's notes (Markdown)
+                {
+                    std::ifstream in(sa_util::pathOf(notesFile), std::ios::binary);
+                    app.updateResult.release.rawNotes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                    app.updateResult.release.fullNotes = update::fullNotes(app.updateResult.release.rawNotes);
+                }
                 app.updateStatus = "Update available: v0.2.0";
                 app.updatePanelOpen = true;
                 app.updateFactsReady = true;
@@ -168,7 +197,7 @@ namespace screens
                                                                  : update::MethodChoice{update::Method::Tarball, update::Why::None};
                 return;
             }
-            if (demo == "stale" || demo == "ready")
+            if (demo == "stale" || demo == "ready" || demo.rfind("stories", 0) == 0) // (stories...: states of the tab with both games, no task)
                 return; // Home reads them: the build out of date, Play offered
             if (demo == "gameerror")
             {
@@ -292,10 +321,16 @@ namespace screens
                     shell.dialog = Dialog::None;
                 else if (shell.sheet == Sheet::Multiplayer && multiplayerBack())
                     ;
+                else if (shell.sheet == Sheet::Library && launcher::phone::libraryHost())
+                    launcher::phone::appHooks()->libraryCommand("exit");
                 else if (shell.sheet != Sheet::None)
-                    shell.sheet = Sheet::None;
+                    shell.sheet = sheetBehind(shell.sheet);
+                else if (const auto *host = launcher::phone::appHooks(); host && host->returnToLibrary)
+                    host->returnToLibrary(false);
                 else if (shell.setupOpen && shell.mode == Mode::Setup)
                     shell.setupOpen = false;
+                else if (recomp_play::active && !app.gameRunning && shell.mode == Mode::Home) // a gamepad's way back to RecompLauncher
+                    requestQuit(app);
             }
             if (in.key(platform::kKeyF1) && launcher::caps().hasReport)
                 openSheet(shell.sheet == Sheet::Logs ? Sheet::None : Sheet::Logs);
@@ -446,7 +481,7 @@ namespace screens
 
     const char *stepName(int step)
     {
-        static const char *names[] = {TR_NOOP("Folder"), TR_NOOP("Disc"), TR_NOOP("Build tools"), TR_NOOP("Game")};
+        static const char *names[] = {TR_NOOP("Disc"), TR_NOOP("Folder"), TR_NOOP("Build tools"), TR_NOOP("Game")};
         return tr(names[std::clamp(step, 0, 3)]).c_str();
     }
 
@@ -456,7 +491,8 @@ namespace screens
         const bool quiet = t.kind == "backup_list" || t.kind == "backup" || t.kind == "report" || t.kind.rfind("mods", 0) == 0 ||
                            t.kind == "rip_list" || t.kind.rfind("build_dir", 0) == 0 || t.kind == "phone_status" ||
                            t.kind == "home_plan" || t.kind == "home_set" || t.kind == "phone_copy" || t.kind == "bugreport" ||
-                           t.kind == "ios_status" || t.kind == "ios_devices" || t.kind == "clean_build" || t.kind == "packs"; // packs: a game part's (model/game_part.h)
+                           t.kind == "ios_status" || t.kind == "ios_devices" || t.kind == "clean_build" || t.kind == "packs" ||
+                           t.kind == "game_backup" || t.kind == "game_restore"; // packs: a game part's (model/game_part.h)
         return t.kind == "build" || t.kind == "tools" || t.kind == "self_update" || t.kind == "rip" || t.kind == "restore" || t.kind == "android_apk" ||
                t.kind == "android_pack" || t.kind == "android_sdk" || t.kind == "android_setup" || t.kind == "android_licences" ||
                t.kind == "android_release" || t.kind == "android_key" || t.kind == "home_migrate" || t.kind == "home_disc" || t.kind == "disc_shrink" || t.kind == "phone_log" ||
@@ -574,6 +610,8 @@ namespace screens
 
     void installMod(const fs::path &path)
     {
+        if (launcher::gamePart().installMods(*shell.app, {path})) // [bully] a file of the game's own (a drop goes the same way)
+            return;
         shell.app->startModsCommand({"install", launcher::pathText(path)}, trf("Installing {0}", {launcher::pathText(path.filename())}));
     }
 
@@ -615,35 +653,48 @@ namespace screens
         };
     }
 
-    void play(App &app, const launcher::netplay::Start *net, int slot)
+    void play(App &app, const launcher::netplay::Start *net, int slot, bool automatic)
     {
-        if (!net && launcher::gamePart().beforePlay(app, slot)) // something of the game's own runs first, and then plays
+        const auto &device = launcher::phone::deviceState();
+        if (!shell.chipWarned && !app.gameRunning &&
+            (device.level == 3 || device.unknown || (app.settings.chipWarning && device.untested)))
+        {
+            shell.playNet = net ? std::optional(*net) : std::nullopt;
+            shell.playSlot = slot;
+            shell.playAutomatic = automatic;
+            openDialog(Dialog::ChipNotTested); // before every start, until "Don't show this again" (Settings > Device has the switch)
             return;
+        }
+        if (!automatic && launcher::gamePart().beforePlay(app, slot, net)) // something of the game's own runs first, and then plays
+        {
+            if (net && shell.sheet == Sheet::Multiplayer)
+                shell.sheet = Sheet::None; // Home shows what runs
+            return;
+        }
         if (const int fix = app.missingFix().second; fix > app.settings.playedWithoutFix && !app.gameRunning)
         {
             shell.playNet = net ? std::optional(*net) : std::nullopt;
+            shell.playSlot = slot;
+            shell.playAutomatic = automatic;
             openDialog(Dialog::MakeAgain); // once: "Play anyway" is remembered
             return;
         }
+        shell.chipWarned = false;
         shell.setupOpen = false;
         shell.pinnedStep = -1;
         app.dismissTask();
         std::string error;
+        gamewindow::offerLink(app);
         if (!app.play(error, net, slot))
         {
+            gamewindow::notPlayed(app, error);
             toast(error, theme::kRed);
             return;
         }
         shell.gameErrorDismissed = false;
         if (shell.options.screenshot)
             return;
-        if (app.settings.afterLaunch == "close")
-            shell.quitNow = true;
-        else if (app.settings.afterLaunch == "minimize")
-        {
-            platform::minimize();
-            shell.minimizedForGame = true;
-        }
+        gamewindow::stepAside(app);
     }
 
     // a sheet the caps leave out cannot be opened (a key, a link, --screen)
@@ -659,10 +710,11 @@ namespace screens
         case Sheet::Mods: return c.hasModsPage;
         case Sheet::Mobile: return c.hasPhoneInstall;
         case Sheet::Folder: return c.hasDataHome;
-        case Sheet::GameSettings: return core::kGame.settingsDump;
-        case Sheet::Achievements: return c.hasAchievements;
-        case Sheet::GameLanguage:
-        case Sheet::Multiplayer: return c.hasGamePages;
+        case Sheet::LibraryLinks: return c.runsTools;
+        case Sheet::GameSettings: return c.runsTools && core::kGame.settingsDump; // phones cannot ask the game executable for its settings
+        case Sheet::Achievements: return c.hasAchievements && core::achievementsHashOf(core::openTitle()) && !(shell.app && shell.app->partTab); // as Multiplayer
+        case Sheet::GameLanguage: return c.hasGamePages;
+        case Sheet::Multiplayer: return c.hasMultiplayer && !(shell.app && shell.app->partTab); // never on the game part's own tab
         case Sheet::GameKeys: return c.hasGamePages && !c.touchFirst; // F keys: a computer's keyboard
         default: return true;
         }
@@ -670,8 +722,25 @@ namespace screens
 
     void openSheet(Sheet sheet)
     {
+        if (const auto *host = launcher::phone::appHooks(); sheet == Sheet::LibraryAccount && host && host->libraryAccount)
+        {
+            host->libraryAccount();
+            return;
+        }
+        if (const auto *host = launcher::phone::appHooks();
+            (sheet == Sheet::Library || sheet == Sheet::LibraryOptions) && host && host->returnToLibrary)
+        {
+            host->returnToLibrary(sheet == Sheet::LibraryOptions);
+            return;
+        }
         if (!sheetAvailable(sheet))
             sheet = Sheet::None;
+        if ((sa_env::isNonEmpty("DT_BOOTSTRAP") || launcher::phone::libraryHost()) && !libraryPage(sheet))
+            sheet = Sheet::Library;
+        const auto from = shell.sheet;
+        if (sheet == Sheet::Settings && from != Sheet::Settings && from != Sheet::LibraryOptions &&
+            from != Sheet::GameSettings && from != Sheet::GameLanguage && from != Sheet::Licences)
+            shell.manageParent = from == Sheet::LibraryDetail ? from : Sheet::None;
         shell.sheet = sheet;
         if (sheet == Sheet::Saves)
             shell.backupsAsked = false; // the list again
@@ -679,6 +748,8 @@ namespace screens
             multiplayerOpened(*shell.app);
         if (sheet == Sheet::Mods)
             shell.modsAsked = false; // the list again
+        if (sheet == Sheet::Achievements && core::openTitle().achievementsHash)
+            achievementsTitle(*shell.app); // the player may have chosen another data folder
     }
 
     void openDialog(Dialog dialog) { shell.dialog = dialog; }
@@ -779,8 +850,7 @@ namespace screens
         shell = Shell();
         shell.app = &app;
         shell.options = options;
-        if (launcher::caps().hasAchievements) // next to the game's settings
-            launcher::achievements::init((core::kGame.playsInData ? app.playFolder() : app.build) / "achievements"); // the account is made on a thread of its own; nothing is sent while the switch is off
+        achievementsTitle(app, launcher::phone::libraryHost() || sa_env::isNonEmpty("DT_BOOTSTRAP"));
         if (!options.demo.empty())
             demoTask(app, options.demo);
         if (!options.screen.empty())
@@ -797,7 +867,7 @@ namespace screens
         const std::string kind = screen.substr(0, colon), which = colon == std::string::npos ? "" : screen.substr(colon + 1);
         if (kind == "setup")
         {
-            static const char *steps[] = {"folder", "disc", "tools", "game", "pack"};
+            static const char *steps[] = {"disc", "folder", "tools", "game", "pack"};
             int step = -1;
             for (int i = 0; i < 5; ++i)
                 if (which == steps[i])
@@ -843,7 +913,14 @@ namespace screens
             g_forcedMode = int(Mode::Home);
         }
         else if (kind == "sheet")
-            openSheet(which == "saves" ? Sheet::Saves : which == "settings" ? Sheet::Settings
+            openSheet(which == "library" ? Sheet::Library : which == "launcher" ? Sheet::LibraryOptions
+                      : which == "about" ? Sheet::LibraryAbout : which == "links" ? Sheet::LibraryLinks
+                      : which == "library-licences" ? Sheet::LibraryLicences
+                      : which == "account" ? Sheet::LibraryAccount : which == "appearance" ? Sheet::LibraryAppearance
+                      : which == "import" ? Sheet::LibraryImport
+                      : which == "covers" ? Sheet::LibraryCovers
+                      : which == "sources" ? Sheet::LibrarySources
+                      : which == "request" ? Sheet::LibraryRequest : which == "saves" ? Sheet::Saves : which == "settings" ? Sheet::Settings
                       : which == "language"                ? Sheet::Language
                       : which == "gamelanguage"            ? Sheet::GameLanguage
                       : which == "gamekeys"                ? Sheet::GameKeys
@@ -851,6 +928,7 @@ namespace screens
                       : which == "gamesettings"            ? Sheet::GameSettings
                       : which == "mods"                    ? Sheet::Mods
                       : which == "media"                   ? Sheet::Media
+                      : which == "licences" || which == "licences-others" ? (licencesDemo(which == "licences-others"), Sheet::Licences)
                       : which == "android" || which == "mobile" ? Sheet::Mobile
                                                            : Sheet::Folder);
         else if (kind == "mods")
@@ -874,10 +952,14 @@ namespace screens
             }
             if (which == "crashed")
                 app.abnormalReason = "The game crashed (report crash-20261122-170044)";
+            if (which == "deleteiso" && app.shrunkIso.empty())
+                app.shrunkIso = app.paths.disc / "sa.iso"; // a made-up name for the picture
             if (which == "clean" && app.buildFilesBytes <= 0)
                 app.buildFilesBytes = 1700ll << 20; // a made-up size for the picture
-            openDialog(which == "clean" ? Dialog::CleanBuild : which == "restore" ? Dialog::Restore : which == "quit" ? Dialog::Quit : which == "report" ? Dialog::Report
-                       : which == "crashed" ? Dialog::Crashed : which == "again" ? Dialog::MakeAgain : which == "shrink" ? Dialog::ShrinkDisc : Dialog::CancelTask);
+            if (which == "restoregame")
+                shell.restoreFile = "GTA-compiled-game-0.1.3-macOS-20261225.zip", shell.restoreTitles = {&core::openTitle()}; // a made-up name for the picture
+            openDialog(which == "restoregame" ? Dialog::RestoreGame : which == "clean" ? Dialog::CleanBuild : which == "restore" ? Dialog::Restore : which == "quit" ? Dialog::Quit : which == "report" ? Dialog::Report
+                       : which == "crashed" ? Dialog::Crashed : which == "again" ? Dialog::MakeAgain : which == "chip" ? Dialog::ChipNotTested : which == "shrink" ? Dialog::ShrinkDisc : which == "deleteiso" ? Dialog::DeleteIso : Dialog::CancelTask);
         }
         else if (kind == "gallery")
             g_forcedMode = 100;
@@ -911,6 +993,18 @@ namespace screens
         switch (shell.sheet)
         {
         case Sheet::None: sheet = "none"; break;
+        case Sheet::Library: sheet = "library"; break;
+        case Sheet::LibraryOptions: sheet = "launcher"; break;
+        case Sheet::LibraryAbout: sheet = "about"; break;
+        case Sheet::LibraryLicences: sheet = "library-licences"; break;
+        case Sheet::LibraryLinks: sheet = "links"; break;
+        case Sheet::LibraryAccount: sheet = "account"; break;
+        case Sheet::LibraryAppearance: sheet = "appearance"; break;
+        case Sheet::LibraryImport: sheet = "import"; break;
+        case Sheet::LibraryCovers: sheet = "covers"; break;
+        case Sheet::LibrarySources: sheet = "sources"; break;
+        case Sheet::LibraryDetail: sheet = "detail"; break;
+        case Sheet::LibraryRequest: sheet = "request"; break;
         case Sheet::Saves: sheet = "saves"; break;
         case Sheet::Settings: sheet = "settings"; break;
         case Sheet::Language: sheet = "language"; break;
@@ -922,6 +1016,7 @@ namespace screens
         case Sheet::Mobile: sheet = "mobile"; break;
         case Sheet::Media: sheet = "media"; break;
         case Sheet::Offline: sheet = "offline"; break;
+        case Sheet::Licences: sheet = "licences"; break;
         case Sheet::Achievements: sheet = "achievements"; break;
         case Sheet::GameSettings: sheet = "gamesettings"; break;
         default: break;
@@ -948,6 +1043,7 @@ namespace screens
     void frame(App &app)
     {
         shell.app = &app;
+        pollLauncherCheck(app);
         const platform::Input &in = platform::input;
         const Rect window{0, 0, float(platform::window.width), float(platform::window.height)};
         // the launcher's own setting decides, both ways (Windows' "Animate controls and elements inside windows" is
@@ -968,16 +1064,53 @@ namespace screens
         }
         ui::animate(theme::faceMix, 1.0f, 9);
         theme::apply(g_dark);
+        const auto colors = libraryColors(app.settings.libraryPalette);
+        auto &palette = theme::current;
+        const auto text = core::mix(core::rgb(0x101d32), core::rgb(0xf3f7ff), g_dark);
+        palette.night = colors.top;
+        palette.base = core::mix(colors.top, colors.surface, .32f);
+        palette.surface = colors.surface;
+        palette.surfaceHi = core::mix(colors.surface, text, .07f);
+        palette.surfaceTop = core::mix(colors.surface, text, .12f);
+        palette.text = text;
+        palette.dim = core::mix(colors.surface, text, .78f);
+        palette.faint = core::mix(colors.surface, text, .64f);
+        palette.pink = colors.accent;
+        palette.pinkHi = core::mix(colors.accent, text, .16f);
+        palette.onPink = core::mix(core::rgb(0xffffff), core::rgb(0x07182b), g_dark);
+        palette.teal = colors.accent;
+        palette.second = palette.surfaceHi;
+        palette.secondHi = palette.surfaceTop;
+        palette.secondLine = core::mix(colors.surface, colors.accent, .38f);
+        palette.secondText = text;
+        palette.logFill = colors.top;
+        palette.well = colors.surface;
+        palette.wellBottom = palette.base;
+        palette.wellGlow = core::mix(colors.surface, colors.accent, .12f);
+        palette.wellGlowBottom = core::mix(colors.surface, colors.accent, .24f);
         launcher::gamePart().update(app);
         // another tab (App::selectTitle): its own state, its page from the start
         {
             static std::string shownTab;
             const std::string tab = app.partTab ? "#part" : app.gameId;
+            // The library account is independent of every game's eligibility switch and unlock list.
+            static bool libraryAccount = false;
+            const bool account = launcher::phone::libraryHost() || sa_env::isNonEmpty("DT_BOOTSTRAP") ||
+                                 shell.sheet == Sheet::LibraryAccount || shell.sheet == Sheet::LibraryOptions;
+            if (tab != shownTab || account != libraryAccount)
+            {
+                libraryAccount = account;
+                achievementsTitle(app, account);
+            }
             if (tab != shownTab && !shownTab.empty())
             {
                 shell.backupsAsked = shell.modsAsked = false;
-                shell.pinnedStep = shell.walkStep = -1;
-                shell.gameErrorDismissed = shell.showDrives = shell.setupOpen = false;
+                shell.setupOpen = std::exchange(shell.setupStays, false);
+                shell.pinnedStep = shell.setupOpen ? kStepDisc : -1;
+                shell.walkStep = -1;
+                shell.gameErrorDismissed = shell.showDrives = shell.shrinkChecked = false;
+                shell.exportSave.clear();
+                multiplayerTitleChanged(app);
                 if (shell.mode != Mode::Task)
                 {
                     shell.previousMode = shell.mode = decideMode(app);
@@ -993,10 +1126,13 @@ namespace screens
         {
             if (shell.sheet == Sheet::Mods)
             {
-                if (app.busy())
+                if (!app.takes())
                     toast(trf("Wait for \"{0}\" to finish, then drop the mods again.", {app.task->title}), theme::kAmber);
                 else if (modsShowsPacks())
-                    modpacks::dropped(in.dropped); // the Mod packs page: the drop is the file of the pack's step 2, nothing installs yet
+                {
+                    if (!launcher::gamePart().installMods(app, in.dropped)) // [bully] a file of the game's own first
+                        modpacks::dropped(in.dropped);
+                } // the Mod packs page: the drop is the file of the pack's step 2, nothing installs yet
                 else
                     installMods(in.dropped); // every file of the drop, one command
                 break;
@@ -1017,13 +1153,6 @@ namespace screens
             shell.lastToastTime = app.toastTime;
             toast(app.toast);
         }
-        // back from the game (always after an error, which Home explains)
-        if (g_wasPlaying && !app.gameRunning && shell.minimizedForGame)
-        {
-            platform::restoreAndRaise();
-            shell.minimizedForGame = false;
-        }
-        g_wasPlaying = app.gameRunning;
         // a build folder checked by tools/build_dir.py: confirm when the answer comes
         if (shell.awaitingBuildDir && !app.busy())
         {
@@ -1033,13 +1162,15 @@ namespace screens
         }
         if (!filePickerOpen()) // it has the keyboard
             keyboard(app);
+        if ((sa_env::isNonEmpty("DT_BOOTSTRAP") || launcher::phone::libraryHost()) && shell.sheet == Sheet::None)
+            openSheet(Sheet::Library);
         pollPhoneBuild();
         launcher::achievements::poll(); // the sign-in and the list's answers, finished on this thread
         achievementsLeft();             // a page that is left holds no password
         // Home's cards: the card's files and the mods, read once when the checks have answered and nothing runs
         {
             static int listsAsked = 0;
-            if (launcher::caps().hasBackup && listsAsked < 2 && app.doctorDone && !app.doctorCached && !app.busy() && !app.gameRunning &&
+            if (!launcher::phone::libraryHost() && !sa_env::isNonEmpty("DT_BOOTSTRAP") && launcher::caps().hasBackup && listsAsked < 2 && app.doctorDone && !app.doctorCached && !app.busy() && !app.gameRunning &&
                 g_forcedMode < 0 && shell.options.demo.empty())
             {
                 if (listsAsked == 0)
@@ -1104,8 +1235,13 @@ namespace screens
             }
         }
         shell.pagePos = -1; // the page drawn below says where it is
-        ui::animate(g_hero, shell.mode == Mode::Home ? 1.0f : 0.0f, 3.5f);
-        drawBackdrop(window, g_hero, !app.gameRunning);
+        if (fullPage(shell.sheet))
+            render::rect(window, theme::kBase);
+        else
+        {
+            libraryWave(window, !app.gameRunning, app.settings.libraryPalette, app.settings.libraryMotion);
+            render::rect(window, core::withAlpha(theme::kNight, .48f));
+        }
         const Rect content = frameLayout(window);
 
         // the mode that is leaving fades and drifts up while the new one rises in
@@ -1130,6 +1266,7 @@ namespace screens
             drawMode(shell.mode, content); // the other tabs (drawSheets) are pages over the backdrop too
 
         drawSheets(window);
+        gamewindow::drawStarting(app);
         shell.returned = false; // a page that came back from a task has read where it was left
         if (theme::touchFirst)
             drawTabStrip(window);

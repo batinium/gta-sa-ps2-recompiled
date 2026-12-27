@@ -159,7 +159,8 @@ cbuffer Native : register(b1)
 //   11-14 clip-test matrix rows, folded (24-27)
 // NativeLit: 0-3 GS window matrix (28-31), 4-6 texture matrix * 1/255, 7 fog, 8-11 clip-test matrix (24-27),
 //   12-14 light direction rows (lanes = lights), 15-18 light colours * material, 19 ambient * material, 20 clamp,
-//   21.x material alpha, 22-24 [sa] texture matrix rows applied to the normal (environment map; zero = none)
+//   21.x material alpha, 22-24 [sa] texture matrix rows applied to the normal (environment map; zero = none),
+//   25-28 [sa] PCLOOK pass (nativeLit; zero = none)
 
 // XYZF2 / STQ / clip planes from the GS window position S and the clip-test position C (shared by the native kinds)
 void nativePosition(float4 S, float4 C, float3 st, inout VSOut o)
@@ -230,6 +231,7 @@ struct WorldIn
     float3 pos : POSITION;  // VU ITOF0 of the unpacked V3-16 position
     float3 uv : TEXCOORD0;  // ITOF0 of the V2-8 texture coordinate qword (x, y, z lanes)
     uint col : COLOR0;      // the V4-5 colour's expanded bytes
+    uint nightCol : COLOR1; // [bully] a host model's colour by night (core/models/swap.h), mixed in by nat[15].x; else not used
 };
 
 // Prelit world (VU1 0x0030 with stages 0x0da / 0x4e0 / 0x2b6): see (upstream notes, not kept)
@@ -239,7 +241,9 @@ VSOut nativeWorld(WorldIn i)
     const float4 S = nat[0] * i.pos.x + nat[1] * i.pos.y + nat[2] * i.pos.z + nat[3];
     const float4 C = nat[11] * i.pos.x + nat[12] * i.pos.y + nat[13] * i.pos.z + nat[14];
     nativePosition(S, C, nat[4].xyz * i.uv.x + nat[5].xyz * i.uv.y + nat[6].xyz * i.uv.z, o);
-    const float4 c = float4(i.col & 0xFF, (i.col >> 8) & 0xFF, (i.col >> 16) & 0xFF, i.col >> 24);
+    float4 c = float4(i.col & 0xFF, (i.col >> 8) & 0xFF, (i.col >> 16) & 0xFF, i.col >> 24);
+    [flatten] if (nat[15].x > 0.0) // [bully] 0 for every other draw of this kind
+        c.rgb += (float3(i.nightCol & 0xFF, (i.nightCol >> 8) & 0xFF, (i.nightCol >> 16) & 0xFF) - c.rgb) * nat[15].x;
     o.col = trunc(min(nat[8] + nat[7] * c, nat[9])) / 255.0;
     o.colFlat = o.col;
     o.fog = nativeFog(nat[10], S.w);
@@ -303,8 +307,32 @@ VSOut nativeLit(LitIn i)
     const float4 d = max(nat[12] * i.nrm.x + nat[13] * i.nrm.y + nat[14] * i.nrm.z, 0.0);
     const float4 c = trunc(min(nat[20], nat[15] * d.x + nat[16] * d.y + nat[17] * d.z + nat[18] * d.w + nat[19]));
     o.col = float4(c.rgb, nat[21].x) / 255.0;
-    o.colFlat = o.col;
     o.fog = nativeFog(nat[7], S.w);
+    // [sa] PCLOOK (nat[25].x: 1 env pass, 2 sun highlight pass; 0 = neither): the PC car look of the host drawer's PC vehicle
+    // parts, per vertex. nat[26].xyz the eye in the mesh's space, nat[25].yz the env weight's base and its Fresnel part (on
+    // nat[19], the env strength), nat[27].rgb the highlight colour, nat[28].xyz the direction to the sun, nat[25].w its power.
+    // The added light fades with the fog (FGE is off on these additive passes)
+    [branch] if (nat[25].x > 0.5)
+    {
+        const float3 n = normalize(i.nrm);
+        const float3 v = normalize(nat[26].xyz - i.pos);
+        const float ndv = saturate(dot(n, v));
+        float3 rgb;
+        if (nat[25].x < 1.5)
+        {
+            const float f = 1.0 - ndv;
+            rgb = nat[19].rgb * (nat[25].y + nat[25].z * (f * f * f * f * f));
+        }
+        else
+        {
+            const float3 l = nat[28].xyz;
+            const float nh = saturate(dot(n, normalize(l + v)));
+            rgb = dot(n, l) > 0.0 ? nat[27].rgb * pow(nh, nat[25].w) : float3(0.0, 0.0, 0.0);
+        }
+        const float fade = nat[7].x > 0.5 ? o.fog : 1.0;
+        o.col = float4(min(rgb * fade, 255.0), nat[21].x) / 255.0;
+    }
+    o.colFlat = o.col;
     return o;
 }
 VSOut vs_lit(LitIn i) { return nativeLit(i); } // [sa] the body is shared with the motion variant below (an entry point cannot be called)
@@ -553,6 +581,61 @@ float4 sampleRtFiltered(float2 uv)
     return weights > 0.0 ? sum * (255.0 / weights) : fetchTexel(int2(floor(uv)));
 }
 
+#if SAMPLE_MODE < 2
+// [sa] A small HUD picture drawn several times larger (the second screen, linearIipFgeAte.x == 5): the GS's bilinear shows its texels as
+// steps. Here the 4 x 4 texels round the point vote: each of the four nearest colours counts the texels like it, near ones more, and the
+// colour with the most wins, so an edge runs along the smooth line between them, one target pixel wide. A soft shade stays soft (its
+// neighbours are like it). Up to 1.5 times the size it is the plain bilinear.
+float4 sampleSmooth(float2 uv)
+{
+    const float2 size = max(abs(ddx(uv)) + abs(ddy(uv)), 1e-4);
+    const float grow = 1.0 / max(size.x, size.y); // target pixels per texel
+    [branch] if (grow < 1.5)
+        return sampleBilinear(uv);
+    const float2 p = uv - 0.5;
+    const int2 i = int2(floor(p));
+    const float2 f = p - float2(i);
+    // Four texels round the pixel that are nearly the same: no edge here (most of a HUD picture), and no more texels are read.
+    const float4 n00 = fetchTexel(i), n10 = fetchTexel(i + int2(1, 0)), n01 = fetchTexel(i + int2(0, 1)), n11 = fetchTexel(i + int2(1, 1));
+    const float4 apart = max(max(n00, n10), max(n01, n11)) - min(min(n00, n10), min(n01, n11));
+    [branch] if (apart.a < 3.0 && (max(apart.r, max(apart.g, apart.b)) < 28.0 || max(n00.a, n11.a) < 1.0))
+        return lerp(lerp(n00, n10, f.x), lerp(n01, n11, f.x), f.y);
+    // The 4 x 4 without its corners
+    const int2 at12[12] = {int2(0, 0), int2(1, 0), int2(0, 1), int2(1, 1), int2(0, -1), int2(1, -1), int2(-1, 0), int2(2, 0), int2(-1, 1), int2(2, 1), int2(0, 2), int2(1, 2)};
+    float4 c[12], q[12]; // the texels, and as they show (colour as far as it covers)
+    float w[12];
+    [unroll] for (int k = 0; k < 12; ++k)
+    {
+        const int2 o = at12[k];
+        const float2 d = float2(o) - f;
+        if (k < 4)
+            c[k] = k == 0 ? n00 : k == 1 ? n10 : k == 2 ? n01 : n11;
+        else
+            c[k] = fetchTexel(i + o);
+        q[k] = float4(c[k].rgb * (min(c[k].a, 128.0) / 128.0), min(c[k].a, 128.0) * 2.0);
+        w[k] = exp(-dot(d, d) * 1.6);
+    }
+    const float sharp = clamp(grow * 2.0, 3.0, 14.0);
+    float4 sum = 0.0;
+    float cover = 0.0, weights = 0.0;
+    [unroll] for (int at = 0; at < 4; ++at)
+    {
+        float votes = 0.0;
+        [unroll] for (int m = 0; m < 12; ++m)
+        {
+            const float4 e = (q[m] - q[at]) / 40.0;
+            votes += w[m] * exp(-dot(e, e));
+        }
+        const float share = pow(votes, sharp) * w[at];
+        sum += float4(c[at].rgb * c[at].a, c[at].a) * share;
+        cover += c[at].a * share;
+        weights += share;
+    }
+    // a clear texel's colour does not show: the mean of the colours as far as they cover (all clear: the nearest one's)
+    return cover > 0.001 * weights ? float4(sum.rgb / cover, sum.a / weights) : c[(f.y < 0.5 ? 0 : 2) + (f.x < 0.5 ? 0 : 1)];
+}
+#endif
+
 float4 sampleTex(float2 uv)
 {
 #if SAMPLE_MODE == 2
@@ -579,6 +662,10 @@ float4 sampleTex(float2 uv)
     {
         // a game texture with plain wrapping, sampled by the hardware (trilinear, anisotropic); the option
         r = tex.SampleBias(hwSampler, uv / float2(texSizeWrap.xy), dstScale.z) * 255.0;
+    }
+    else if (linearIipFgeAte.x == 5)
+    {
+        r = sampleSmooth(uv);
     }
     else if (linearIipFgeAte.x >= 3)
     {

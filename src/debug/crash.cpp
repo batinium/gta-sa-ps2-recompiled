@@ -5,6 +5,8 @@
 #include "crash.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 
+#include <atomic>
+#include <cerrno>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -21,6 +23,7 @@
 #include "win_symbols.h"
 #elif defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)
 #include <dlfcn.h>
+#include <poll.h>
 #include <unistd.h>
 #include "backtrace_compat.h" // backtrace(): <execinfo.h>, or the unwinder below Android API 33
 #if defined(__APPLE__)
@@ -273,6 +276,22 @@ namespace gtasa
             raise(sig);
         }
 
+        // A write to a connection or pipe whose other end is gone, by us or inside a system library. Its default is the end of the
+        // process, with no crash report and no line in the log. The write fails with EPIPE instead, and the first three are named.
+        void onClosedPipe(int)
+        {
+            const int kept = errno;
+            static std::atomic<int> seen{0};
+            pollfd log{2, POLLOUT, 0};
+            const bool logIsOpen = ::poll(&log, 1, 0) >= 0 && !(log.revents & (POLLERR | POLLHUP | POLLNVAL)); // it may be the log itself
+            if (logIsOpen && seen.fetch_add(1) < 3)
+            {
+                crashReport("[signal] SIGPIPE: a write to a closed connection, the game goes on\n");
+                printStack(nullptr);
+            }
+            errno = kept;
+        }
+
 #endif
 
         void onTerminate()
@@ -347,6 +366,11 @@ namespace gtasa
         sigemptyset(&sa.sa_mask);
         for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE})
             sigaction(sig, &sa, nullptr);
+        struct sigaction closed{};
+        closed.sa_handler = &onClosedPipe;
+        closed.sa_flags = SA_ONSTACK | SA_RESTART;
+        sigemptyset(&closed.sa_mask);
+        sigaction(SIGPIPE, &closed, nullptr);
 #endif
     }
 }

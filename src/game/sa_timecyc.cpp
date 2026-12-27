@@ -14,6 +14,7 @@
 //  1. (option, measured: halves the flips, does not stop them) the blend runs with the host's FP rounding toward zero
 //     (the PS2's), as the water program does.
 #include "game/sa_ramview.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_timing.h"
 #include "game/sa_addr.h" // [sa] game addresses (cleanup F1: the named constants of this file)
 #include "game/sa_guest.h" // [sa] bugs3: inSpan / load / store
@@ -164,19 +165,21 @@ namespace gtasa::timing
             }
         }
 
+        core::hook::WholeSite g_site{"time cycle"};
         PS2_GUEST_CC void update(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             ++g_calls;
+            bool whole = true;
             if (g_mode & 1)
             {
                 const ps2x::FpControl saved = ps2x::fpControl();
                 ps2x::setFpControl(ps2x::towardZero(saved));
-                g_orig(rdram, ctx, runtime);
+                whole = core::hook::callWhole(g_site, g_orig, rdram, ctx, runtime);
                 ps2x::setFpControl(saved);
             }
             else
-                g_orig(rdram, ctx, runtime);
-            if (g_mode & 2)
+                whole = core::hook::callWhole(g_site, g_orig, rdram, ctx, runtime);
+            if (whole && (g_mode & 2))
                 hysteresis();
         }
     }

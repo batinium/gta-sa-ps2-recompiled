@@ -72,7 +72,8 @@ def tokens(line):
     return re.findall(r"'[^']*'|\"[^\"]*\"|\S+", line)
 
 
-def assemble(src):
+def assemble(src, base=0):
+    """base: added to the positive offsets (@+name), for a script put at that place of ScriptSpace (tools/rhythm_check.py)"""
     out = bytearray()
     labels, fixups = {}, []
     for n, raw in enumerate(src.splitlines(), 1):
@@ -96,7 +97,7 @@ def assemble(src):
         if name.lstrip("+") not in labels:
             sys.exit("undefined label " + name)
         if name.startswith("+"):
-            struct.pack_into("<i", out, pos, labels[name[1:]])
+            struct.pack_into("<i", out, pos, base + labels[name[1:]])
         else:
             struct.pack_into("<i", out, pos, -labels[name])
     return bytes(out)

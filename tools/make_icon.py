@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the app icon from the player's own disc, at build time. Nothing it writes is ever committed.
+"""Extracts the save icon from the player's own disc for personal use. Nothing it writes is ever committed.
 
 The game's save icon (DATA/ICONS/SAICON.ICN on the disc: a PS2 .ico, 65800 bytes, a 3D model plus a 128 x 128 ABGR1555
 texture in the last 32768 bytes) is the box-art picture. This reads it from the player's ISO (or, failing that, from a
@@ -7,12 +7,10 @@ memory-card save that holds a copy), flips it upright and enlarges it to 1024 x 
 
     python3 tools/make_icon.py [ISO]      writes build/icon/icon_1024.png (gitignored); ISO defaults to $SA_ISO, then
                                           build/iso/*.iso, then a save's saicon.icn. Exit 0 = written, 2 = no source
-                                          (the build then keeps the neutral icon in launcher/make_icon.py), 3 = no Pillow.
+                                          or 3 = no Pillow.
     python3 tools/make_icon.py --clean    removes build/icon/
 
-launcher/make_icon.py (the Mac and Linux launcher icon, the Android icons), tools/ios.py and tools/android.py use that
-PNG when it exists and draw the neutral icon otherwise, so a clone without a disc still builds. Release packages
-(`android.py build --release`, `build.py --launcher --bundle-source`) set SA_NEUTRAL_ICON=1: they never carry the disc's picture.
+Launcher packages use DiscTailor artwork even when this PNG already exists.
 """
 import glob
 import os

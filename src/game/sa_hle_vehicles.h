@@ -26,4 +26,23 @@ namespace sa::hlevehicles
     void setStripMode(int mode); // likewise for the strips and the ped back-face test (SA_NATIVE_VEHICLES_STRIP)
     void setIndexedStrips(int mode); // and for the strips sent with indices (SA_INDEXED_STRIPS)
     void pokeZbuf2(uint64_t value);
+    // [sa] CARSHINE: CVCarPipe's (ce54) extra passes from data[969].w: the EE flag (bit0 env A, bit2 spec B, flag 2 / 6: env C
+    // instead of A) or the loop address the VU1 setup block stored (1505 / 1507 / 1517 / 1527 / 1537 / 1557). -1: not a flag
+    // the program knows. Shared by the native car path and the host drawer of PC vehicle models (sa_moddraw.cpp)
+    inline int ce54PassFlags(uint32_t raw)
+    {
+        switch (raw)
+        {
+        case 1505: return 0;
+        case 1507: return 1;
+        case 1517: return 2;
+        case 1527: return 4;
+        case 1537: return 5;
+        case 1557: return 6;
+        default: return raw > 7 ? -1 : int(raw);
+        }
+    }
+    inline bool ce54EnvA(int f) { return f >= 0 && (f & 1) != 0; }
+    inline bool ce54EnvC(int f) { return f >= 0 && (f & 1) == 0 && f != 0 && f != 4; }
+    inline bool ce54Spec(int f) { return f >= 0 && (f & 4) != 0; }
 }

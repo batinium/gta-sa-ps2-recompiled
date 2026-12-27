@@ -26,14 +26,16 @@
 #include "game/sa_aimbar.h"    // [sa] health bar of the ped under the crosshair in free aim
 #include "game/sa_dbgoverlay.h" // [sa] F3 debug overlay pages
 #include "ui/pad_nav.h"          // [sa] one pad map for every menu
-#include "game/sa_ask_card.h" // [sa] a question over the game
+#include "ui/ask_card.h" // [sa] a question over the game
+#include "game/sa_lua_hud.h" // [sa] belowScriptBoxes: where the question card goes
 #include "core/achievements/card.h" // [sa] achievement pop-ups: settings, control command
 #include "core/achievements/page.h"
-#include "game/sa_multiplayer_page.h" // [sa] the Achievements page: control command
+#include "core/net/multiplayer_page.h" // [sa] the Achievements page: control command
 #include "ui/saves_page.h"
 #include "ui/prompts_menus.h"
 #include "game/sa_padchord.h"   // [sa] Select + Start opens the F5 menu
 #include "core/input/tool_keys.h"   // [sa] one dispatcher for the tool keys (F8 / F9 / F10 / F12 / F3 / F4, plain or Ctrl+Shift)
+#include "game/sa_menumouse.h" // [sa] the mouse in the game's menus
 #include "game/sa_glyphs.h"    // [sa] button prompts that follow the controller in use
 #ifndef SA_BUILD_VERSION
 #define SA_BUILD_VERSION "0"
@@ -46,6 +48,8 @@
 #include "core/display/aspect.h" // [sa] the picture's shape: display.aspect, Match window (shared with Bully)
 #include "game/sa_motion_blur.h" // [sa] motion blur setting
 #include "game/sa_heat_haze.h" // [sa] heat haze setting
+#include "game/sa_cold_breath.h" // [sa] breath in the cold (the job of the Cold Steam plug-in)
+#include "core/display/picture_rows.h"
 #include "game/sa_screenfx.h" // [sa] glow and film grain settings
 #include "game/sa_upscale.h"     // [sa] upscaling settings (docs/UPSCALING.md)
 #include "game/sa_foliage.h"   // [sa] foliage distance
@@ -57,7 +61,10 @@
 #include "game/sa_physguard.h" // [sa] physics sanity guard, `physguard` command
 #include "game/sa_achievements.h" // [sa] RetroAchievements core (off by default), `ach` command
 #include "game/sa_startpress.h" // [sa] the press that starts a mission does not count inside it, `startpress` command
+#include "game/sa_clothes_colors.h"
+#include "game/sa_clothespack.h"
 #include "game/sa_cleo.h"
+#include "game/sa_sceneskip.h" // [sa] scenes the game cannot skip run faster
 #include "game/sa_missionwait.h" // [sa] a mission goes on when a spoken line never loads or never ends
 #include "game/sa_scriptguard.h" // [sa] a script command on an object that does not exist is skipped, `scriptguard` command
 #include "game/sa_spawnguard.h" // [sa] AddPed ped type / CWorld::Add entity guard, `spawnguard` command
@@ -96,6 +103,7 @@
 #include "net/firewall.h"      // [sa] --ask-firewall
 #include "net/protocol.h"
 #include "game/sa_net.h"       // [sa] experimental multiplayer (SA_NET_HOST / SA_NET_JOIN; off without them)
+#include "game/sa_net_create.h"
 #include "game/sa_net_freeroam.h"
 #include "game/sa_coop.h"      // [sa] two-player mode: Controller mode, prompts, Start co-op now
 #include "game/sa_loading.h"    // [sa] fast loading screens, load time line
@@ -103,18 +111,21 @@
 #include "game/sa_cooling.h"   // [sa] Android: 30 fps while the phone is hot
 #include "game/sa_unfocused.h" // [sa] another window in front: mute / pause, `focus` command
 #include "game/sa_trainer.h"   // [sa] notify(): the menu's toast popups
+#include "game/sa_typedcheats.h" // [sa] the PC's cheat words
 #include "game/sa_hotreload.h" // [sa] Gameplay > Mods: mods.hot_reload_world
 #include "game/sa_lua.h"       // [sa] the folder of the built-in races
 #include "game/sa_mods.h"      // [sa] mods folder: files that replace disc files by name
 #include "game/sa_modmgr.h"
 #include "game/sa_vehfeat.h"   // [sa] vehicle features of host-drawn PC cars
 #include "game/sa_paintjobs.h" // [sa] PC paintjob dictionaries of host-drawn cars (SA_PAINTJOBS=0: off)
+#include "game/sa_newweapons.h"
 #include "game/sa_newids.h"    // [sa] new models from mods: new archives, stand-ins, bigger extra-objects directory, `newids`
 #include "game/sa_moddraw.h"   // [sa] PC-format mod models drawn by the host
 #include "game/sa_texmod.h"    // [sa] texture mods
 #include "game/sa_sfxmod.h"    // [sa] sound mods
 #include "game/sa_textmod.h"   // [sa] text mods (.fxt / PC .gxt merged by key)
 #include "game/sa_language.h"  // [sa] the game's text language, chosen outside the game
+#include "game/sa_imgmove.h"   // [sa] IMGCHAIN
 #include "platform/memory.h"
 #include "platform/platform.h"
 #include "render/presenter.h"
@@ -128,6 +139,7 @@
 #include "ui/menu_settings.h"
 #include "ui/touch_settings.h"
 #include "ui/settings_menu.h"
+#include "ui/stats_bar.h" // Display > Frame rate
 #include "ui/theme.h"
 #include "runtime/ps2_audio_out.h"
 #include "runtime/ps2_control.h"
@@ -296,7 +308,7 @@ namespace
     }
 
     // Display aspect limits. Wider than 4:3 is Hor+ (the view widens), narrower is Vert+ (the 4:3 view's width kept, the
-    // view grows taller: docs/SETTINGS_MENU_WIDESCREEN.md "Vert+"). 3:4 is the narrowest: a 4:3 screen turned on its side
+    // view grows taller: docs/SETTINGS.md "Aspect ratio and the HUD"). 3:4 is the narrowest: a 4:3 screen turned on its side
     // (tablets, a foldable's inner screen either way up) - the vertical view reaches 86 degrees with the game's
     // 70-degree FOV, and the HUD, kept at its 4:3 width, already takes a 4:3 picture's share of a 3:4 screen; narrower
     // than that, an upright phone, the 4:3 picture is letterboxed. Wider than 32:9 is not checked (the horizontal view
@@ -336,8 +348,9 @@ namespace
         std::fprintf(stderr, "[settings] Alt+Enter: %s\n", next ? "full screen" : "windowed");
     }
 
-    // Each host frame, before the menus draw: the screenshot key (Keyboard > Menus, F8) saves this frame's picture as
-    // shown - menus and overlays included, at the window's size - as screenshots/sa_<date>_<time>.png next to sa.exe
+    // Each host frame, before the menus draw: the screenshot key (Keyboard > Menus, F8) saves this frame's game picture - at
+    // its render size and display aspect, HUD and overlays over it as shown, no bars, the same at any window size (issue #70;
+    // PS2X_SHOT_WINDOW=1: the whole window as before) - as screenshots/sa_<date>_<time>.png next to sa.exe
     // (SA_SCREENSHOT_DIR: another folder). The notices of earlier shots are left out of it; nothing while the settings
     // menu waits for a key to bind.
     void screenshotKey()
@@ -424,53 +437,20 @@ namespace
         return !cards.empty() && settings::look::separateCard(cards.front().name);
     }
 
-    // Each host frame: the frame-rate counter (Display > Show frame rate) - game frames per second, in the corner the
-    // setting names.
-    // [sa] This read gtasa::rig::gameFrames(), which only the rig's onGameFrame hook counts and SA never registers it, so
-    // the counter showed 0 fps; then ps2perf's game_fps, which was the VBlank rate (60 at a cap of 30). It now counts
-    // CTimer updates: the game's real frames (game/sa_timing.cpp).
-    void drawFrameRateCounter()
+    // Display > Frame rate (ui/stats_bar.h): what San Andreas knows. The rate counts CTimer updates, the game's real frames
+    // (game/sa_timing.cpp); with frame generation the screen shows more than those.
+    void stripNumbers(ui::statsbar::Numbers &n)
     {
-        gtasa::timing::limitUnseenFrames();
-        gtasa::upscale::frameGenWatch(); // [sa] M1: frame generation the GPU cannot afford is turned off with a message
-        const int corner = settings::value("display.fps_counter");
-        if (corner == 0)
-            return;
-        static auto since = std::chrono::steady_clock::now() - std::chrono::seconds(1);
-        static float fps = 0.0f;
-        static bool fgOn = false; // [sa] P3
-        static double fgShown = 0.0, fgReal = 0.0;
-        static int fgMult = 0;
-        static const char *fgName = "DLSS";
-        const auto now = std::chrono::steady_clock::now();
-        if (std::chrono::duration<double>(now - since).count() >= 0.5)
-        {
-            since = now;
-            fps = static_cast<float>(gtasa::timing::gameFps());
-            // [sa] P3: with DLSS frame generation running the screen shows more frames than the game makes
-            fgOn = gtasa::upscale::frameGenFps(fgShown, fgReal, fgMult, fgName);
-        }
-        char text[96];
-        const bool detailed = settings::value("display.fps_counter_style") == 1;
-        if (fgOn && detailed) // [sa] "N fps (DLSS FG 2x, M real, 240 Hz)": the shown rate, the game's own, the display rate the limits use
-            std::snprintf(text, sizeof(text), "%.0f fps (%s FG %dx, %.0f real, %.0f Hz)", fgShown, fgName, fgMult, fgReal,
-                          gtasa::upscale::displayHzUsed());
-        else if (detailed && gtasa::upscale::frameGenHeldOff()) // [sa] the base frame rate guard paused it
-            std::snprintf(text, sizeof(text), "%.0f fps (FG paused: low frame rate, %.0f Hz)", static_cast<double>(fps),
-                          gtasa::upscale::displayHzUsed());
-        else
-            std::snprintf(text, sizeof(text), "%.0f fps", fgOn ? fgShown : static_cast<double>(fps));
-        const ImGuiViewport *vp = ImGui::GetMainViewport();
-        const int sizeChoice = settings::value("display.fps_counter_size"); // [sa] P3: 0 as before, 1 smaller, 2 larger
-        const float size = std::max(sizeChoice == 1 ? 12.0f : 16.0f, vp->Size.y / 40.0f) * (sizeChoice == 1 ? 0.7f : sizeChoice == 2 ? 1.5f : 1.0f);
-        ImFont *font = ImGui::GetFont();
-        const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
-        const float margin = size * 0.6f;
-        const float x = corner == 1 || corner == 3 ? vp->Pos.x + margin : vp->Pos.x + vp->Size.x - margin - extent.x;
-        const float y = corner == 1 || corner == 2 ? vp->Pos.y + margin : vp->Pos.y + vp->Size.y - margin - extent.y;
-        ImDrawList *draw = ImGui::GetForegroundDrawList();
-        draw->AddText(font, size, ImVec2(x + 1.5f, y + 1.5f), IM_COL32(0, 0, 0, 200), text);
-        draw->AddText(font, size, ImVec2(x, y), ui::theme::palette().fps, text);
+        n.fps = gtasa::timing::gameFps();
+        const int cap = gtasa::timing::frameCap();
+        n.wanted = ui::statsbar::wantedRate(cap == gtasa::timing::kCapMatchDisplay ? 0 : cap, platform::displayRefreshHz());
+        double shown = 0.0, real = 0.0;
+        const char *maker = "";
+        if (gtasa::upscale::frameGenFps(shown, real, n.times, maker))
+            n.fps = shown, n.realFps = real, n.maker = maker;
+        ui::statsbar::setTimes(n, gtasa::timing::longestFrameMs());
+        n.paused = gtasa::upscale::frameGenHeldOff();
+        n.screenHz = gtasa::upscale::displayHzUsed();
     }
 
     // The player settings (settings/settings.h). The menu shows pages (tabs) in the order they first appear here, each
@@ -523,7 +503,7 @@ namespace
         shape.applied = &hudForAspect;
         core::display::aspect::setGame(shape);
         core::display::aspect::registerSetting(displayScreen);
-        core::display::orientation::registerOrientation(displayScreen, platform::Orientation::Auto); // a phone or tablet
+        core::display::orientation::registerOrientation(displayScreen, platform::Orientation::Landscape); // [sa] a phone or tablet: on its side unless the player picks Auto (was Auto: upright when held upright; SA_ORIENTATION=0 for the old way)
 
         // [sa] "Screen edges" (B2): gtasa::hud sorts the HUD's draws into elements (radar, weapon icon, clock, money, ...)
         // and the renderer moves each to the screen edge it is near. Without that (F2 audit) it drew like "Keep 4:3".
@@ -539,6 +519,10 @@ namespace
         s.legacyDefault = 0;
         s.onChange = [](int) { applyAspect(); };
         settings::add(s);
+
+        displayScreen.toggle("display.cutscene_bars", "Cutscene black bars",
+                             "The black bars above and below cutscenes, as on the PS2. Off shows the whole picture.",
+                             0, "SA_CUTSCENE_BARS", [](int v) { gtasa::display::setCutsceneBars(v != 0); });
 
         gtasa::screen2::registerSettings(); // [sa] Second screen (a row only with a second display)
         displayScreen.toggle("display.hud_show", "Show HUD",
@@ -556,7 +540,7 @@ namespace
             s.choices = {{"Auto", 0}, {"PS2", 1}, {"Mobile", 2}};
             s.onChange = [](int v) { gtasa::hud::setLayoutPreset(v); };
             settings::add(s);
-            const std::vector<settings::Choice> corners = {{"From the layout", 0}, {"Bottom left", 1}, {"Top right", 2},
+            const std::vector<settings::Choice> corners = {{"Normal place", 0}, {"Bottom left", 1}, {"Top right", 2},
                                                            {"Top left", 3},        {"Bottom right", 4}, {"Top centre", 5}};
             struct BlockRow
             {
@@ -583,8 +567,8 @@ namespace
                 s.onChange = [block = b.block, place = b.place](int v) { place(block, v); };
                 settings::add(s);
             }
-            displayHud.toggle("display.hud_corner_edges", "Corners at the picture's edges",
-                              "Corners you pick below are corners of the whole picture, not of the 4:3 area.",
+            displayHud.toggle("display.hud_corner_edges", "HUD parts at the very edge",
+                              "A part you move sits right in the corner of the picture. Off: in the corner of the 4:3 area in the middle. Changes nothing while every part is at its own place.",
                               1, "SA_HUD_CORNER_EDGES", [](int v) { gtasa::hud::setCornerEdges(v != 0); });
             s = displayHud.spec("display.hud_reset", "Reset HUD layout",
                                 "The HUD layout back to Auto and every block to where the layout puts it.", Type::Action);
@@ -597,11 +581,16 @@ namespace
             settings::add(s);
         }
 
+#if defined(__ANDROID__) || defined(SA_IOS)
+        const char *const kFullSize = TR_NOOP("Match the screen");
+#else
+        const char *const kFullSize = TR_NOOP("Match window");
+#endif
         s = imageClarity.spec("display.scale", "Render scale",
-                              "Resolution of the 3D picture. Higher is sharper and costs more.",
+                              "How sharp the picture is. Low is blurry, as on the PS2; high is sharper and needs a faster graphics chip.",
                               Type::Choice);
         s.alias = "scale";
-        s.choices = {{"0.5x", 50}, {"0.75x", 75}, {"1x (original)", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}, {"6x", 6}, {"8x", 8}, {"Match window", 0}};
+        s.choices = {{"0.5x", 50}, {"0.75x", 75}, {"1x (original)", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}, {"6x", 6}, {"8x", 8}, {kFullSize, 0}};
         // [sa] defaults.version 3: 2x on a computer (the Balanced preset's value), 1x on a phone or tablet (GPU load, heat)
 #if defined(__ANDROID__) || defined(SA_IOS)
         s.defaultValue = 1;
@@ -619,14 +608,7 @@ namespace
         settings::add(s);
 
 #if defined(__APPLE__)
-        // [sa] Mac colour: PCSX2's Metal layer carries no colour space, so a wide-gamut (P3) screen shows the PS2's values as they
-        // are, vividly; a layer tagged sRGB is converted to the display's profile and looks duller. Default: as PCSX2.
-        imageClarity.choice("display.colour", "Mac colour",
-                            "Vivid shows the console's colours as they are. sRGB matches a standard monitor.",
-                            {{"sRGB", 0}, {"Vivid (as PCSX2)", 1}}, 1, "SA_DISPLAY_COLOUR",
-                            [](int v) {
-                                rhi::tuning().displayNative.store(v != 0 ? 1 : 0, std::memory_order_relaxed);
-                            });
+        core::display::rows::macColour(imageClarity, "SA_DISPLAY_COLOUR");
 #endif
 
         auto applyVolume = [](int) {
@@ -719,23 +701,10 @@ namespace
                                  gtasa::lsfg::onFrameInterp(v != 0);    // [sa] and Lossless Scaling's
                              });
 
-        // SA_FPS_COUNTER: [sa] for hidden test runs
-        {
-            // the key that opens the overlay is read from the live Tool keys setting (helpExtra), never written here
-            settings::Spec fpsc = displayPacing.spec("display.fps_counter", "Show FPS counter",
-                                           "The game's frames per second in a corner of the screen (the debug overlay shows the full performance "
-                                           "page).",
-                                           Type::Choice, 0, "SA_FPS_COUNTER");
-            fpsc.choices = {{"Off", 0}, {"Top left", 1}, {"Top right", 2}, {"Bottom left", 3}, {"Bottom right", 4}};
-            fpsc.helpExtra = [] { return core::toolkeys::keyHint(core::toolkeys::Tool::DebugOverlay, TR_NOOP("{0} opens the debug overlay.")); };
-            settings::add(fpsc);
-        }
-        // [sa] P3: the counter's text size and what it says
-        displayPacing.choice("display.fps_counter_size", "FPS counter size", "The size of the frames-per-second counter's text.",
-                             {{"Medium", 0}, {"Small", 1}, {"Large", 2}}, 0, "SA_FPS_COUNTER_SIZE");
-        displayPacing.choice("display.fps_counter_style", "FPS counter text",
-                             "Detailed also shows the real frame rate when frame generation is on.",
-                             {{"Simple", 0}, {"Detailed", 1}}, 0, "SA_FPS_COUNTER_STYLE");
+        ui::statsbar::registerSettings({"Display", "Frame rate"});
+        settings::changeSpec("display.fps_counter", [](settings::Spec &row) { // the key is read from the live Tool keys setting
+            row.helpExtra = [] { return core::toolkeys::keyHint(core::toolkeys::Tool::DebugOverlay, TR_NOOP("{0} opens the debug overlay.")); };
+        });
 
         ui::menusettings::registerSize(
             TR_NOOP("How big the menus are. Also: the A- and A+ buttons on top of a menu, or L3 / R3 on a pad (Mod Bay: R3 list)."));
@@ -852,12 +821,15 @@ namespace
         ui::menusettings::registerKeys();
 
         s = keyboardMouseMenus.spec("controls.screenshot_key", "Screenshot",
-                                    "Saves what is on screen (menus and overlays included) as a PNG in screenshots/.",
+                                    "Saves the game picture with its HUD, without the black bars, as a PNG in screenshots/.",
                                     Type::Key, platform::KEY_F8);
         s.group = "keys";
         settings::add(s);
 
         gtasa::trainer::registerSettings(); // [sa] audio.trainer_beep
+        gtasa::typedcheats::registerSettings(); // [sa] General > Interface: game.typed_cheats
+        gtasa::timing::registerRhythmSettings(); // [sa] optional lowrider timing assistance
+        gtasa::sceneskip::registerSettings(); // [sa] Gameplay > Missions: game.scene_skip
         gtasa::fairaim::registerSettings(); // [sa] Gameplay > Aiming: game.fair_aim
         gtasa::achievements::registerSettings(); // [sa] ui.achievement_popups, audio.achievement_sound (hidden rows)
         ui::gametext::registerSettings(); // [sa] Interface > Menus > Menu language
@@ -871,6 +843,8 @@ namespace
         gtasa::drawdist::registerSettings(); // [sa] Image > Distance: detail (LOD) and view distance
         gtasa::motionblur::registerSettings(); // [sa] Image > Effects: motion blur
         gtasa::heathaze::registerSettings(); // [sa] Image > Effects: heat haze
+        sa::moddraw::registerSettings(); // [sa] Graphics > Advanced: car mods look (PCLOOK)
+        gtasa::coldbreath::registerSettings(); // [sa] Graphics > Advanced > Mods: breath in the cold
         gtasa::screenfx::registerSettings(); // [sa] Image > Effects: glow, film grain
         gtasa::screenfx::registerFilters(); // [sa] Graphics > Filters: the CRT filter
         gtasa::upscale::registerSettings(); // [sa] Image > Upscaling: upscaler, sharpness, render resolution (docs/UPSCALING.md)
@@ -888,7 +862,7 @@ namespace
         ui::padnav::registerSettings(); // [sa] Controllers > Menus > Pad menu buttons (one pad map for every menu)
         gtasa::padchord::registerSettings(); // [sa] Controllers > Menus > Open the menus with the pad (Select + Start)
         gtasa::envpage::registerSettings(envFilePath()); // [sa] Overrides page: env.txt
-        gtasa::limits::registerSettings(); // [sa] Game > Limits: EE RAM for the heap (game.ram_mb), pool sizes (game.limits)
+        gtasa::limits::registerSettings(); // [sa] the game's memory and pools (no choice), Support > Capacity in use
         gtasa::population::registerSettings(); // [sa] Game > Population: traffic / ped density, spawn distance
         gtasa::profile::registerSettings(); // [sa] Display > Performance profile (phones: picked at the first start)
         gtasa::lsfg::registerSettings(); // [sa] Display > Frame generation: Lossless Scaling's (the player's own Lossless.dll)
@@ -1044,7 +1018,7 @@ int main(int argc, char *argv[])
         std::cout << "[" << knownDisc().id << "] data folder: " << data.string() << std::endl;
         { // [sa] the touch controls' layout file (touch_controls.json) there; test runs never write it
             ui::touchsettings::start(data, ps2control::hiddenMode() || sa_env::is1("SA_KEEP_SETTINGS"));
-            core::playtime::countIn(data, ps2control::hiddenMode() || sa_env::is1("SA_KEEP_SETTINGS")); // [sa] playtime.json there
+            core::playtime::countIn(data, "sa", ps2control::hiddenMode() || sa_env::is1("SA_KEEP_SETTINGS") || settingsIni); // [sa] separate totals per title
         }
         const fs::path elfPath = data / "cache" / knownDisc().elfName;
         std::string error;
@@ -1104,7 +1078,6 @@ int main(int argc, char *argv[])
                                         gtasa::glyphs::frame(); // [sa] the device used last (button prompts)
                                         gtasa::touchui::frame(); // [sa] the touch controls follow the controls context
                                         gtasa::screen2::frame(); // [sa] a second display (one relaxed load without)
-                                        core::playtime::frame(); // [sa] the time played
                                         gtasa::net::keepAlive(); // [sa] a multiplayer session stays up in the pause menu
                                         gtasa::hud::frame(); // [sa] MINIMAP: the minimap's corner, clear of the touch controls
                                         gtasa::profile::frame(); // [sa] the first start's performance profile (handhelds)
@@ -1121,7 +1094,9 @@ int main(int argc, char *argv[])
                                         ps2control::setGameInputBlocked(ui::settingsMenuBlocksInput());
                                         gtasa::aimbar::frame(ui::settingsMenuBlocksInput()); // [sa] aimed ped's health bar
                                         gtasa::dbgoverlay::frame(ui::settingsMenuBlocksInput()); // [sa] F3 pages: target, info, boxes
-                                        drawFrameRateCounter();
+                                        gtasa::timing::limitUnseenFrames();
+                                        gtasa::upscale::frameGenWatch(); // [sa] M1: frame generation the GPU cannot afford is turned off with a message
+                                        ui::statsbar::frame({nullptr, &stripNumbers, &gtasa::hud::spotTaken}); // Display > Frame rate
                                         gtasa::cooling::frame(); // [sa] Android: 30 fps while the phone is hot
 #if defined(__ANDROID__)
                                         noteTouchState(); // [android] the on-screen controls' button set by context
@@ -1157,6 +1132,7 @@ int main(int argc, char *argv[])
         core::profiles::install(); // [sa] `profile` command
         gtasa::touchui::install(runtime); // [sa] `touch` command: synthetic touches for hidden test runs
         gtasa::glyphs::install(runtime); // [sa] game text button symbols as the active device names them (SA_GLYPHS=0: off); `glyphs`
+        gtasa::menumouse::install(runtime); // [sa] the mouse in the game's menus (the tabs' places, the `menumouse` command)
         sa::moddraw::install(runtime); // [sa] PC-format mod models drawn by the host (SA_MODDRAW=0: off)
         sa::paintjobs::install(runtime); // [sa] their paintjob dictionaries (SA_PAINTJOBS=0: off); `paintjobs`
         sa::vehfeat::install(runtime); // [sa] their lamps, turn signals, steering wheel (SA_VEHFEAT=0: off); `vehfeat`
@@ -1165,8 +1141,9 @@ int main(int argc, char *argv[])
         sa::language::setChoice(settings::value("game.language")); // [sa] sa.ini / SA_LANGUAGE, read once: a menu change applies at the next start
         sa::language::install(runtime); // [sa] the game's text language (Auto: nothing hooked); `language` command
         sa::textmod::install(runtime); // [sa] text mods: CText::Get hook, `textmod` command (SA_TEXTMOD=0: off)
+        gtasa::typedcheats::install(); // [sa] `cheatword` command
         gtasa::aimbar::install(); // [sa] `aimbar` command
-        gtasa::fairaim::install(runtime); // [sa] Fair enemy aim on foot (SA_FAIR_AIM=1, default off)
+        gtasa::fairaim::install(runtime); // [sa] Fair enemy aim on foot (default on, SA_FAIR_AIM=0 turns it off)
         gtasa::keymap::install(); // [sa] the `keymap` command (docs/CONTROLS.md "Keyboard map")
         core::toolkeys::install(); // [sa] the performance overlay asks the dispatcher for F3 / F4
         ui::padnav::install(); // [sa] the `padnav` command (hidden runs drive every menu with it)
@@ -1175,24 +1152,30 @@ int main(int argc, char *argv[])
         gtasa::screen2::install(); // [sa] SA_SECOND_SCREEN, `screen2`
         gtasa::hud::install(runtime); // [sa] B2: SA_HUD_HIDE / SA_HUD_LOG, the "hud" control command
         ui::achcard::install(); // [sa] the `achcard` control command (demo cards, state)
-        ui::askcard::install(); // [sa] the `askcard` control command, its fingers
+        ui::askcard::install({&gtasa::trainer::panelOpen, &gtasa::trainer::pictureCovered, &gtasa::luahud::belowScriptBoxes}); // [sa] the `askcard` control command, its fingers; F5, fades and a script's boxes
         ui::mppage::install();  // [sa] the `mppage` control command (the Multiplayer page)
         ui::achpage::install(); // [sa] the `achpage` control command (the Achievements page)
         gtasa::coop::install(); // [sa] `coop` / `pad2` commands (two-player mode, a stand-in pad for tests)
         gtasa::net::install(runtime, SA_BUILD_VERSION); // [sa] multiplayer (docs/MULTIPLAYER.md): off unless SA_NET_HOST / SA_NET_JOIN; `net`
         gtasa::net::freeroam::install(runtime); // [sa] SA_NET_FREEROAM=1: a new game without the opening mission; `freeroam`
+        gtasa::net::create::install(); // [sa] free roam's "Create your CJ" (SA_NET_CREATECJ=0: off); `createcj`
         gtasa::fntrace::install(runtime); // [sa] SA_FNTRACE=<list>: debug call counters (off by default)
         gtasa::loading::install(runtime); // [sa] loading screens end when the load is done (SA_LOADSCREEN=0: timed); SA_LOAD_LOG=1
         gtasa::loading::setFastLoadingScreens(settings::value("game.fast_loading") != 0); // sa.ini / SA_LOADSCREEN
+        if (mods)
+            sa::imgmove::installChains(runtime); // [sa] IMGCHAIN: a grown archive entry is read on its own (SA_IMG_CHAIN=0: off)
         gtasa::newids::install(runtime); // [sa] new models from mods (SA_NEWIDS=0: off); `newids`
+        gtasa::newweapons::install(runtime); // [sa] new weapons of mods (SA_NEWIDS_WEAPON_TYPES=0: off)
         gtasa::mapsave::install(runtime); // [sa] saves with map mods (SA_MAPSAVE=0: off)
         gtasa::quicksave::install(runtime); // [sa] quick save, quick load, autosave (SA_QUICKSAVE=0: off); `quicksave`
         if (gtasa::quicksave::inUse())
             ui::savespage::install(gtasa::quicksave::pageHost()); // the `savespage` control command (the Saves page)
         gtasa::mapcol::install(runtime); // [sa] collision slots for map mods' placements (SA_MAPCOL=0: off); `mapcol`
-        gtasa::limits::install(runtime); // [sa] 64 MB heap (SA_RAM_MB=32: the PS2's), pools (SA_LIMITS=0: the PS2's), pool-full reports; `limits`
+        gtasa::limits::install(runtime); // [sa] 256 MB heap (SA_RAM_MB=32: the PS2's), high pools (SA_LIMITS=0: the PS2's), pool-full reports; `limits`
         gtasa::texarena::install(runtime); // [sa] TXD pixel buffers in upper EE RAM (SA_TEX_ARENA=0: off); `texarena`
         gtasa::cdfile::install(runtime); // [sa] a file not on the disc fails its open instead of the endless disc retry (SA_CD_MISSING_CHECK=0 off)
+        gtasa::clothescolors::installPixelOrder(runtime); // [sa] CJ's clothes: a build in half the time (SA_CLOTHES_COLORS=0 off)
+        sa::clothes::installPacker(runtime); // [sa] room to pack a CJ in PC clothes (SA_CLOTHES_MESHES=0 off)
         gtasa::rwcheck::install(runtime); // [sa] RwObject hand-over guard, dirty frame list guard (SA_RW_SHARED_GUARD=0 / SA_RW_LOOP_GUARD=0 off); `rwguard`
         gtasa::startpress::install(runtime); // [sa] pool: the Triangle press that starts the match does not quit it (SA_START_PRESS=0 off); `startpress`
         gtasa::physguard::install(runtime); // [sa] speed / position sanity + sector list loop guard (SA_PHYS_GUARD=0 off); `physguard`
@@ -1205,6 +1188,7 @@ int main(int argc, char *argv[])
         gtasa::lodlights::setCacheFile((data / "cache" / "lodlights.bin").string());
         gtasa::motionblur::installCommand(); // [sa] `motionblur` command
         gtasa::heathaze::install(runtime); // [sa] heat haze setting (SA_HEAT_HAZE=0: off); `heathaze` command
+        gtasa::coldbreath::install(); // [sa] breath in the cold (SA_COLD_BREATH=1: on); `breath` command
         gtasa::screenfx::install(runtime); // [sa] glow and film grain settings (SA_GLOW=0, SA_FILM_GRAIN=0: off); `screenfx` command
         gtasa::upscale::installUpscaleCommand(); // [sa] `upscale` command (docs/UPSCALING.md)
         gtasa::foliage::install(runtime); // [sa] foliage distance / `foliage` command
@@ -1289,14 +1273,14 @@ int main(int argc, char *argv[])
         __llvm_profile_write_file(); // instrumented build: _Exit skips the atexit handler that writes the profile
 #endif
         // [sa] the game thread ended with nobody asking for a stop (SA_UNEXPECTED_EXIT=0: old, silent exit 0): a crash
-        // report with the log tail, and exit code 3
+        // report with the log tail, and kExitError (not a start-up code: the launchers would blame the disc)
         int exitCode = 0;
         if (uint32_t endPc = 0, endRa = 0; ps2GameEndedUnexpectedly(&endPc, &endRa))
         {
             char why[160];
             std::snprintf(why, sizeof(why), "the game thread returned although nobody asked the game to stop (pc=0x%x ra=0x%x)", endPc, endRa);
             gtasa::diag::reportUnexpectedExit(why);
-            exitCode = 3;
+            exitCode = gtasa::disc::kExitError;
         }
         gtasa::diag::shutdown(); // [sa] the run log drained, the run marked as ended normally
         std::cout.flush();

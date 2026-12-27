@@ -9,6 +9,8 @@ at the page first (tools/launcher_hits.py), keys are the "k:" steps of --touch-s
     (and Esc closes nothing else); the key of a game control is taken; Reset, Reset all; the pad's buttons as a combination; on a phone
     the cap opens the buttons at once
   * which one wins: one click turns the two round in modmanager.ini and the others stay, also more than 46 mods in one write
+  * a single file against another mod's whole gta3.img: it wins from the earlier place too, the reason is on the page, and a click keeps
+    the player's choice ([wins] in modmanager.ini), also back again
   * a row dragged by its grip, and moved with Enter, the arrows and Enter; a filter hides the grips
   * an untested add-on's switch in its pack's card
 
@@ -18,6 +20,7 @@ Usage:  python3 tools/launcher_mod_panel_check.py [--keep DIR] [path/to/GTASALau
 import glob
 import os
 import shutil
+import struct
 import sys
 import tempfile
 
@@ -182,6 +185,26 @@ def winners(page):
     check(not lh.find_all(hits, "This mod"), "winner: nothing for a mod that shares no file")
 
 
+def archive_mods(root):
+    """Big Fixes brings a whole gta3.img, A Car one model of it on its own."""
+    write_mod(root, "A Car", {"mod.ini": "name=A car\nauthor=Somebody\n", "cheetah.dff": "d" * 60})
+    write_mod(root, "Big Fixes", {"mod.ini": "name=Big fixes\nauthor=Somebody\n"})
+    with open(os.path.join(root, "Big Fixes", "gta3.img"), "wb") as f:
+        f.write(b"VER2" + struct.pack("<I", 1) + struct.pack("<IHH24s", 1, 1, 0, b"cheetah.dff") + b"\0" * 4056)
+
+
+def whole_archive(page):
+    chosen = lambda: mods_tool.read_state(page.mods)["wins"]  # noqa: E731
+    hits = page.steps("archive", [open_mod(page, "Big Fixes")])
+    check(len(lh.find_all(hits, "This mod")) == 1, "archive: a choice against the mod with the single file")
+    page.steps("archive-same", [open_mod(page, "A Car"), "This mod"])
+    check(not chosen(), "archive: the single file wins already, a click on it changes nothing (%s)" % (chosen(),))
+    page.steps("archive-chosen", [open_mod(page, "Big Fixes"), "This mod"])
+    check([tuple(p) for p in chosen()] == [("Big Fixes", "A Car")], "archive: the player's choice is kept (%s)" % (chosen(),))
+    page.steps("archive-back", [open_mod(page, "A Car"), "This mod"])
+    check([tuple(p) for p in chosen()] == [("A Car", "Big Fixes")], "archive: and turned round again (%s)" % (chosen(),))
+
+
 def moving(page):
     tops = [n for n in page.order() if not n.startswith("Project Props 4 -")]
 
@@ -207,7 +230,8 @@ def moving(page):
 def addons(page):
     pack = [open_mod(page, "Project Props 4")]
     hits = page.steps("addons", pack)
-    check(len([h for h in hits if h.label.startswith("#on") and "#addon" in h.path]) == 4, "add-ons: four small switches in the pack's card")
+    # Sidewalk Weeds is "not yet" in the catalogue: named among the parts that are off, without a switch
+    check(len([h for h in hits if h.label.startswith("#on") and "#addon" in h.path]) == 3, "add-ons: three small switches in the pack's card")
     page.steps("addon-on", pack + [("#onLOD Trees", "#addon")])
     check(page.enabled("Project Props 4 - LOD Trees") and not page.enabled("Project Props 4 - Urbanize"), "add-ons: its switch turns on just that one")
 
@@ -239,6 +263,7 @@ def main():
     try:
         for part in (key_caps, winners, moving, addons, phone_caps):
             part(Panel(os.path.join(work, part.__name__)))
+        whole_archive(Panel(os.path.join(work, "archive"), archive_mods))
         many(Panel(os.path.join(work, "many"), sixty))
     finally:
         if KEEP:

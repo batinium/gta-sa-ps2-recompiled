@@ -934,22 +934,12 @@ namespace sa::hlevehicles
             bool passA = false, passB = false, passC = false;
             if (prog == P_CE54)
             {
-                uint32_t f = d969[3];
-                switch (f)
-                {
-                case 1505: f = 0; break;
-                case 1507: f = 1; break;
-                case 1517: f = 2; break;
-                case 1527: f = 4; break;
-                case 1537: f = 5; break;
-                case 1557: f = 6; break;
-                default: break;
-                }
-                if (f > 7)
+                const int f = ce54PassFlags(d969[3]); // [sa] CARSHINE: the decode shared with sa_moddraw.cpp
+                if (f < 0)
                     return fail("ce54 pass flag");
-                if (f & 4u) passB = true;
-                if (f & 1u) passA = true;
-                else if (f != 0 && f != 4) passC = true; // flag 2 / 6
+                passB = ce54Spec(f);
+                passA = ce54EnvA(f);
+                passC = ce54EnvC(f); // flag 2 / 6
             }
             if (n > 400)
                 return fail("itop>400");

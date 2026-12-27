@@ -2,8 +2,8 @@
 // the report page (F10), the toasts and the fps readout. ONE place for the colours, the text sizes and the shared
 // pieces (panel, header, section heading, selected row, scrollbar, help block), so every menu reads the same.
 //
-// Colours: the launcher's sunset palette (launcher/ui/theme.h, dark): plum-black surfaces, warm white text, sunset
-// orange for the selection and the controls, Grove green for a switch that is on.
+// Colours: shared dark surfaces and warm white text, with a title-specific accent for selections and controls.
+// Green indicates a switch that is on. PS2X_MENU_TITLE_COLORS=0 restores the original sunset palette.
 //
 // Sizes (docs/SETTINGS.md "Menu size"): the body text size is chosen from the screen's physical size (platform::uiScreen):
 // on a phone or tablet at least 3 mm tall, on a computer in proportion to the window; Settings > Display > Menu size

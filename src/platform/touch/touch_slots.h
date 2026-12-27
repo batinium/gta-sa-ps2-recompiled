@@ -67,6 +67,11 @@ namespace touch
     constexpr int kFileVersion = 3;
     std::string renamedControl(const std::string &oldId); // "" when not renamed
 
+    // [stories] "remap": {"SQUARE": "CROSS"}, only the buttons that press another one; what is no button is left out.
+    // Read also as 16 numbers, what each index presses (the Android app of GTA Stories up to 0.3.4 kept it so)
+    json::Value writeRemap(uint64_t map);
+    uint64_t readRemap(const json::Value &v);
+
     json::Value writeEdits(const Edits &e, const Schema &schema);
     Edits readEdits(const json::Value &v, const Schema &schema);
     void readHands(const json::Value *v, const Schema &schema, ClassEdits out[2]);

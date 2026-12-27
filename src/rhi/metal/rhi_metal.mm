@@ -174,7 +174,9 @@ namespace rhi
         // blitCommandEncoder] - one per upload / copy / readback run), the buffers it had used (readback staging), and
         // each texture's label string. Seen in a 20-minute run (heap): 183,000 blit encoders, 103,000 Metal buffers
         // (our live ones: 9,000), 150,000 strings; GPU memory ("IOAccelerator (graphics)") 346 MB -> 1.1 GB. The calls
-        // that make such objects open one of these (a scope, so it is popped on every return).
+        // that make such objects open one of these (a scope, so it is popped on every return). [stories] So does every call
+        // that ends an encoder or commits: the driver ends an encoder late, often in the commit, and reads its label there
+        // ([label UTF8String]). present() had none, which kept one 48-byte string a frame on the main thread for good.
         struct AutoreleaseScope
         {
             void *pool = objc_autoreleasePoolPush();
@@ -217,7 +219,8 @@ namespace rhi
         public:
             ~MtlReadback() override
             {
-                if (!buffer || !pool)
+                // An abandoned readback may still be in flight. Never recycle its buffer until the GPU has finished.
+                if (!buffer || !pool || !finished.load(std::memory_order_acquire))
                     return;
                 std::lock_guard<std::mutex> lock(pool->mutex);
                 if (pool->free.size() < 6)
@@ -1027,6 +1030,7 @@ namespace rhi
             {
                 if (!m_inPass)
                     return;
+                const AutoreleaseScope pool; // [stories]
                 if (!m_passStarted && !m_passSkip && (m_pass.clearColor || m_pass.clearDepth))
                     startRendering(); // a pass with clears and no draws
                 if (!m_encResolvable) // [gta-recomp] passResolve: else left open until the next command (resolveTexture)
@@ -1178,6 +1182,7 @@ namespace rhi
 
             void present(PresentMode mode) override
             {
+                const AutoreleaseScope pool; // [stories] the commit reads the last encoder's label
                 if (m_layer)
                     applyColourSpace();
                 if (m_inPass)
@@ -1784,6 +1789,7 @@ namespace rhi
             {
                 if (m_inPass)
                     return;
+                const AutoreleaseScope pool; // [stories]
                 ensureCommandBuffer();
                 endEncoders();
                 [m_cmd commit];
@@ -1796,6 +1802,7 @@ namespace rhi
             {
                 if (!m_spanOpen || m_inPass || slot < 0 || slot >= static_cast<int>(m_spanMs.size()))
                     return;
+                const AutoreleaseScope pool; // [stories]
                 m_spanOpen = false;
                 endEncoders();
                 std::atomic<double> *dst = &m_spanMs[static_cast<size_t>(slot)];
@@ -1935,6 +1942,7 @@ namespace rhi
             {
                 if (!m_cmd)
                     return;
+                const AutoreleaseScope pool; // [stories]
                 endEncoders();
                 const auto waitStart = std::chrono::steady_clock::now();
                 [m_cmd commit];
@@ -2545,6 +2553,7 @@ namespace rhi
 #if SA_HAVE_METALFX
             if (@available(macOS 13.0, iOS 16.0, *))
             {
+                const AutoreleaseScope pool; // [sa] MetalFX leaves its encoder and a label string behind with every picture
                 auto *color = static_cast<MtlTexture *>(in.color);
                 if (!color || !color->texture || !scaler || !output || in.colorWidth == 0 || in.colorHeight == 0 ||
                     color->desc().samples > 1u)
@@ -2568,6 +2577,7 @@ namespace rhi
 #if SA_HAVE_METALFX && defined(__MAC_26_0)
             if (@available(macOS 26.0, iOS 26.0, *))
             {
+                const AutoreleaseScope pool; // [sa] MetalFX leaves its encoder and a label string behind with every picture
                 auto *color = static_cast<MtlTexture *>(in.color);
                 auto *prev = static_cast<MtlTexture *>(in.prevColor);
                 auto *depth = static_cast<MtlTexture *>(in.depth);
@@ -2612,6 +2622,7 @@ namespace rhi
 #if SA_HAVE_METALFX
             if (@available(macOS 13.0, iOS 16.0, *))
             {
+                const AutoreleaseScope pool; // [sa] MetalFX leaves its encoder and a label string behind with every picture
                 auto *color = static_cast<MtlTexture *>(in.color);
                 auto *depth = static_cast<MtlTexture *>(in.depth);
                 auto *motion = static_cast<MtlTexture *>(in.motion);

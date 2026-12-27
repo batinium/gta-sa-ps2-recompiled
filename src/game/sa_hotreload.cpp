@@ -3,6 +3,7 @@
 #include "game/sa_addr.h"
 #include "game/sa_guest.h"
 #include "game/sa_hotreload_kinds.h"
+#include "core/limits/limits.h" // heapFreeNow: the game heap walked
 #include "game/sa_limits.h"
 #include "game/sa_mods.h"
 #include "game/sa_overlay_swap.h"
@@ -189,7 +190,7 @@ namespace gtasa::hotreload
                 g_inFlight = false;
                 const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - c->t0).count());
                 uint32_t heapFree = 0, heapLargest = 0;
-                limits::heapFreeNow(heapFree, heapLargest);
+                core::limits::heapFreeNow(heapFree, heapLargest);
                 const std::string text = fmt<160>("%s read again in %ld ms, heap free %u", c->kind.label, ms, heapFree) + c->note + extra;
                 c->done(true, text);
                 s.done = true;

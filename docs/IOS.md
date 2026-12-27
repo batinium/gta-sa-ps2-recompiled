@@ -28,15 +28,15 @@ The shared form for every game: a **shell** (the app with the runtime and no gam
 pack** (the code recompiled from a player's own disc, which may not). The pack goes into the shell on the player's computer, and the
 sideload tool signs the whole afterwards. San Andreas, Bully and GTA Stories are all built this way.
 
-One game is one library, `librecomp_game_<id>.dylib` (`<id>`: `sa`, `bully`, `vcs`, `lcs`), for iOS arm64,
-install name `@rpath/librecomp_game_<id>.dylib`. It exports:
+One game is one framework, `RecompGame_<id>.framework` (`<id>`: `sa`, `bully`, `vcs`, `lcs`), for iOS arm64.
+Its executable is `RecompGame_<id>`, with install name `@rpath/RecompGame_<id>.framework/RecompGame_<id>`. It exports:
 
 | Symbol | What it is |
 |---|---|
 | `recomp_game_stamp` | a C string: `recomp-game-pack format=1 abi=<n> headers=<16 hex digits> game=<id>`, and for a game whose tables the recompiler moves (San Andreas) ` layout=<16 hex digits>` |
 | `g_ps2RecompiledFunctionTable`, `...TableBase`, `...TableEnd`, `...TableSlotCount` | the generated function table (`ps2_runtime.h`) |
 | San Andreas: `sa_pack_info` | the code overlays, with Android's entry point (`src/android/pack_abi.h`) |
-| Bully: `bully_pack_overlay_function` | the same (`games/bully/pack_abi.h`) |
+| Bully: `bully_pack_overlay_function` | the same (`pack_abi.h`) |
 
 The runtime's own symbols are left undefined and are found in the app's executable when the library is loaded
 (`-undefined dynamic_lookup`).
@@ -44,15 +44,22 @@ The runtime's own symbols are left undefined and are found in the app's executab
 **Pack file**, `<any name>.iospack`: a zip with two files at its top, `pack.json` and the library.
 
 ```json
-{"format": 1, "platform": "ios", "arch": "arm64", "min_os": "16.0", "game": "vcs", "library": "librecomp_game_vcs.dylib",
+{"format": 1, "container": "framework-v1", "platform": "ios", "arch": "arm64", "min_os": "16.0", "game": "vcs", "library": "librecomp_game_vcs.dylib",
  "abi": 2, "headers": "0123456789abcdef", "size": 123, "sha256": "...", "made": 1766300000}
 ```
 
-**Shell**: its `Info.plist` has the dictionary `RecompGamePack` = `format` (1), `abi` (number), `headers` (string), `layout` (string, San Andreas) and `games` (the ids it
+**Shell**: its `Info.plist` has the dictionary `RecompGamePack` = `format` (1), `container` (`framework-v1`), `abi` (number), `headers` (string), `layout` (string, San Andreas) and `games` (the ids it
 can run). To put a pack in: `format`, `abi` and `layout` must be equal (`layout` missing on both sides is equal), and `game` one of `games`; `size` and `sha256` must match the library. A
-different `headers` is only a warning. Then the library is copied to `Payload/<App>.app/Frameworks/<library>` and nothing else in the
-app changes. One library a game; two games in one app are two packs. **Sign after that**, never before: a library added to a signed app
-breaks its signature, and iOS loads only libraries signed by the same team as the app.
+different `headers` is only a warning. The pack's device architecture, install name, minimum OS and library digest are checked.
+When a pack needs a newer iOS version, the new app's minimum is raised to that version. The source shell stays unchanged.
+The library and its bundle metadata are placed in `Payload/<App>.app/Frameworks/RecompGame_<id>.framework/`. One framework
+per game lets Stories contain either or both games. **Sign after that**, with the frameworks signed before the app by the same
+team. The output is an unsigned .ipa for your sideload tool. Installing over the same app preserves its data. Keep the original
+app installed to retain saves.
+
+Earlier shells and packs that used bare dylibs are refused. Obtain a framework-v1 shell and rebuild the pack from your own
+converted code with the same version. A pack cannot be added to an already installed app. After signing and installing, choose
+the disc in the app's Files picker. Real-device loading and play of the framework form still require verification.
 
 **The memory right.** The shell's program carries an ad-hoc signature (`codesign -s -`: no identity, no key, nothing personal) that asks
 for `com.apple.developer.kernel.increased-memory-limit` and nothing else. The app around it stays unsigned. A sideload tool replaces that
@@ -75,9 +82,13 @@ Commands (nothing is signed, installed or uploaded; `tools/ios_ipa.py` has the p
 | `python3 games/stories/tools/ios.py ipa`, `python3 tools/ios.py ipa` | the player's own app with the game inside as an unsigned `.ipa`, for a sideload tool that signs it. Never share it |
 | `python3 tools/ios_ipa.py check FILE.ipa` | says whether a file is a clean shell |
 | `python3 tools/ios_pack.py build sa` (or `bully`, `vcs`, `lcs`) | the player's own pack, on Windows, Linux or a Mac, without Xcode |
-| `python3 tools/ios_pack.py insert SHELL.ipa lcs.iospack` | a new, unsigned `.ipa`: the shell with the pack in it. The shell file stays as it is |
-| `python3 tools/ios.py insert --shell SHELL.ipa [--game bully]`, `python3 games/stories/tools/ios.py insert --shell SHELL.ipa [DISC ...]` | both steps in one (Stories: with the disc made into code first when needed): what the launcher's **Make my iPhone app** runs, on Windows, Linux or a Mac |
+| `python3 tools/ios_pack.py insert SHELL.ipa lcs.iospack [vcs.iospack]` | a new, unsigned `.ipa`: the shell with the pack in it. The shell file stays as it is |
+| `python3 tools/ios.py insert --shell SHELL.ipa --pack GAME.iospack [--pack OTHER.iospack]` | put existing packs in a new .ipa on Windows, Linux or a Mac. The launcher's **Choose code pack** uses this path. No disc or generated code is needed |
+| `python3 tools/ios.py insert --shell SHELL.ipa [--game bully] DISC`, `python3 games/stories/tools/ios.py insert --shell SHELL.ipa [DISC ...]` | check the supplied disc, recompile when needed and put the pack into the shell. The launcher can also make a pack from your disc |
 | `python3 tools/ios_pack.py info FILE` | what a pack or an `.ipa` holds |
+
+Use `--out FILE.ipa` to name the output. Existing files are preserved unless you pass `--overwrite`. The source shell and packs
+are never replaced. Sideload the new .ipa with your own signing tool, which must sign the embedded frameworks as well as the app.
 
 **Without a Mac.** `tools/ios_pack.py` compiles the pack with plain LLVM: the llvm-mingw a Windows build downloads anyway, pinned, the same
 version on every computer. Apple's licence ties the iOS SDK to Apple computers, so none of it is used: `tools/ios_pack_sdk/` has a small C
@@ -193,7 +204,7 @@ The game and the launcher live in one process here, and the game's window and ru
 the game cannot hand the screen back to the launcher. Settings (the gear in the touch controls' top row) > **Game** ends with
 **Quit the game (reopen the app to return to the launcher)**: it asks for a second tap, ends the game as a closed window does (run
 log finished, settings already saved) and the app exits cleanly (`ios_main.mm`, `std::exit`). The next start shows the launcher.
-**Edit layout** is in the same list, one tap from the gear. Every overlay screen has a Back / Close button and B / Circle / Start
+**Customize screen** is the first page of the same list and has the button editor (*Move and resize buttons*). Every overlay screen has a Back / Close button and B / Circle / Start
 (docs/CONTROLS.md "Leaving a screen"), so nothing needs a keyboard.
 
 ## Where the app keeps its files
@@ -249,8 +260,8 @@ not measured yet.
   other keys work there).
 - **On-screen controls**: the shared touch controls (`src/platform/touch`, the same layout and editor as Android;
   `docs/CONTROLS.md`), fed from SDL's finger events and laid out inside the screen's safe area. In Auto mode they hide
-  while a real controller is connected. Settings > Touch controls has their mode, size, opacity, style, the camera
-  drag and the layout editor. On an iPad the **Tablet** screen class is used (4:3): the controls sit in the bars beside
+  while a real controller is connected. F2 > Customize screen has the button editor, size, opacity and style, F2 > Controls the mode, the camera
+  drag and the gestures. On an iPad the **Tablet** screen class is used (4:3): the controls sit in the bars beside
   the 4:3 picture where they fit, at the same physical size as on a phone (UI coordinates are points there, about 1/132
   inch on an iPad Pro); in Split View or Slide Over the window's shape picks the class (a narrow window: Upright or
   Small screen) and the layout re-flows as the window is resized. The layout editor works by touch alone.
@@ -259,14 +270,14 @@ not measured yet.
 
 Sound goes through SDL's Core Audio output (the audio session is "playback": it plays with the silent switch on). The
 boot movies are decoded with FFmpeg built for iOS (the macOS recipe); `SA_SKIP_MOVIES=1` in `env.txt` (or Settings >
-System > Start-up > Skip splash videos) skips them. Gameplay recording (`docs/RECORDING.md`) uses the system's encoder there, as on
+General > Start-up > Skip splash videos) skips them. Gameplay recording (`docs/RECORDING.md`) uses the system's encoder there, as on
 macOS; the ffmpeg-program encoder does not exist on iOS.
 
 ## Display
 
 Full screen, no status bar; the game turns every way (see "Orientations"; the picture sits at the top of an upright screen with the touch controls under it, docs/CONTROLS.md "Turning the device"); the home indicator is hidden
 until the first swipe from the bottom edge (a second swipe goes home). Metal draws at the screen's native resolution; the internal resolution and
-the rest of Settings > Display work as on the desktop. iOS always presents in step with the display, so the vertical
+the rest of F2 > Display work as on the desktop. iOS always presents in step with the display, so the vertical
 sync setting's Off has no effect there.
 
 **MetalFX.** The in-game settings (F2, also on the touch screen) list Display > Upscaling "Upscaler" with MetalFX (iOS 16 or later) and
@@ -284,8 +295,8 @@ sheets, dialogs and a focused text field stay as they were (docs/LAUNCHER.md "Tu
 
 The **game** turns too: the window's size changes, the renderer's swapchain, the picture's letterbox, the HUD, the menus and the
 touch controls follow it in the same frame (docs/CONTROLS.md "Turning the device"). Nothing gates it any more (`kGameLandscapeOnly`
-and `sa_ios::requestLandscape` are gone); *Settings > Display > Orientation* (also in the launcher's Settings) keeps it upright or on
-its side for a player who wants that (`src/platform/orientation.cpp`, `src/ios/ios_orientation.mm`; *Auto* is the default). iPad multitasking (Split View, Slide Over, Stage Manager windows) resizes the app at any
+and `sa_ios::requestLandscape` are gone); *F2 > Display > Window > Orientation* (also the launcher's Settings > Playing) keeps it upright or on
+its side for a player who wants that (`src/platform/orientation.cpp`, `src/ios/ios_orientation.mm`; *Landscape* is the default since 0.1.3, *Auto* turns with the device). iPad multitasking (Split View, Slide Over, Stage Manager windows) resizes the app at any
 moment through the same path, so the app is no longer marked `UIRequiresFullScreen` (`SA_IOS_MULTITASKING`, on by default in
 `src/ios/ios.cmake`; `-DSA_IOS_MULTITASKING=OFF` brings the full-screen mark back).
 

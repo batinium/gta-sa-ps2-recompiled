@@ -7,7 +7,7 @@ renderer (launcher/CMakeLists.txt), in place of the Windows SDK's fxc. Standard 
 
 It calls D3DCompile in d3dcompiler_47.dll - the compiler fxc itself runs, and part of every Windows 10 / 11
 (System32) - with fxc's flags for `fxc /O3 /T <profile> /E <entry> /D ...`, so a build needs no Windows SDK
-(DECISIONS.md 2026-11-03). Includes resolve next to the source, as fxc's do.
+Includes resolve next to the source, as fxc's do.
 
 The header holds `const BYTE <name>[]`, as fxc's `/Fh /Vn <name>` (the code including it has <windows.h>).
 

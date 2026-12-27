@@ -34,6 +34,10 @@ namespace core::profile
     // `recommend`. The launcher's "probably very slow" note (Setup) asks this; the only run so far is one Mali-G52 MC2, about 5 fps.
     bool isKnownLowEndGpu(const std::string &gpuName);
 
+    // A phone GPU of a family nobody here has tested: Arm Mali / Immortalis (MediaTek, Tensor, older Exynos), Samsung Xclipse, PowerVR.
+    // The same rule as DeviceCheck.java's `untested`; Adreno, Apple, software renderers and unknown names answer false.
+    bool isUntestedPhoneGpu(const std::string &gpuName);
+
     // The render scale a new install on a computer starts with (display.scale: 0 Match window, else 2, 3 or 4 times the PS2's
     // 640x448): 2x stretched over a big window looks blurred, Match window costs a 4K picture's pixels. `cardMb`: the graphics
     // card's own memory (0: it shares the computer's). The size: the window's or its screen's, whichever has more pixels (the

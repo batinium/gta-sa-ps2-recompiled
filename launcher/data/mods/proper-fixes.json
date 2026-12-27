@@ -1,7 +1,9 @@
 {
   "format": 1,
   "id": "proper-fixes",
+  "needs_launcher": "0.1.3",
   "name": "Proper Fixes",
+  "category": "maps",
   "version": "2026-06",
   "authors": [
     "MixMods"
@@ -23,11 +25,11 @@
     ]
   },
   "platforms": {
-    "windows": "untested",
+    "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
   },
   "parts": [
     {
@@ -51,8 +53,13 @@
     }
   ],
   "known_issues": [
-    "About 300 objects are missing.",
-    "Some cutscene movements stay as in the original game."
+    "Some cutscene movements stay as in the original game.",
+    "Switching it on or off takes effect at the next start of the game."
+  ],
+  "steps": [
+    {
+      "do": "whole_archive"
+    }
   ],
   "source": "docs/MOD_INDEX.md#map-mods"
 }

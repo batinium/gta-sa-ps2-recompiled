@@ -18,6 +18,10 @@ Plain text checks of the source tree (no build, no network), meant to be stable:
   7. duplicates (tools/check_duplicates.py): no new clone, no new copy of an existing helper (same name / same body),
      no new env-flag parser, no new hard-coded game address in src/game / src/debug (baseline:
      tools/duplicates_baseline.json, it only shrinks). --no-duplicates (or SA_DUPCHECK=0) skips this rule (e.g. for a quick look).
+  8. <cmath>: a .cpp of src/, launcher/ or games/ that calls std::hypot, std::sqrt ... has the header, itself or through our own headers. Apple's
+     and Windows' library bring it along by chance, the Linux AppImage's (libstdc++) does not: the game did not compile there.
+  9. swallowed statement: an `if (...)` line without a body whose next line, not indented deeper, is another if / for / while /
+     return: that line became its body (a leftover debug line switched a guard of the renderer off for a month; no compiler warns).
 The platform folders and the grandfathered files, with the reason, are in tools/games/<game>.json (platform_dirs, platform_allow); the list should only shrink.
 """
 import argparse
@@ -74,6 +78,47 @@ def strip_comments(text):
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//"))
 
 
+MATH = re.compile(r"\bstd::(hypot|sqrt|cbrt|sin|cos|tan|asin|acos|atan2?|floor|ceil|trunc|l?l?round|fmod|pow|exp2?|log(?:2|10)?|fabs|isfinite|isnan|isinf|copysign)\s*\(")
+BRINGS_MATH = re.compile(r"(?m)^\s*#\s*include\s*<(cmath|math\.h|complex|random)>")  # in libstdc++
+OWN_INCLUDE = re.compile(r'(?m)^\s*#\s*include\s*"([^"]+)"')
+INCLUDE_ROOTS = ("src", "launcher", "games", "third_party/PS2Recomp/ps2xRuntime/include", "third_party/PS2Recomp/ps2xRuntime/host_include", "")
+
+
+def brings_math(path, known):
+    """Does the file, or a header of ours that it includes, include <cmath>?"""
+    if path not in known:
+        known[path] = False  # a circle of headers ends here
+        text = read(path)
+        near = [os.path.join(d, name) for name in OWN_INCLUDE.findall(text) for d in [os.path.dirname(path)] + [os.path.join(ROOT, r) for r in INCLUDE_ROOTS]]
+        known[path] = bool(BRINGS_MATH.search(text)) or any(brings_math(os.path.normpath(p), known) for p in near if os.path.isfile(p))
+    return known[path]
+
+
+def missing_math(folders=("src", "launcher", "games")):
+    known = {}
+    for path in (f for folder in folders for f in files_under(folder, (".cpp",))):
+        found = MATH.search(strip_comments(read(path)))
+        if found and not brings_math(path, known):
+            yield rel(path), "calls std::%s without <cmath>: it does not compile on Linux" % found[1]
+
+
+BARE_IF = re.compile(r"^([ \t]*)(?:else )?if (?:constexpr )?\(.*\)[ \t]*(?://.*)?\n(?:[ \t]*(?://.*)?\n)*([ \t]*)(?:if|for|while|return)\b", re.M)
+CODE_DIRS = ("src", "games", "launcher", "third_party/PS2Recomp/ps2xRuntime/src", "third_party/PS2Recomp/ps2xRuntime/include",
+             "third_party/PS2Recomp/ps2xRuntime/host_include")
+
+
+def swallowed(text):
+    """The line numbers of an `if (...)` whose body is, by its indentation, the next statement and not meant to be."""
+    out = []
+    for m in BARE_IF.finditer(text):
+        line = re.sub(r"//.*", "", re.sub(r'"(\\.|[^"\\])*"|\'(\\.|[^\'\\])\'', "", m.group(0).split("\n")[0]))
+        depth = [line.count("(", 0, i) - line.count(")", 0, i) for i in range(line.find("(") + 1, len(line.rstrip()) + 1)]
+        whole = depth[-1] == 0 and 0 not in depth[:-1]  # the condition's bracket closes at the line's end: no body on it
+        if whole and len(m.group(2).expandtabs(4)) <= len(m.group(1).expandtabs(4)):
+            out.append(text.count("\n", 0, m.start()) + 1)
+    return out
+
+
 def check(duplicates=True):
     problems = []
 
@@ -123,6 +168,16 @@ def check(duplicates=True):
                 continue
             if RAW_INPUT.search(line):
                 add("raw-input", "%s:%d" % (r, n), "reads SDL input directly: go through platform.h / platform/input_router.h")
+
+    # 8. <cmath> where its functions are called
+    for path, message in missing_math():
+        add("cmath", path, message)
+
+    # 9. an if that took the next statement as its body
+    for folder in CODE_DIRS:
+        for path in files_under(folder, (".cpp", ".h", ".mm", ".m", ".inl")):
+            for n in swallowed(read(path)):
+                add("swallowed", "%s:%d" % (rel(path), n), "this if has no body of its own: the next statement became it (braces, or indent it)")
 
     # 5. a desktop test per platform subsystem
     pdir = os.path.join(ROOT, "src/platform")

@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the icon of GTA San Andreas Recompiled's launcher: a sunset over the hills of a West Coast city - a big low
-sun in a plum-to-gold sky, a downtown cluster of towers against it, two palms in silhouette on the near ridge. The
-colours are the launcher's own (ui/theme.h: sunset orange, gold, plum, a Grove green rim on the ridge). Our own drawing
-from plain shapes: no game, Rockstar or console art, no logo or typeface. Standard library only.
+"""Draw the DiscTailor launcher icon in the sizes each platform needs. Standard library only.
 
     python launcher/make_icon.py                  writes launcher/launcher.ico (16 - 256 px, the Windows resource) and
                                                   launcher/launcher.png (256 px, the Linux .desktop entry's icon)
@@ -17,8 +14,7 @@ from plain shapes: no game, Rockstar or console art, no logo or typeface. Standa
                                                   (48 - 192 px) - tools/android.py runs it for the APK
 
 The scene is laid out on a 108 x 108 grid; the icon shows its middle 72 x 72 square in a rounded square, from
-rectangles, circles, polygons and quadratic Bezier strokes the rasteriser below fills with exact coverage. Small sizes
-draw less (no lit windows below 40 px, no palm fronds' second layer below 32).
+rectangles, circles, polygons and quadratic Bezier strokes the rasteriser below fills with exact coverage.
 """
 import importlib.util
 import math
@@ -36,11 +32,6 @@ SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
 # to launcher/, e.g. "art/icon.png". Empty: the scene below. Every size (.ico, .icns, Android, X11) is that picture reduced
 # by area averaging and cut to the same rounded square. Small sizes get no extra simplification: pick art that reads at 16 px.
 ICON_SOURCE = ""
-# tools/make_icon.py makes build/icon/icon_1024.png from the player's own disc (never committed). When it exists it is the
-# icon, otherwise the drawn scene stays: a clone without a disc builds with the neutral art.
-_MADE = os.path.join(os.path.dirname(HERE), "build", "icon", "icon_1024.png")
-if not ICON_SOURCE and os.path.isfile(_MADE) and "--drawn" not in sys.argv:  # --drawn: the launcher of another game
-    ICON_SOURCE = os.path.relpath(_MADE, HERE)
 ART = os.path.abspath(sys.argv[sys.argv.index("--art") + 1]) if "--art" in sys.argv else ""
 if ART:
     ICON_SOURCE = ""
@@ -66,23 +57,7 @@ def hash01(n):
 # Primitives: ("rect", x0, y0, x1, y1), ("circle", cx, cy, r), ("poly", [points]), ("quad", p0, p1, p2, width) - a
 # stroked quadratic Bezier - and ("taper", p0, p1, p2, w0, w1). A shape: dict(prims, fill, alpha, min_size).
 
-SKY = [(0, 0x1B1033), (0.38, 0x4C1A4A), (0.7, 0xC2452E), (0.9, 0xF5902F), (1, 0xFFC45A)]
-SUN = (63.0, 60.0, 15.5)
-SUN_FILL = [(0, 0xFFF0B8), (0.5, 0xFFC04A), (1, 0xF7822A)]
-HORIZON = 72.0
-FAR_HILLS = 0x5E2546
-TOWERS_TOP, TOWERS_BOTTOM = 0x3A173C, 0x24102C
-RIM = 0xFFB060
-WINDOW = 0xFFD27A
-RIDGE = 0x130A1A
-GROVE = 0x4CC27A
-PALM = 0x0B0612
-
-# the towers downtown: (left, right, top, crown) - crown 0 flat, 1 a setback, 2 a slim top and a mast
-TOWERS = [(36.0, 40.0, 60, 0), (40.0, 44.5, 52, 2), (44.5, 48.0, 62, 1), (48.0, 52.0, 56, 1), (52.0, 55.0, 64, 0),
-          (71.0, 74.5, 62, 1), (74.5, 78.5, 55, 2), (78.5, 82.0, 63, 0)]
-
-
+# Shared building blocks for the other games’ explicit --art scenes.
 def ridge(points, bottom=108.0):
     """A filled hill line through `points` (left to right), down to `bottom`, clockwise."""
     return ("poly", [(points[0][0], bottom)] + points + [(points[-1][0], bottom)])
@@ -132,62 +107,20 @@ def lit_windows(b, x0, w, top, until, margin, pitch, size, step, salt, chance):
     return out
 
 
-def towers():
-    bodies, rims, windows = [], [], []
-    for b, x0, x1, top, crown, tops in each_tower(TOWERS, HORIZON + 1, bodies, rims, 0.7):
-        w = x1 - x0
-        if crown == 1:
-            setback(bodies, tops, x0, x1, top, 0.22, 2.4)
-        elif crown == 2:
-            setback(bodies, tops, x0, x1, top, 0.25, 3.4)
-            bodies.append(("rect", x0 + w * 0.5 - 0.35, top - 9.0, x0 + w * 0.5 + 0.35, top + 0.1))
-        windows += lit_windows(b, x0, w, top + 2.0, HORIZON - 3.0, 1.4, 1.8, (0.8, 1.1), 2.5, 5, 0.38)
-    return bodies, rims, windows
+DISC_BACKGROUND, DISC_MARK = 0x0B1934, 0x94CAFF
 
 
-def palm(base, top, lean, size):
-    """A palm: a tapered curved trunk and a crown of drooping fronds (quadratic strokes)."""
-    (bx, by), (tx, ty) = base, top
-    trunk = [("taper", (bx, by), (bx + lean, (by + ty) / 2), (tx, ty), 2.4 * size, 1.1 * size)]
-    fronds = []
-    for ang, reach, droop in ((-170, 14, 6), (-140, 12, 6), (-108, 9, 3), (-72, 9, 3), (-40, 12, 6), (-10, 14, 6)):
-        a = math.radians(ang)
-        ex, ey = tx + math.cos(a) * reach * size, ty + math.sin(a) * reach * size + droop * size
-        mx, my = tx + math.cos(a) * reach * 0.5 * size, ty + math.sin(a) * reach * 0.5 * size - 1.5 * size
-        fronds.append(("taper", (tx, ty), (mx, my), (ex, ey), 2.6 * size, 0.4 * size))
-    return trunk, fronds
-
-
-def scene():
-    """The shapes, back to front."""
-    S = lambda prims, fill, alpha=1.0, min_size=0: dict(prims=prims, fill=fill, alpha=alpha, min_size=min_size)
-    solid = lambda v: ("solid", rgb(v))
-    sx, sy, sr = SUN
-    glow = rgb(0xFFB347)
-    R = sr + 16
-    bodies, rims, windows = towers()
-    far = hill_points(-2, 110, 68.5, 4.2, 1.3)
-    near = hill_points(-2, 110, 80.0, 6.5, 4.1)
-    trunk1, fronds1 = palm((31.0, 90.0), (34.5, 56.0), -3.5, 0.95)
-    trunk2, fronds2 = palm((85.0, 88.0), (81.5, 64.0), 3.0, 0.72)
-    return [
-        S([("rect", 0, 0, 108, 108)], ("vgrad", 10, HORIZON + 6, [(o, rgb(c)) for o, c in SKY])),
-        S([("circle", x, y, r) for x, y, r in ((30, 26, 0.5), (47, 22, 0.4), (86, 24, 0.45), (74, 31, 0.35))],
-          ("solid", rgb(0xF8E6E0)), 0.6, min_size=64),
-        S([("circle", sx, sy, R)], ("radial", sx, sy, R, [(0, glow, 0.5), (sr / R, glow, 0.45), (0.7, glow, 0.14),
-                                                           (1, glow, 0.0)])),
-        S([("circle", sx, sy, sr)], ("vgrad", sy - sr, sy + sr, [(o, rgb(c)) for o, c in SUN_FILL])),
-        S([ridge(far)], solid(FAR_HILLS), 0.95),
-        S(bodies, ("vgrad", 42, HORIZON, [(0, rgb(TOWERS_TOP)), (1, rgb(TOWERS_BOTTOM))])),
-        S(rims, solid(RIM), 0.85),
-        S(windows, solid(WINDOW), 0.85, min_size=40),
-        S([ridge(near)], solid(RIDGE)),
-        S([("quad",) + tuple(seg) + (0.9,) for seg in
-           [((p[0], p[1] + 0.1), ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 0.1), (q[0], q[1] + 0.1))
-            for p, q in zip(near, near[1:])]], solid(GROVE), 0.9),
-        S(trunk1 + trunk2, solid(PALM)),
-        S(fronds1 + fronds2, solid(PALM)),
+def scene(mask=False):
+    """DiscTailor. Map the 96-unit Library mark to the 72-unit visible square."""
+    navy, blue = (rgb(0), rgb(0xFFFFFF)) if mask else (rgb(DISC_BACKGROUND), rgb(DISC_MARK))
+    layers = [
+        (navy, ("rect", 0, 0, 108, 108)),
+        (blue, ("circle", 54, 54, 24.75)),
+        (navy, ("circle", 54, 54, 9.75)),
+        (blue, ("circle", 54, 54, 3.75)),
+        (navy, ("poly", [(58.5, 46.5), (74.25, 27.75), (80.25, 33.75), (61.5, 49.5)])),
     ]
+    return [dict(prims=[prim], fill=("solid", color), alpha=1.0, min_size=0) for color, prim in layers]
 
 
 # ------------------------------------------------------------------------------------------------------- rasteriser

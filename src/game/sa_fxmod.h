@@ -185,14 +185,14 @@ namespace sa::fxmod
         std::vector<uint32_t> rgba; // teximage::Image's words, alpha 0..255
     };
 
-    // A picture made into a texture's size: sides a power of two, at most kMaxSide (larger pictures are scaled down).
-    inline NewTexture fromImage(const std::string &name, const teximage::Image &img)
+    // A picture made into a texture's size: sides a power of two, at most maxSide (larger pictures are scaled down).
+    inline NewTexture fromImage(const std::string &name, const teximage::Image &img, uint32_t maxSide = kMaxSide)
     {
         NewTexture t;
         t.name = detail::lower(name).substr(0, kMaxNameChars);
-        const auto side = [](uint32_t s) {
+        const auto side = [maxSide](uint32_t s) {
             uint32_t p = 8;
-            while (p < s && p < kMaxSide)
+            while (p < s && p < maxSide)
                 p *= 2;
             return p;
         };
@@ -315,6 +315,18 @@ namespace sa::fxmod
         set32(txd, 4, fileU32(txd, 4) + static_cast<uint32_t>(ins.size()));
         set32(txd, 24, (count + static_cast<uint32_t>(add.size())) | (device << 16));
         return true;
+    }
+
+    // [sa] An empty console texture dictionary (no textures, an empty extension) of chunk version `version`, for addTextures:
+    // a script's own dictionary (models/txd/<name>.txd of a mod, served as a console file; sa_mods.cpp).
+    inline std::vector<uint8_t> emptyDictionary(uint32_t version)
+    {
+        std::vector<uint8_t> v;
+        detail::rwHeader(v, 0x16, 12 + 4 + 12, version);
+        detail::rwHeader(v, 1, 4, version);
+        detail::putLe32(v, 6u << 16); // 0 textures, device 6 (PS2)
+        detail::rwHeader(v, 3, 0, version);
+        return v;
     }
 
     // SA_MODS_FX (default on)

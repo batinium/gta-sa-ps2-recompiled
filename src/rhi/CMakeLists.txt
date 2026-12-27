@@ -70,7 +70,7 @@ if(SA_RHI_VULKAN)
     target_include_directories(sa_rhi PRIVATE "${volk_SOURCE_DIR}" "${vulkanmemoryallocator_SOURCE_DIR}/include")
     target_compile_definitions(sa_rhi PUBLIC SA_HAVE_VULKAN=1 PRIVATE VK_NO_PROTOTYPES)
     target_link_libraries(sa_rhi PRIVATE Vulkan::Headers ${CMAKE_DL_LIBS})
-    if(ANDROID) # [android] the stats overlay's GPU time a frame (src/android/stats.cpp, in sa_platform)
+    if(ANDROID) # [android] the frame rate strip's GPU time a frame (src/android/stats.cpp, in sa_platform)
         target_link_libraries(sa_rhi PRIVATE sa_platform)
     endif()
 

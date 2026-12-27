@@ -11,6 +11,7 @@
 #include "core/i18n.h"
 #include "core/png.h"
 #include "model/achievements.h"
+#include "model/library_preferences.h"
 #include "model/system.h"
 #include "ui/text_field.h"
 #include "util/https.h"
@@ -54,6 +55,9 @@ namespace screens
             uint64_t nextBadge = 1;
             bool askedAtOpen = false;
             bool demoShown = false;
+            bool confirmReset = false;
+            bool strict = false;
+            std::string resetNote;
             int revealFrames = 0;
             double lastGoodAt = 0;
         };
@@ -198,6 +202,9 @@ namespace screens
             const bool again = v.state == State::SignInAgain;
             const float fieldH = px(theme::minTap() > 40 ? theme::minTap() : 44);
             para(r, y, again ? tr("Your sign-in has run out. Enter your password to sign in again.") : tr("Sign in with your RetroAchievements account."), theme::kText, 640);
+            const bool library = shell.sheetShown == Sheet::LibraryAccount;
+            if (library)
+                para(r, y, tr("Enabled games will use this account automatically, including games with achievements on by default. Existing accounts stay separate."), theme::kDim, 640);
             const float fw = std::min(r.w, px(420));
             ui::FieldOptions userOpt;
             userOpt.kind = platform::TextKind::UserName;
@@ -240,7 +247,7 @@ namespace screens
             // a phone: the focused field stays in view above the keyboard
             if (g.revealFrames > 0 || layout.keyboard > px(1))
             {
-                const ui::Id scroll = ui::id("#sheet-scroll", int(Sheet::Achievements));
+                const ui::Id scroll = ui::id("#sheet-scroll", int(shell.sheetShown));
                 if (ui::fieldFocused("#ach-user"))
                     ui::scrollIntoView(scroll, userR.y, userR.bottom() + px(8));
                 else if (ui::fieldFocused("#ach-pass"))
@@ -250,9 +257,9 @@ namespace screens
             }
             y += fieldH + px(10);
 
-            const std::string go = tr("Sign in");
+            const std::string go = library ? tr("Sign in for all games") : tr("Sign in");
             bool submit = pe == ui::FieldEvent::Enter && ready;
-            if (ui::button(go, {r.x, y, std::max(ui::buttonWidth(go, theme::icon::kCheck), px(130)), px(theme::tap(40))}, ButtonStyle::Primary, theme::icon::kCheck, ready))
+            if (ui::button(go, {r.x, y, std::min(r.w, std::max(ui::buttonWidth(go, theme::icon::kCheck), px(130))), px(theme::tap(40))}, ButtonStyle::Primary, theme::icon::kCheck, ready))
                 submit = true;
             y += px(theme::tap(40) + 6);
             if (submit)
@@ -261,7 +268,7 @@ namespace screens
                 std::string pw;
                 pw.reserve(kMaxPassword);
                 pw.swap(g.password); // the buffer moves, no copy is made; the module wipes it
-                ach::startSignIn(g.user, pw);
+                ach::startSignIn(g.user, pw, library);
                 sa_https::wipe(pw);
                 clearPassword();
             }
@@ -281,20 +288,41 @@ namespace screens
         void signedInHeader(Rect r, float &y, const ach::View &v)
         {
             const float bh = px(theme::tap(30));
+            if (v.shared && shell.sheetShown == Sheet::LibraryAccount)
+                para(r, y, tr("Signing out here signs out all games using this DiscTailor account."), theme::kDim, 640);
             const std::string who = v.points ? trf("{0}, {1} points", {v.user, std::to_string(v.points)}) : v.user;
             ui::label(kFontSemibold, px(theme::bodyText() + 2), {r.x, y, r.w, bh}, theme::kText, who);
             y += bh + px(2);
         }
     }
 
+    // the start, and another title's tab: the account and the list of that title's own folder; nothing of the last one's stays
+    void achievementsTitle(App &app, bool library)
+    {
+        if (!launcher::caps().hasAchievements)
+            return;
+        const auto home = library ? launcher::library::preferencesRoot() :
+                          core::openTitle().achievementsHash ? app.savesFolder() : core::kGame.playsInData ? app.playFolder() : app.build;
+        if ((library && home.empty()) || !ach::init(home / "achievements", library))
+            return;
+        clearPassword();
+        if (ui::fieldFocused("#ach-pass") || ui::fieldFocused("#ach-user"))
+            ui::clearFieldFocus();
+        const bool demo = g.demoShown;
+        const uint64_t nextBadge = g.nextBadge; // a picture's number is never used twice
+        g = Page();
+        g.demoShown = demo, g.nextBadge = nextBadge;
+    }
+
     // the page is left: nothing of the password stays (called every frame from the screens' frame)
     void achievementsLeft()
     {
-        if (shell.sheet != Sheet::Achievements)
+        if (shell.sheet != Sheet::Achievements && shell.sheet != Sheet::LibraryAccount)
         {
             if (!g.password.empty() || g.reveal)
                 clearPassword();
             g.opened = false;
+            g.confirmReset = false;
             g.revealFrames = 0;
             if (ui::fieldFocused("#ach-pass") || ui::fieldFocused("#ach-user"))
                 ui::clearFieldFocus();
@@ -326,6 +354,42 @@ namespace screens
 
     void achievementsDemo(const std::string &which) { ach::showDemo(which); g.demoShown = true; if (which.find("filter") != std::string::npos) g.filter = 1; }
 
+    float drawLibraryAccount(App &app, Rect r)
+    {
+        float y = r.y;
+        const auto v = ach::accountView();
+        if (!v.ready || v.state == State::SigningIn)
+        {
+            busyLine(r, y, v.ready ? tr("Signing in...") : tr("Starting..."));
+            y += px(34);
+            if (v.ready && actionButton(r, y, tr("Cancel"), theme::icon::kCancel, ButtonStyle::Secondary))
+                ach::cancelSignIn();
+            ui::wakeAt(ui::state.wall + .2);
+        }
+        else if (v.state == State::SignedIn && v.shared)
+        {
+            signedInHeader(r, y, v);
+            if (actionButton(r, y, tr("Sign out"), theme::icon::kCancel, ButtonStyle::Secondary) && !ach::forgetSignIn())
+                toast(tr("Couldn't save the choice."), theme::kRed);
+        }
+        else if (v.canShare && v.enabled)
+        {
+            signInForm(app, r, y, v);
+            if (v.shared && v.state == State::SignInAgain &&
+                actionButton(r, y, tr("Sign out"), theme::icon::kCancel, ButtonStyle::Ghost))
+            {
+                clearPassword();
+                if (!ach::forgetSignIn())
+                    toast(tr("Couldn't save the choice."), theme::kRed);
+            }
+            divider(r, y);
+            para(r, y, tr("Open a game's achievements to enable tracking or view its unlocks."), theme::kDim, 640);
+        }
+        else
+            para(r, y, tr("Shared sign-in is unavailable on this device."), theme::kDim);
+        return y;
+    }
+
     float drawAchievementsBody(App &app, Rect r)
     {
         float y = r.y;
@@ -333,6 +397,7 @@ namespace screens
         if (!g.opened)
         {
             g.opened = true;
+            g.strict = ach::strictSelected();
             g.askedAtOpen = false;
         }
         // the switch (one state, also in Settings)
@@ -342,6 +407,43 @@ namespace screens
             busyLine(r, y, tr("Starting..."));
             return y + px(30);
         }
+        // Eligibility is local to this title. RetroAchievements remains in casual mode.
+        if (optionRow(r, y, "#ach-strict", tr("Strict local eligibility"), g.strict))
+        {
+            if (ach::setStrict(g.strict))
+                g.resetNote = tr("Restart the game to apply this choice.");
+            else
+            {
+                g.strict = ach::strictSelected();
+                g.resetNote = tr("Couldn't save the choice.");
+            }
+        }
+        para(r, y, tr("Strict eligibility pauses achievements after gameplay changes. Casual eligibility allows them. Changes apply after restarting the game."), theme::kFaint);
+        if (actionButton(r, y, tr("Reset local progress"), theme::icon::kRefresh, ButtonStyle::Ghost))
+            g.confirmReset = true;
+        if (g.confirmReset)
+        {
+            para(r, y, tr("Close the game first. This backs up and clears the local progress cache and any unsent unlocks. Your account stays unchanged."), theme::kAmber);
+            if (!app.gameRunning && !ach::isBusy() &&
+                actionButton(r, y, tr("Back up and clear"), theme::icon::kSave, ButtonStyle::Secondary))
+            {
+                std::filesystem::path backup;
+                std::string error;
+                g.resetNote = ach::clearLocalProgress(backup, error)
+                    ? trf("Local progress backed up to {0}. Restart the launcher to refresh.", {launcher::pathText(backup)})
+                    : error;
+                g.confirmReset = false;
+            }
+            if (actionButton(r, y, tr("Cancel"), theme::icon::kCancel, ButtonStyle::Ghost))
+                g.confirmReset = false;
+        }
+        if (!g.resetNote.empty())
+            para(r, y, g.resetNote, theme::kDim);
+        const uint32_t gameId = ach::catalogList().gameId;
+        if (gameId && actionButton(r, y, tr("Open RetroAchievements game page"), theme::icon::kOpen, ButtonStyle::Ghost))
+            launcher::openUrl("https://retroachievements.org/game/" + std::to_string(gameId));
+        if (gameId)
+            para(r, y, tr("Account unlocks can be reset on the RetroAchievements website. Local clearing does not change your account."), theme::kFaint);
         if (!v.enabled || v.state == State::Off)
         {
             para(r, y, tr("Unlock achievements in the game and keep them on your RetroAchievements account."), theme::kDim, 640);
@@ -351,7 +453,13 @@ namespace screens
 
         if (v.state == State::SignedOut || v.state == State::SignInAgain)
         {
-            signInForm(app, r, y, v);
+            if (v.canShare && (v.state == State::SignedOut || v.shared))
+            {
+                if (actionButton(r, y, tr("RetroAchievements account"), theme::icon::kTrophy, ButtonStyle::Primary))
+                    openSheet(Sheet::LibraryAccount);
+            }
+            else
+                signInForm(app, r, y, v); // standalone apps and renewal of an existing per-title account
             explanation(app, r, y);
             return y;
         }
@@ -390,7 +498,8 @@ namespace screens
             const std::vector<std::string> options = {tr("All"), tr("Locked"), tr("Unlocked")};
             ui::segmented("#ach-filter", {r.x, y, std::min(r.w, px(narrow ? 320 : 360)), px(theme::tap(36))}, options, g.filter);
             y += px(theme::tap(36) + 8);
-            const std::string refresh = tr("Refresh"), playLabel = tr("Start the game"), out = tr("Sign out");
+            const std::string refresh = tr("Refresh"), playLabel = tr("Start the game"),
+                              out = v.shared ? tr("RetroAchievements account") : tr("Sign out");
             std::vector<Rect> rects;
             const float h = flowRects({ui::buttonWidth(refresh, theme::icon::kRefresh), ui::buttonWidth(playLabel, theme::icon::kPlay), ui::buttonWidth(out)},
                                       r.x, y, r.w, px(theme::tap(36)), &rects);
@@ -401,7 +510,10 @@ namespace screens
             if (ui::button(out, rects[2], ButtonStyle::Ghost))
             {
                 clearPassword();
-                ach::forgetSignIn();
+                if (v.shared)
+                    openSheet(Sheet::LibraryAccount);
+                else if (!ach::forgetSignIn())
+                    toast(tr("Couldn't save the choice."), theme::kRed);
             }
             y += h + px(6);
         }
@@ -499,6 +611,5 @@ namespace screens
         para(r, y, detail, theme::kFaint);
         if (actionButton(r, y, tr("Open Achievements"), theme::icon::kTrophy, ButtonStyle::Ghost))
             openSheet(Sheet::Achievements);
-        divider(r, y);
     }
 }

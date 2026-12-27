@@ -3,7 +3,8 @@
 //
 // The game's text shows DualShock 2 symbols: its text tokens ~x~ ~o~ ~q~ ~t~ (Cross, Circle, Square, Triangle),
 // ~u~ ~d~ ~<~ ~>~ (D-pad), ~k~ ~m~ ~a~ (L1, L2, L3) and ~j~ ~v~ ~c~ (R1, R2, R3), either case, are drawn by CFont as
-// sprites from the ps2btns dictionary. When the prompts are not PlayStation's, the font's string entry points (PrintString,
+// sprites from the ps2btns dictionary. A gamepad's buttons are other pictures for those sprites (sa_padicons.h): the text keeps its
+// tokens. For the keyboard, and for an Xbox or Nintendo pad without these pictures, the font's string entry points (PrintString,
 // GetNumberLines, GetTextRect, GetStringWidth, the line processor) get a copy of the string with those tokens written as
 // the active device's names ("(A)", "(LB)", "(Shift)", the player's own key bindings), so the help box, its line breaks
 // and its size are measured on the same text as is drawn. A prompt that is one button alone (the lesson screens of the driving,
@@ -33,4 +34,6 @@ namespace gtasa::glyphs
     std::string keyboardName(core::prompts::Button b);
     // The game text rewrite on its own (tests, the `glyphs text` command): `text` with its button tokens as `d` names them.
     std::string rewrite(const std::string &text, core::prompts::Device d);
+    // [sa] PADLAYOUT: L1 and L2 (report bits) that a text drawn in the last moment names. Any thread.
+    uint16_t namedBumpers();
 }

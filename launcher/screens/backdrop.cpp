@@ -159,7 +159,7 @@ namespace screens
                 if (trait(k, 0) < 0.15f)
                     continue; // a quiet spell
                 const float start = float(k) * kSlot + trait(k, 1) * 20.0f;
-                const float far = trait(k, 2); // 0 near .. 1 far
+                const float depth = trait(k, 2); // 0 near .. 1 far (not `far`: a macro of windows.h)
                 // its line: a point it passes and an angle; it enters and leaves where that line meets the edges of the
                 // window (a little outside them) or goes down behind the skyline
                 const int pair = k >= 0 ? k / 2 : (k - 1) / 2;
@@ -178,13 +178,13 @@ namespace screens
                 slab(px0, dx, -0.05f * S.w, 1.05f * S.w);
                 slab(py0, dy, -0.04f * S.h, S.horizon - S.s * 0.05f);
                 const float ax = px0 + dx * lo, ay = py0 + dy * lo, pathLen = hi - lo;
-                const float speed = S.w * 1.1f / ((30.0f + 22.0f * trait(k, 3)) * (0.9f + 0.3f * far)); // pixels a second
+                const float speed = S.w * 1.1f / ((30.0f + 22.0f * trait(k, 3)) * (0.9f + 0.3f * depth)); // pixels a second
                 const float cross = pathLen / speed;                                                     // seconds
                 const float fade = 22.0f + 18.0f * trait(k, 4); // how long its trail lasts
                 const float since = S.t - start;
                 if (since < 0 || since > cross + fade || pathLen <= 0)
                     continue;
-                const float size = 1.25f - 0.5f * far, strength = (0.85f - 0.35f * dark) * (1.0f - 0.35f * far);
+                const float size = 1.25f - 0.5f * depth, strength = (0.85f - 0.35f * dark) * (1.0f - 0.35f * depth);
                 const float patchy = 0.6f * trait(k, 8), patchFreq = 8.0f + 14.0f * trait(k, 9), patchPhase = 6.28f * trait(k, 10);
                 const float jet = std::min(since / cross, 1.0f);
 
@@ -305,16 +305,16 @@ namespace screens
         // opaque, so where pieces overlap nothing shows darker)
         void skyline(const Scene &S, const std::vector<Tower> &towers, float from, float to, bool lights, float faded)
         {
-            const Color near = mix(theme::kSkyline, theme::kSea, faded);
+            const Color nearCol = mix(theme::kSkyline, theme::kSea, faded); // (not `near` / `far`: macros of windows.h)
             // far towers, lower and paler in the haze, their windows smaller and dimmer
-            const Color far = mix(mix(theme::kSkyline, theme::kHorizon, 0.55f), theme::kSea, faded);
+            const Color farCol = mix(mix(theme::kSkyline, theme::kHorizon, 0.55f), theme::kSea, faded);
             float x = S.w * from;
             for (uint32_t i = 0; x < S.w * to; ++i)
             {
                 const float bw = S.s * (0.022f + 0.03f * hash(i * 13 + 1));
                 const float bh = S.s * (0.016f + 0.045f * hash(i * 13 + 2));
                 const Rect body{x, S.horizon - bh, bw + px(1), bh + px(1)};
-                block(S, body, far);
+                block(S, body, farCol);
                 if (lights)
                     windows(S, body, 5000 + i, 0.7f, 0.55f);
                 x += bw;
@@ -325,7 +325,7 @@ namespace screens
             for (uint32_t b = 0; b < towers.size(); ++b)
             {
                 Rect body;
-                tower(S, towers[b], near, body);
+                tower(S, towers[b], nearCol, body);
                 if (body.h > tallest)
                 {
                     tallest = body.h;
@@ -379,8 +379,8 @@ namespace screens
         // the mountains behind the city, in the haze; a higher peak on the left
         void mountains(const Scene &S)
         {
-            const Color far = mix(mix(theme::kSkyline, theme::kHorizon, 0.65f), theme::kSky, 0.25f);
-            hills(S, S.horizon - S.s * 0.035f, S.s * 0.045f, 1.3f, S.horizon + px(1), far);
+            const Color farCol = mix(mix(theme::kSkyline, theme::kHorizon, 0.65f), theme::kSky, 0.25f);
+            hills(S, S.horizon - S.s * 0.035f, S.s * 0.045f, 1.3f, S.horizon + px(1), farCol);
             const Color mid = mix(theme::kSkyline, theme::kHorizon, 0.40f);
             hills(S, S.horizon - S.s * 0.008f, S.s * 0.022f, 4.6f, S.horizon + px(1), mid);
         }

@@ -48,6 +48,15 @@ namespace core
         const char *packFile = nullptr;
         const char *cardPrefix = nullptr, *cardFolder = nullptr, *savesName = nullptr, *saveFile = nullptr;
         const char *oldPack = nullptr; // the game file an app before the packs kept: there without a pack, the pack has to be made again
+        // [stories] a title that plays together on its own: what its invites say and its version number is made with (Game::netGame); null: the game's
+        const char *netGame = nullptr;
+        // [stories] what a save file of it is: its size, how it starts (the last four bytes are the sum of the rest), and the first line behind
+        // those bytes in its quick saves (model/saves_native.h CardGame); 0: not checked, and no export of a single save
+        size_t saveSize = 0;
+        const char *saveTag = "", *quickMark = nullptr;
+        // [stories] titles that are games of their own on RetroAchievements, each with its own sign-in (Game's two); null: the game's
+        const char *achievementsHash = nullptr, *achievementsProduct = nullptr;
+        bool achievementsOn = false; // their switch until the player has chosen (core/achievements/game.h Game::onByDefault)
     };
 
     struct Game
@@ -61,7 +70,6 @@ namespace core
         const char *skipMoviesEnv;
         const char *dataFolder, *dataEnv; // a data folder of its own, as the game itself picks it; null: the data home (src/util/sa_home.h)
         bool brandFont;         // the name in the player's Pricedown, when installed
-        bool phonePlayOnly;     // its phone app is the disc and Play; the rest is in the game (Caps::ios)
         bool namesOtherDiscs;   // a wrong disc of the same series is named in the message (the PAL release, LCS, VCS, VC, III): the GTA ones only
         bool gamePages = true;  // San Andreas' own pages (Multiplayer, Achievements, phones ...); Caps::builds leaves them out
         const char *launcher = "GTASALauncher"; // the launcher's own file name (launcher/CMakeLists.txt), without .exe or .app
@@ -83,8 +91,11 @@ namespace core
         bool modCatalogue = false;          // the Mods page has a Catalogue of known mods: its entries are the game's own (tools/games/<game>.json
                                             // "catalogue", made into a header by tools/mod_packs.py; launcher/CMakeLists.txt SA_CATALOGUE_HEADER)
         bool cleoFilter = false;            // the Mods page shows CLEO scripts apart (a filter, "Scripts / CLEO"): San Andreas'
-        const char *catalogueUrl = nullptr; // the list "Refresh catalogue" fetches (https, published with the game's website); null: the
-                                            // built-in list only, no button
+        const char *catalogueUrl = nullptr; // the list "Refresh catalogue" fetches (https: the game's website, or the file in its public
+                                            // repository, "site" in tools/games/<game>.json); null: the built-in list only, no button
+        const char *catalogueAgent = "GTASARecompiled-catalogue"; // the User-Agent of that request
+        bool catalogueNamed = false;        // every list of it says "game" (its id): one that does not is refused. Off: San Andreas' lists
+                                            // from before that key are taken too. A list that names another game never is
         bool modsInTools = true;            // tools/mods.py knows its mods; off: the page's own C++ does it all (a password is not taken)
         core::modkinds::Kinds modKinds{};   // files and folders its mods have besides San Andreas'
         const char *modsNote = nullptr;     // one line under the Mods page's buttons: what a player should know first
@@ -94,6 +105,8 @@ namespace core
         const char *achievementsOff = nullptr;  // which cheats turn them off, one sentence; null: San Andreas' list
         const char *slotEnv = nullptr;      // this variable makes the game load that save slot at the start: "Play" on the Saves page
         bool settingsDump = false;          // its program lists its settings (--dump-settings-json): the Game settings page
+        bool compatSwitches = false;        // [stories] a phone's Settings has "If the game has trouble" (model/compat.h)
+        bool psvSaves = false;              // [stories] its import takes a .psv, a save from a PlayStation 3 (model/saves_native.h CardGame): no real one was read yet
         bool phoneApp = false;              // it has a phone app of its own: the Mobile page runs its android.py, phone.py and ios.py
         const char *phoneApk = "GTA-SA-PS2-Recompiled-{0}-Android-arm64.apk"; // the app signed with the player's own key, {0}: the version (its app_ids.py)
         const char *phoneBuild = "build/android"; // where its android.py builds, when it has no data home
@@ -106,6 +119,10 @@ namespace core
         const char *shortName = "GTA SA Recompiled"; // in the one line a problem report starts with
         const char *toolKeys = nullptr;     // the tools of its own that have a key (core::toolkeys::ToolInfo::id), each pressed alone; null: all, as sa.ini has them
         const char *updateRepo = nullptr;   // "owner/repository" of its releases; null: util/update_check.h's
+        bool transitionToLibrary = false; // standalone installations can move to the shared launcher by hand
+        int netPlayers = 8;                 // [bully] playing together (the Multiplayer page): the most players, the host included; 0: none
+        const char *netGame = "San Andreas"; // what its invites say and its version number is made with (src/net/invite.h versionNumber)
+        const char *homeTitle = nullptr, *homeSubtitle = nullptr; // optional launcher Home branding
     };
 
 }
@@ -127,6 +144,12 @@ namespace core
     inline const char *packFileName() { return openTitle().packFile ? openTitle().packFile : kGame.packFile; }
     // the saves of its folder on the memory card belong together: an import replaces them all
     inline bool savesTogether() { return openTitle().saveFile || kGame.saveFile; }
+    // what playing together calls the title: two titles of one launcher never meet when each has its own name
+    constexpr const char *netGameOf(const Title &t) { return t.netGame ? t.netGame : kGame.netGame; }
+    inline const char *netGameName() { return netGameOf(openTitle()); }
+    // what RetroAchievements knows the title's disc by (null: it has no Achievements page), and the program's name there
+    constexpr const char *achievementsHashOf(const Title &t) { return t.achievementsHash ? t.achievementsHash : kGame.achievementsHash; }
+    constexpr const char *achievementsProductOf(const Title &t) { return t.achievementsProduct ? t.achievementsProduct : kGame.achievementsProduct; }
     inline const Title *titleById(std::string_view id)
     {
         for (const Title &t : kTitles)

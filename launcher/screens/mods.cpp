@@ -5,6 +5,7 @@
 #include "shell.h"
 #include "mod_profiles.h"
 #include "mod_packs.h"
+#include "mod_widgets.h"
 #include "model/mod_packs.h"
 #include "model/mod_order.h"
 #include "mod_keys.h"
@@ -44,6 +45,7 @@ namespace screens
     using core::withAlpha;
     using ui::ButtonStyle;
     using launcher::Json;
+    using namespace modui; // the category's name, the chips, the filter button (mod_widgets.h)
 
     namespace
     {
@@ -132,22 +134,6 @@ namespace screens
 
         using Cat = launcher::modcat::Category;
         constexpr int kCats = core::modmeta::kCategoryCount;
-
-        // the translated label of a category (the English ones are the shared header's categoryLabel)
-        std::string catLabel(Cat c)
-        {
-            switch (c)
-            {
-            case Cat::Vehicles: return tr("Vehicles");
-            case Cat::Weapons: return tr("Weapons");
-            case Cat::Peds: return tr("Peds / Skins");
-            case Cat::Maps: return tr("Maps / World");
-            case Cat::Audio: return tr("Audio");
-            case Cat::Scripts: return core::kGame.cleoFilter ? tr("Scripts / CLEO") : tr("Scripts");
-            case Cat::UI: return tr("UI / Textures");
-            default: return tr("Other");
-            }
-        }
 
         // a mod's categories, the primary one first (never empty: a mod with nothing the rules know is Other). The demo list carries
         // its own ("cats": keys), since its mods have no folders.
@@ -288,9 +274,22 @@ namespace screens
             return changed;
         }
 
+        bool namesHold(const Json &names, const std::string &name)
+        {
+            for (size_t i = 0; i < names.size(); ++i)
+                if (names[i].str() == name)
+                    return true;
+            return false;
+        }
+        // The two share files that the load order does not decide: one has them on their own, the other in a whole game archive
+        // (src/core/mods/mod_rank.h)
+        bool byKind(const Json &a, const Json &b) { return namesHold(a["wins_over"], b["name"].str()) != namesHold(b["wins_over"], a["name"].str()); }
+
         // load order: lower priority is applied first, the higher one wins (a tie: the later name)
         bool wins(const Json &a, const Json &b)
         {
+            if (byKind(a, b))
+                return namesHold(a["wins_over"], b["name"].str());
             const double pa = a["priority"].num(50), pb = b["priority"].num(50);
             if (pa != pb)
                 return pa > pb;
@@ -305,9 +304,13 @@ namespace screens
             return nullptr;
         }
 
-        void sendOrder(App &app, std::vector<std::string> names, const std::string &title)
+        // `choice`: {winner, loser}, also kept as the player's choice for these two
+        void sendOrder(App &app, std::vector<std::string> names, const std::string &title, const std::vector<std::string> &choice = {})
         {
             names.insert(names.begin(), "order");
+            if (!choice.empty())
+                names.push_back("--wins");
+            names.insert(names.end(), choice.begin(), choice.end());
             app.startModsCommand(names, trf("Moving {0}", {title}));
         }
 
@@ -364,11 +367,17 @@ namespace screens
             return out;
         }
 
-        // the catalogue's part this mod is, when it is an add-on nobody has tried; else null
-        const launcher::modpacks::Part *addonToTry(const Json &m)
+        // the catalogue's part this mod is, when it is an add-on (nobody has tried it, or it is only for use beside another mod); else null
+        const launcher::modpacks::Part *addonOf(const Json &m)
         {
             const launcher::modpacks::Recipe *r = launcher::modpacks::recipeById(m["pack_id"].str());
             const launcher::modpacks::Part *p = r ? launcher::modpacks::partOfFolder(*r, m["name"].str()) : nullptr;
+            return p && launcher::modpacks::addonPart(*p) ? p : nullptr;
+        }
+        // ... only when nobody has tried it
+        const launcher::modpacks::Part *addonToTry(const Json &m)
+        {
+            const launcher::modpacks::Part *p = addonOf(m);
             return p && launcher::modpacks::untestedAddon(*p) ? p : nullptr;
         }
 
@@ -482,7 +491,7 @@ namespace screens
                     y += ui::paragraph(kFontBody, px(theme::smallText()), {in.x, y, in.w, 0}, theme::kDim, other, 1.3f) + px(4);
                 int side = wins(m, *o) ? 0 : 1;
                 ui::pushId(int(i));
-                if (ui::segmented("#winner", {in.x, y, in.w, px(theme::tap(34))}, {tr("This mod"), fits ? other : tr("The other mod")}, side, !app.busy()))
+                if (ui::segmented("#winner", {in.x, y, in.w, px(theme::tap(34))}, {tr("This mod"), fits ? other : tr("The other mod")}, side, app.takes()))
                 {
                     launcher::modorder::Shared shared;
                     for (size_t a = 0; a < list.size(); ++a)
@@ -493,13 +502,21 @@ namespace screens
                         }
                     std::vector<std::string> also;
                     const std::string &winner = side == 0 ? name : otherName, &loser = side == 0 ? otherName : name;
-                    sendOrder(app, launcher::modorder::withWinner(namesInLoadOrder(list), shared, winner, loser, &also), titleOf(m));
+                    sendOrder(app, launcher::modorder::withWinner(namesInLoadOrder(list), shared, winner, loser, &also), titleOf(m),
+                              byKind(m, *o) ? std::vector<std::string>{winner, loser} : std::vector<std::string>{});
                     if (!also.empty()) // a ring: one of the others had to turn too
                         if (const Json *w = find(list, winner), *x = find(list, also.front()); w && x)
                             toast(trf("{0} now also wins over {1}", {titleOf(*w), also.size() == 1 ? mentionOf(*x) : trf("{0} mods", {std::to_string(also.size())})}), 0);
                 }
                 ui::popId();
                 y += px(theme::tap(34) + 10);
+                if (byKind(m, *o))
+                {
+                    std::string why = tr("The load order does not decide this. A single file wins over another mod's whole game archive, unless you choose otherwise here.");
+                    if (namesHold(m["by_order"], otherName))
+                        why += " " + tr("Files that both have on their own go by the load order.");
+                    y += ui::paragraph(kFontBody, px(theme::smallText()), {in.x, y - px(4), in.w, 0}, theme::kDim, why, 1.3f) + px(6);
+                }
             }
             return first ? y : y + px(4);
         }
@@ -555,7 +572,7 @@ namespace screens
                 const std::string why = chipReason(m);
                 y += std::max(px(20), why.empty() ? 0.0f : ui::paragraph(kFontBody, px(theme::smallText()), {in.x + px(22), y, in.w - px(22), 0}, theme::kDim, why, 1.35f)) + px(10);
             }
-            if (const launcher::modpacks::Recipe *r = launcher::modpacks::recipeById(m["pack_id"].str()); r && r->mod && !addonToTry(m) && !r->knownIssues.empty())
+            if (const launcher::modpacks::Recipe *r = launcher::modpacks::recipeById(m["pack_id"].str()); r && r->mod && !addonOf(m) && !r->knownIssues.empty())
             {
                 for (const std::string &issue : r->knownIssues)
                     y += ui::paragraph(kFontBody, px(theme::smallText()), {in.x, y, in.w, 0}, theme::kDim, "\xE2\x80\xA2 " + tr(issue), 1.35f);
@@ -577,7 +594,7 @@ namespace screens
                     const bool allowed = !m["allowed"].str().empty();
                     // [launcher] the same [allow] line the game's mod manager writes (A on the mod), without starting the game
                     const std::string al = allowed ? tr("Revoke script access") : tr("Allow script access");
-                    if (ui::button(al, {in.x, y, in.w, px(theme::tap(34))}, allowed ? ButtonStyle::Ghost : ButtonStyle::Secondary, 0, !app.busy()))
+                    if (ui::button(al, {in.x, y, in.w, px(theme::tap(34))}, allowed ? ButtonStyle::Ghost : ButtonStyle::Secondary, 0, app.takes()))
                         app.startModsCommand({allowed ? "revoke" : "allow", name},
                                              allowed ? trf("Revoking script access for {0}", {titleOf(m)}) : trf("Allowing script access for {0}", {titleOf(m)}));
                     y += px(theme::tap(34) + 8);
@@ -590,7 +607,7 @@ namespace screens
             // remove
             const bool confirm = g_page.confirmRemove == name;
             const std::string rl = confirm ? tr("Really remove it?") : tr("Remove");
-            if (ui::button(rl, {in.x, y, in.w, px(theme::tap(34))}, confirm ? ButtonStyle::Danger : ButtonStyle::Ghost, theme::icon::kCancel, !app.busy()))
+            if (ui::button(rl, {in.x, y, in.w, px(theme::tap(34))}, confirm ? ButtonStyle::Danger : ButtonStyle::Ghost, theme::icon::kCancel, app.takes()))
             {
                 if (confirm)
                 {
@@ -656,7 +673,7 @@ namespace screens
                     const std::string label = confirm ? tr("Really remove it?") : tr("Remove");
                     ui::pushId(8500 + int(i));
                     if (ui::button(label, {item.x + px(54), item.y + px(28) + nameH + noteH, ui::buttonWidth(label, theme::icon::kCancel), px(theme::minTap())},
-                                   confirm ? ButtonStyle::Danger : ButtonStyle::Ghost, theme::icon::kCancel, !app.busy() || demo()))
+                                   confirm ? ButtonStyle::Danger : ButtonStyle::Ghost, theme::icon::kCancel, app.takes() || demo()))
                     {
                         g_page.confirmInbox = confirm ? std::string() : itemName;
                         if (confirm)
@@ -848,42 +865,6 @@ namespace screens
     // back button; its switch is on the row. No sidebar, no hover, nothing smaller than 48 dp to hit.
     namespace
     {
-        // a pill that filters: 40 dp tall, 48 dp to hit
-        bool chip(float x, float y, std::string_view text, bool selected, float &width, float height = 40)
-        {
-            const float h = px(height);
-            width = ui::buttonWidth(text) - px(18);
-            const Rect r{x, y, width, h};
-            const ui::Interaction in = ui::interact(ui::id(text), {x, y - px(4), width, h + px(8)}, true);
-            const Color c = selected ? theme::kPink : theme::kDim;
-            const Color top = selected ? withAlpha(theme::kPink, 0.16f + 0.06f * in.w->press) : theme::ink(0.04f + 0.05f * in.w->press);
-            rectEx(r, top, selected ? withAlpha(theme::kPink, 0.12f) : top, r.h * 0.5f,
-                   selected ? withAlpha(theme::kPink, 0.45f) : theme::ink(0.10f), ui::hairline());
-            ui::label(selected ? kFontSemibold : kFontBody, px(theme::smallText()), r.inset(px(8), 0), selected ? theme::kText : c, text,
-                      ui::Align::Centre);
-            return in.clicked;
-        }
-
-        // the chips of a row of options, wrapped; the y under them
-        float chipFlow(float x0, float w, float y, const std::vector<std::string> &labels, int selected, int &picked, float height = 40)
-        {
-            float x = x0;
-            for (size_t i = 0; i < labels.size(); ++i)
-            {
-                float cw = 0;
-                const float need = ui::buttonWidth(labels[i]) - px(18);
-                if (x + need > x0 + w && x > x0)
-                {
-                    x = x0;
-                    y += px(height + 8);
-                }
-                if (chip(x, y, labels[i], int(i) == selected, cw, height))
-                    picked = int(i);
-                x += cw + px(8);
-            }
-            return y + px(height + 8);
-        }
-
         // The category filter: "All" and the categories some mod belongs to, each with its count (a mod in several counts in each),
         // wrapped. `height` 40 on a phone, less on the desktop. Picks go to g_page.category; the y under the chips.
         float categoryChips(float x0, float w, float y, const Json &list, float height)
@@ -968,7 +949,7 @@ namespace screens
         // a part's title below its set's heading ("HQ VC Fire"), and with the set's name in front where there is no heading
         std::string partTitleOf(const Json &m, const Pack &p)
         {
-            if (const launcher::modpacks::Part *addon = addonToTry(m))
+            if (const launcher::modpacks::Part *addon = addonOf(m))
                 return addon->match; // "LOD Trees", not its folder's long name
             const std::string set = p.sets.of(m["name"].str());
             return set.empty() ? core::modpack::singleSpaces(titleOf(m)) : core::modpack::shortPartName(titleOf(m), set);
@@ -1226,7 +1207,7 @@ namespace screens
             drawIcon(kFontIcons, px(14), body.right() - px(10), item.cy(), theme::kFaint, theme::icon::kChevronRight);
             switchDivider(item);
             bool value = on;
-            if (ui::toggle("#on", switchCell(item), value, !app.busy()))
+            if (ui::toggle("#on", switchCell(item), value, app.takes()))
                 app.startModsCommand({value ? "enable" : "disable", name}, value ? trf("Turning on {0}", {titleOf(m)}) : trf("Turning off {0}", {titleOf(m)}));
             return item.h;
         }
@@ -1311,7 +1292,7 @@ namespace screens
         void wholePackSwitch(App &app, const Pack &p, Rect r)
         {
             bool value = p.on > 0;
-            if (!ui::toggle("#pack-on", r, value, !app.busy()))
+            if (!ui::toggle("#pack-on", r, value, app.takes()))
                 return;
             std::vector<std::string> args = {value ? "enable" : "disable"};
             for (const Json *q : p.parts)
@@ -1431,7 +1412,7 @@ namespace screens
                 g_page.confirmRemove.clear();
             }
             bool value = on;
-            if (ui::toggle("#on", {item.x + px(10), item.cy() - px(14), px(44), px(28)}, value, !app.busy()))
+            if (ui::toggle("#on", {item.x + px(10), item.cy() - px(14), px(44), px(28)}, value, app.takes()))
                 app.startModsCommand({value ? "enable" : "disable", name}, value ? trf("Turning on {0}", {title}) : trf("Turning off {0}", {title}));
             tile({item.x + px(62), item.cy() - px(17), px(34), px(34)}, m, on);
             const float tx = item.x + textLeft;
@@ -1674,7 +1655,7 @@ namespace screens
                 bool first = true;
                 for (const Json *q : p.parts)
                 {
-                    if (addonToTry(*q) || (off ? (*q)["enabled"].boolean() : !needsLook(*q)))
+                    if (addonOf(*q) || (off ? (*q)["enabled"].boolean() : !needsLook(*q)))
                         continue;
                     if (first)
                     {
@@ -1769,13 +1750,6 @@ namespace screens
             for (const std::string &p : parts)
                 t += (t.empty() ? "" : "  \xC2\xB7  ") + p;
             return t;
-        }
-
-        // a small grey heading inside a panel; the y under it
-        float panelHeading(float x0, float w, float y, const std::string &text)
-        {
-            ui::label(kFontSemibold, px(theme::smallText()), {x0, y, w, px(22)}, theme::kFaint, text);
-            return y + px(28);
         }
 
         // The filter panel (opened by the button beside the search, closed by it or Done): what to show, the category, the
@@ -1937,18 +1911,222 @@ namespace screens
             return app.modsPass.active && !app.modsBusy() ? passwordBar(app, x, y, w) : recognisedBar(app, x, y, w);
         }
 
+        // ---- an install: its progress at the top of the page, then what came of it ---------------------------------------------------
+        // Every install (Add mod, a drop, the inbox's Install all, a catalogue card) shows here, outside the list's scroll: in view wherever
+        // the page was, and the page itself never moves for it. The result stays until it is closed or the next mods command starts.
+        struct InstallView
+        {
+            int run = -1;         // App::modsRun of the command last seen
+            bool active = false;  // an install is shown: running, or its result
+            bool running = false;
+            std::string title;    // the task's ("Installing Mirror Mod")
+            Color tone = 0;       // the result: teal, amber (stopped) or red
+            std::string text, why;
+            std::string pack;              // what was installed: the pack's name, else the mods' folders
+            std::vector<std::string> made;
+        };
+        InstallView g_install;
+
+        // "Installed: Bully Master Mod, Slower Game Clock and 2 more": the packs' names and the mods' titles as the list has them
+        std::string installedLine(const App &app, const InstallView &v)
+        {
+            std::vector<std::string> names;
+            auto add = [&names](const std::string &s) {
+                if (!s.empty() && std::find(names.begin(), names.end(), s) == names.end())
+                    names.push_back(s);
+            };
+            if (!v.pack.empty())
+                add(v.pack);
+            else
+                for (const std::string &folder : v.made)
+                {
+                    const Json *m = find(app.mods["mods"], folder);
+                    add(!m ? folder : !(*m)["pack"].str().empty() ? (*m)["pack"].str() : titleOf(*m));
+                }
+            std::string out;
+            for (size_t i = 0; i < names.size() && i < 3; ++i)
+                out += (i ? ", " : "") + names[i];
+            if (names.size() > 3)
+                out += " " + trf("and {0} more", {std::to_string(names.size() - 3)});
+            return trf("Installed: {0}", {out});
+        }
+
+        bool modsCommandRunning(const App &app) { return app.task && !app.task->finished && app.task->kind == "mods"; }
+
+        void installFinished(App &app)
+        {
+            InstallView &v = g_install;
+            v.running = false;
+            v.why.clear();
+            const Json &res = app.modsResult;
+            if (app.modsErrorCode == "mod_password" && app.modsPass.active)
+                v.active = false; // the password box under the title says it
+            else if (app.modsCancelled)
+            {
+                v.tone = theme::kAmber;
+                v.text = tr("Stopped. Nothing was installed.");
+            }
+            else if (app.modsErrorCode.empty() && app.modsError.empty() && res.isObject())
+            {
+                const size_t n = res["mods"].size();
+                v.pack = res["pack"].str();
+                v.made.clear();
+                for (size_t i = 0; i < n; ++i)
+                    v.made.push_back(res["mods"][i].str());
+                v.tone = n ? theme::kTeal : theme::kAmber;
+                v.text = n ? std::string() : tr("Nothing new was installed."); // with names: made when drawn (the list is read again)
+                if (!n)
+                    v.why = res["message"].str();
+            }
+            else
+            {
+                v.tone = theme::kRed;
+                v.text = tr("It was not installed.");
+                v.why = modpacks::whyNotInstalled(app.modsErrorCode, app.modsError);
+            }
+        }
+
+        // called once a frame before the page is laid out: a new install shows, an ended one turns into its result
+        void trackInstall(App &app)
+        {
+            InstallView &v = g_install;
+            if (app.modsRun != v.run)
+            {
+                if (v.running)
+                    installFinished(app); // the install before ended (a Cancel's cleanup starts right after it)
+                const std::vector<std::string> &args = app.modsArgs;
+                if (!args.empty() && args[0].rfind("install", 0) == 0)
+                {
+                    v = InstallView();
+                    v.active = v.running = modsCommandRunning(app);
+                    v.title = v.running ? app.task->title : std::string();
+                }
+                else if (args.empty() || args[0] != "cleanup")
+                    v.active = false; // another command: its own line says how it went
+                v.run = app.modsRun;
+            }
+            else if (v.running && !modsCommandRunning(app))
+                installFinished(app);
+        }
+
+        // where an install is, 0..1 over all its stages (and files), or -1 while it has no number yet
+        float installFraction(const launcher::Task &t)
+        {
+            const std::string stage = t.stages.empty() ? std::string() : t.stages.back().id;
+            const Json &p = t.progress;
+            const double bytes = p["bytes_total"].num(), mods = p["mods_total"].num();
+            double f = -1;
+            if (stage == "check")
+                f = 0.02;
+            else if (stage == "space")
+                f = 0.06;
+            else if (stage == "unpack")
+                f = 0.08 + 0.77 * (bytes > 0 ? std::clamp(p["bytes_done"].num() / bytes, 0.0, 1.0) : 0.0);
+            else if (stage == "sort")
+                f = 0.85 + 0.13 * (mods > 0 ? std::clamp(p["mods_done"].num() / mods, 0.0, 1.0) : 0.0);
+            else if (stage == "finish")
+                f = 0.98;
+            if (t.items > 1)
+                return float((std::max(0, t.item - 1) + std::max(0.0, f)) / t.items);
+            // checking: no number to show yet, the bar slides
+            return stage == "unpack" || stage == "sort" || stage == "finish" ? float(f) : -1.0f;
+        }
+
+        std::string stageWords(const std::string &stage)
+        {
+            if (stage == "check")
+                return tr("Checking the file");
+            if (stage == "space")
+                return tr("Checking the free space");
+            if (stage == "unpack")
+                return tr("Unpacking");
+            if (stage == "sort")
+                return tr("Putting the mods in place");
+            if (stage == "finish")
+                return tr("Finishing");
+            return tr("Starting");
+        }
+
+        // The card at (x, y), w wide; its height and the gap under it (0: nothing to show)
+        float installCard(App &app, float x, float y, float w)
+        {
+            InstallView &v = g_install;
+            if (!v.active)
+                return 0;
+            const float pad = px(14), small = px(theme::smallText()), body = px(theme::bodyText());
+            const float bh = px(theme::tap(34));
+            // the result is as high as the progress was: the page under it does not move when the install ends
+            const float runH = pad + bh + px(6) + px(8) + px(10) + px(20) + pad;
+            if (v.running && app.task)
+            {
+                const launcher::Task &t = *app.task;
+                const std::string stop = tr("Cancel");
+                const float bw = ui::buttonWidth(stop, theme::icon::kCancel);
+                const float h = runH;
+                rect({x, y, w, h}, withAlpha(theme::kPink, 0.09f), px(12));
+                const float tx = x + pad + px(22), tw = w - pad * 2 - px(22) - bw - px(10);
+                ui::spinner(x + pad + px(8), y + pad + bh * 0.5f, px(7), theme::kPink, px(2));
+                // the title, and under it what it is doing now
+                ui::label(kFontSemibold, body, {tx, y + pad - px(4), tw, px(22)}, theme::kText, v.title);
+                std::string now = stageWords(t.stages.empty() ? std::string() : t.stages.back().id);
+                if (t.items > 1)
+                    now = trf("File {0} of {1}", {std::to_string(t.item), std::to_string(t.items)}) + "  \xC2\xB7  " + now;
+                ui::label(kFontBody, small, {tx, y + pad + px(16), tw, px(20)}, theme::kDim, now);
+                if (ui::button(stop + "##install-card", {x + w - pad - bw, y + pad, bw, bh}, ButtonStyle::Danger, theme::icon::kCancel, !t.cancelled))
+                    app.cancelTask();
+                const float by = y + pad + bh + px(6);
+                const float f = installFraction(t);
+                ui::progressBar(ui::id("#install-card-bar"), {x + pad, by, w - pad * 2, px(8)}, f, theme::kPink, theme::kPinkHi);
+                // the numbers: how far, the megabytes, the mod being put in place
+                const Json &p = t.progress;
+                const std::string stage = t.stages.empty() ? std::string() : t.stages.back().id;
+                std::string line;
+                if (f >= 0)
+                    line = std::to_string(int(f * 100.0f + 0.5f)) + "%";
+                auto add = [&line](const std::string &s) { line += (line.empty() ? "" : "  \xC2\xB7  ") + s; };
+                if (stage == "unpack" && p["bytes_total"].num() > 0)
+                    add(trf("{0} of {1}", {core::sizeText(p["bytes_done"].num()), core::sizeText(p["bytes_total"].num())}));
+                if ((stage == "unpack" || stage == "sort") && p["mods_total"].num() > 1)
+                    add(trf("Mod {0} of {1}", {std::to_string(int(std::min(p["mods_done"].num() + 1, p["mods_total"].num()))),
+                                                std::to_string(int(p["mods_total"].num()))}));
+                if (t.items > 1 && !t.itemName.empty())
+                    add(t.itemName);
+                if (t.cancelled)
+                    line = tr("Stopping...");
+                ui::label(kFontBody, small, {x + pad, by + px(14), w - pad * 2, px(20)}, theme::kFaint, line);
+                ui::wakeAt(ui::state.wall + 0.1);
+                return h + px(10);
+            }
+            // the result: one line, the reason under it, and a cross to close it
+            const float closeW = px(theme::minTap());
+            const float textW = w - pad * 2 - px(26) - closeW;
+            const float whyH = v.why.empty() ? 0 : ui::paragraphHeight(kFontBody, small, textW, v.why, 1.3f) + px(4);
+            const float inner = std::max(pad * 2 + px(22) + whyH, closeW + px(8));
+            const float h = std::max(inner, runH);
+            rect({x, y, w, h}, withAlpha(v.tone, 0.10f), px(12));
+            const float ty = y + (h - inner) * 0.5f; // the words in the middle of the card
+            drawIcon(kFontIcons, px(16), x + pad + px(8), ty + pad + px(11), v.tone,
+                     v.tone == theme::kTeal ? theme::icon::kCheck : theme::icon::kWarning);
+            ui::label(kFontSemibold, body, {x + pad + px(26), ty + pad, textW, px(22)}, theme::kText, v.text.empty() ? installedLine(app, v) : v.text);
+            if (!v.why.empty())
+                ui::paragraph(kFontBody, small, {x + pad + px(26), ty + pad + px(26), textW, 0}, theme::kDim, v.why, 1.3f);
+            if (ui::iconButton("#install-card-close", theme::icon::kClose, {x + w - closeW - px(4), ty + px(4), closeW, closeW}, tr("Close"), true, px(14)))
+                v.active = false;
+            return h + px(10);
+        }
+
         // the one line under the title: the task running, its answer, or the counts (and the changes that wait for a start, amber)
         void statusLine(App &app, Rect r, int on, int total, int waiting, int changed)
         {
             const float size = px(theme::smallText());
-            if (app.modsBusy())
+            if (app.modsBusy() && !g_install.active)
             {
                 ui::spinner(r.x + px(8), r.cy(), px(6), theme::kPink, px(2));
                 ui::label(kFontBody, size, {r.x + px(22), r.y, r.w - px(22), r.h}, theme::kDim, app.task->title + "...");
                 ui::wakeAt(ui::state.wall + 0.25);
                 return;
             }
-            if (!app.modsNote.empty())
+            if (!app.modsNote.empty() && !g_install.active)
             {
                 ui::label(kFontBody, size, r, theme::kTeal, app.modsNote);
                 return;
@@ -1965,30 +2143,12 @@ namespace screens
                 ui::label(kFontBody, size, {r.x + sw, r.y, r.w - sw, r.h}, theme::kAmber, "  \xC2\xB7  " + amber);
         }
 
-        // the filter button beside the search: the icon, and how many filters are on as a pink dot with the number
-        void filterButton(Rect b)
-        {
-            Page &pg = g_page;
-            const int n = activeFilters();
-            rectEx(b, pg.filtersOpen || n > 0 ? withAlpha(theme::kPink, pg.filtersOpen ? 0.20f : 0.10f) : theme::kWell,
-                   pg.filtersOpen || n > 0 ? withAlpha(theme::kPink, pg.filtersOpen ? 0.20f : 0.10f) : theme::kWellBottom, px(10),
-                   pg.filtersOpen ? theme::kPink : theme::ink(0.10f), px(1.2f));
-            if (ui::iconButton("#mods-filter", theme::icon::kFilter, b, tr("Filters"), true, px(18)))
-                pg.filtersOpen = !pg.filtersOpen;
-            if (n > 0)
-            {
-                const float d = px(18);
-                rect({b.right() - d + px(2), b.y - px(2), d, d}, theme::kPink, d * 0.5f);
-                ui::label(kFontSemibold, px(11), {b.right() - d + px(2), b.y - px(2), d, d}, theme::kNight, std::to_string(n), ui::Align::Centre);
-            }
-        }
-
         // "My mods | Catalogue" (a phone: and "Profile"), "Add mod" and the three dots: one row when there is room, else two.
         // Under it whichever of the two panels is open. The y under it all.
         float topBar(App &app, float x0, float w, float y, int on, int total)
         {
             Page &pg = g_page;
-            const bool idle = !app.busy() || demo();
+            const bool idle = app.takes() || demo();
             const bool phone = theme::touchFirst || launcher::caps().touchFirst;
             const float bh = px(theme::minTap()), gap = px(8);
             std::vector<std::string> tabs = {total > 0 ? tr("My mods") + " " + std::to_string(total) : tr("My mods")};
@@ -2038,7 +2198,7 @@ namespace screens
                          {tr("Disable all"), theme::icon::kCancel, idle && on > 0, 3},
                          {tr("Refresh"), theme::icon::kRefresh, idle, 4},
                          {tr("Mods guide"), theme::icon::kHelp, true, 6}};
-                if (launcher::caps().hasGamePages) // the launcher writes them for a game with pages of its own
+                if (launcher::caps().hasModsPage) // boot logs are shared by games with mods
                     items.insert(items.end() - 1, {tr("Boot log"), theme::icon::kDocument, true, 5});
                 if (launcher::caps().hasFileManager)
                 {
@@ -2109,7 +2269,7 @@ namespace screens
             const float bw = ui::buttonWidth(label) + px(8);
             ui::label(kFontBody, px(theme::smallText()), {bar.x + px(42), bar.y, bar.w - px(42) - bw - px(12), bar.h}, theme::kText,
                       notInstalled ? trf("{0} not installed", {std::to_string(notInstalled)}) : trf("{0} waiting in the inbox", {std::to_string(waiting)}));
-            if (ui::button(label, {bar.right() - bw - px(4), bar.y + px(4), bw, px(48)}, ButtonStyle::Secondary, 0, !app.busy() || demo()))
+            if (ui::button(label, {bar.right() - bw - px(4), bar.y + px(4), bw, px(48)}, ButtonStyle::Secondary, 0, app.takes() || demo()))
             {
                 if (notInstalled)
                     g_page.section = Section::Inbox;
@@ -2125,7 +2285,7 @@ namespace screens
             Page &pg = g_page;
             field = {x0, y, w - px(theme::minTap() + 8), px(theme::minTap())};
             searchBox(field, pg.search, pg.searchFocus);
-            filterButton({x0 + w - px(theme::minTap()), y, px(theme::minTap()), px(theme::minTap())});
+            filterButton("#mods-filter", {x0 + w - px(theme::minTap()), y, px(theme::minTap()), px(theme::minTap())}, activeFilters(), pg.filtersOpen);
             y += px(theme::minTap() + 10);
             if (pg.filtersOpen)
                 return filterPanel(list, x0, w, y, cleo, conflicts);
@@ -2159,6 +2319,15 @@ namespace screens
             const float pageTop = theme::touchFirst ? layout.window.y : r.y;
             rect({layout.window.x, pageTop, layout.window.w, r.bottom() - pageTop}, theme::kBase);
             const float pad = px(20);
+            // an install: its card on top, outside the scroll (seen wherever the list was); the page goes on under it
+            trackInstall(app);
+            if (g_install.active)
+            {
+                const float cw = std::min(r.w - 2 * pad, px(720));
+                const float h = installCard(app, r.cx() - cw * 0.5f, r.y + px(10), cw);
+                r.y += h;
+                r.h -= h;
+            }
             const bool listy = listSection(pg.section);
             // wide (a tablet, the inside of a fold, a phone on its side): the list and the chosen mod's details side by side
             // (a mod's page open in one column stays open for when the window is narrow again: turned back, folded)
@@ -2193,7 +2362,7 @@ namespace screens
                 }
                 ui::label(kFontSemibold, px(theme::kHeading), {x0 + px(46), y, w - px(46) - px(kSwitchW + 8), px(theme::minTap() - 4)}, theme::kText, tr("Mods"));
                 bool value = (*picked)["enabled"].boolean();
-                if (ui::toggle("#detail-on", {x0 + w - px(kSwitchW), y - px(2), px(kSwitchW), px(48)}, value, !app.busy()))
+                if (ui::toggle("#detail-on", {x0 + w - px(kSwitchW), y - px(2), px(kSwitchW), px(48)}, value, app.takes()))
                     app.startModsCommand({value ? "enable" : "disable", (*picked)["name"].str()},
                                          value ? trf("Turning on {0}", {titleOf(*picked)}) : trf("Turning off {0}", {titleOf(*picked)}));
                 y += px(theme::minTap() + 4);
@@ -2239,7 +2408,7 @@ namespace screens
                     y = subHeader(x0, w, y, pg.section == Section::Inbox ? tr("Inbox") : tr("Boot log"));
                 if (pg.section == Section::Inbox)
                 {
-                    const bool idle = !app.busy() || demo();
+                    const bool idle = app.takes() || demo();
                     if (ui::button(tr("Install all"), {x0, y, w, px(theme::minTap())}, ButtonStyle::Primary, theme::icon::kDownload, idle && waiting > 0))
                         app.startModsCommand({"install-inbox"}, tr("Installing the inbox"));
                     y += px(theme::minTap() + 8);
@@ -2263,7 +2432,7 @@ namespace screens
             y = topBar(app, x0, w, y, on, total);
             statusLine(app, {x0, y, w, px(22)}, on, total, 0, changes(list));
             y += px(30);
-            if (!app.modsError.empty() && !app.modsBusy())
+            if (!app.modsError.empty() && !app.modsBusy() && !g_install.active)
                 y += ui::paragraph(kFontBody, px(theme::smallText()), {x0, y, w, 0}, theme::kRed, app.modsError) + px(8);
             y += installBar(app, x0, y, w);
             y = waitingBar(app, x0, w, y);
@@ -2281,6 +2450,9 @@ namespace screens
             }
 
             // ---- the list ------------------------------------------------------------------------------------------------------------------
+            if (pg.section == Section::All && pg.search.empty()) // [bully] content of the game's own, managed like a mod (model/game_part.h)
+                if (const float own = launcher::gamePart().drawModsList(app, {x0, y, w, 0}); own > 0)
+                    y += own + px(8);
             const std::vector<const Json *> rows = visible(list);
             Reveal reveal;
             if (!app.mods.isObject())
@@ -2450,7 +2622,7 @@ namespace screens
         if (pg.section == Section::Inbox && waiting > 0)
         {
             if (ui::button(tr("Install all"), {main.x, y, ui::buttonWidth(tr("Install all"), theme::icon::kDownload), px(38)}, ButtonStyle::Primary,
-                           theme::icon::kDownload, !app.busy() || demo()))
+                           theme::icon::kDownload, app.takes() || demo()))
                 app.startModsCommand({"install-inbox"}, tr("Installing the inbox"));
             y += px(48);
         }
@@ -2463,8 +2635,11 @@ namespace screens
             y = searchRow(list, main.x, main.w, y, cleo, conflicts, field);
             y = modprof::categoryBar(main.x, main.w, y); // the player's categories (the phone keeps categoryChips)
         }
-        // the task and its message
-        if (app.modsBusy())
+        // the task and its message (an install: its card, with the progress and then the result)
+        trackInstall(app);
+        if (g_install.active)
+            y += installCard(app, main.x, y, main.w);
+        else if (app.modsBusy() && !app.reading()) // (the launcher reads the list again by itself: the page must not move under a press for that)
         {
             busyLine(main, y, app.task->title + "...");
             y += px(30);
@@ -2522,9 +2697,13 @@ namespace screens
             const ui::Id scroll = ui::id("#mods-list", int(pg.section));
             ui::beginScroll(scroll, listR);
             float end = listR.y;
+            if (pg.section == Section::All && pg.search.empty()) // [bully] content of the game's own, managed like a mod (model/game_part.h)
+                if (const float own = launcher::gamePart().drawModsList(app, {listR.x, end, listR.w, 0}); own > 0)
+                    end += own + px(8);
+            const Rect rowsR{listR.x, end, listR.w, listR.bottom() - end};
             if (!app.mods.isObject())
             {
-                ui::label(kFontBody, px(theme::bodyText()), {listR.x + px(6), listR.y, listR.w, px(24)}, theme::kFaint, tr("Reading..."));
+                ui::label(kFontBody, px(theme::bodyText()), {rowsR.x + px(6), rowsR.y, rowsR.w, px(24)}, theme::kFaint, tr("Reading..."));
                 end += px(30);
             }
             else if (rows.empty())
@@ -2534,11 +2713,11 @@ namespace screens
                                      : pg.section == Section::Conflicts ? tr("No conflicts. None of your mods replace the same file.")
                                      : pg.section == Section::Cleo ? tr("No script mods.")
                                                                    : tr("No mod matches your search.");
-                ui::paragraph(kFontBody, px(theme::bodyText()), {listR.x + px(6), listR.y + px(6), listR.w - px(12), 0}, theme::kFaint, why);
+                ui::paragraph(kFontBody, px(theme::bodyText()), {rowsR.x + px(6), rowsR.y + px(6), rowsR.w - px(12), 0}, theme::kFaint, why);
                 end += px(80);
             }
             else
-                end = listRows(app, listR, rows, packs, scroll);
+                end = listRows(app, rowsR, rows, packs, scroll);
             ui::endScroll(scroll, end + px(10));
             if (wide && chosen != packs.end())
                 packDetails(app, {listR.right() + px(14), body.y, detailW, body.h}, *chosen);

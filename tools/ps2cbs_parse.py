@@ -1,0 +1,109 @@
+"""A reader of CodeBreaker (.cbs) PS2 save files, written apart from launcher/model/saves_formats.cpp so that
+tools/saves_native_check.py can compare the launcher's C++ reader with it.
+
+    python3 -I tools/ps2cbs_parse.py FILE.cbs              lists the folder and its files
+    python3 -I tools/ps2cbs_parse.py FILE.cbs --out DIR    also writes the files into DIR/<folder>/ (DIR must be empty or new)
+
+Layout (public descriptions: mymc's ps2save.py and the CheatDevicePS2 save manager, src/saveformats/cbs.c):
+header, 0x128 bytes, little endian: "CFU\\0", u32 (0x1F40), u32 data offset (0x128), u32 unpacked size, u32 packed size,
+folder name (32), created and modified time (8 + 8), u32, u32 mode, 16 bytes, title (72), description (132).
+From the data offset on: the packed bytes, RC4-encrypted with a fixed table used as the cipher's state as it is (no key setup),
+then zlib. Unpacked, per file: created, modified (8 + 8), u32 length, u32 mode, 8 bytes, name (32), then the file's bytes;
+the next file follows at once. Nothing here writes .cbs files.
+"""
+import os
+import struct
+import sys
+import zlib
+
+# CodeBreaker's fixed RC4 state, 256 bytes (a permutation of 0..255); from mymc's ps2save.py
+CBS_STATE = bytes([
+    0x5f, 0x1f, 0x85, 0x6f, 0x31, 0xaa, 0x3b, 0x18, 0x21, 0xb9, 0xce, 0x1c, 0x07, 0x4c, 0x9c, 0xb4,
+    0x81, 0xb8, 0xef, 0x98, 0x59, 0xae, 0xf9, 0x26, 0xe3, 0x80, 0xa3, 0x29, 0x2d, 0x73, 0x51, 0x62,
+    0x7c, 0x64, 0x46, 0xf4, 0x34, 0x1a, 0xf6, 0xe1, 0xba, 0x3a, 0x0d, 0x82, 0x79, 0x0a, 0x5c, 0x16,
+    0x71, 0x49, 0x8e, 0xac, 0x8c, 0x9f, 0x35, 0x19, 0x45, 0x94, 0x3f, 0x56, 0x0c, 0x91, 0x00, 0x0b,
+    0xd7, 0xb0, 0xdd, 0x39, 0x66, 0xa1, 0x76, 0x52, 0x13, 0x57, 0xf3, 0xbb, 0x4e, 0xe5, 0xdc, 0xf0,
+    0x65, 0x84, 0xb2, 0xd6, 0xdf, 0x15, 0x3c, 0x63, 0x1d, 0x89, 0x14, 0xbd, 0xd2, 0x36, 0xfe, 0xb1,
+    0xca, 0x8b, 0xa4, 0xc6, 0x9e, 0x67, 0x47, 0x37, 0x42, 0x6d, 0x6a, 0x03, 0x92, 0x70, 0x05, 0x7d,
+    0x96, 0x2f, 0x40, 0x90, 0xc4, 0xf1, 0x3e, 0x3d, 0x01, 0xf7, 0x68, 0x1e, 0xc3, 0xfc, 0x72, 0xb5,
+    0x54, 0xcf, 0xe7, 0x41, 0xe4, 0x4d, 0x83, 0x55, 0x12, 0x22, 0x09, 0x78, 0xfa, 0xde, 0xa7, 0x06,
+    0x08, 0x23, 0xbf, 0x0f, 0xcc, 0xc1, 0x97, 0x61, 0xc5, 0x4a, 0xe6, 0xa0, 0x11, 0xc2, 0xea, 0x74,
+    0x02, 0x87, 0xd5, 0xd1, 0x9d, 0xb7, 0x7e, 0x38, 0x60, 0x53, 0x95, 0x8d, 0x25, 0x77, 0x10, 0x5e,
+    0x9b, 0x7f, 0xd8, 0x6e, 0xda, 0xa2, 0x2e, 0x20, 0x4f, 0xcd, 0x8f, 0xcb, 0xbe, 0x5a, 0xe0, 0xed,
+    0x2c, 0x9a, 0xd4, 0xe2, 0xaf, 0xd0, 0xa9, 0xe8, 0xad, 0x7a, 0xbc, 0xa8, 0xf2, 0xee, 0xeb, 0xf5,
+    0xa6, 0x99, 0x28, 0x24, 0x6c, 0x2b, 0x75, 0x5d, 0xf8, 0xd3, 0x86, 0x17, 0xfb, 0xc0, 0x7b, 0xb3,
+    0x58, 0xdb, 0xc7, 0x4b, 0xff, 0x04, 0x50, 0xe9, 0x88, 0x69, 0xc9, 0x2a, 0xab, 0xfd, 0x5b, 0x1b,
+    0x8a, 0xd9, 0xec, 0x27, 0x44, 0x0e, 0x33, 0xc8, 0x6b, 0x93, 0x32, 0x48, 0xb6, 0x30, 0x43, 0xa5,
+])
+HEADER = 0x128
+ENTRY = 64
+
+
+def rc4(data, state=CBS_STATE):
+    s = bytearray(state)
+    out = bytearray(len(data))
+    i = j = 0
+    for n, b in enumerate(data):
+        i = (i + 1) & 0xFF
+        j = (j + s[i]) & 0xFF
+        s[i], s[j] = s[j], s[i]
+        out[n] = b ^ s[(s[i] + s[j]) & 0xFF]
+    return bytes(out)
+
+
+def cstr(b):
+    return b.split(b"\0", 1)[0].decode("latin-1")
+
+
+def parse_cbs(blob):
+    """-> (folder, title, [(name, bytes)]); raises ValueError on a damaged file"""
+    if len(blob) < HEADER or blob[:4] != b"CFU\0":
+        raise ValueError("not a CodeBreaker save")
+    _, off, unpacked, packed = struct.unpack_from("<4I", blob, 4)
+    folder = cstr(blob[0x14:0x34])
+    title = cstr(blob[0x5C:0x5C + 72])
+    if off < HEADER or off > len(blob) or unpacked == 0 or unpacked > 32 << 20:
+        raise ValueError("bad header")
+    body = blob[off:off + packed] if packed and off + packed <= len(blob) else blob[off:]
+    data = zlib.decompress(rc4(body))
+    if len(data) != unpacked:
+        raise ValueError("unpacked size %d, header says %d" % (len(data), unpacked))
+    files, pos = [], 0
+    while pos + ENTRY <= len(data):
+        length, = struct.unpack_from("<I", data, pos + 16)
+        name = cstr(data[pos + 32:pos + 64])
+        if not name or "/" in name or "\\" in name or name in (".", "..") or pos + ENTRY + length > len(data):
+            raise ValueError("a file has a bad name or size at %d" % pos)
+        files.append((name, data[pos + ENTRY:pos + ENTRY + length]))
+        pos += ENTRY + length
+    if pos != len(data):
+        raise ValueError("%d bytes left after the last file" % (len(data) - pos))
+    return folder, title, files
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 2
+    with open(argv[0], "rb") as f:
+        blob = f.read()
+    try:
+        folder, title, files = parse_cbs(blob)
+    except (ValueError, zlib.error) as e:
+        print("damaged .cbs file:", e)
+        return 1
+    print("folder %s  title %r  files %d" % (folder, title, len(files)))
+    for name, data in files:
+        print("  %8d  %s" % (len(data), name))
+    if len(argv) >= 3 and argv[1] == "--out":
+        dst = os.path.join(argv[2], folder)
+        os.makedirs(dst, exist_ok=False)
+        for name, data in files:
+            with open(os.path.join(dst, name), "wb") as f:
+                f.write(data)
+        print("written to", dst)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

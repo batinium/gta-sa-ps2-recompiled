@@ -5,19 +5,19 @@ turns into. They travel differently on the two systems.
 
 | | Android | iPhone / iPad |
 |---|---|---|
-| The app | an APK (no game code in it: it can be shared) | built by you on a Mac with Xcode |
-| The game | a game pack made from your disc, on the phone itself or on a computer | inside the app you build (never shared) |
+| The app | an APK (no game code in it: it can be shared) | a shell .ipa without game code, or an app built on a Mac with Xcode |
+| The game | a game pack made from your disc, on the phone itself or on a computer | a pack made from your disc and included in your signed app (never shared) |
 | Cost | none | none (free Apple ID, 7-day limit) or a paid developer membership |
 | Details | `docs/ANDROID.md` | `docs/IOS.md` |
 
-Both need the USA disc image (`SLUS_209.46`), which you dump from your own copy; see `docs/DISC.md`. Nothing here is
-sold or hosted: nobody can hand you the game, only the tools.
+Both need the supported USA disc image for your game, which you dump from your own copy. For San Andreas, see
+[Disc images](DISC.md). Nothing here is sold or hosted. You can share the shell, and keep your disc and game packs to yourself.
 
 ## Android
 
 Needs an arm64 phone with Vulkan 1.3: the app installs from Android 10, but most phones only have Vulkan 1.3 from Android 13
 (most 2022+ phones); the app checks and says if yours can't (`docs/ANDROID.md` "Which Android versions", "Device support").
-Only Snapdragon devices have been tested; phones with other chips may not work.
+We test on one Snapdragon phone; other chips (MediaTek, Exynos, Tensor) are not supported: [which phones](ANDROID.md#tested-phones).
 
 ### The easy way: the launcher's Mobile page
 
@@ -70,8 +70,8 @@ The numbered steps below are the same thing by hand.
 
 ## iPhone and iPad
 
-There is no installable file to download: iOS only runs code signed with the app, and the game code is inside the app, so
-the app is made on your own Mac, for your own devices.
+iOS requires the game code to be signed with the app. You can build and sign on a Mac with Xcode, or prepare a personal
+.ipa from a shell and your own game pack on Windows, Linux or a Mac, then sign it with your own sideload tool.
 
 ### The easy way: the launcher's Mobile page
 
@@ -113,15 +113,29 @@ numbered steps below are the same thing by hand.
 If you install with a sideload tool instead of Xcode's: `python3 tools/ios.py ipa` writes your app as an unsigned `.ipa` and the tool
 signs it with your Apple ID. That file has code recompiled from your disc in it, so it is for your own devices only: never share it.
 
-### Without a Mac (not tried on a real device yet)
+### Using a shell and a code pack (not tried on a real device yet)
 
-GTA Stories' iPhone app has no game in it, and your computer puts yours in: Windows, Linux or a Mac, no Xcode. In its launcher open the
-**Mobile** tab, pick **iPhone / iPad** (on a Mac also press **No Xcode? Make a file**) and follow the four steps: choose your disc, choose the app
-(`.ipa`) from the release page, press **Make my iPhone app**, then install the new file with a sideload tool and your Apple ID.
+For San Andreas, Bully and GTA Stories, open the launcher's **Mobile** tab and pick **iPhone / iPad**. On a Mac, choose the
+option to make a file without Xcode. Use the shell .ipa for your game from its release page when available.
 
-San Andreas and Bully can be made the same way, from the command line only, once their app without a game is published. Make the game's
-code from your disc first (San Andreas: `python3 tools/build.py --game sa --recompile /path/to/sa.iso`), then
-`python3 tools/ios.py insert --shell APP.ipa` (Bully: add `--game bully`) writes the `.ipa` with your game in it. Install it with a sideload
-tool.
+1. Choose the shell .ipa.
+2. Press **Choose code pack** and select the .iospack made from your own disc. For GTA Stories you can add a pack for
+   each city. If you have no pack yet, choose your disc to make one in the launcher.
+3. Press **Make my iPhone app**. The launcher checks the pack and writes a new unsigned .ipa. The shell and pack stay
+   unchanged. Keep the new file private because it contains your game's code.
+4. Connect your device and use your sideload tool to sign and install the new .ipa with your Apple ID. The tool must sign
+   the embedded frameworks and then the app with the same team. Open the app and choose your disc in Files.
 
-None of the three has been tried on a real iPhone or iPad this way. The way with a Mac above is the one that is known to work.
+To use the command line with an existing pack:
+
+```sh
+python3 tools/ios.py insert --shell SHELL.ipa --pack GAME.iospack
+```
+
+For Bully add `--game bully`. For GTA Stories use `python3 games/stories/tools/ios.py` in place of
+`python3 tools/ios.py`; repeat `--pack` to include both cities. See [iOS](IOS.md) for pack creation and compatibility
+details. To update an installed app, use the same app identifier and signing team where your sideload tool allows it.
+Installing over the same app preserves its saves. Deleting the app deletes its data.
+
+This framework-based signing and loading route has not been verified on a real iPhone or iPad. A successful file
+creation does not establish that the app will load and play on your device.

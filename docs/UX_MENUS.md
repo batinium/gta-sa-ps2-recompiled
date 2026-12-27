@@ -39,13 +39,13 @@ What the playtest found:
 ### Help: one place
 
 - One help text, the line under the rows (two lines at most, whole sentences; the rest is cut at a sentence end).
-- The ABOUT panel and the F2 help card are the same setting now, **Interface > Menus > Help panel** (`ui.help_panel`,
+- The ABOUT panel and the F2 help card are the same setting now, **General > Interface > Help panel** (`ui.help_panel`,
   `SA_UI_HELP_PANEL`), and it is **off** by default. On = the old look: ABOUT beside the trainer, the card beside F2.
 - Key hints live in the footer only.
 
 ### Width, rows, padding: Menu layout
 
-**Interface > Menus > Menu rows** (`ui.menu_fit`, `SA_MENU_FIT`):
+**General > Interface > Menu row height** (`ui.menu_fit`, `SA_MENU_FIT`):
 
 | Value | Width | Rows | Padding, header, footer | Help line |
 |---|---|---|---|---|
@@ -134,16 +134,21 @@ desktop 16:9, before                                desktop 16:9, after (Compact
   page 24 fs + ABOUT 17 fs: covers the car            page fits its rows (measured: 255 px = 15 fs), no ABOUT
 ```
 
-### Phone and tablet: the bottom sheet
+### Phone and tablet: responsive panels
 
 On a touch screen held upright (taller than wide) the game picture sits at the top of the screen (present::fitRect; on a
 390x844 phone it is a 3:4 picture 62 % of the height) and the space under it was black or covered by the menu. The menus use that space: **a bottom sheet** from under the picture to the bottom of the safe
-area, the full safe width. **Interface > Advanced > Bottom sheet on phones** (`ui.menu_sheet`, `SA_MENU_SHEET`, default on).
+area, the full safe width. **General > Advanced > Bottom sheet on phones** (`ui.menu_sheet`, `SA_MENU_SHEET`, default on).
 
 - The picture (the car in the tuning garage, CJ elsewhere) stays visible above the sheet; the tuning camera stops
   shifting the car sideways there.
-- The sheet takes 40 % of the screen at least and 72 % at most; where the picture is taller than 60 % (a phone's 3:4
-  picture) the sheet's top edge covers the picture's lowest strip (about 2 % of the height on a 390x844 phone).
+- The sheet normally takes 40–72 % of the safe height. If that leaves too little room for rows and controls, it expands
+  upward over the picture, stopping below the touch controls. Turning off Bottom sheet on phones uses an expanded
+  safe-area panel instead.
+- Sideways and near-square touch screens use the safe width below the touch controls. Settings and trainer use compact
+  footers and give rows priority over the help block. Wrapped and two-line trainer rows count at their actual heights.
+- Touch targets fit short safe viewports down to a minimum of 40 UI coordinates. Normal-sized screens keep their usual
+  targets. Text follows Menu size and remains at its chosen size. The second screen keeps its full-area placement.
 - Rows are a touch target high (44 pt, at least 7 mm), the arrows, switches and Go buttons are on every row, as before.
 - The header keeps the back and close buttons (back: one level up, then the tab list); a drag scrolls, a flick keeps going.
 - The tab list (rail) is a page of the same sheet: one tap on a tab enters it, the header's back brings the list back. The
@@ -157,7 +162,7 @@ area, the full safe width. **Interface > Advanced > Bottom sheet on phones** (`u
 
 The garage's first page used to be one list of every slot (Wheels, Spoiler, Hood ... Paint, Nitro, Stereo, then the tools):
 on a phone's sheet that is a long scroll, and every part is two taps away. Now the page has **category chips** under its
-header, the same chip row as the vehicle / ped / weapon lists (**Interface > Advanced > Tuning categories**, `ui.tune_chips`,
+header, the same chip row as the vehicle / ped / weapon lists (**General > Advanced > Tuning categories**, `ui.tune_chips`,
 `SA_TUNE_CHIPS`, default on):
 
 | Chip | Rows |
@@ -194,33 +199,10 @@ phone upright, Tuning garage (Wheels chip)   desktop Compact, Body chip
 +--------------------------+
 ```
 
-Held sideways (wider than tall) the picture fills the screen; the page stays a side panel at the left edge, as narrow as
-its rows, full height, and the car is shifted right as on the desktop.
+Held sideways, the menu uses the safe area below the touch controls. The picture remains behind the panel.
+Desktop panels retain their fitted widths and leave room for the car beside the menu.
 
-```
-phone upright (390 x 844 pt), after             phone sideways (844 x 390 pt), after
-+--------------------------+                    +--------------------------------------------+
-|                          |                    | +VEHICLE-------+                           |
-|   game picture (3:4)     |                    | |< Spoiler    >|                           |
-|        [ car ]           |                    | |  Hood       >|        [ car ]            |
-|                          |                    | |  Wheels     >|                           |
-+--------------------------+                    | |  Paint      >|                           |
-| < TUNING GARAGE        X |                    | | one help line|                           |
-|--------------------------|                    | +--------------+                           |
-|  Spoiler     Stock     > |                    +--------------------------------------------+
-|  Hood        Stock     > |
-|  Wheels      Stock     > |
-|  Paint       1 / 1     > |
-|  Paintjob    None      > |
-|  ...  (drag to scroll)   |
-|  Opens the parts of this |
-|  slot.                   |
-| Tap twice or Go: run     |
-+--------------------------+
-     (home indicator)
-```
-
-The same C++ draws every platform (docs/PLATFORM_RULES.md): the placement is `ui::menufit::place` in `src/ui/menu_fit.cpp`,
+The same C++ draws every platform (docs/PLATFORM_RULES.md): the placement is `ui::menufit::placeFor` in `src/ui/menu_fit.cpp`,
 fed by the theme's safe area and the presenter's picture rectangle; touches go through the input router as before.
 
 ## 3. Keys
@@ -231,12 +213,12 @@ fed by the theme's safe area and the presenter's picture rectangle; touches go t
 | F5 / Insert | trainer, tab list | **the hub**: every page below is a tab or a row of it |
 | F6 | trainer at Mods | quick save (F5 > Mods has the mods) |
 | F7 | trainer at CLEO | quick load, pressed twice (F5 > CLEO has the scripts) |
-| F10 | report page | **no key on a new install**: *Report a problem* is F5 > Tools (an sa.ini from before `defaults.version` 5 keeps F10). Bind a key in F2 > Controls > Tool keys > Report a problem page (`controls.report_key`; Delete or a right click on the key box = no key) |
+| F10 | report page | **no key on a new install**: *Report a problem* is F5 > Tools (an sa.ini from before `defaults.version` 5 keeps F10). Bind a key in F2 > Controls > Menu and tool keys > Report a problem page (`controls.report_key`; Delete or a right click on the key box = no key) |
 | F3 / F4 / F8 / F9 / F12 | debug overlay / CSV / screenshot / bug capture / video | **Ctrl+Shift+F3 / F4 / F8 / F9 / F12** on a new install (*Tool keys* = Chord); the plain F-keys are free for mods. An sa.ini from before `defaults.version` 5 keeps the plain keys (`controls.tool_keys` = 2, `SA_TOOL_KEYS=2` brings them back) |
 | Esc / F2 / F5 / Insert | pause, settings, hub | the port's: never handed to a mod script |
 | Numpad (in F2 and F5) | game keys | **8 / 2 / 4 / 6** move, **5** (and Enter) selects, **0** goes back, **+ / -** the next / previous page or tab |
 
-**Tool keys** (`controls.tool_keys`, `SA_TOOL_KEYS=0|1|2`; F2 > Controls > Tool keys > *Tool keys*): *Chord* (1, a new
+**Tool keys** (`controls.tool_keys`, `SA_TOOL_KEYS=0|1|2`; F2 > Controls > Advanced > *Tool keys*): *Chord* (1, a new
 install) = Ctrl+Shift plus the tool's key, *Plain F-keys* (2, the old behaviour; what an sa.ini from before `defaults.version` 5
 gets), *Off* (0, no direct tool keys: the tools are reached from F5). The chord is *Tool keys chord* (`controls.tool_chord`:
 Ctrl+Shift, Alt+Shift, Ctrl+Alt; Ctrl+Shift avoids Alt+F4 on Windows and the macOS Ctrl+F-key shortcuts). The per-tool keys
@@ -245,14 +227,14 @@ meaning: the mode only adds the modifiers, so a key you chose yourself stays. ON
 six tool keys; a toast names the new keys when the mode is changed. On a Mac whose function row is the media keys, hold Fn too, or
 use F5 (the tools' rows).
 
-**The trainer menu can be switched off** (`ui.trainer_menu`, `SA_TRAINER_MENU=0`, F2 > Interface > Menus > *Trainer menu (F5)*, default on). One gate
+**The trainer menu can be switched off** (`ui.trainer_menu`, `SA_TRAINER_MENU=0`, F2 > General > Interface > *Trainer menu (F5)*, default on). One gate
 decides: `trainer::draw()` (src/game/sa_trainer.cpp) drops the key press (F5 or the rebound key, Insert), the pad chord's request and the touch
 button's request before the menu sees them, and `trainer::openTab()` (what the Controls page and the mod text forms call when they close) refuses.
 The touch top row has no trainer button, the pad chord's toast and the help texts that name F5 (the report page, the mod list's messages, the key
 rows) say where to go instead (the launcher for mods and CLEO scripts). Switching it off closes an open menu at once. F2, F10, toasts, mod
 scripts and co-op are not touched. The control channel (`trainer open`) is not player input and still opens it.
 
-**Menus lock the game's controls** (`ui.menu_locks_input`, `SA_MENU_LOCKS_INPUT=0`: off; F2 > Controls > Menu keys): while
+**Menus lock the game's controls** (`ui.menu_locks_input`, `SA_MENU_LOCKS_INPUT=0`: off; F2 > Controls > Advanced): while
 F2 or the F5 hub is open, CJ gets no keyboard, mouse or pad input at all (a pad's every button and both sticks, not only the
 buttons the hub uses). Off: the hub leaves what it does not use (Square, L2 / R2, Select, the sticks, the movement keys) to the game,
 as before.
@@ -319,7 +301,7 @@ phone upright, Mods > Mod keys                 desktop, Compact
 +--------------------------+
 ```
 
-### Keyboard map (F2 > Controls > Menu keys > Keyboard map, 2026-11-30)
+### Keyboard map (F2 > Controls > Menu and tool keys > Keyboard map, 2026-11-30)
 
 Before this page the only key lists were the table in docs/CONTROLS.md and the Mods tab's *The game's own keys* (a list of the keys
 the port and the controls use, to compare with a mod's). Nothing drew the keyboard. *Keyboard map* (Show) is a page of its own
@@ -369,7 +351,7 @@ Arrows: move   Tab: list   Esc: close
 
 F2 > Controls stays as it is (list rows, good on a phone). The F5 side had no remap at all, and the Keyboard map only showed. The
 **Controls page** is the Keyboard map page grown by rebinding and two list views, reached from **F5 > Settings > Controls (keys,
-mouse, pad)** (F5 > Tools > Keyboard map opens the same page; F2 > Keyboard map too, back to F2). It has no data of its own: every row is
+mouse, pad)** (F5 > Tools > Keyboard map opens the same page; F2 > Controls > Menu and tool keys > Keyboard map too, back to F2). It has no data of its own: every row is
 a row of the settings registry, the same Specs F2 lists, so a change made here shows in F2 and the other way round.
 
 ```
@@ -416,65 +398,99 @@ keyboard, a pad and a phone's bottom sheet; the saved places are plain Go rows, 
 has its own one-line help (no row falls back to the generic text). There is no search: the menu has no text entry that works on
 a pad and on a phone; the region lists and the sorted *All places* are the way to find a place.
 
-### Settings menu (F2): categories (2026-11-30)
+### Settings menu (F2): categories (2026-11-30, eight categories since 2026-12-25)
 
-The F2 menu had eleven pages named after where each setting was first added (Display, Image, Sound, Game, Keyboard & mouse,
-Controllers, Touch controls, Profiles, Expert, Recording, Overrides): Game held 33 rows (17 of them read-only counters), Keyboard
-& mouse 40, the Menus section of Display held rows that belong to the keys and the keys of the tools sat in Keyboard & mouse.
-Now the first level is **nine fixed categories** and every setting is in exactly one of them:
+The F2 menu once had eleven pages named after where each setting was first added. On 2026-11-30 it got nine fixed categories;
+on 2026-12-22 they became **seven**, because Language was a category for one row, Interface and Profiles were small, System
+held the bug-report material of the whole game (46 rows in one Advanced fold) and Controls had 17 folds. On 2026-12-25 **Customize
+screen** came first, because players did not find where the on-screen buttons are moved. Every setting has its home in
+one category, and no key changed, so a saved `sa.ini` / `settings.json` loads as before:
 
 ```
-Display    Window | Frame rate | Upscaling | Frame generation
-Graphics   Look | Effects | Quality | Draw distance | Lights | Performance | Advanced
-Audio      Volume
-Controls   Movement keys | Action keys | Vehicle keys | Turn signal keys | Mouse | Gamepad | Players | Pad buttons | Pad shoulders and D-pad | Touch | Touch camera | Touch layout | Menu keys | Tool keys | Advanced
-Gameplay   Population | Aiming | Vehicles | Saving | Advanced
-Interface  Menus | Advanced
-Language   Game language
-Profiles   Profiles | Advanced
-System     Start-up | Memory and limits | Recording | Advanced
+Customize screen   On-screen buttons | Button look | Move HUD parts | HUD
+Display    Window | HUD | Upscaling | Frame generation | Advanced
+Graphics   Quality and speed | Effects | Distance | Advanced
+Audio      (no folds: Volume, Cutscene volume, Speaker layout, Trainer beep)
+Controls   Movement keys | Action keys | Vehicle keys | Mouse | Menu and tool keys | Gamepad | Players | On-screen buttons | Touch camera | Touch gestures and vibration | Advanced
+Gameplay   Population | Aiming and camera | Vehicles | Saving | Advanced
+General    Interface | Language | Profiles | Start-up | Recording | Memory | Advanced
+Support    Capacity in use | Bug capture | Reports and debug | Overrides
 ```
 
-- **Folds.** A category with more than one sub-category lists them as rows marked `+` (closed) / `-` (open) with the number of
-  rows they hold; all start closed (in Graphics *Look*, a single row, stands on top without a fold). **Enter**, a **tap** or a click, **Right** (pad: D-pad right) opens, **Left** closes - the same
-  keys and the same one tap as a page. Only when every sub-category holds a single row are they plain headings. Open or closed is
-  remembered until the game is closed.
-- **Advanced** is the last row of a category that has rare, technical or testing rows (capacity counters, bug capture and report
-  limits, the stats overlay, environment overrides, the trainer's frozen weather, profile export / import). It starts closed and
-  has small headings inside.
-- **Order:** most used first (Display: Window before Frame rate; Controls: movement before the menu keys), the same order on a
-  keyboard, a pad and the phone's bottom sheet. Row labels are plain words; a label that was used twice in a page was told apart
-  (Aim / Aim mode, *Performance: balanced*).
+- **Customize screen** is the first page and its first fold starts open: gear, Customize screen, *Move and resize buttons*; on a computer without a touch screen that is *Move HUD parts*. There is no other
+  shortcut to the button editor on the page list.
+- **A second way in.** `ALSO(key, category, sub-category)` in the layout table lists a row on another page too: *Move and resize buttons*,
+  *Button size* and *Button opacity* in Controls, *Show HUD*, *HUD position* and *HUD layout* in Display; a game's own row does the same with `GameRow::also` (Bully: *Resolution* in Graphics too). It is the same `Spec`, so there is no
+  second state; *Reset this page to defaults* counts it on both pages.
+- **Only what fits the device.** Each group of Controls and Customize screen belongs to a device (`kDevices` in `settings_layout.cpp`:
+  touch, keys, pad, or none for all). A phone or tablet lists touch first, then what is for every device, and keys or pad once a keyboard or mouse
+  is in use, a pad connected, or either was used in this run. A computer lists keys, pad, the rest, and touch last: with a touch screen
+  (`platform/input_devices.h`), once a finger touched, or with *On-screen controls* on Always. A device that comes while the page is open adds
+  its groups at once, and the selected row stays where it is on the screen; nothing goes away before the page is opened again. **Show
+  keyboard and gamepad settings** (a computer: **Show touch settings**; this run only) is the first row of every page that leaves something out, so a wrong guess never locks a row away. `menu PAGE` with a group's old
+  name shows that group for the visit, `menu expand PAGE` shows all, `menu row KEY` opens the menu at one setting. The dump and the launcher
+  have every row, with `f2Device` and `f2Also`.
+- **Keys in help texts.** A help text names no key: the menu adds how to open a group or set a key for the device used last
+  (`mrowHelp`, `helpText`), and the footers come from `prompts_menus.h`.
+- **Folds.** A category with more than one sub-category lists them as rows with one arrow in front, to the right (closed, with the number of
+  rows it holds) or down (open); a `>` at the end is a page's. A group that is opened scrolls its rows into view, its heading stays; all but the first of Customize screen start closed. **Enter**, a **tap** or a click, **Right** (pad: D-pad right) opens, **Left** closes - the same
+  keys and the same one tap as a page. A category whose rows are all in one sub-category (Audio) has no fold, and a sub-category that holds a single row on this device (Frame generation on a Windows build without the GPU upscalers) is a plain row. Open or closed is
+  remembered until the game is closed. A fold has at most 8 rows (Support's two long lists, Capacity in use 17 and Overrides 16,
+  are the exception) and never one row: `tools/f2_layout_check.py` checks both.
+- **Advanced** is the last row of a category that has rare or technical rows: the three distances and
+  Model memory, the 16 pad remaps, the menu chord, the tool-key mode and the debug / performance / bug-capture keys, the mod
+  reload switches, the profile export / import. It starts closed and has small headings inside.
+- **Support** is the last category and its folds start closed. Its page help says "For bug reports and testing. You do not need
+  these to play." It holds the capacity counters, bug capture, the report limits, the stats and debug overlays and the
+  environment overrides (the `env.txt` switches).
+- **One choice for the performance profile.** *Graphics > Quality and speed > Performance* is Battery / Balanced / High (Custom
+  when something was changed since); the three buttons it replaces are hidden and still answer `setting profile.battery` and so on.
+  *Faster frames* is now *Draw on a second core*.
+- **Rows that were hidden** (the two presets, the achievement pop-ups, the three trainer-state rows, the three profile buttons)
+  are not in the layout table; their keys still work.
+- **Order:** most used first, the same order on a keyboard, a pad and the phone's bottom sheet. Row labels are plain words; a label
+  that was used twice was told apart (Debug overlay key / Debug overlay, Video frame rate / Game frame rate, Model memory in use).
 - **Same navigation:** rows, folds and pages are the same list; Up / Down, the pad's D-pad, a drag and the wheel move as before; the
   footer counts the fold rows too; on the phone's sheet a fold is a row of 44 pt like any other; Compact width measures the rows
   of the open page (a closed fold adds no width). *Reset this page to defaults* resets the whole category, closed folds included.
-- **The control channel** takes both names: `menu Keyboard & mouse` opens Controls, `menu Touch controls` opens Controls with Touch
-  open; `menu rows` marks a fold row with the kind `F`.
-- **No search.** The menu has no text entry that works on a keyboard, a pad and a touch screen alike (the Teleport page says the
-  same); nine categories with folded sub-categories are the way to find a row.
+- **The control channel** takes both names: `menu Keyboard & mouse` opens Controls, `menu Touch controls` opens Controls with On-screen buttons
+  open, `menu Edit layout` and `menu HUD` open Customize screen, `menu System` opens General, `menu Language`, `menu Profiles`, `menu Interface` and `menu Recording` open General with that
+  fold open, `menu Expert` and `menu Overrides` open Support; `menu rows` marks a fold row with the kind `F`.
+- **Bully** has the same eight categories. Its key rows are in Movement keys, Action keys, Item keys, Riding keys and Menu and
+  tool keys; the three env switches it used to list under Overrides are rows: *Skip the movies* (General > Start-up),
+  *Timing fixes* (Gameplay) and *Draw from the game's models* (Graphics > Advanced). **Stories** uses the same table: its Interface
+  and System rows are in General, its two `env.txt` switches in Gameplay.
+- **Search.** *Search settings* is the first row of the first page: typed on a keyboard, with a pad's letters or a phone's keyboard, it
+  finds rows by name, help, old name and other words (`src/ui/settings_search.h`).
 
-Where the rows went (old page > section -> new category > sub-category), by group:
+Where the rows went (old category > sub-category -> new), by group:
 
 | Old | New |
 |---|---|
-| Display > Screen, Pacing | Display > Window, Frame rate; Frame interpolation and Frame generation: Display > Frame generation |
-| Display > Presets, Performance profile | no row any more (Graphics > Look instead; the keys `presets.*` still work), Graphics > Performance |
-| Display > Menus (size, layout, help panel, bottom sheet, tuning categories) | Interface > Menus / Advanced |
-| Image > Clarity, Effects | Graphics > Quality, Effects; Video card: Graphics > Advanced |
-| Image > Upscaling | Display > Upscaling |
-| Image > Distance | Graphics > Draw distance (one row for the three distances), Lights (the three light rows); the three distances, Model memory and Raise model memory: Advanced |
-| Sound > Levels, Sound output | Audio > Volume; Trainer beep: Interface > Menus; the three frozen-state rows (no row of their own): Gameplay > Advanced |
-| Game > Launch | Language (game language); System > Start-up (splash videos, fast loading); Display > Window (when unfocused) |
-| Game > Limits, Capacity in use | System > Memory and limits; System > Advanced > Capacity in use |
-| Game > Population, Vehicle features | Gameplay > Population, Vehicles |
-| Keyboard & mouse > Movement, Actions, Vehicles, Turn signals | Controls > Movement keys, Action keys, Vehicle keys, Turn signal keys |
-| Keyboard & mouse > Mouse | Controls > Mouse; Auto lock-on, Aim, Health bar on aimed ped, Free drive-by aiming: Gameplay > Aiming |
-| Keyboard & mouse > Menus | Controls > Menu keys |
-| Keyboard & mouse > Button prompts; Controllers | Controls > Gamepad; Which controller: Players; Remap: Pad buttons, Pad shoulders and D-pad |
-| Touch controls | Controls > Touch, Touch camera, Touch layout; Touch-friendly menus: Interface > Menus |
-| Profiles | Profiles > Profiles; Delete, Export, Import, Restore: Advanced |
-| Recording | System > Recording; Split files, Encoder: Advanced |
-| Expert, Overrides | System > Advanced (Bug capture, Reports, Debug, Defaults, Overrides) |
+| Display > Window (HUD position, Show HUD, HUD layout) | Customize screen > HUD, and in Display > HUD too; the eight part positions, HUD parts at the very edge and Reset HUD layout: Customize screen > Move HUD parts |
+| Display > Frame rate (V-sync, Game frame rate, FPS counter) | Display > Window; the FPS counter with its text and size: Display > Frame rate again (*Show frame rate*, *What it shows*, *Size*); Low latency, Reflex: Display > Advanced |
+| Graphics > Look, Quality, Performance | Graphics > Quality and speed (the three buttons are one choice, Performance; Faster frames is Draw on a second core) |
+| Graphics > Filters, Grass | Graphics > Effects |
+| Graphics > Draw distance, Lights | Graphics > Distance; the three distances, Model memory, Graphics card, Renderer stay in Advanced |
+| Graphics > Presets | no row any more (the keys `presets.*` still work) |
+| Audio > Volume; Interface > Trainer beep | Audio (four rows, no fold) |
+| Controls > Turn signal keys | Controls > Vehicle keys |
+| Controls > Menu keys, Tool keys | Controls > Menu and tool keys; Tool keys mode and modifiers, the debug, performance and bug-capture keys: Controls > Advanced |
+| Controls > Gamepad (menu chord rows), Pad buttons, Pad shoulders and D-pad | Controls > Advanced (Menu chord, Remap buttons); Gyro aiming: Controls > Gyro aiming |
+| Controls > Local 2 players | Controls > Players |
+| Controls > Touch layout, Touch (size, opacity, layout, style, icons, top button size and opacity); Session > Edit layout | Customize screen > On-screen buttons, Button look |
+| Controls > Touch, Touch gestures | Controls > On-screen buttons, Touch gestures and vibration |
+| Controls > Walking | Controls > Movement keys; Stick response on foot: Controls > Gamepad |
+| Gameplay > Aiming, Camera | Gameplay > Aiming and camera |
+| Gameplay > Mods | Gameplay > Advanced |
+| Interface > Menus (size, rows, help panel, trainer menu, touch menus) | General > Interface; Bottom sheet and Tuning categories: General > Advanced |
+| Language | General > Language (with Menu language) |
+| Profiles | General > Profiles (Restore every default joins it); Delete, Export, Import, Restore backup: General > Advanced |
+| System > Start-up, Memory and limits, Recording | General > Start-up, Memory, Recording (Split files and Encoder join it) |
+| System > Advanced > Capacity in use, Bug capture, Reports, Debug, Overrides | Support > Capacity in use, Bug capture, Reports and debug, Overrides |
+
+Rows with every Advanced fold closed: about 195 before, about 151 now; the biggest category is Controls (still about 100 rows,
+but 11 folds and 28 of them in Advanced; a phone with nothing connected sees 5 folds); the longest fold is Capacity in use (17, in Support).
 
 ## 4. What stays opt-in (switches back)
 
@@ -482,7 +498,8 @@ Where the rows went (old page > section -> new category > sub-category), by grou
 |---|---|
 | ABOUT panel beside the trainer, help card beside F2 | `ui.help_panel` = 1, `SA_UI_HELP_PANEL=1` |
 | Tall rows | `ui.menu_fit` = 1 (Roomy), `SA_MENU_FIT=1` |
-| Left column on an upright phone | `ui.menu_sheet` = 0, `SA_MENU_SHEET=0` |
+| Expanded panel instead of a bottom sheet on an upright phone | `ui.menu_sheet` = 0, `SA_MENU_SHEET=0` |
+| Previous touch menu sizing and placement | `PS2X_UI_RESPONSIVE=0` |
 | The garage's one long list (no category chips) | `ui.tune_chips` = 0, `SA_TUNE_CHIPS=0` |
 | No X on the tab list shown alone | `SA_MENU_RAIL_X=0` |
 | F2 at the fixed 30 fs | `SA_F2_FIT=0` |
@@ -529,13 +546,15 @@ Where the rows went (old page > section -> new category > sub-category), by grou
 With a second display (docs/ANDROID.md "A second screen") the F2 menu, the trainer, the achievements, the keyboard map, the mod pages and
 the report page are drawn there. No menu knows about it: `platform::second::Scope` around its draw call makes the main viewport,
 `theme::metrics()` and the touch sizes those of the second screen. Toasts, achievement pop-ups and the Lua HUD stay on the
-main screen. Opened with the pad or a key, a menu owns the pad; opened by a finger on the second screen it does not
+main screen. Their safe area there is as wide as is comfortable to read, in the middle or beside the HUD (`platform::second::setMenuArea`), their
+place is `menufit::Place::Full`: full width and height of it, rows 44 units high, text 12 % larger than Menu size says.
+Opened with the pad or a key, a menu owns the pad; opened by a finger on the second screen it does not
 (`ui::overlay::setTouchOwned`), so the game can be played beside it. A new overlay that should be there needs the Scope around its draw
-call and its id in `menuOpen()` (src/game/sa_screen2.cpp).
+call and its id in the game's list of `overlays` (src/game/sa_screen2.cpp, games/stories/common/stories_second.cpp).
 
 ### The Multiplayer page
 
-`src/game/sa_multiplayer_page.{h,cpp}`, overlay id `multiplayer`. Entry: F2's first page ("Multiplayer") and the F5 Link tab. Three states: not connected
+`src/core/net/multiplayer_page.{h,cpp}` (shared: San Andreas and Bully), overlay id `multiplayer`. Entry: F2's first page ("Multiplayer") and the F5 Link tab. Three states: not connected
 (Paste invite, Join with a code, Games nearby; behind a row: Host a game, More), hosting (who is here; behind a row: Race, fight and more, Invite a friend, Host settings; End the game) and
 joined (the same with Rules instead of the host's two, Leave the game). One level deep; a new row goes behind one of these rows unless most
 players need it each time. Who wants to join and a running vote stand on top of every page. The touch controls' button to it (`TopAction::Multiplayer`) is there while `net::withOthers()`. What went wrong stands at the bottom in a full sentence. A guest without an answer for ten
@@ -572,7 +591,7 @@ never cut), Connection (lost / back).
   (`touch::hudKeepOut`, `topRowReserve`) and the toast stack (`trainer::toastRect`).
 - **Sound**: the game's frontend sound 1 (the pause menu's "select") through the trainer beep's path (`trainer::playFrontendSound`), for
   Unlocked cards only.
-- **Settings** (Interface > Menus, hidden rows for now): `ui.achievement_popups` (`SA_ACH_POPUPS`), `audio.achievement_sound`
+- **Settings** (hidden rows for now, no place in the F2 table): `ui.achievement_popups` (`SA_ACH_POPUPS`), `audio.achievement_sound`
   (`SA_ACH_SOUND`), both default on. The in-game menus are English only, so are the cards (strings in `achievement_card_core.cpp`).
 - **Control channel**: `achcard demo unlock|progress|signedin|locked|offline|online|many|long|badge` (made-up names), `achcard state`,
   `achcard clear`. `python3 tools/achcards_live.py --exe ... --iso ... --data ... --shots DIR` is the hidden run with screenshots.
@@ -583,10 +602,10 @@ The open questions of the first round, decided:
 
 1. **F10** stayed bound by default in this round (and is also F5 > Tools). Since 2026-11-30 a new install has no key for the page
    (see section 3, Tool keys); its key is a normal binding: bind one, or clear it (Delete / right click on the key box) in F2 >
-   Controls > Tool keys > Report a problem page (`controls.report_key`); with no key the page is still F5 > Tools.
+   Controls > Menu and tool keys > Report a problem page (`controls.report_key`); with no key the page is still F5 > Tools.
 2. **Tuning on a phone**: category chips (above, "Tuning categories"), on every layout.
 3. **The tab list alone** gets an X (above).
-4. **The upright sheet** keeps its 40 % minimum height: it covers about 2 % of the 3:4 picture, the car stays in view.
+4. **The upright sheet** normally keeps its 40 % minimum height. On short screens it can extend over the picture to show more rows.
 5. **F2** fits its page's width in Compact / Fit width (above). Its value names were not shortened.
 
 The game's menus stay English only (no translation layer was added).

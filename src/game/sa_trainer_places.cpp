@@ -1,8 +1,46 @@
 // [sa] See sa_trainer_places.h.
 #include "game/sa_trainer_places.h"
+#include "game/sa_guest.h"
+#include "ui/gametext.h" // TR_NOOP: names shown by the trainer
+
+#include <cmath>
+#include <string_view>
 
 namespace gtasa::trainer::places
 {
+    const Place &drivingSchoolInterior()
+    {
+        static const Place p{"Schools", TR_NOOP("Driving School (inside)"), -2029.8f, -119.6f, 1035.2f, false, 3};
+        return p;
+    }
+    std::vector<Place> schoolPlaces()
+    {
+        std::vector<Place> out{drivingSchoolInterior()};
+        bool seen[4] = {false, false, false, false};
+        namespace n = addr::net;
+        for (uint32_t i = 0; i < n::kTraceCount; ++i)
+        {
+            const uint32_t t = addr::kRadarTrace + i * n::kTraceSize;
+            const uint8_t *ram = trainer::guestRam();
+            if (!ram || !sa_guest::inRam(t, n::kTraceSize) || !(ram[t + n::kTraceFlags] & n::kTraceInUse))
+                continue;
+            const float x = sa_guest::rdf(t + n::kTracePos), y = sa_guest::rdf(t + n::kTracePos + 4),
+                        z = sa_guest::rdf(t + n::kTracePos + 8);
+            const School school = schoolOfTrace(ram[t + n::kTraceSprite], x, y);
+            const size_t k = static_cast<size_t>(school);
+            if (!k || seen[k] || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+                std::fabs(x) > 4096.0f || std::fabs(y) > 4096.0f || z < -100.0f || z > 1200.0f)
+                continue;
+            seen[k] = true;
+            const char *label = school == School::Driving ? TR_NOOP("Driving School (map marker)")
+                              : school == School::Bike ? TR_NOOP("Bike School (map marker)") : TR_NOOP("Boat School (map marker)");
+            out.push_back({"Schools", label, x, y, z, true});
+        }
+        for (const Place &p : all())
+            if (std::string_view(p.name) == "Verdant Meadows hangar")
+                out.push_back({"Schools", TR_NOOP("Flying School (near the hangar)"), p.x, p.y, p.z, true, p.interior});
+        return out;
+    }
     const std::vector<Place> &all()
     {
         static const std::vector<Place> v = {

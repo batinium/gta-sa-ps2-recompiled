@@ -1,10 +1,15 @@
 # The launcher
 
-**GTA San Andreas Recompiled** (`GTASALauncher.app` on macOS, `GTASALauncher` / `GTASALauncher.exe` elsewhere) takes you
+**DiscTailor** (`GTASALauncher.app` on macOS, `GTASALauncher` / `GTASALauncher.exe` elsewhere) takes you
 from your own disc image to playing, without a terminal: it checks the disc, runs the build pipeline with a progress
 bar and its log, starts the game, and keeps mods, saves, logs and the phone at hand. Built with `--bundle-source` it
 carries the source it builds from and needs no clone ("A self-contained launcher" below). It is a front end over the Python tools in `tools/` - every button runs a script you can also run by hand - so the
 launcher and the README's manual build are one pipeline.
+
+On Android, **Before you start** checks the device on the game page and during setup. A green check means the reported
+requirements passed. Mali, Exynos, Kirin and other unsupported devices may fail to start. An unidentified device gets
+a separate warning. If a requirement fails, check the reason and suggested fix in Settings > Device. Cancel is the
+default before Play on a warning. Choosing Play anyway cannot make an incompatible driver work.
 
 It is the native launcher of [gta-vcs-recomp](https://github.com/gothamor/gta-vcs-recomp) (its own window and renderer,
 the Setup -> Home -> Task flow), adapted to San Andreas with a look of its own. See "Credits" below.
@@ -38,13 +43,13 @@ Every command-line form is in "Command line" at the end.
 
 `-DLAUNCHER_GAME=bully` builds the same launcher for Bully (`games/bully`): `BullyLauncher`, made by
 `python3 games/bully/bully.py launcher`. The names, the disc, the folders, the release address and what the game has (mods, a phone app, which tool
-keys) are fields of its descriptor `games/bully/launcher.h` (San Andreas': `launcher/core/game_sa.h`; the fields:
+keys) are fields of its descriptor `launcher.h` (San Andreas': `launcher/core/game_sa.h`; the fields:
 `launcher/core/game.h`). Its colours are the face `Campus` (`launcher/ui/theme_faces.h`), its scene and mark
-`games/bully/launcher/campus.cpp`, its icon `games/bully/launcher/icon.py`.
+`campus.cpp`, its icon `icon.py`.
 
 What another game's launcher offers is `Caps::builds()` (`launcher/model/caps.h`): Setup, Saves, Media, Logs, Report a problem, Settings and the
-update check, without San Andreas' own pages (Multiplayer, Achievements, the game's language, keys, graphics and profiles). Mods and
-Mobile are there when the descriptor says that the game has them. The launcher runs the tool in the game's own tools folder when there is
+update check, without San Andreas' own pages (the game's language, keys, graphics and profiles). Mods, Mobile, Multiplayer and
+Achievements are there when the descriptor says that the game has them. The launcher runs the tool in the game's own tools folder when there is
 one (`games/bully/tools`, `games/stories/tools`), else the shared one in `tools/`, which reads what differs from `tools/games/<id>.json`.
 
 Such a game keeps its saves in a folder of its own in the system's place for program data. Settings > Your data can choose another one:
@@ -56,13 +61,69 @@ launcher, the tools and the game (`src/util/sa_home.h`) read it.
 launcher then shows a tab per title. A game's own pages are files in its folder that implement `launcher/model/game_part.h`
 (`SA_GAME_PART_SOURCES` in `launcher/CMakeLists.txt`): GTA Stories' are described in its own LAUNCHER.md.
 
+## DiscTailor game library
+
+**San Andreas v0.1.3 uses the standalone launcher.** You may already see the DiscTailor name in its header. Keep using your current installation. Report a problem on [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/issues) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/issues).
+
+This repository will become **DiscTailor**. When the shared launcher is ready, the download and transfer instructions will appear here. You’ll download it manually once. Back up your saves and keep the original installation until you can load your progress in DiscTailor.
+
+The regular SA launcher checks releases and optional announcements by GitHub repository ID. Its report button opens the original issue page until a check sees the new name, then remembers DiscTailor. Opening a report never sends the ZIP. Keep the old installation until you can load a save in the new app.
+
+The included game list works offline. **Bully**, **Piglet’s Big Game** and **The Sword of Etheria** are previews. A test installation or a cached catalogue cannot unlock them. The official catalogue can mark a released game **New** for 14 days. Select the Discord logo to the right of **Launcher settings** to open the community page in your browser.
+The standalone DiscTailor ZIP uses a separate package index. A custom catalogue can add discovery cards but cannot change installation URLs. Games opened from DiscTailor can refresh the shared mod list and see only their own recipes. Download mods from their authors. Refreshing the catalogue does not install them.
+
+### One desktop library
+
+When the central packages are published, extract the entire ZIP and start `DiscTailor.command` on Mac, `DiscTailor.bat` on Windows or `./DiscTailor.sh` on Linux. Mac and Linux need Python 3.10 or newer. Keep the original folder for recovery.
+
+1. Select a supported game and choose **Install**. The library checks the downloaded ZIP against the size and SHA-256 from the official index before selecting the new version. Liberty City Stories and Vice City Stories share one download.
+2. Choose **Open game**, select the matching disc and complete that game's local setup. Each city needs its own disc. Use **Manage game** for game-specific settings.
+3. Choose **Update** on a card to install its latest package. Both cities change together. A different version may need another build. The previous installation stays available through **Go back to the previous version** after an upgrade.
+4. Use **Launcher settings > Catalogue and updates > Update and restart** for DiscTailor itself. The launcher closes and reopens after staging the update. To recover, run the downloaded start file with `--original`. The launcher does not delete your game files.
+
+For v0.1.3, use the start file supplied with the San Andreas download.
+
+On desktop, start the launcher with `--library` to browse without auto-starting a game. A shortcut can use `--library-game sa`, `--library-game bully`, `--library-game lcs` or `--library-game vcs` to open a specific card. Unknown IDs return to the grid. These shortcuts never install or launch the title. Use the **DiscTailor** header to return to the alphabetical list.
+
+Choose **Open game** to see that game's Home page. Use **Play** on Home to start the game. If setup is incomplete, choose **Set up this game**. **Manage game** opens that title's settings.
+
+This first DiscTailor release still uses a separate launcher for some games. **Open the launcher** takes you there. If a computer can't find an installation, open **Launcher settings > Linked launchers** and select its launcher folder or executable. One link covers both Stories games. Android checks for installed companion apps. Older companions may still apply their own automatic startup setting.
+
+**Coming soon** cards have no installer. Open Bully's preview to read about mod support and experimental co-op. Select a thumbnail to switch between Bullworth Academy and the school gate with or without the HD Texture Overhaul. The included pictures work offline.
+
+Open **Launcher settings > Cover files** and select the game whose cover you want to change. Pick a PNG or JPEG with any filename. DiscTailor saves its own copy. Use an image up to 8 MiB, at most 8192 pixels on either edge and 16 megapixels. The × below a cover removes that copy and leaves your original file alone. The down arrow fetches a missing cover. To keep the built-in illustration after restarting, turn off **Download missing covers**.
+
+On desktop and Android, **Download missing covers** starts on and remembers your choice. Turn it off under **Launcher settings > Cover files**. The launcher requests missing artwork from [xlenore’s PS2 collection](https://github.com/xlenore/ps2-covers#pcsx2-setup). GitHub receives the catalogue disc serial and your IP address. Local covers take precedence and work offline.
+
+On desktop, **Import covers** scans a folder for PNG or JPEG files named by game ID or disc serial. For example, use `sa.jpg` or `SLUS-20946.png`. Existing covers stay in place.
+
+**Library > Launcher settings** contains **RetroAchievements**, **Language**, **Appearance**, **Catalogue and updates** and **Cover files**. Open **Appearance** for interface size, light or dark appearance, colour and motion. Choose Ocean, Violet, Emerald, Rose, Amber, Slate or Midnight with Falling symbols, Waves or Still. Reduce motion stops background animation. These preferences stay with this installation.
+
+**About** explains how we choose games, shows your version and links to the project and community. **Licences** contains the app's licence and third-party notices. Both texts work offline.
+
+In a project-specific launcher, **Releases** opens the project's releases when available. Open the downloaded launcher and select your own disc. **Set up this game** walks through local preparation. **Manage game** opens title settings, including the text language. For in-game controls and graphics, use the key shown there or the phone pause menu. Mods, saves and achievements follow the active title.
+
+Each title keeps its own disc, settings, saves and mods. The Stories titles share a release feed and launcher, while keeping separate game data. Release checks run when you choose **Check releases**. A version is shown only when the linked source identifies it. Installation and updates remain in the individual project's launcher and release pages. Project links are voluntary.
+
+**Request a game** prepares a local draft that you can copy and submit yourself. Requests help prioritize research. Support and release dates aren’t guaranteed. The included catalogue works offline. **Launcher settings > Catalogue and updates > Custom catalogue** accepts a trusted public HTTPS address. Press **Refresh catalogue** to load it. Failed refreshes keep the previous valid catalogue. **Use default catalogue** removes custom entries. Only a built-in official endpoint can refresh automatically, once per UTC day when the library opens. This build uses the included catalogue. New cards link to their projects until a supported game adapter exists. The official catalogue can mark built-in titles **Coming soon** or **New**. **New** lasts 14 days after publication. Built-in release links use the project repository bundled with the launcher.
+
+Open **Manage game** on desktop or the **Settings** tab on touch screens for the selected game. In this guide, **Settings > Updates** and other game settings paths refer to that page. **Library > Launcher settings** contains launcher release checks. The game project supplies its own source updates. A build with an official DiscTailor repository and version checks that repository for stable launcher releases on its own daily schedule. The launcher switch uses `check_launcher_updates` in `launcher.ini`. It inherits the existing game update choice until saved, so an earlier opt-out is preserved. The two checks have separate caches. In an installation without a managed updater, choose **Open launcher update** to view the newer release and download the launcher for your platform. Close DiscTailor and open the newly downloaded launcher. The central check reads public release metadata only. It never applies a launcher archive to a game folder. A build with no official feed says so and still runs independently. In that case a custom catalogue may provide a manual release lookup under **Launcher settings**.
+
+**Incremental source updates** need a previously verified archive for this project and an exact match for its SHA-256. A publisher can run `python3 tools/source_delta_release.py --help` to prepare an optional `disctailor-<base SHA-256>.json` alongside a smaller Zstandard patch. The updater checks the project, repository, versions, sizes and hashes against the release and cache. A missing index allows the older named-patch format. A mismatched index, missing base or unusable patch falls back to a verified full archive. The index cannot supply a download address or authorize a release. These are integrity checks, not a publisher signature.
+
+Under RecompLauncher, let it own installation and updates. Its [manifest](https://recomplauncher.com/schema/recomplauncher.json) can assign arguments and inputs to each game, as in the Stories launcher. Pack entries share an update and removal lifecycle. Keep standalone game releases separate when they need independent updates.
+
+New catalogue entries can show Available, Experimental, Coming soon or Unsupported platform. They cannot supply launch commands or replace built-in repositories. Inspecting a package shows metadata only.
+
+Cards appear in alphabetical order. The small number under each released game counts downloads of full public packages, including repeat downloads. Patches and dependencies are excluded. **LCS+VCS** is the same shared Stories download on both cards. If GitHub is unavailable, each card keeps its last complete count or leaves the line blank. Automatic catalogue refresh checks at most once a day.
+
+Published packages may contain only redistributable project-owned launcher, runtime, tool or profile material. Game codepacks are generated locally from your own disc and remain on your device. Each title retains its own saves, settings and mods.
+
 ## The flow
 
-**Setup** is a guided sequence of four steps, shown until everything is ready:
+**Setup** starts with the disc. The data folder defaults to the system’s program data folder where supported, and can be changed in the Folder step or Settings > Your data. The steps are
 
-1. **Folder**: the data home (below; `build/` in a clone set up before it), its free space and anything that would get
-   in the way (cloud-synced or network folders, long paths, game files inside the source folder).
-2. **Disc**: drop your disc image on the window or choose it. The launcher reads `SYSTEM.CNF` and checks
+1. **Disc**: drop your disc image on the window or choose it. The launcher reads `SYSTEM.CNF` and checks
    `SLUS_209.46`'s SHA-1 against the one supported build (GTA: San Andreas, PS2, USA, v1.03; the same check as
    `tools/sa_disc.py check` and the game's own). It names other discs (a PAL release, another GTA) and archives,
    `.bin` images that need converting first. An `.iso` and the same disc as a `.chd` ([DISC.md](DISC.md)) are both right. A bare `SLUS_209.46` copied off the disc is recognised and
@@ -70,8 +131,12 @@ launcher then shows a tab per title. A game's own pages are files in its folder 
    disc is remembered where it is, as `iso=` in the data home's `sa.ini` (where `build.py` and the game look), and
    checked again at every start; it is copied only when you ask (Settings > Your data, 4.5 GB, free space shown first). A disc in `SA_ISO`, or an `.iso`
    with "San Andreas" in its name in this folder, `build/`, Downloads or Documents, is found by itself.
-3. **Build tools**: the compiler and what the first build downloads, from `tools/doctor.py`. On macOS a missing
-   Command Line Tools install opens Apple's installer (`build.py --install-deps`).
+2. **Folder**: the data home (below; `build/` in a clone set up before it), its free space and anything that would get
+   in the way (cloud-synced or network folders, long paths, game files inside the source folder).
+3. **Build tools**: the compiler and what the first build needs, from `tools/doctor.py`. Included tools and libraries
+   are unpacked first. Missing downloads are fetched for the build. On a Mac without Command Line Tools, the launcher
+   offers Apple's installer, a check-again button and Cancel before Python is needed. An old Apple compiler needs
+   an Xcode or Command Line Tools update; check again after updating.
 4. **Game**: builds it. The whole pipeline is one `tools/prepare.py <iso>` run: the data home is set up, the disc
    checked, missing build tools installed where the system allows it (macOS opens Apple's installer for the Command Line
    Tools; Linux asks for your password for the packages), then `tools/build.py --recompile-if-needed <iso> --opt lto`
@@ -109,7 +174,11 @@ editing them (or a commit that only touches them) never offers "Update the build
 content. The per-file digests are cached by modification time and size (`inputs_hash_*.json` in the build folder), so the check
 stays fast. A game built before the hash existed is compared by git commit once, until its next build. `python3
 tools/check_inputs_hash.py` is the headless test.
-When the build is current but its commit is not the checked-out one, `tools/doctor.py` adds a note saying how many files changed
+The launcher runs `tools/doctor.py --json` in the background at every start, after a build or another task, after a new disc and on
+**Check again**; the window never waits for it, but **Play** does. `--json` therefore leaves out what only a developer needs (the
+platform rules, the gate hooks, the note below), which only the readable report has. A check that has not answered after
+120 seconds (`SA_LAUNCHER_CHECK_SECONDS`) is ended, and the page says so with **Check again**.
+When the build is current but its commit is not the checked-out one, the readable report adds a note saying how many files changed
 since (docs among them) and that none is a game input, so a docs-only change never reads as "stale". `python3 tools/deploy.py
 build/final_lto4` puts a finished build into `build/play_release`: it keeps `sa_play.prev_<stamp>` / `sa.prev_<stamp>` copies,
 always copies `build_info.json` with the `inputs_hash` (so the doctor answers for the deployed game), refuses when the source
@@ -120,17 +189,17 @@ and ends with `launcher will run commit X`, or `DEPLOY INCOMPLETE` (exit 1) if a
 
 **Home** is the sunset: one big button for the next thing to do (Play, or Check again), "Update the build" when the
 source or generated code changed since the last build, and the gallery tile (below). Setup, Mods and Saves are in the title bar
-(a computer). A phone or tablet has no title bar: Mods, Saves and Report are tabs, so its Home keeps cards only for the disc and
+(a computer). On a phone or tablet, tap **DiscTailor** in the header to return to **Library**. Home keeps cards for the disc and
 the game pack (see "Touch", Layouts); a card along the bottom shows up only when something needs you (Report a
 problem after a bad run, Manual setup after a blocked download). Next to Play sits **Multiplayer** (below, "Multiplayer") and
-**Discord**, which opens the project's server in the browser. Nothing else belongs there: the game's language is on the **Language** page, **Game keys** (on a computer) and Help are in Settings. Game keys opens a side panel with what the F keys do in the game
-(the keys the player really has, read from the game's `sa.ini` by the game's own rules - `src/core/input/tool_keys_core.h`: F2 settings, F5 / Insert trainer (Mods and CLEO are its tabs), and the tools: on a new install Ctrl+Shift+F8 screenshot, +F9 bug capture, +F12 record, +F3 debug overlay and no key for the report page; plain F-keys in an old Plain F-keys mode; a tool without a key shows "F5 > Tools". Same in the logs sheet, the Media page and the report page texts. docs/CONTROLS.md "Tool keys"; `--screen sheet:gamekeys`). The button at the top of the Language page (the
-language's own name, or "Automatic") opens a side panel: a side panel lists Automatic, English, Français, Deutsch, Italiano and Español (a slot without a text file says so, and a language you added shows under the name you gave it) and writes `game.language`
-into sa.ini (docs/SETTINGS.md "Game language"). Below the list "Add a language" copies a `.gxt` text file (or the folder with one) into the languages folder as the file of a slot, under a name you give (`python3 tools/launcher_language_check.py` drives it; in a `--screenshot` run the pick comes from `SA_LAUNCHER_PICK_FILE`). It is the game's text, not the launcher's language. Play starts the built game
+**Discord**, which opens the project's server in the browser. Open **Manage game** (**Settings** on touch screens) for the game's text language, **Game keys** (on a computer) and Help. Game keys opens a side panel with what the F keys do in the game
+(the keys the player really has, read from the game's `sa.ini` by the game's own rules - `src/core/input/tool_keys_core.h`: F2 settings, F5 / Insert trainer (Mods and CLEO are its tabs), and the tools: on a new install Ctrl+Shift+F8 screenshot, +F9 bug capture, +F12 record, +F3 debug overlay and no key for the report page; plain F-keys in an old Plain F-keys mode; a tool without a key shows "F5 > Tools". Same in the logs sheet, the Media page and the report page texts. docs/CONTROLS.md "Tool keys"; `--screen sheet:gamekeys`). The button under **Playing > The language of the game's text** (the
+language's own name, or "Automatic") opens a panel listing Automatic, English, Français, Deutsch, Italiano and Español (a slot without a text file says so, and a language you added shows under the name you gave it). Choosing a language writes `game.language`
+into sa.ini (docs/SETTINGS.md "Game language"). Below the list "Add a language" copies a `.gxt` text file (or the folder with one) into the languages folder as the file of a slot, under a name you give (`python3 tools/launcher_language_check.py` drives it; in a `--screenshot` run the pick comes from `SA_LAUNCHER_PICK_FILE`). The launcher has its own language setting under **Library > Launcher settings**. Play starts the built game
 with the disc, `SA_HOME` (in the data home) and
-`SA_SKIP_MOVIES` (Settings > At start-up, on by default: the logos and the intro movie are skipped) from Settings (an
+`SA_SKIP_MOVIES` (Settings > Playing > Skip the intro movies, on by default: the logos and the intro movie are skipped) from Settings (an
 environment that sets them wins); nothing it passes turns the game's run log off. Its output goes to
-`run/launcher_game.log`; the launcher minimizes and comes back when the game ends, and explains a crash or a refused disc
+`run/launcher_game.log`; the launcher makes way and comes back when the game ends ("The game's way back"), and explains a crash or a refused disc
 by its exit code. Stop game asks the game to close and ends it if it is still there 6 seconds later.
 
 The title bar's tabs open the sheets, and **Setup** (the four steps again, also when everything is ready; a second click goes
@@ -146,8 +215,8 @@ built opens on Home.
 |---|---|---|
 | **Mods** | drop a `.zip`, a folder or a mod file on the window to install it; "Install a file / folder", "Open the mods folder"; each mod with a switch and Remove (moved to a `mods-removed` folder next to the mods folder, nothing deleted) | `tools/mods.py` |
 | **Saves** | the game's files on the memory card, "Back up now", the backups with Restore (the card as it is goes into a backup first; refused while the game runs); **Import a PS2 or PC save** (a PS2 save, a .psu or .max file, a save folder, a .zip, a PS2 memory card image: checked, the card backed up first, nothing overwritten, `.ps2x-order` written; a PC save is refused until the converter exists, one call site `convertPcSave`) with **Import a save folder**, and the exports: **Export my saves (zip)**, **Export as a memory card image (.ps2)** and **Export** on a save's row (that one save as a zip or a .psu) (a computer asks where, a phone shows its share sheet): `docs/SAVES.md`. On a phone the whole page runs in C++ | `tools/backup.py`, `launcher/model/saves_native.cpp`, `saves_formats.cpp` |
-| **Language** | the launcher's language: the system's or one of the built-in ones (see Languages below) | `launcher.ini` |
-| **Settings** | what the launcher does when the game starts, skipping the intro movies, Your data (the data home: open, choose another place, "Move my data to the data home", copy the disc into it, make the disc image smaller), Look (PS2, PC-like, My own), Graphics on Windows (renderer, upscaler, DLSS: see "Graphics" below; Setup's build step has the Renderer choice too), light / dark / system, reduce motion | `launcher.ini`, `tools/sa_paths.py`, `sa.ini`, `tools/deps.py streamline` |
+| **Library > Launcher settings > Language** | the launcher's language: the system's or one of the built-in ones (see Languages below) | `launcher.ini` |
+| **Manage game** (**Settings** on touch screens) | sections, each a heading over a card, most used first: **Playing** (the game's orientation on a phone, what the launcher does when the game starts, skipping the intro movies, achievements), **Graphics** (Look: PS2, PC-like, My own; Graphics on Windows: renderer, upscaler, DLSS, see "Graphics" below; Setup's build step has the Renderer choice too; the Mac's upscaler; LSFG on Android), **Device** (a phone), **Your data** (the data home: open, choose another place, "Move my data to the data home", copy the disc into it, make the disc image smaller (CHD), build files), **Compiled game** (back up, restore), **Updates** (channel, pre-releases, manual install folded), **Advanced** (settings profiles folded, manual setup), **Help** (with **Licences**: the texts of `LICENSE` and `THIRD_PARTY_NOTICES.md` that ship with the app; `--screen sheet:licences`, `sheet:licences-others`; and About where there is no Logs page) | `launcher.ini`, `tools/sa_paths.py`, `sa.ini`, `tools/deps.py streamline` |
 | **Logs** | the checks (`doctor.py`), the game's last run and the build logs; the folders: run logs, crash reports, bug captures, screenshots, recordings, the build folder; the launcher's task logs (what each build, setup or install printed: open, copy); "Make a report" (one scrubbed zip: the newest run logs, the newest crash / freeze report or bug capture, sa.ini, the game's output summarised, the build's logs, the newest 5 task logs, the checks; the memory card only with "Include my saves"), then the Report dialog: what is in it and what is not, Show in Finder / Explorer, Copy path, Copy summary, Export to Desktop, Export to... (`docs/REPORTING.md`). After a game that stopped unexpectedly (a crash or freeze report, an error code, its run left marked as running) the launcher offers the report itself | `tools/report.py` |
 | **Mobile** | one step at a time, like the first-run pages, for Android and for iPhone / iPad (macOS only; elsewhere it says iOS builds need a Mac with Xcode), chosen by a switch at the top; "Overview" is the whole checklist on one page. Android: your computer (tools, Google's licence), your disc, the app (build it or use a ready-made APK), the game pack, your phone (USB debugging steps, pick one), install, ready. iPhone / iPad: your Mac (Xcode), your Apple ID (signing, the app's provisioning profile, asked first), your device, build (optimised or quick), install, your disc (chosen on the device), ready (trust the certificate, Developer Mode, the 7-day limit). A folded "Share your APK" part (in Overview) makes and backs up a signing key and builds a release APK | `tools/android.py`, `tools/phone.py`, `tools/ios.py` |
 
@@ -157,8 +226,8 @@ text language.
 
 ### Look (every platform)
 
-Settings > **Look** (`drawLookSettings` in `launcher/screens/graphics_page.cpp`, `App::lookState` / `setLook`): PS2, PC-like or My own, the
-same choice as F2 > Graphics > Look ([SETTINGS.md](SETTINGS.md) "Look" has the values). The launcher builds the game's own table and rules
+Settings > Graphics > **Look** (`drawLookSettings` in `launcher/screens/graphics_page.cpp`, `App::lookState` / `setLook`): PS2, PC-like or My own, the
+same choice as F2 > Graphics > Quality and speed > Look ([SETTINGS.md](SETTINGS.md) "Look" has the values). The launcher builds the game's own table and rules
 (`src/settings/look.cpp`) and works on the text of `sa.ini`: it shows what the game would show and writes only the settings that change
 (plus `look.own`, the player's own values, and `look.card`). Locked while the game runs. On Windows the list of graphics cards says
 whether PC-like adds edge smoothing; on Linux and macOS that is what the game found when a look was last chosen in it.
@@ -179,7 +248,7 @@ elsewhere) writes the same `sa.ini` keys as the game's F2 rows, and applies at t
   line says the first build adds Vulkan (a few more downloads and minutes). No `vulkan-1.dll` in the system folder
   (`graphics::vulkanLoaderPresent`, a file test; `SA_GRAPHICS_VULKAN=0|1` replaces it for screenshots) adds an amber line: the game
   starts with Direct3D 11. The choice survives until the first start: a new `sa.ini` (empty, or with only `iso=`) gets
-  `defaults.version` with it (`profiles::needsDefaultsMark`, also used for the game-language and Lossless Scaling writes), so the
+  `defaults.version` with it (`profiles::needsDefaultsMark`, also used for the game-language and Lossless Scaling writes and the Game settings page), so the
   game still counts the install as new; before, a file with only `iso=` plus `display.renderer` / `display.upscaler` read as an old
   player's and got 30 fps, 1x and the other old defaults. `SA_GRAPHICS_PREVIEW=windows` draws these Windows pages on another OS
   (screenshots only).
@@ -338,7 +407,7 @@ marker, kind, extractSteps, platforms, required). `python3 tools/gen_offline_set
 `--check` (also in `tools/check_platform_rules.py`, rule 6) fails when the manifest disagrees with the pins in `tools/toolchain.py`,
 `tools/deps.py` and `tools/android_pins.py`, or the two generated files are stale. A new download adds one entry.
 
-Where it is reachable: Setup's build-tools and build steps ("Downloads blocked? Install manually"), Settings (Downloads, and Updates),
+Where it is reachable: Setup's build-tools and build steps ("Downloads blocked? Install manually"), Settings (Advanced, and Updates),
 Logs, a Home card that appears once a download failed this session, and the failure card of a task whose error reads like a blocked
 download: certificate, TLS / SSL, proxy or connection words in the message or the last 200 log lines, or the codes `download_failed`,
 `update_download`, `dependency_failed`, `sdk_package_failed`. That card says so and its **Blocked? Install manually** button opens the
@@ -389,6 +458,11 @@ install uses the same one; it says if the game's code is not made from the disc 
 drive; an advanced fold copies it over the cable with `ios.py push-disc`, with the warning that it takes a while, needs
 4.5 GB free and leaves the half-copied file on the device if you stop it) - **Ready** (trust the developer certificate,
 Developer Mode, the 7-day limit of a free Apple ID, open the app).
+
+On a computer without Xcode, the iPhone / iPad flow makes an unsigned app from a clean shell. Choose your disc to compile
+the game, or choose code packs already made from your disc. Add another pack or remove a selection before choosing the shell
+and making the app. Stories can include both cities in one app. The output is for your own devices and must be signed by
+your sideload tool. The shell stays unchanged. The app asks for the disc when it starts. See [iOS](IOS.md) for pack creation.
 
 **A task comes back to the page it was started from.** A long task (the Android tools, the app, the pack, the iOS build, the
 install, a disc copy...) takes the window with its progress. When it ends, success or failure, and you press OK, you are
@@ -483,8 +557,8 @@ frame; Home's scene runs at 30 frames a second while it shows and stops while th
 
 The look: a warm sunset orange for the thing to do, Grove green for done, gold and red for attention, on plum-black or
 warm paper (`ui/theme.h`); Home's scene is a big sun going down behind the mountains of a West Coast city, a downtown of
-towers, a freeway with traffic and palms on a ridge (`screens/backdrop.cpp`). The icon is the same scene, drawn from
-plain shapes by `launcher/make_icon.py` (no game or Rockstar art, no logo or typeface). If you have a font called
+towers, a freeway with traffic and palms on a ridge (`screens/backdrop.cpp`). The [app icon](ICON.md) is the blue DiscTailor disc from
+the Library. It stays the same when you select a game. If you have a font called
 Pricedown installed it is used for the name and the big button, never bundled.
 
 Other art, one line each: `ICON_SOURCE = "art/icon.png"` at the top of `launcher/make_icon.py` makes every icon size (.icns,
@@ -534,9 +608,9 @@ a feature instead of testing the platform, so one set of screens serves both:
 | `hasModsPage`, `hasBackup`, `hasReport`, `hasPhoneInstall` | yes | mods only | the Mods, Saves, Logs and Mobile pages and their title bar (or tab strip) tabs |
 | `hasReportPanel` | yes | yes | the Report a problem page: a phone makes the zip in C++ and shares it |
 | `spawnsGame` | yes | no | "When the game starts" (the launcher steps aside); a phone's game replaces the launcher; also picks how Play starts it (see "How Play starts the game") |
-| `hasUpdateCheck` | yes | no | the update banner and Settings > Updates (a store updates a phone); with `runsTools` also the Update button (see "Updating from GitHub") |
+| `hasUpdateCheck` | yes | no | the update banner and Settings > Updates; Android offers a verified APK to the system installer, desktop updates the source |
 | `nativeMods` | no (`--native-mods`) | yes | the Mods page runs `model/mods_native.*` (C++) instead of `tools/mods.py`; also on when `runsTools` is off |
-| `touchFirst` | no | yes | the layout for a finger: see "Touch" (it hides the keyboard hints, replaces the title bar with a tab strip, and sizes controls for a thumb) |
+| `touchFirst` | no | yes | the layout for a finger: see "Touch" (it hides the keyboard hints, uses a compact header and a tab strip, and sizes controls for a thumb) |
 
 
 `GTASALauncher --caps mobile` (or `SA_LAUNCHER_CAPS=mobile`; `ios` is mobile without pack import) shows the phone's set in a desktop run or screenshot, so
@@ -546,6 +620,24 @@ profiles, the game) is neutral, `tasks_tools.cpp` (the interpreter and every too
 leaves out.
 
 
+## Controller navigation
+
+The standalone library, individual game launchers and RecompLauncher accept a gamepad. The launcher listens while it has focus and hands control to the game during play. Release held buttons when switching back.
+
+| Control | Action |
+| --- | --- |
+| D-pad or left stick | Move the focus ring between cards and controls. Left and right adjust a selected slider. |
+| A / Cross | Select the focused item. |
+| B / Circle | Dismiss the character grid, close a dialog or go back. |
+| LB / RB | Visit the previous or next control in order, including controls off screen. |
+| In the desktop file list | Up and down select a file. Left goes to the parent folder. Right pages down. A opens the selection. Use LB and RB to reach places and buttons. |
+
+On native desktop builds, a controller selection opens the in-window picker. A mouse still opens the normal system dialog where available. Linux users can force the system chooser with `SA_LAUNCHER_PICKER=system`. SDL and phone system dialogs depend on the OS and may require touch or a pointer.
+
+On a standard text field press A to bring up the character grid. Move to a key and press A to type. LB toggles case and symbols, RB erases one character, the bracket key inserts a space and OK submits the field. B closes the grid and keeps edits. The grid covers printable ASCII. Use the system keyboard for other scripts. External browser prompts and system permission dialogs use the system's input methods.
+
+Native builds use GameController on macOS, XInput on Windows and readable evdev gamepads on Linux. SDL3 builds use SDL gamepad mappings. In an offscreen test, `SA_LAUNCHER_PAD_SCRIPT=down@0.3,right@0.5,a@0.7` drives a `--library --screenshot` run on its frame clock. It has no effect on a visible launcher.
+
 ## Touch
 
 The same screens serve a finger. `touchFirst` (from the caps, or `--touch`) switches the layout; whether the pointer is a
@@ -553,8 +645,7 @@ finger is a separate thing the platform layer reports (`platform::window.touchPo
 desktop test drive it the same way.
 
 **The input.** `platform/touch.cpp` is written once for every backend. A backend with real touch calls
-`platform::touchFeed(id, Down|Move|Up|Cancel, x, y)`; the desktop backends have none, so with `--touch` the left mouse
-button is a finger (`touchSimulate`). Either way the first finger is the pointer the widgets already read, with no hover
+`platform::touchFeed(id, Down|Move|Up|Cancel, x, y)`; SDL supplies finger events and native Windows forwards the primary finger from touch-generated mouse messages. With `--touch` the left mouse button simulates a finger (`touchSimulate`). Native macOS and Linux use pointer input. Cancelled touches do not activate a button, and losing focus clears pending contacts on SDL. Either way the first finger is the pointer the widgets already read, with no hover
 (a finger is "inside" only while it is on the glass), and the frame's events are in `platform::input.touches` for what
 needs more than one finger. A tap is spread over frames the way a mouse makes it (the pointer arrives, then presses), which
 keeps "what is under the pointer" decided a frame behind, as it is for a mouse. The window also reports the safe area
@@ -564,8 +655,8 @@ orientation (`portrait`) and the size class (`Compact` under 600 dp, `Medium` un
 **The look.** Sizes are dp, the logical units `ui::px` already scales. `ui/theme.h` has the tokens, each the identity with
 `touchFirst` off (so the desktop is byte for byte what it was): `tap(h)` at least 48 dp, `space(gap)` 25% more, `type(size)`
 12% larger. Buttons, icon buttons, switches and the segmented control grow to a 48 dp hit target by themselves; there is no
-hover and no tooltip; keyboard hints are left out. The title bar gives way to a 60 dp tab strip along the bottom (Play, then
-Mods and the sheets the caps allow); content keeps inside the safe area and above the strip, or above the keyboard while one
+hover and no tooltip; keyboard hints are left out. The compact header leads back to **Library**. The game tabs along the bottom include **Library**, **Play**,
+**Mods**, **Saves**, **Trophies** where available, and **Settings**. Content stays above the strip or above the keyboard while one
 is up (the strip hides). Sheets are full-width pages on a phone and a side panel on a tablet; dialogs stack their buttons.
 
 **Scrolling.** Every scrollable area follows a finger. A finger that moves more than 8 dp (`ui::kTouchSlop`) in an area
@@ -735,7 +826,7 @@ A phone cannot compile the game, so its code arrives as one file made on a compu
 
 - **Status** (`pack::inspect`): the pack folder (`<app files>/pack`; `SA_PACK_DIR` names another one for a test) holds
   `libsa_game.so` and `pack.json`. The status is *none* (no library), *ready*, *old* (the pack was built against another
-  interface id `SA_PACK_ABI`, the processor baseline, the table layout, or below the app's minimum content revision: prepare it again) or *bad* (another game, another format, not made
+  interface id `SA_PACK_ABI`, the processor baseline, the table layout, or below the app's minimum content revision: make it again: `help()` names the page and the button, in every language by the texts they have there) or *bad* (another game, another format, not made
   from the v1.03 executable, a library whose size is not `pack.json`'s, or, with the deep check, whose SHA-256 is not). The
   check is the size of two files; the deep check reads the library. An app that does not know its own id (a desktop run
   without `SA_PACK_ABI`) calls no pack old. A *ready* pack whose content id (`SA_PACK_CONTENT`; `docs/ANDROID.md` "The game pack")
@@ -751,11 +842,14 @@ A phone cannot compile the game, so its code arrives as one file made on a compu
 - **Screens**: Home has a *Game pack* card (status line; a tap opens the pack step), and when the disc is fine but no pack is
   ready the big button is *Continue setup* with the reason under it instead of *Play*. Setup on a phone is two steps, the disc
   and the pack ("Choose the pack" opens the system's file dialog; `SA_LAUNCHER_PICK_PACK=<file>` answers it without a
-  dialog, in a hidden run too). Choosing a disc that checks out goes on to the pack step.
+  dialog, in a hidden run too). Choosing a disc that checks out goes on to the pack step. A picked file that is not taken leaves a
+  note on that step (`App::packRefused`) with what is wrong and what to do; the short line at the bottom goes after six seconds.
 - **A phone that can't run the game**: when the device check says level 3 (`phone::deviceState()`, polled every few seconds and
   shared with Home's Play line), the pack step and the not-yet-started build screen show a red note with the check's own
   reason and fix, and the build button reads *Build anyway*. Nothing is blocked, and the note goes when a later check
-  passes. A phone that passes on a known low-end GPU (Adreno 610-619, Mali-G31/G51/G52/G57: docs/ANDROID.md) gets an amber *probably very slow* note in the same places (demo 4 = level 2 on a Mali-G52 MC2). A computer has no device check; `SA_LAUNCHER_DEVICE_DEMO=0|1|2|3|4` fakes one for screenshots and tests
+  passes. A phone that passes on a known low-end GPU (Adreno 610-619, Mali-G31/G51/G52/G57: docs/ANDROID.md) gets an amber *probably very slow* note in the same places (demo 4 = level 2 on a Mali-G52 MC2). One with a chip nobody here tested
+  (Mali, Immortalis, Xclipse, PowerVR: `isUntestedPhoneGpu`) gets an amber *not tested* note instead of it, and
+  Play asks first (`Dialog::ChipNotTested`, `--screen dialog:chip`) until *Don't show this again* or Settings > Device (`chip_warning` in launcher.ini). A computer has no device check; `SA_LAUNCHER_DEVICE_DEMO=0|1|2|3|4` fakes one for screenshots and tests
   (`python3 tools/readiness_check.py` covers the state), e.g.
   `SA_LAUNCHER_DEVICE_DEMO=3 GTASALauncher --caps mobile --touch --screenshot b.png --screen setup:pack --demo build:new --viewport 390x844`.
 - **Try it**: `--demo pack:none|ok|old|bad` shows each state without reading files, with the disc as verified:
@@ -804,6 +898,10 @@ orders for that one start, and the game does the rest ([MULTIPLAYER.md](MULTIPLA
 | with "Free roam" (the usual choice) | also `SA_NET_FREEROAM=1`. "My story save" leaves it out; the choice is kept in `launcher.ini` (`mp_own_save`) |
 | with "Start without mods" | also `SA_MODS=0`. The switch is kept in `launcher.ini` (`mp_without_mods`) and means nothing to Play |
 
+- A launcher with several titles (GTA Stories): each title that plays together has a name of its own (`core::Title::netGame`), so its invites say it and its
+  version number is another one. An invite that names another title of the launcher is not taken: the page says whose it is, with a button that opens that title
+  with the invite in the field (`netplay::otherTitleIn`). Another tab starts the page and the search anew. The game part's own tab (both cities) has no Multiplayer:
+  the sheet does not open and `App::play` refuses such a start. A game part's `beforePlay` sees these starts too. The most players is `core::Game::netPlayers`.
 - Play never carries any of it. A launcher that the game brought back has the game's environment, so `netplay::dropInherited()` removes these
   variables first thing.
 - The invite is the game's own text (`src/net/invite.h`): version, this computer's addresses (home network first, VPN last), the code. Code, number of
@@ -833,34 +931,40 @@ orders for that one start, and the game does the rest ([MULTIPLAYER.md](MULTIPLA
 Pictures: `--screen sheet:multiplayer` (the first question), `-where`, `-agree`, `-host`, `-online`, `-more`, `-trouble`, `-join`, `-pasted`, `-version`, `-typing`, `-code`, `-near`, `-found`, `-chosen`, `-nobody`
 (the internet's pages need `SA_NET_MEET=https://meet.example.com`; a picture asks only a stand-in at `http://127.0.0.1:PORT`, `SA_LAUNCHER_TEST_SERVER=0..2` sets the dot); `SA_LAUNCHER_TEST_REACH=N` and `SA_LAUNCHER_TEST_FIREWALL=N` set
 the state of the check and the firewall. A picture sends nothing, unless `SA_NET_FIND_PORT` is set. `python3 tools/launcher_multiplayer_check.py` clicks through the panel with a
-stand-in for the game (`SA_LAUNCHER_TEST_COPY`, `SA_LAUNCHER_TEST_SHARE`: files that get what would be copied or shared).
+stand-in for the game (`SA_LAUNCHER_TEST_COPY`, `SA_LAUNCHER_TEST_SHARE`: files that get what would be copied or shared). A picture waits until the firewall question is answered.
 
 ## In an app (iOS)
 
 `cmake -DCMAKE_SYSTEM_NAME=iOS -DLAUNCHER_BACKEND=sdl3 -DLAUNCHER_PHONE_SET=ON` (from `launcher/`, or through the game's CMake in
-`src/ios/ios.cmake`) builds the launcher as a static library, `sa_launcher`, instead of an app: the iOS game runs in the same
-process, so the launcher is a function the app calls before the game (`embed.h`: `sa_launcher_run(host, result)`, plain C).
+`src/ios/ios.cmake` or `ios.cmake`) builds the launcher as a static library, `sa_launcher`, instead of an app: the iOS game runs in the same
+process, so the launcher is a function the app calls before the game (`embed.h`: `sa_launcher_run(host, result)`, plain C). Stories uses the same screens and returns the chosen city and disc. Its host checks the selected city's pack and retains a separate disc bookmark for each city. `tools/ios.py build --legacy-launcher` and `games/stories/tools/ios.py build --legacy-launcher` select the retired UIKit screens for comparison.
 `embed.cpp` sets `Caps::ios` (`--caps ios`: the phone's set without pack import), runs `launcherMain`, and on Play (the handover
 hook) sets the environment of the launch, keeps the disc, and ends the frame loop; the window and the Metal renderer are
-released, SDL stays initialised for the game (`platform::sdl3::setEmbedded`). The host gives the library one thing, the
-document picker (`platform::sdl3::setPickHook`: file or folder, by extension); an app without source (no `tools/`) keeps its
+released, SDL stays initialised for the game (`platform::sdl3::setEmbedded`). The host supplies the document picker, sharing, a bounded release check and the optional per-title Play check. An app without source (no `tools/`) keeps its
 settings, `sa.ini` and logs in `SA_APP_DIR` (iOS: Documents) as the game does. The game and the launcher both have a
 `platform::` and more, so the objects are joined with `ld -r` exporting only `sa_launcher_run` and `sa_ios_fix_sdl_view_frame` (the rest becomes local): the two
 sets of names never meet at the app's link. docs/IOS.md has the iOS side and `tools/ios_launcher_check.py` the check.
 
 ## A smaller disc image
 
-Settings > Your data > **Make the disc image smaller** (computers, while the chosen disc is an `.iso`; `App::startShrinkDisc`). `launcher/model/disc_shrink.cpp`
-writes a `.chd` next to the `.iso`: the format chdman calls DVD, one sector (2 KB) to a block, zlib at its best, equal sectors kept once. It works on
+Settings > Your data > **Make the disc image smaller (CHD)** (computers and Android, `Caps::hasDiscShrink`, while the chosen disc is an `.iso`;
+`App::startShrinkDisc`). `launcher/model/disc_shrink.cpp` writes a `.chd` next to the `.iso` (a phone: into the app's storage, `App::shrinkTarget`,
+`paths.disc`, because a picked document's folder belongs to its provider; the `.iso` is read through its descriptor): the format chdman calls DVD, one sector (2 KB) to a block, zlib at its best, equal sectors kept once. It works on
 all cores, asks for free space first, writes to `<name>.chd.part`, reads the whole file back through the game's reader (`src/disc/iso_image.h`) against
 the `.iso`, and only then gives it its name and makes it the chosen disc. Stopping, an error or a difference removes the `.part` file. The `.iso` is only
-read and never deleted; a `.chd` that is already there is not written over. What the format is and what else is read: [DISC.md](DISC.md).
+read; a `.chd` that is already there is not written over. When the `.iso` lies inside the app's own folders (`appOwnedFolders`: the data home on a
+computer, the app's storage on a phone) a dialog then asks whether to delete it (`Dialog::DeleteIso`, `App::shrunkIso`): only a yes deletes it. A
+`.part` left by a run that was cut off is removed the next time the disc is chosen and before a new run. On a phone the screen is kept on, the
+confirmation shows the space that is missing and warns under 30 % battery when not charging (`DeviceHooks::battery`), and the work waits while the
+app is out of sight (`DeviceHooks::background`, `ShrinkProgress::paused`; LauncherActivity's onStop / onStart) and goes on when it is back. What the
+format is and what else is read: [DISC.md](DISC.md).
 
 It is offered once, as a dialog (`Dialog::ShrinkDisc`, `screens/overlays.cpp` `offerShrink`), after the first setup. A build that ends well where the
 checks from before it found no game writes `disc_offer = due` to `launcher.ini`; an update of a built game does not. The dialog then comes up on Home or
 Setup when Play is ready and nothing else is open or running, so a player who presses Play at once sees it after the game. It needs an `.iso`, room for the
 copy, and no `.chd` of that name yet; until all that is so it waits. Being shown writes `disc_offer = done`, whatever the answer, as does starting it
-from Settings. Never on phones, and never in a data folder RecompLauncher set up (its `recomplauncher-ready.txt`, or `RECOMPLAUNCHER=1`), because that takes
+from Settings. A launcher with several titles keeps one line for each title's disc (`disc_offer.lcs`, `disc_offer.vcs`), and a title counts as built for the first time when
+its program was not there as the build began. On a phone the first game pack imported marks it due. Never on an iPhone yet, and never in a data folder RecompLauncher set up (its `recomplauncher-ready.txt`, or `RECOMPLAUNCHER=1`), because that takes
 only the `.iso`.
 
 ## A cut-off disc image
@@ -875,6 +979,39 @@ address, never anything else) and asks twice; outside that folder it says the fi
 --check-disc FILE` and `--delete-disc FILE --within DIR` print the verdict and the delete's refusal as JSON;
 `python3 tools/launcher_disc_check.py` builds sparse fixtures, checks them and draws the card at phone and tablet sizes in English
 and German.
+
+## The compiled game, kept and put back
+
+Settings > **Compiled game** (`launcher/screens/game_backup.cpp`), one row for each game of the launcher, and for a launcher with two games also
+**Back up both games** / **Restore both games**. Setup offers **I have a backup** where the game would be built.
+
+On a computer `tools/game_backup.py` writes one file, `<game>-compiled-game-<version>-<system>-<date>.zip`, into the folder you choose: `backup.json`
+and the program. A Windows game does not start without the FFmpeg libraries the build puts beside it, so those it asks for (14 of a fixed
+list, `tools/program_libraries.py`; with DLSS also NVIDIA's) go along; on macOS and Linux it needs no file beside it. No saves, no settings, no
+mods, no path of your computer. On a phone the game pack is the backup: **Back up** writes the
+`.sapack` into Downloads ([ANDROID.md](ANDROID.md#the-game-pack)), **Restore** takes one. Nothing is uploaded and there is no share button: the
+program is made from the player's own disc, and the text says to keep it to oneself. The disc image is not in it either; playing needs it as before.
+
+**Don't share a backup, and only restore a backup you made yourself**: it holds a program. Restore says so and asks first; Enter means Cancel
+there. Then everything is checked before anything
+changes: the names (exactly the ones a backup has: no folders above, no absolute paths, no links, none twice), sizes, SHA-256, which game, which system
+and processor, and that the program fits this version (`inputs_hash`, as the doctor compares it). A file that fails is refused with the reason. The new
+files are unpacked beside the old ones and take their places by renames; when one fails the old ones come back. When the restore is cut off in the
+middle (`tools/file_swap.py`, on a phone `launcher/model/pack_status.cpp`), the next start of the launcher finds the old game whole, or the new one. It is refused while the game runs or the
+disk is too full. A backup of an older version cannot be used: that version needs a new build, and the launcher says so.
+On Linux a backup fits this computer only as long as the system's FFmpeg stays the same version: after such an update build the game again (the
+AppImage is not affected).
+
+`python3 tools/game_backup.py [--game T] make FOLDER | check FILE | restore FILE` does the same without the launcher, and says which build is in the file: its
+version, its commit, whether files of the source were changed by hand, its optimisation. A build from another folder's converted code
+(`build.py --generated`) is not backed up. Checks:
+`tests/tools/test_game_backup.py`, `tools/launcher_extras_check.py LAUNCHER`, for packs `tools/pack_status_check.py`.
+
+## Switching games
+
+Select **DiscTailor** or **Library** in the header to return to the catalogue. In the combined Android app, selecting an included title opens that game's setup or home screen. A **Coming soon** card is a preview. You can change language, appearance and your shared RetroAchievements sign-in from the gear on the library page. Each game's **Settings** controls that game.
+
+To move saves from an older Android launcher, open **Saves** there and choose **Export my saves (zip)** or, in Stories, **Back up both games**. Keep the ZIP intact. In DiscTailor go to **Launcher settings > Import saves**. Use **Check old saves ZIP** first, then **Import saves only**. Existing saves are protected. Keep the old app installed until you have loaded a known save. Choose your own disc again and set up each game separately.
 
 ## Delete build files
 
@@ -896,10 +1033,56 @@ RecompLauncher's prepare step deletes nothing by itself. `GTASALauncher --clean-
 
 ## The game's way back
 
+With `SA_ONE_WINDOW=1` in the launcher's environment, the launcher and the game look like one window that changes its content on a
+computer. **Off by default** until it has been checked on a real screen: the launcher then minimizes or
+closes at Play and comes back at the end, and nothing of the table below is used. They stay two programs with a process each: a crash
+of the game never takes the launcher with it.
+
 A game started by a desktop launcher gets `SA_LAUNCHER_EXE` and `SA_LAUNCHER_PID` in its environment. The game's **Exit to launcher**
-(docs/CONTROLS.md "Leaving a screen") then lets the launcher show itself again: one that is still running (minimized, or visible)
-does so by itself when it sees the game end; one that quit when the game started (*After Play: Close*) is started again from the
-path it gave.
+(docs/CONTROLS.md "Leaving a screen") then lets the launcher show itself again: one that is still running does so by itself; one that
+quit when the game started (*When the game starts: Close*) is started again from the path it gave. **Restart now** in the game (macOS,
+Linux) starts it again in the same process while its launcher waits.
+
+**What they tell each other.** `SA_LAUNCHER_LINK` in the game's environment is the start of two file names in `run/` beside the game:
+the launcher adds lines to `<link>.l`, the game to `<link>.g` (`src/util/launcher_link.h`, one line per message, unknown words are
+skipped). The game takes the variable out of its environment at once, so a program it starts never answers for it. A place is
+`X Y W H MAXIMIZED FULLSCREEN`: the window's visible frame in the system's own desktop units (Windows and X11 pixels, macOS points
+from the main screen's top left corner), so no scale has to be handed over between monitors of different scale.
+
+| Who | Line | When | What the other does |
+|---|---|---|---|
+| launcher | `place ...` | at Play, and when its window was moved while the game starts | the game opens there, if the player has no saved window of his own; full screen: on that monitor |
+| game | `hello 1 PID` | first thing, before the disc is looked at | the launcher keeps its window, with "Starting" over it |
+| game | `shown ...` | its first real picture (not black; at most 20 s after its loop began) is on the screen | the launcher hides, leaves the taskbar and the Dock, and lets its graphics go |
+| game | `closing ...` | the player ended it: its own menu, X, Alt+F4, Cmd+Q, Stop game | the launcher shows itself at that place, on Home; Play works once the process has ended |
+| launcher | `back` | its window shows again | the game hides its window and finishes writing; without an answer it goes on after a second |
+| game | `restarting` | Restart now | the launcher stays hidden; the new start opens its window at once |
+
+**Normal or not** is known before the launcher comes back: only the loop's normal end writes `closing`. A crash, a kill, a freeze
+that was ended or an error code write nothing: the launcher sees the process end, comes back with the reason and offers the report
+(`App::checkGameEnd`), at the game's last place it was told. An error code after `closing` is explained the same way.
+
+- **The game ends or hangs before its first picture**: the launcher was never gone. It says why, or offers Stop game after ten seconds.
+  Closing the launcher's window then closes the game too. A game that says `hello` but
+  reports no picture for 25 seconds: the launcher minimizes as it always did and still hears it. The end of the game is always seen by its
+  process, whatever it said or did not say.
+- **An older game** never says `hello`: after 3 seconds the launcher minimizes as it always did, and comes back when the process ends.
+  **An older launcher** gives no `SA_LAUNCHER_LINK`: the game opens its window as it always did.
+- **The player's settings win**: a saved window place, size, monitor or full screen is used as it is, and the launcher's place is never
+  written into the game's settings. A place that is on no connected monitor is not used, by either side.
+- **Settings > Playing > When the game starts**: *Hide* is this; *Close* ends the launcher at the first picture; *Stay open* leaves it
+  where it is and hands nothing over. Without `SA_ONE_WINDOW=1` the first choice is called *Minimize* and does that.
+- **As before** (minimize, come back at the end): Wayland and Steam's Game Mode, where a program may not place or raise its window, and
+  Stories' tab for both cities at once, whose two programs share one window already.
+- **Hidden test runs** (`PS2X_HIDDEN=1`, `--hidden`): every line above is written and every step noted in the log (`[onewindow]`), but
+  no window is opened, shown, raised or hidden, on either side.
+- **Two games at once**: each launcher has a link of its own, named after its process.
+- **The computer shuts down or the player logs off**: a waiting launcher ends and does not show itself.
+- **The freeze watch** is the game's own and unchanged; it counts from the first picture the game draws, seen or not. The launcher never
+  ends a game by itself because it is slow.
+
+The launcher's side is all in `launcher/screens/game_window.cpp`, the game's in `src/platform/launcher_link.cpp`; started by
+RecompLauncher it follows "Started by RecompLauncher" below. `python3 tools/one_window_check.py` plays all of it with a stand-in game.
 
 ## On Android
 
@@ -928,17 +1111,20 @@ copied with `adb` into `Android/data/<app>/files/` is imported when the launcher
 
 ## Languages
 
-The Language tab (the globe in the title bar; on a phone, the Language button in Settings) picks the language of the launcher (the default follows the system's). English, Deutsch, Español, Français,
+In **Library**, open **Launcher settings > Language** to choose the launcher's language. On touch screens, tap the gear in Library. The default follows your system language. English, Deutsch, Español, Français,
 Português (Brasil) and Türkçe are built in, and Bahasa Indonesia, Italiano, Polski and Русский as betas (`@beta 1` in the file: the Language page marks them and
 links the issue page for a correction; a text that is wrong is named there); the texts are `launcher/lang/<code>.lang` and `launcher/lang/README.md` says how to add
 or fix a language (`tools/i18n.py extract|check|stats`; a file in `<data folder>/lang/` replaces a built-in one, `SA_LANG=<code>`
 forces a language). The parser and file format are shared with the game's own menus (`src/util/langfile.h`; the game's texts are
-`src/ui/lang/<code>.lang`, docs/SETTINGS.md "Menu language"); the game follows this tab's choice unless F2 > Interface > Menu language
+`src/ui/lang/<code>.lang`, docs/SETTINGS.md "Menu language"); the game's menus follow this choice unless F2 > General > Language > Menu language
 says otherwise. A missing text shows in English. The launcher's fonts cover Latin, Cyrillic and Greek scripts; Chinese,
 Japanese, Korean, Arabic, Hebrew and Indic scripts need font support that is not there yet. Messages the Python tools print (and the
 mods boot log, which is meant for bug reports) stay in English.
 
 ## The Mods page
+
+The launcher reads the list again by itself: after its checks at the start, and when the mods folder changed. In that moment the page does not
+move, its buttons stay on, and what is pressed starts as soon as the list is read (`App::takes`, `App::afterReading`; the Saves page does the same).
 
 `tools/mods.py` installs into the folder the game reads (`SA_MODS_DIR`, else `mods_dir=` in `sa.ini`, else
 `<data>/mods`) with the in-game installer's rules (`src/game/sa_modmgr.cpp`, `docs/MODS.md`): wrapper folders are
@@ -952,7 +1138,8 @@ reader does it (`src/util/unarc.h`, docs/MODS.md "The built-in reader"), so an i
 installer (`launcher/model/mods_native.cpp`) on every system. The switches are written to `mods/modmanager.ini`, the
 file the in-game manager (F5 > Mods) keeps; they apply at the next start or after R in the manager.
 
-**Mods > Catalogue** (docs/MOD_PACKS.md, "The page"): a closed row per recipe in `launcher/data/mods/` and `launcher/data/mod_packs/`,
+**Mods > Catalogue** (docs/MOD_PACKS.md, "The page"): sections by category that fold, a search, filters and an order (`model/catalogue_view.*`,
+`tools/launcher_catalogue_check.py`); a closed row per recipe in `launcher/data/mods/` and `launcher/data/mod_packs/`,
 with **Get** or, once installed, its switch, and one for any other pack or PC game folder; a press, Enter or a dropped file opens one. Inside: the facts, *Details* (the parts and how much of each works,
 credits), then download, choose, install. Install stays off without room on the disk. A part marked `choice` (RoSA in the big pack) has
 a switch, on by default where the disk and the memory have room for it and it is not installed already; `SA_LAUNCHER_RAM_MB` and
@@ -980,8 +1167,8 @@ The title bar's **Mods** tab opens a page of its own (not a side panel), the sam
   mod's `mod.ini` overrides it, docs/MODS.md "Categories");
 - the list, in load order: one switch per mod, its mark, author, version, kind, size and the first sentences of its
   description; select a row for the card beside it: description, *Show the readme* (the installer's `readme_modbay.txt`, first
-  6000 bytes), the reason when something is wrong, **Which one wins?** when a mod that is on replaces the same files (one switch for each
-  such mod), **Settings** (the keys, docs/MODS.md "Changing a mod's keys"; *Allow* / *Revoke script access* on a
+  6000 bytes), the reason when something is wrong, **Which one wins?** when a mod that is on replaces the same files, also those inside its `gta3.img` (one switch for each
+  such mod; docs/MODS.md "A single file and a whole game archive"), **Settings** (the keys, docs/MODS.md "Changing a mod's keys"; *Allow* / *Revoke script access* on a
   mod with scripts, the `[allow]` line of `modmanager.ini`; folder, files, category and note) and *Remove* (asks twice; the mod moves to `mods-removed`). The marks show what the game found at its last start
   (docs/MODS.md "Does it work? The chip"). Read only here: the descriptions are written at install time and edited in the in-game
   Mod Bay (`launcher/model/mod_about.*`);
@@ -1012,6 +1199,10 @@ python3 tools/mods.py list | install PATH [--one] | enable NAME | disable NAME |
 
 ## Update check
 
+San Andreas v0.1.3 checks the public release list by repository ID so it can follow the move to DiscTailor. When a stable DiscTailor download is available for your platform, choose **DiscTailor** on Home to open its release page. Download it separately and keep your original installation until you have loaded your saves. DiscTailor uses a separate Android app. Export a save ZIP before switching and use **Import saves** in the new app.
+
+San Andreas v0.1.3 includes a dismissible notice about the move to DiscTailor on Home and in Library, even on a first install. It works offline. Dismiss it in either place to remove it from both. A newer announcement can replace it. The game or launcher update setting controls a daily background check for `announcements.json` on GitHub. A manual update check refreshes it too. A cached message can appear offline until it expires. Announcements contain text only and cannot start downloads. The combined Android Library uses **Launcher settings** for announcements and honours the sync setting from earlier previews. The individual games leave these checks to the Library.
+
 Once a day (and on "Check now" in Settings > Updates) the launcher asks GitHub for the list of releases: one plain `GET` of
 `https://api.github.com/repos/<owner>/<repo>/releases?per_page=30`, a 4 second limit, started in the background after the window is up,
 so it never delays the start or Play. The logic is shared C++ (`src/util/update_check.{h,cpp}`: semantic version compare, the
@@ -1025,13 +1216,13 @@ is the launcher's (it runs `curl`, which macOS, Windows 10+ and most Linux have;
   connection (or a rate limit) it shows the last newer release saved in `update_check.json`, and it goes by itself once the installed
   version is that one or newer. It is on Home only; Play is never covered, moved or delayed.
   Where the launcher has no tools to run (the phone set) the press opens a small panel: the notes' "New in X.Y.Z:" sentence (else
-  their first line), what the update means for the game pack, and **Get the update**, the release page in the browser
-  (only `https://github.com/...` pages are opened). Settings > Updates shows the first lines of the notes.
+  their first line), what the update means for the game pack, and **Download it** on Android. The app verifies the named APK checksum
+  before offering **Install** through Android's system installer. Settings > Updates shows the first lines of the notes.
 - **Phone rule** (`Caps::apkUpdates`): the update is an APK, so the pill appears only when the notes' line `APK: X.Y.Z` names a
   version newer than the installed app (0.1.1 shipped the 0.1.0 APK: no line or no newer version shows nothing). With a game pack,
   the panel adds one line, and the pill's dot is amber when the pack has to be made again: "has to be made again (hours)" when the notes' `Pack interface:` id is not the pack's, "still works" when
   it is the same (and the notes' `Pack revision:`, if any, is not above the pack's); otherwise nothing is said. The pack's commit does not matter.
-- **New in X.Y.Z**: on the first start after an update (not on a first install, not again for that version) Home shows one sentence
+- **New in X.Y.Z** normally shows one sentence on Home the first time you start the app after an update. The standalone transition build uses the dismissible notice above instead. Other builds read the sentence
   from the file `NEWS` (next to `VERSION`: `X.Y.Z: sentence`; read from the source folder, else compiled into the Android app), in
   the place of the line under the name, until the next start. It works offline, on every platform whose build carries `NEWS` (iOS apps built without source: none yet).
   The state is `last_run` in `update_check.json`. The sentence is English, as the release notes are.
@@ -1039,19 +1230,27 @@ is the launcher's (it runs `curl`, which macOS, Windows 10+ and most Linux have;
   drafts, pre-releases (ignored by default), an answer that is not the release JSON, a release with no readable version.
 - Settings > Updates > "Check for updates" (default on) is `check_updates=` in `launcher.ini`; `SA_UPDATE_CHECK=0` also stops it
   (tests, CI). The owner and repository of the project are one constant (`update::kRepoOwner` / `kRepoName`);
-  `SA_UPDATE_REPO=owner/repo` replaces them. [PRIVACY.md](PRIVACY.md) lists what is sent.
+  `SA_UPDATE_REPO=owner/repo` replaces them on desktop. iOS accepts only the built-in game repositories. [PRIVACY.md](PRIVACY.md) lists what is sent.
 - The Android app runs the same check through the platform's HTTPS client (`phone::UpdateHooks`, `UpdateFetch.java`; docs/ANDROID.md,
-  "Update check"); iOS has none yet (`Caps::ios` leaves it off; the same hook would add it). `--caps mobile --touch` shows the phone's
-  banner on a computer (it uses curl there). An APK download and install is a later task; it would reuse `update_apply.h`.
+  "Update check"). iOS uses the same evaluator and an ephemeral native HTTPS request to the three fixed release endpoints. Redirects are refused, responses are limited to 4 MiB and requests time out after four seconds. The release page opens only when selected. iOS offers no automatic installation. `--caps mobile --touch` shows the phone's
+  banner on a computer (it uses curl there). Android's installer checks the app identity, signing key and version. A release without
+  the exact APK and its named SHA-256 cannot be installed from the panel.
   Screenshots: `--demo update | update-phone | update-pack | update-pack-keep | news | update-news`.
 
 ## Updating from GitHub
 
 The project ships no game and no binaries of the game, so "update" means: **replace the source tree on this computer and
-rebuild**. It is the desktop launcher's (it needs the tools that build); a phone is updated by installing a new APK.
+rebuild**. It is the desktop launcher's (it needs the tools that build). Android downloads and verifies the APK before asking the
+system installer to update the app in place.
 
-**The panel.** A press on the pill opens a panel over Home: the full release notes (wrapped, capped at 6000
-characters; "View on GitHub" has the rest), what exactly will happen, and the button. The button stays off while the game
+**The panel.** A press on the pill opens a panel over Home: the release notes as GitHub shows them (`launcher/screens/release_notes.cpp`:
+headings, lists, bold, code, links that open in the browser, tables, the closed `<details>` parts that open on a press, and the pictures;
+capped at 64 KB), what exactly will happen, and the button. The pictures (`launcher/model/notes_images.cpp`) are fetched only from
+GitHub's own hosts over https, off the UI thread, while they are near the visible part; PNG, JPEG and GIF (its first frame) are read with
+stb_image and shrunk to at most 1024 x 640. A box stands in while one loads; offline, or for a picture that cannot be had, its alt text.
+The downloaded files stay in `release_notes_pictures/` of the build folder (64 at most), so a second start needs no network for them.
+`SA_LAUNCHER_NOTES_PLAIN=1` brings back the old plain text. Tests: `SA_LAUNCHER_DEMO_NOTES=<file.md>` gives `--demo updatepanel` a real release's notes, `SA_LAUNCHER_NOTES_CACHE=<folder>`
+reads the pictures from a folder of your own. The button stays off while the game
 runs, while this computer cannot build (the doctor's compiler check; the message says what is missing and the Build tools step
 installs it), while the copy cannot be updated from here (below), and, when the release lists no checksum, until you tick
 "Install without a checksum".
@@ -1074,7 +1273,7 @@ without a network by `tools/update_check.py` and end to end by `tools/update_job
    asset: the format is in [RELEASING.md](RELEASING.md)). A mismatch is refused: the download is deleted and nothing changes.
    A release that lists none is installed only when you ticked "Install without a checksum".
 3. *Unpack*: `tar -tzf` first. No absolute path, no `..`, one top folder, or the archive is refused. Then into a staging folder
-   next to the install (`<install>.update`). The unpacked tree must look like this project (`VERSION`, `CMakeLists.txt`,
+   next to the install (`<install>.update-<unique suffix>`). The unpacked tree must look like this project (`VERSION`, `CMakeLists.txt`,
    `tools/build.py`, `launcher/CMakeLists.txt`, `start.sh`), carry the release's version, and hold no link that points outside it.
 4. *Swap*: the old source entries are moved to `<install>.prev`, the new ones moved in, a journal written in `.prev`. Only
    source is swapped. **Never touched** (`update::protectedPath`): `build/`, `deps/`, `bundled/`, `python/`, `.git`, the launcher program itself
@@ -1091,11 +1290,27 @@ without a network by `tools/update_check.py` and end to end by `tools/update_job
 6. *Afterwards*: `<install>.prev` stays. Settings > Updates names it and offers **Go back to the previous version** (press
    twice; the launcher restarts and rebuilds itself from the old source) and **Delete the old copy**. The next update replaces it.
 
+**Smaller source updates.** For a checksummed release from the built-in project, the launcher checks the staged project
+descriptor and keeps the verified source archive beside its installation in `<install>.update-cache`. When a later release
+offers a smaller matching zstd patch and `zstd` is installed, the launcher tries it automatically. It checks the base, the
+patch and the reconstructed archive. If it cannot use the patch, it downloads the full source and checks the release
+checksum. These checks use release metadata. They do not authenticate a publisher signature. Only redistributable project
+source uses this route. Each installation has its own lock, cache and rollback journal.
+
+**Local builds.** A current conversion can be reused without finding the disc again. Selecting a disc explicitly requires
+matching whole-file SHA-256 provenance, including overlays. A different ISO or CHD, changed converter inputs or settings,
+or damaged output requires conversion again. Older conversions with no recorded disc can be used only when no particular
+disc is requested and the old stamp still matches. The next build recovers interrupted publication before reuse. Unchanged
+files keep their timestamps for incremental compilation. Pinned library versions can coexist in the build folder. Your own
+disc is still needed to play.
+
 **In an AppImage** the source that runs is the copy in `<data>/source`, so Update takes the tarball path on it. The new
 launcher is built into that folder, and `AppRun` starts it instead of the image's own until a newer AppImage replaces the
 source (`sync-source` writes `.sa-source-stamp` only then). An older AppImage never goes over a newer source. The compiler and
 libraries are still the image's: a release that needs newer ones does not build, and the previous version comes back.
-Check without an AppImage: `python3 tools/appimage_update_check.py`.
+Check without an AppImage: `python3 tools/appimage_update_check.py`. With one, in a container (Docker): `python3 tools/appimage_check.py IMAGE.AppImage
+--steps tools,launcher,update`, where a server on the computer stands in for GitHub; the update, the new launcher built with the image's
+tools, and the next start keeping both are checked.
 
 **What an update builds again.** Only what is different. The disc is converted again when the converter itself changed
 (`pack_content.converter_id`: the recompiler's source, `game/sa`, the translation scripts; not comments, line endings, dates, paths or
@@ -1109,7 +1324,7 @@ never given to the whole target `ps2EntryRunner` (`_sa_own` in `CMakeLists.txt`,
 A staging folder or `.prev` is always a sibling of the install (the same drive, so the moves are renames), never inside it.
 Cancel stops curl, tar or git and puts everything back.
 
-**Channels.** Settings > Updates > "Updates from": **Releases** (default: published releases; "Include pre-releases" applies) or
+**Channels.** Settings > Updates > More update options > "Updates from": **Releases** (default: published releases; "Include pre-releases" applies) or
 **Latest main** (opt-in, for testers: the newest commit of `main`, no release needed. `GET /repos/<repo>/commits/main` with
 `Accept: application/vnd.github.sha` answers the sha; the banner shows `main@abc1234`, the tarball is that exact commit, and since
 there is no release there is no listed checksum, so the panel asks for "Install without a checksum"). `update_channel=releases|main`
@@ -1133,7 +1348,7 @@ hosts, a 404 and a rate limit, no compiler, Latest main, and a git fast-forward 
 saved as `ui_size` in `launcher.ini`. Touch targets stay finger sized at every step, and a window too small for the chosen
 step gets the largest one that fits. `--ui-size N` sets it for a screenshot run.
 
-The launcher's Settings sheet has a **Profiles** section: save the current settings (the game's `sa.ini`, the touch layout, the
+The launcher's Settings sheet has **Settings profiles** under Advanced: save the current settings (the game's `sa.ini`, the touch layout, the
 launcher's options) as a named profile, use one, make one the default, export it as one file, import files, delete, restore the
 newest backup. `launcher.ini` keeps every line it does not know when it is rewritten. A backup of the settings is made before a
 newer launcher migrates them. Details and file formats: [SETTINGS.md](SETTINGS.md), "Profiles and updates".
@@ -1171,6 +1386,36 @@ copied by it: it stays where it is, remembered by path.
 Game files inside the source folder (an `.iso`, `SLUS_209.46`, `generated*/` - all kept out of git by `.gitignore`) are
 named by the Folder check (`tools/sa_paths.py repo-check`): their place is the data home.
 
+**A folder RecompLauncher installed** keeps everything in its own data folder instead (`recompdata` in the install folder;
+the data home is `h` in it). Its Set Up and Play note that folder in `recomplauncher-data.txt` in the install folder, so
+this launcher uses the same build, saves and settings when you open it from there by hand (`start-windows.bat`,
+`./start.sh`, or the launcher they built): nothing is built a second time and no update of its own is offered. Delete the
+file to go back to the usual places; `SA_HOME` still wins. The AppImage does the same with a note in the folder RecompLauncher
+unpacked it to.
+
+## Started by RecompLauncher
+
+The normal Start Setup entry and RecompLauncher's **Play** open this launcher's window. The window uses the
+selected disc and build. Press **Play** to start the game. In **Settings > Playing**, turn on **Start the game at once**
+to skip the window on future normal starts. It is off by default and saved separately for each title, including both
+Stories cities. If setup is incomplete or a build needs attention, the window stays open. Returning from a game opens
+the launcher without starting the game again. Commands, screenshots and hidden checks never trigger this option.
+
+Older RecompLauncher installations may have an explicit `play_opens=game` in `recomplauncher-play.ini`. The launcher
+uses that choice until its own per-title setting is saved. The setting now lives in the launcher.
+
+- The process RecompLauncher started (`recomplauncher.sh play` / `.cmd`, Stories: the launcher itself, both `--play-window`) lives until
+  launcher and game are closed. The player quits the game: the launcher comes back, closing it ends with 0. The game ends with an
+  error code or crashes: the launcher ends at once and passes the code on (a signal as 128 + N), so RecompLauncher shows its message
+  for it; the next start of the launcher still says what happened (`run/launcher_last_end.txt`).
+- The game stays in our process group (Windows: job), so RecompLauncher's Close Game ends both. SIGTERM closes the game first.
+- Not built: exit 64, before any window. No window can open (no display, a broken driver, 60 seconds without one, an install whose
+  launcher is older than this): repair the launcher with Set Up. No game starts without a window.
+- No update of our own and no Delete build files there: both are RecompLauncher's. Set Up also builds the launcher.
+- [Controller navigation](#controller-navigation) works here too. B on Home returns to RecompLauncher. Big Picture opens the window maximized.
+- Code: `launcher/model/recomp_play.h` (the choice, the notes), `launcher/screens/game_window.cpp` (who is on screen when).
+  `python3 tools/launcher_recomplauncher_check.py` plays all of it with a stand-in for the game; `tests/tools/test_recomplauncher.py`.
+
 ## A self-contained launcher
 
 `python3 tools/build.py --launcher --bundle-source` puts the source (the git-tracked files, nothing ignored: no disc, no
@@ -1184,7 +1429,7 @@ What still has to be on the computer, because the game is compiled there from yo
 | | |
 |---|---|
 | macOS | Apple's Command Line Tools (compiler, git, Python 3): the launcher opens Apple's installer (`xcode-select --install`). CMake and Ninja are downloaded by the build when missing; the shader compilers are built once |
-| Windows | Python 3, which the release's Windows zip carries as `python/` (python.org's embeddable one; the launcher uses it before an installed one); the compiler (llvm-mingw) and CMake / Ninja are downloaded by the first build (about 1 GB); the build folder must be short (the 260-character path limit: the build stops before downloading if it is too deep) |
+| Windows | Python 3, which the release's Windows zip carries as `python/` (python.org's embeddable one; the launcher uses it before an installed one); the compiler (llvm-mingw) and CMake / Ninja come with the packaged download and are unpacked on first build. Source-only checkouts can download them; the build folder must be short (the 260-character path limit: the build stops before downloading if it is too deep) |
 | Linux | the distribution's packages (compiler, CMake, Ninja, SDL's libraries): "Install packages" asks for your password (`build.py --install-deps`) |
 | Android pack | JDK 17+ and the Android SDK command-line tools (or Android Studio); the launcher installs the NDK, CMake and platform with `sdkmanager` |
 
@@ -1228,7 +1473,7 @@ These print into the terminal; the window never opens (except for no argument).
 | `GTASALauncher --native-mods ...` | the Mods page without Python (`SA_LAUNCHER_NATIVE_MODS=1` too): see "Capabilities" |
 | `GTASALauncher --mobile-fixture F.json` / `--mobile-flow F.json` | the Mobile page's answers from a file (a screenshot) / the guided flow and both platforms' steps worked out as JSON: see "Mobile"; `--state` and `--fake-task SCRIPT [--fake-kind K]` (a screenshot run) say where the window is and show a page coming back from a task |
 | `GTASALauncher --caps mobile ...` | any of the above with the phone's feature set (`desktop` by default; `SA_LAUNCHER_CAPS` too): see "Capabilities" |
-| `GTASALauncher --touch ...` | the mouse is a finger and the layout is the phone's (`SA_LAUNCHER_TOUCH=1` too), with `--safe-area T,R,B,L`, `--viewport WxH`, `--keyboard-height N` (dp), and in a screenshot `--touch-script "d:X,Y@T;m:X,Y@T;u:X,Y@T"` (`t:TEXT@T` types into the focused field, `k:VK@T` presses one key by its Windows number; a held row or finger is photographed with `--frames N`, not `--wait`): see "Touch" |
+| `GTASALauncher --touch ...` | the mouse is a finger and the layout is the phone's (`SA_LAUNCHER_TOUCH=1` too), with `--safe-area T,R,B,L`, `--viewport WxH`, `--keyboard-height N` (dp), and in a screenshot `--touch-script "d:X,Y@T;m:X,Y@T;u:X,Y@T"` (`t:TEXT@T` types into the focused field, `k:VK@T` presses one key by its Windows number, `w:X,Y,N@T` turns the mouse wheel N notches over X,Y (up positive); a held row or finger is photographed with `--frames N`, not `--wait`): see "Touch" |
 | `GTASALauncher --screenshot F.png --hits FILE ...` | with the picture, every widget of that frame that takes a click: `path<TAB>label<TAB>x y w h<TAB>on` in dp, so a test finds a button by its label (`tools/launcher_hits.py`); in a screenshot run Export... / Import... of the Mods page take `SA_LAUNCHER_PICK_FILE` instead of opening a file panel |
 | `GTASALauncher --hidden --quit-after S` | the real frame loop, never shown; prints the frames drawn and the CPU used |
 
@@ -1242,7 +1487,7 @@ These print into the terminal; the window never opens (except for no argument).
 - The launcher's build uses the profile in the source. Training an own one is for developers (`tools/build.py --opt pgo --train`).
 - Packaging: `--bundle-source` makes an app that needs no clone (macOS checked: a copy moved elsewhere passes
   `--self-test` with its source in a scratch data home); `tools/package_mac.py` makes the .dmg (signed with a Developer ID when one is given, ad hoc otherwise; notarization is
-  written but has not been run); no self-update from the phone set (an APK update is a later task, see "Update check"). Dropping a disc onto the Dock icon is not supported (the window takes
+  written but has not been run). Android APK updates use the system installer, as described in "Update check". Dropping a disc onto the Dock icon is not supported (the window takes
   drops; the app declares no document types). Windows / Linux packages are a
   zip of `build/launcher-dist/` (`docs/RELEASING.md`).
 

@@ -61,7 +61,7 @@ namespace ui::touchmenu
         else if (!down && down_)
         {
             down_ = false;
-            if (!dragging_ && !(touch_ && t - t0_ > kTapTime))
+            if (!dragging_ && x > kNowhere && !(touch_ && t - t0_ > kTapTime)) // (no place: the system took the finger away)
                 tapped_ = true;
             if (false && dragging_ && std::fabs(vel_) > kFlingMin * slop) // [sa] no inertia: a drag stops where the finger stops
                 fling_ = std::clamp(vel_, -kFlingMax * slop, kFlingMax * slop);

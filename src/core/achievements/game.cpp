@@ -1,10 +1,11 @@
 // See game.h and docs/ACHIEVEMENTS.md.
+#include "ps2_runtime.h" // [sa] Parse the runtime before Windows headers define EXCEPTION_BREAKPOINT.
 #include "core/achievements/game.h"
 
 #include "core/achievements/card.h" // the pop-ups: push() takes a card from any thread
 #include "core/achievements/client.h"
+#include "core/achievements/eligibility.h"
 #include "debug/device_info.h"
-#include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_vblank_hook.h" // [gta-recomp] ps2x::setVBlankHook
 #include "runtime/ps2_control.h"
@@ -44,6 +45,7 @@ namespace core::achievements
         std::vector<uint32_t> g_unlocked; // ids, game thread
         std::mutex g_unlockedMutex;
         bool g_debugSession = false;
+        std::atomic<bool> g_strictSelected{false}; // saved local preference, applied on the next start
         std::atomic<bool> g_setLoaded{false};      // a set is loaded (the Locked card is only shown then)
         std::atomic<bool> g_lockedCardDue{false};  // the session locked before a set was loaded: the card comes with the set
         std::atomic<bool> g_lockedCardShown{false};
@@ -106,7 +108,11 @@ namespace core::achievements
         void showLockedCardOnce()
         {
             if (!g_lockedCardShown.exchange(true))
-                ui::achcard::push(ui::achcard::lockedCard());
+            {
+                ui::achcard::Card card = ui::achcard::lockedCard();
+                card.title = ach::sessionLock().reason();
+                ui::achcard::push(std::move(card));
+            }
         }
         class LogListener : public ach::Listener
         {
@@ -282,10 +288,19 @@ namespace core::achievements
             o.dir = g_dir;
             o.version = g_game->version;
             o.system = sa_debug::device::osNameVersion();
-            o.testOrigin = ach::testOriginFrom(sa_env::strOr("SA_ACHIEVEMENTS_SERVER"));
+            const std::string requestedOrigin = sa_env::strOr("SA_ACHIEVEMENTS_SERVER");
+            o.testOrigin = ach::testOriginFrom(requestedOrigin);
+            // Hidden runs and explicit test sets may use a loopback test server only. A control connection alone is safe.
+            const bool automated = ps2control::hiddenMode() || !sa_env::strOr("SA_ACHIEVEMENTS_DEBUG_SET").empty();
+            if ((automated && o.testOrigin.empty()) || (!requestedOrigin.empty() && o.testOrigin.empty()))
+            {
+                logTagged("achievement network disabled for automated runs without a valid loopback test server\n");
+                return;
+            }
             o.gameHash = g_gameHash;
             o.expectedHash = g_game->hash;
             o.forceEnabled = forced;
+            o.onByDefault = g_game->onByDefault;
             o.memory = ach::MemoryMap(&guestMemory, rangesOfGame());
             o.listener = &g_listener;
             o.log = [](const std::string &m) { logTagged("%s\n", m.c_str()); };
@@ -309,6 +324,14 @@ namespace core::achievements
         }
         if (const char *reason = ach::rules::reasonOf(g_game->rules, ruleId))
             ach::lockSession(reason);
+    }
+    bool strictEligibilitySelected() { return g_strictSelected.load(); }
+    bool setStrictEligibility(bool strict)
+    {
+        if (!ach::saveStrictEligibility(g_dir, strict))
+            return false;
+        g_strictSelected.store(strict);
+        return true;
     }
     bool sessionLocked() { return ach::sessionLock().locked(); }
     std::string lockReason() { return ach::sessionLock().reason(); }
@@ -386,7 +409,7 @@ namespace core::achievements
             s->signOut();
         else if (!g_dir.empty())
         {
-            ach::Account a(ach::Account::Options{g_dir, "", "", ach::StoreKind::Auto, nullptr});
+            ach::Account a(ach::Account::Options{g_dir, "", "", ach::StoreKind::Auto, nullptr, g_game && g_game->onByDefault});
             a.signOut(); // no session: the token is still deleted (no network)
         }
     }
@@ -394,12 +417,15 @@ namespace core::achievements
     {
         if (ach::Session *s = g_sessionPtr.load(std::memory_order_acquire))
             s->refresh();
-        else if (!g_dir.empty() && ach::Account::readEnabled(g_dir))
+        else if (!g_dir.empty() && ach::Account::readEnabled(g_dir, g_game && g_game->onByDefault))
             createSession(false);
     }
 
     void install(PS2Runtime &runtime, const Game &game, const std::filesystem::path &dir, const std::filesystem::path &executable)
     {
+        // [sa] This local preference applies for the whole process. RetroAchievements remains casual.
+        g_strictSelected.store(ach::strictEligibility(dir));
+        ach::sessionLock().setStrict(g_strictSelected.load());
         std::vector<std::string> early;
         {
             const std::lock_guard lock(g_earlyMutex);
@@ -412,7 +438,7 @@ namespace core::achievements
         g_runtime = &runtime;
         g_dir = dir;
         ach::sessionLock().setObserver([](const std::string &reason) {
-            logTagged("session locked (%s): no more achievements until the game is restarted\n", reason.c_str());
+            logTagged("strict eligibility: achievements paused for this session (%s)\n", reason.c_str());
             // the Locked card: once, only with achievements on and a set loaded; else it waits for the set (onSetLoaded)
             if (!ach::running())
                 return;
@@ -481,7 +507,7 @@ namespace core::achievements
             installDebugSet(debugSet); // stage 1's canned local set: no account, no network
             return;
         }
-        if (forced || ach::Account::readEnabled(g_dir))
+        if (forced || ach::Account::readEnabled(g_dir, game.onByDefault))
             createSession(forced); // ON: the shared setting (or the test switch); OFF (the default): nothing is created, nothing is sent
     }
 }

@@ -750,6 +750,11 @@ def make_appimage(a):
         lock = json.load(f)
     cache = os.path.abspath(a.cache)
     out = os.path.abspath(a.out)
+    if a.source_dir:
+        bad = inside_source(a.source_dir, (cache, out, a.deps))
+        if bad:
+            die("%s is inside --source-dir %s and would be packed into the image: give --cache, --out and --deps outside it"
+                % (os.path.abspath(bad), os.path.abspath(a.source_dir)))
     work = os.path.join(out, "work")
     appdir = os.path.join(work, "AppDir")
     shutil.rmtree(work, ignore_errors=True)
@@ -857,6 +862,15 @@ def make_appimage(a):
 
 
 SOURCE_LEFT_OUT = ("internal/", ".claude/", "docs/media/", "docs/trailer/", "tools/trailer/", "android/")
+
+
+def inside_source(source_dir, paths):
+    """The first of `paths` that lies in `source_dir` (or is it): copy_source() would pack it into the image. None: all outside."""
+    top = os.path.join(os.path.realpath(source_dir), "")
+    for path in paths:
+        if path and os.path.join(os.path.realpath(path), "").startswith(top):
+            return path
+    return None
 
 
 def copy_source(sa_build, ref, dest, deps, source_dir=None):

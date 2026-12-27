@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace update
@@ -54,6 +55,7 @@ namespace update
     {
         std::string name, url; // url: browser_download_url
         int64_t size = 0;
+        std::string digest; // GitHub release asset digest, when the API reports one
     };
 
     inline constexpr size_t kFullNotesChars = 6000;
@@ -71,6 +73,7 @@ namespace update
         std::vector<Asset> assets;
         Version version;
         bool prerelease = false;
+        bool manualMove = false; // A different application. Only open its release page, never apply it over this install.
         bool fromMain = false;                 // Main channel: tag is "main@<short sha>", no version
     };
 
@@ -95,6 +98,21 @@ namespace update
     // release of the Android app alone (GTA Stories' old tags android-v...) can be GitHub's latest and would hide the desktop's.
     // `repo` "owner/repo" or empty for the constant / SA_UPDATE_REPO.
     std::string url(const std::string &repo = "");
+    // [sa] The same public repository before and after renaming. Never follow a reused name.
+    // Only the pinned API response can switch the support page. Never accept a URL from a notice.
+    inline constexpr char kOriginalProject[] = "batinium/gta-sa-ps2-recompiled";
+    inline constexpr char kRenamedProject[] = "batinium/DiscTailor";
+    inline constexpr char kTransitionFeed[] = "https://api.github.com/repositories/1467410758/releases?per_page=30";
+    inline constexpr char kAnnouncements[] = "https://api.github.com/repositories/1467410758/contents/announcements.json";
+    inline constexpr char kAnnouncementAccept[] = "application/vnd.github.raw+json";
+    struct Announcement
+    {
+        std::string id, message;
+        int64_t expires = 0;
+    };
+    bool readAnnouncement(const std::string &body, Announcement &out);
+    Result transitionResult(int status, const std::string &body, const Version &installed, bool previews, std::string_view platform,
+                            bool *repoRenamed = nullptr);
     // The origin every request goes to: "https://api.github.com", or, for tests only, the loopback address in SA_UPDATE_API
     // ("http://127.0.0.1:PORT" / "http://localhost:PORT"; anything else in it is ignored). A fixed test server then plays GitHub.
     std::string apiOrigin();
@@ -102,12 +120,13 @@ namespace update
     // "owner/repo" the checker and the updater talk to: the argument, else SA_UPDATE_REPO, else the constants; an unsafe
     // text falls back to the constants. THE pin: update_apply.h builds every download URL from this.
     std::string repoSlug(const std::string &repo = "");
+    bool validRepoSlug(std::string_view repo);
     // the repository of the launcher that is built for another game ("owner/repo"; core/game.h updateRepo), once at the start
     void setDefaultRepo(const std::string &repo);
     // Main channel: GET this with "Accept: application/vnd.github.sha": the answer is the newest commit's sha as plain text
     std::string mainShaUrl(const std::string &repo = "");
     // `status`: the HTTP status, 0 when the request failed. `body`: the response text.
-    Result evaluate(int status, const std::string &body, const Version &installed, bool includePrerelease);
+    Result evaluate(int status, const std::string &body, const Version &installed, bool includePrerelease, std::string_view tagPrefix = "");
     // Main channel: `body` is that sha text. `installedCommit`: the installed tree's commit (full or short; empty = unknown,
     // then an update is offered). Available when it differs; the release is {tag "main@<short>", commit, the commit's page}.
     Result evaluateMain(int status, const std::string &body, const std::string &installedCommit);
@@ -160,9 +179,10 @@ namespace update
         std::string lastChannel;    // the channel lastTag belongs to ("" = releases)
         Release known;              // the last newer release seen (tag "" = none): the banner's text with no connection
         std::string lastRun;        // the version that ran last ("" = never recorded): "New in" shows once after a change
+        bool repoRenamed = false;   // [sa] Last verified name of the same repository. No URL is persisted here.
         // (an old file's "dismissed_tag" is read as nothing and not written: the banner has no "Not now")
     };
-    State loadState(const std::filesystem::path &file);
+    State loadState(const std::filesystem::path &file, std::string_view tagPrefix = "", bool transition = false);
     bool saveState(const std::filesystem::path &file, const State &s);
     // `enabled`: the "Check for updates" setting. A clock that went backwards (lastCheck in the future) checks again.
     bool shouldCheck(bool enabled, int64_t now, const State &s);

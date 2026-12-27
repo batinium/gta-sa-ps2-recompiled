@@ -10,8 +10,11 @@ memory, the processor (which build it gets: AVX2, AVX or SSE4 - toolchain.cpu_le
 downloads it - with SA_TOOLCHAIN=msvc Visual Studio with the C++ tools and its clang-cl; Linux: build.py --check-deps), git
 when the dependencies aren't bundled (deps/), the disc (tools/sa_disc.py check), and the state of the build:
 whether generated code is current (recompile.py's stamp) and whether build/sa.exe matches the source (build/build_info.json,
-file times). "next" says what to do: disc, tools, build or play. In a git checkout also the platform rules
-(docs/PLATFORM_RULES.md, tools/check_platform_rules.py). Nothing here changes anything.
+file times). "next" says what to do: disc, tools, build or play. Nothing here changes anything.
+
+The readable report in a git checkout also has what only a developer needs: the platform rules (docs/PLATFORM_RULES.md,
+tools/check_platform_rules.py), the gate hooks and what changed since the build's commit. They read the whole source tree and
+run git, many times what the rest takes, so --json (the launcher asks at every start and Play waits for it) has none of them.
 """
 import argparse
 import ctypes
@@ -39,6 +42,7 @@ GB = 1 << 30
 # temporary files and a PGO build.
 NEED_FREE = 3 * GB
 NEED_TOOLCHAIN = GB  # llvm-mingw unpacked in build/build-tools: 0.74 GB (20261020), downloaded by the first build
+SHORT = "C:\\" + GAME["id"]  # a short place to name in the advice: C:\sa, C:\bully
 NEED_RAM = 8 * GB  # a unity batch of generated code takes up to ~2 GB to compile, several run at once
 
 VS_COMPONENTS = {
@@ -79,12 +83,12 @@ def long_path_message(path, what):
     if deepest <= 260:
         head = ("%s's path is %d characters. It should build and run: the deepest build file is estimated at about %d "
                 "of Windows' 260 characters, which leaves little room. Nothing to do now; a deeper folder or a long "
-                "user name could tip it over (then move the folder to something like C:\\sa)" % (what, n, deepest))
+                "user name could tip it over (then move the folder to something like %s)" % (what, n, deepest, SHORT))
     else:
         head = ("%s's path is %d characters, and the build writes files under it that are about twice as long "
                 "(estimated %d; Windows' classic limit is 260). The game may still build, but if the build stops with "
-                "'path too long', move the folder to a short one such as C:\\sa or C:\\Games\\SA and run again"
-                % (what, n, deepest))
+                "'path too long', move the folder to a short one such as %s and run again"
+                % (what, n, deepest, SHORT))
     return "%s. %s." % (head, state)
 
 
@@ -101,7 +105,7 @@ def place_warnings(path, what):
         base = os.environ.get(var)
         if base and low.startswith(base.lower().rstrip("\\") + "\\"):
             warn("program_files", "%s is under Program Files, where programs can't write without admin rights: move it, "
-                                  "e.g. to C:\\sa" % what)
+                                  "e.g. to %s" % (what, SHORT))
             break
     synced = [os.environ.get(v) for v in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial")]
     if any(s and low.startswith(s.lower().rstrip("\\") + "\\") for s in synced) or any(
@@ -120,10 +124,10 @@ def place_warnings(path, what):
         path.encode("ascii")
     except UnicodeEncodeError:
         warn("non_ascii", "%s's path has letters outside A-Z (accents or another alphabet); some build tools may stop on "
-                          "them. If the build fails, move the folder to a short plain path such as C:\\sa (Windows) or ~/sa" % what)
+                          "them. If the build fails, move the folder to a short plain path such as %s (Windows) or ~/%s" % (what, SHORT, GAME["id"]))
     if " " in path:
         warn("space", "%s's path has a space. That usually works; if a build step fails on it, move the folder to a path "
-                      "without spaces such as C:\\sa (Windows) or ~/sa" % what, "info")
+                      "without spaces such as %s (Windows) or ~/%s" % (what, SHORT, GAME["id"]), "info")
     if not os.access(existing(path), os.W_OK):
         warn("read_only", "%s can't be written to" % what)
     return warnings
@@ -137,7 +141,12 @@ def check_folder():
     custom = os.path.normcase(build) != os.path.normcase(default)
     warnings = place_warnings(root, "the folder")
     if custom:
+        if len(root) <= 130:  # the deep files are the build's; the source's own go about 90 characters below its folder
+            warnings = [w for w in warnings if w["code"] != "long_path"]
         warnings += [w for w in place_warnings(build, "the build folder") if w["code"] != "long_path" or len(build) > 60]
+    sign = tc.path_sign_message(root, build)
+    if sign:
+        warnings.insert(0, {"code": "path_sign", "level": "warn", "message": sign})
     free = shutil.disk_usage(existing(build)).free
     built = os.path.isfile(tc.SA_EXE)
     need = NEED_FREE + (NEED_TOOLCHAIN if tc.IS_WINDOWS and tc.windows_toolchain() == "mingw" and
@@ -288,8 +297,7 @@ def check_compiler():
 
 
 def check_llvm_mingw():
-    """The compiler a Windows build uses (toolchain.llvm_mingw_bin): there, or downloaded by the first build. Nothing is
-    fetched here."""
+    """Report installed, packaged and missing tools without extracting or downloading them."""
     bin_dir = tc.llvm_mingw_bin(download=False)
     tools = tc.build_tools(dict(os.environ), download=False)
     missing = [title for title in ("CMake", "Ninja") if not tools[title.lower()]]
@@ -299,8 +307,17 @@ def check_llvm_mingw():
         result.update(clang=version, clang_path=os.path.join(bin_dir, "clang.exe"))
         text = "llvm-mingw, clang %d" % version
     else:
-        missing.insert(0, "llvm-mingw (clang, ~190 MB)")
+        missing.insert(0, "llvm-mingw")
         text = "nothing to install"
+    if missing:
+        import bundled
+        # The build verifies the archive before use. Don't hash 250 MB on every status refresh.
+        pins = {"llvm-mingw": tc.LLVM_MINGW_DOWNLOADS, "CMake": tc.CMAKE_DOWNLOADS, "Ninja": tc.NINJA_DOWNLOADS}
+        included = [name for name in missing if os.path.isfile(os.path.join(
+            bundled.DIR, pins[name]["windows"][0].rsplit("/", 1)[-1]))]
+        if included:
+            text += "; setup will check the included " + " and ".join(included)
+            missing = [name for name in missing if name not in included]
     return dict(result, ok=True, code="ok", download=missing,
                 message=text + ("; the build downloads " + " and ".join(missing) if missing else ""))
 
@@ -350,9 +367,12 @@ def dlss_missing(info, windows=None):
     return bool(windows and info and info.get("streamline") is False and os.environ.get("SA_STREAMLINE", "").strip() == "1")
 
 
-def check_build(cpu_level=None):
+def check_build(cpu_level=None, dev=True):
+    import file_swap
+    import game_backup
     import pack_content
     import recompile
+    file_swap.end_cut_off(tc.BUILD)  # a restore of the game that was cut off
     source = tc.source_version()
     inputs_hash = tc.game_inputs_hash()
     gen = recompile.generated_root(tc.GAME)
@@ -365,6 +385,9 @@ def check_build(cpu_level=None):
     except (OSError, ValueError):
         pass
     reasons = []
+    restored = game_backup.restored_current(info, recompile, tc.GAME)  # its converted code is not here and is not needed to play
+    if restored:
+        why_recompile = None
     if not os.path.isfile(exe):
         reasons.append("the game hasn't been built yet")
     else:
@@ -385,7 +408,7 @@ def check_build(cpu_level=None):
             stamp = recompile.read_stamp(gen) or {}
             if changed:
                 reasons.append("the source changed since the last build")
-            elif info.get("generated_inputs") != stamp.get("inputs", ""):
+            elif not restored and info.get("generated_inputs") != stamp.get("inputs", ""):
                 reasons.append("the generated code changed since the last build")
         # built before build_info said (AVX2 then), or on / for another PC: a game for a newer CPU stops at once
         built_for = (info or {}).get("cpu") or "AVX2"
@@ -404,7 +427,7 @@ def check_build(cpu_level=None):
             "recompile": why_recompile or "", "current": not reasons, "reasons": reasons,
             # the fixes in the converted code (pack_content.REVISION): the launcher says what an older build lacks and asks before Play
             "revision": int((info or {}).get("generated_revision") or 0), "revision_wanted": getattr(recompile, "revision", pack_content.made_with)(),
-            "notes": [] if reasons else not_game_changes(info)}
+            "notes": not_game_changes(info) if dev and not reasons else []}
 
 
 def not_game_changes(info):
@@ -425,9 +448,14 @@ def not_game_changes(info):
             "and other tools are not in inputs_hash): the game is still current" % (len(files), commit[:8], len(docs))]
 
 
+def developers_checkout():
+    """This repository, not a player's clone of a public one (which lacks our notes folder)."""
+    return os.path.exists(os.path.join(tc.ROOT, ".git")) and os.path.isdir(os.path.join(tc.ROOT, "internal"))
+
+
 def check_platform_rules():
-    """In a git checkout (a developer's): docs/PLATFORM_RULES.md's checks (tools/check_platform_rules.py)."""
-    if not os.path.exists(os.path.join(tc.ROOT, ".git")):
+    """In a developer's checkout: docs/PLATFORM_RULES.md's checks (tools/check_platform_rules.py)."""
+    if not developers_checkout():
         return None
     try:
         import check_platform_rules as cpr
@@ -439,15 +467,14 @@ def check_platform_rules():
 
 
 def check_hooks():
-    """In a git checkout (a developer's): are the merge-gate hooks installed (tools/install_hooks.py --status)? Missing hooks
-    mean a branch can be merged with failing gates and nobody notices."""
-    if not os.path.exists(os.path.join(tc.ROOT, ".git")):
+    """In a developer's checkout: are the merge-gate hooks of THIS checkout installed (tools/install_hooks.py --status has
+    every worktree's)? Missing hooks mean a branch can be merged with failing gates and nobody notices."""
+    if not developers_checkout():
         return None
     try:
         import install_hooks as ih
-        rows = ih.status_rows(tc.ROOT, ih.DEFAULT_HOOKS)
-        here = [r for r in rows if os.path.realpath(r[0]) == os.path.realpath(tc.ROOT)]
-        states = (here or rows)[0][3] if rows else {}
+        hooks = ih.layout(tc.ROOT)["hooks"]
+        states = {n: ih.hook_state(os.path.join(hooks, n), n) for n in ih.DEFAULT_HOOKS}
     except SystemExit as e:  # git failed
         return {"ok": None, "message": "not checked (%s)" % e}
     except Exception as e:  # a broken checker must not stop the doctor
@@ -458,7 +485,8 @@ def check_hooks():
             % ", ".join("%s %s" % (k, v) for k, v in bad.items())}
 
 
-def run(given_iso):
+def run(given_iso, dev=True):
+    """The report. dev False: without what only a developer needs (the module's text)."""
     report = {"root": tc.ROOT, "game": {"id": tc.GAME, "title": tc.GAME_TITLE},
               "python": {"version": sys.version.split()[0], "path": sys.executable,
                                           "bundled": os.path.normcase(sys.executable).startswith(
@@ -473,9 +501,10 @@ def run(given_iso):
     report["compiler"] = check_compiler()
     report["downloads"] = check_downloads()
     report["disc"] = check_disc(given_iso)
-    report["build"] = check_build(report["cpu"]["level"] or None)
-    report["platform_rules"] = check_platform_rules()
-    report["hooks"] = check_hooks()
+    report["build"] = check_build(report["cpu"]["level"] or None, dev)
+    if dev:
+        report["platform_rules"] = check_platform_rules()
+        report["hooks"] = check_hooks()
     if not report["cpu"]["ok"]:
         nxt = "cpu"
     elif not report["disc"]["ok"]:
@@ -528,11 +557,11 @@ def show(report):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--json", action="store_true", help="print the report as JSON")
+    ap.add_argument("--json", action="store_true", help="print the report as JSON, without the developer's checks")
     ap.add_argument("--iso", help="the disc image to check (default: the one the build would use)")
     ap.add_argument("--game", choices=tc.GAMES, default=tc.GAME, help="the game: sa (default)")
     a = ap.parse_args()
-    report = run(a.iso)
+    report = run(a.iso, dev=not a.json)
     if a.json:
         print(json.dumps(report))
     else:

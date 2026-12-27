@@ -15,7 +15,7 @@ Jefferson, standing / walking; at the PS2's 30 fps cadence.
 - The frame's draw lists are read on a thread of their own (`PS2X_CHAIN_ASYNC`, section "Draw lists read beside the game").
 - Counters from `gamectl.py perf`: `game_fps`, `frame_ms`, `worker_ms` (render worker), `gs_ms`.
 
-Frame rates above 30: Settings (F2) > Display > Frame rate > Game frame rate offers 60 / 120 / 144 / 240 / unlimited, paced on the host clock (the game measures its frames, so the speed stays the same). The game's own CPU work grows with the rate, so the limit is the machine; frames are not interpolated, and boats, helicopters, particles and water have not been checked at high rates.
+Frame rates above 30: Settings (F2) > Display > Window > Game frame rate offers 60 / 120 / 144 / 240 / unlimited, paced on the host clock (the game measures its frames, so the speed stays the same). The game's own CPU work grows with the rate, so the limit is the machine; frames are not interpolated, and boats, helicopters, particles and water have not been checked at high rates.
 
 ## Water
 
@@ -134,14 +134,14 @@ refresh rate (it ran at 320-365 fps): `limitUnseenFrames` in `sa_timing.cpp`, `S
 
 Settings to start from:
 
-| Computer | Render scale | Edge smoothing | Game frame rate | View distance |
+| Computer | Render scale | Edge smoothing | Game frame rate | Draw distance |
 |---|---|---|---|---|
-| Graphics in the processor | 2x (3x if it stays smooth) | Off | 60 | 100 % |
-| A card with 4-8 GB | Match window, at 4K 4x | Off or 2x | 60, or Match display | 100-125 % |
-| A card with 10 GB or more | Match window or 6x | 4x | Match display | 125 % |
+| Graphics in the processor | 2x (3x if it stays smooth) | Off | 60 | Original |
+| A card with 4-8 GB | Match window, at 4K 4x | Off or 2x | 60, or Match display | Original or Normal |
+| A card with 10 GB or more | Match window or 6x | 4x | Match display | Normal |
 
 8x is for screenshots and strong cards: on a 4K screen it is drawn at 3 times the screen's pixels and takes 1.6 times the power of
-Match window. `View distance` costs the processor, not the graphics card: 300 % halved the frame rate (about 85 to 43 fps).
+Match window. `Draw distance` costs the processor, not the graphics card: Very far (view distance 300 %) halved the frame rate (about 85 to 43 fps).
 
 ## Above 100 fps: code written for the PS2's step floor
 
@@ -162,6 +162,16 @@ say what each one was. `timing phys` shows the list, `timing phys <name|all> 0|1
 
 To test frame-rate effects without a fast machine: `SA_TIMING_STEP_MS=8` gives every frame exactly 8 ms of game time
 (125 fps worth), however long it takes.
+## Above 30 fps: clocks and rhythm games
+
+The game adds each frame's time cut to whole milliseconds. At 30 fps that hardly shows; at 144 fps a frame of 6.94 ms counted as 6. So script
+timers, the mission clock, burning vehicles, gang wars, stunt jumps, car alarms, driving skills, muscle, fat and stamina ran up to 20 % slow. The lost
+part is now carried over (`src/game/sa_timing_script_ms.cpp`; `SA_TIMING_SCRIPT_MS=0`: as before).
+
+Dancing and the lowrider contests keep the hit windows they have at 30 fps, a diagonal may be pressed as two keys up to 33 ms apart, and a raised
+car sinks back after the same time (`SA_TIMING_BEAT`, `SA_TIMING_CHORD`, `SA_TIMING_HYDRAULICS`, each `=0`: as before). The flash of a hit and
+the pull that a few missions put on a car or helicopter follow time, not frames (`SA_TIMING_RHYTHM_SCRIPTS=0`: as before).
+
 ## Texture cache churn and anisotropic filtering
 
 Measured hidden (quick build, native world on, M5 Pro, machine shared with other work), Grove Street at noon with a fixed
@@ -909,7 +919,7 @@ versions) and the GS stage (GIF packets to draws). What was taken out of them (2
 - Tried and taken out, no gain at three places: a GS ring of 8 or 16 MB instead of 64, fetching the VIF1 chain 1 KB ahead, and setting the
   rounding of the untimed VU1 programs in MXCSR alone.
 
-- **Faster frames** (`graphics.draw_ahead`, sa_pardraw.cpp; on by default on computers): a frame is drawn on a second thread while the game works out the
+- **Draw on a second core** (before: Faster frames; `graphics.draw_ahead`, sa_pardraw.cpp; on by default on computers): a frame is drawn on a second thread while the game works out the
   next one. PC, optimised, no frame cap, the same run switched back and forth: 4 logical processors +7 to +11 % frames (fast cores) and +19 % (slow cores), 6:
   +21 to +24 %, 2: 7 to 19 % fewer, so it is off below 4. Where little is drawn (desert, sea) the hand-over costs more than it saves, about 1 ms; a trial in
   short turns notices and the game goes on alone. Mac M5 Pro (3600x2260, MetalFX from

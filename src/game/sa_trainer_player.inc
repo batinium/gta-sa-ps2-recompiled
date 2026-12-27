@@ -27,9 +27,8 @@
         struct PlayerOpts
         {
             std::atomic<bool> neverWanted{false}, infArmour{false}, regen{false};
-            std::atomic<bool> clearBusy{false}, maxBusy{false}, maxApplied{false};
-            std::atomic<int> prevMax{-1};       // the maximum wanted level before "never wanted" set it to 0 (-1 = unknown: 6)
-            std::chrono::steady_clock::time_point lastClear, lastMax, lastRegen;
+            std::atomic<bool> clearBusy{false};
+            std::chrono::steady_clock::time_point lastClear, lastRegen;
             uint32_t clears = 0;                // wanted levels cleared by "never wanted" (status)
             // marker teleport without the ground height: frames since arrival (0 = idle), the spot, the last probe's result
             std::atomic<int> probeFrames{0};
@@ -73,52 +72,103 @@
         }
 
         // ---- wanted level ----
-        // Never wanted: the game's maximum wanted level is set to 0 (SET_MAX_WANTED_LEVEL, re-applied every 5 s in case a mission
-        // script raises it) and any level that still appears is cleared (CLEAR_WANTED_LEVEL), so no star stays on the HUD and no
-        // police are sent. Off: the maximum the game had before (GET_MAX_WANTED_LEVEL when it was switched on; 6 if unknown).
+        // Never wanted: the game's maximum wanted level is 0 (plTickNever) and any level that still appears is cleared
+        // (CLEAR_WANTED_LEVEL), so no star stays on the HUD and no police are sent. Off: the story's maximum again.
         void plSetNeverWanted(bool on, bool quiet = false)
         {
             if (g_pl.neverWanted.load() == on)
                 return;
             g_pl.neverWanted = on;
-            g_pl.maxApplied = false;
-            if (!on)
-            {
-                const int prev = g_pl.prevMax.load();
-                script::call(kOpSetMaxWanted, {Arg::integer(prev > 0 ? prev : 6)}, [](const script::Result &) {});
-                g_pl.prevMax = -1;
-            }
             plSaveState();
             if (!quiet)
                 toast(on ? "Never wanted on" : "Never wanted off");
         }
+        // More stars than the story allows so far (public issue 72): the game's maximum is raised only while they are there. It is the
+        // story's again when the stars are down to it (time, a spray shop, death, arrest), in every save, when the trainer may not work,
+        // and at once when a script or a cheat sets another one, which then stays. SA_TRAINER_STARS=0: as before, stops at the maximum.
+        const bool g_plStars = !g_plOff && sa_env::defaultOn("SA_TRAINER_STARS");
+        struct MaxStars
+        {
+            uint32_t stars = 0, chaos = 0;
+            static MaxStars now() { return {rdu(addr::kMaxWantedStars), rdu(addr::kMaxWantedChaos)}; }
+            void put() const
+            {
+                wr32(addr::kMaxWantedStars, stars);
+                wr32(addr::kMaxWantedChaos, chaos);
+            }
+            bool operator==(const MaxStars &o) const { return stars == o.stars && chaos == o.chaos; }
+        };
+        constexpr MaxStars kMostStars{6u, 0x1AF4u};
+        struct // the game thread's
+        {
+            bool on = false, given = false, hidden = false; // given: the stars have been set; hidden: a save is being written
+            MaxStars story, raised;
+        } g_stars;
+        // "Never wanted": the maximum is 0 while it is on, what the game had or a script sets meanwhile is kept for the time after it and
+        // for every save (a save with 0 in it leaves the player without police for good)
+        struct // the game thread's
+        {
+            bool zero = false; // the 0 is there
+            MaxStars story;    // 0 stars: not known, the save itself had a 0
+        } g_never;
+        void plHideStars()
+        {
+            if (g_never.zero && g_never.story.stars && !MaxStars::now().stars)
+                g_never.story.put(); // plTickNever takes it back once the save is written
+            if (!g_stars.on || g_stars.hidden || !(MaxStars::now() == g_stars.raised))
+                return;
+            g_stars.story.put();
+            g_stars.hidden = true;
+        }
+        void plDropStars() // the story's maximum again, unless the game has set one of its own since
+        {
+            if (g_stars.on && !g_stars.hidden && MaxStars::now() == g_stars.raised)
+                g_stars.story.put();
+            g_stars = {};
+        }
+        void plTickStars(uint32_t ped)
+        {
+            if (!g_stars.on)
+                return;
+            if (g_stars.hidden && MaxStars::now() == g_stars.story) // the save is written
+                g_stars.raised.put();
+            g_stars.hidden = false;
+            const uint32_t w = plWanted(ped);
+            if (!(MaxStars::now() == g_stars.raised))
+                g_stars = {};
+            else if (g_stars.given && w && rdu(w + kPlWantedLevel) <= g_stars.story.stars)
+                plDropStars();
+        }
+        void plGiveMax() // "never wanted" is off or may not work
+        {
+            if (g_never.zero && !MaxStars::now().stars)
+                (g_never.story.stars ? g_never.story : kMostStars).put();
+            g_never = {};
+        }
+        void plTickNever()
+        {
+            if (!g_pl.neverWanted.load())
+                return plGiveMax();
+            plDropStars();
+            if (const MaxStars m = MaxStars::now(); m.stars)
+            {
+                g_never.story = m;
+                MaxStars{}.put();
+            }
+            g_never.zero = true;
+        }
+        void plForgetStars() { g_stars = {}, g_never = {}; }
+        // a new game begins with its own maximum (a load: starsAfterLoad)
+        PS2Runtime::RecompiledFunction g_origWantedStatics = nullptr;
+        PS2_GUEST_CC void wantedStaticsHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc == addr::kFnWantedStatics)
+                plForgetStars();
+            g_origWantedStatics(rdram, ctx, runtime);
+        }
         void plTickWanted(uint32_t ped)
         {
             const auto now = std::chrono::steady_clock::now();
-            if ((!g_pl.maxApplied.load() || now - g_pl.lastMax > std::chrono::seconds(5)) && !g_pl.maxBusy.exchange(true))
-            {
-                g_pl.lastMax = now;
-                const bool first = !g_pl.maxApplied.load();
-                auto set0 = [] {
-                    if (!script::call(kOpSetMaxWanted, {Arg::integer(0)}, [](const script::Result &r) {
-                            g_pl.maxApplied = r.ok && g_pl.neverWanted.load();
-                            g_pl.maxBusy = false;
-                        }))
-                        g_pl.maxBusy = false;
-                };
-                if (first && g_pl.prevMax.load() < 0)
-                {
-                    // remember the game's maximum first (a mission may have lowered it)
-                    if (!script::call(kOpGetMaxWanted, {Arg::out()}, [set0](const script::Result &r) {
-                            if (r.ok && !r.out.empty() && r.out[0].asInt() > 0 && r.out[0].asInt() <= 6)
-                                g_pl.prevMax = r.out[0].asInt();
-                            set0();
-                        }))
-                        g_pl.maxBusy = false;
-                }
-                else
-                    set0();
-            }
             const uint32_t w = plWanted(ped);
             if (!w || (rdu(w + kPlWantedLevel) == 0 && rdu(w + kPlChaos) == 0))
                 return;
@@ -131,11 +181,8 @@
         }
         void plForbidden()
         {
-            if (!g_pl.neverWanted.load())
-                return;
-            const int prev = g_pl.prevMax.load();
-            script::call(kOpSetMaxWanted, {Arg::integer(prev > 0 ? prev : 6)}, [](const script::Result &) {});
-            g_pl.maxApplied = false; // the switch stays on: it is applied again when the trainer may work
+            plDropStars();
+            plGiveMax(); // the switch stays on: the 0 comes back when the trainer may work
         }
         // level 0 clears it; above 0 "never wanted" goes off first (its maximum of 0 would cap the new level)
         void plSetWanted(int level, ps2control::Reply reply = nullptr)
@@ -169,7 +216,30 @@
             else
             {
                 plSetNeverWanted(false);
-                queued = script::call(kOpAlterWanted, {Arg::integer(0), Arg::integer(level)}, finish);
+                auto give = [level, finish] {
+                    return script::call(kOpAlterWanted, {Arg::integer(0), Arg::integer(level)}, [finish](const script::Result &r) {
+                        g_stars.given = true;
+                        finish(r);
+                    });
+                };
+                // the maximum is read on the game thread
+                queued = script::call(kOpGetMaxWanted, {Arg::out()}, [level, give, finish](const script::Result &) {
+                    plGiveMax();
+                    if (!g_plStars)
+                        return void(give());
+                    plDropStars();
+                    const MaxStars story = MaxStars::now();
+                    if (static_cast<uint32_t>(level) <= story.stars)
+                        return void(give());
+                    script::call(kOpSetMaxWanted, {Arg::integer(level)}, [story, give, finish](const script::Result &r) {
+                        if (!r.ok)
+                            return finish(r);
+                        g_stars.story = story;
+                        g_stars.raised = MaxStars::now();
+                        g_stars.on = true;
+                        give();
+                    });
+                });
             }
             if (!queued && reply)
                 reply("error script layer unavailable");
@@ -215,10 +285,9 @@
                 gtasa::achievements::cheatUsed("trainer switch on");
             const uint32_t ped = playerPed();
             if (!ped)
-            {
-                g_pl.maxApplied = false; // a new game / load: apply the maximum again
                 return;
-            }
+            plTickNever();
+            plTickStars(ped);
             const float hp = rdf(ped + kPedHealth);
             const auto now = std::chrono::steady_clock::now();
             const float dt = std::clamp(std::chrono::duration<float>(now - g_pl.lastRegen).count(), 0.0f, 0.1f);
@@ -653,7 +722,7 @@
                 float x = 0, y = 0, z = 0;
                 const bool mk = plMarker(x, y, z);
                 reply(fmt<256>("ok neverwanted=%d maxapplied=%d prevmax=%d clears=%u wanted=%d chaos=%d infarmour=%d regen=%d probe=%d ground=%.1f marker=%s mk=%s done=%u sea=%u active=%d",
-                          g_pl.neverWanted.load() ? 1 : 0, g_pl.maxApplied.load() ? 1 : 0, g_pl.prevMax.load(), g_pl.clears,
+                          g_pl.neverWanted.load() ? 1 : 0, g_never.zero ? 1 : 0, g_never.story.stars ? static_cast<int>(g_never.story.stars) : -1, g_pl.clears,
                           w ? static_cast<int>(rdu(w + kPlWantedLevel)) : -1, w ? static_cast<int>(rdu(w + kPlChaos)) : -1,
                           g_pl.infArmour.load() ? 1 : 0, g_pl.regen.load() ? 1 : 0, g_pl.probeFrames.load(), g_pl.probeGround, mk ? fmt<256>("%.1f,%.1f,%.1f", x, y, z).c_str() : "none", g_mkLast.c_str(), g_mkDone.load(), g_mkSea.load(), g_mk.active ? 1 : 0));
                 return true;

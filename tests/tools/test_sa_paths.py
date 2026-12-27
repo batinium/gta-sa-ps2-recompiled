@@ -149,6 +149,21 @@ class Resolver(unittest.TestCase):
         self.assertIn(os.path.join("build", "elf", "SLUS_209.46"), found)
 
 
+class AppImageSource(unittest.TestCase):
+    """Whose source an AppImage's start leaves in the data home (GitHub #60: a preview kept 0.1.2's, whose build had failed)."""
+
+    def test_newer_version_wins_and_a_preview_is_one(self):
+        for have, image, replaced in (("0.1.2", "0.1.3", True), ("0.1.2", "0.1.3-preview1", True), ("0.1.3-preview1", "0.1.3", True),
+                                      ("0.1.3-preview1", "0.1.3-preview2", True), ("0.1.4", "0.1.3", False), ("0.1.4", "0.1.4-preview1", False)):
+            with self.subTest(have=have, image=image), tempfile.TemporaryDirectory() as t:
+                for folder, version in (("have", have), ("image", image)):
+                    touch(os.path.join(t, folder, "VERSION"), version.encode())
+                    touch(os.path.join(t, folder, "tools", "a.py"), folder.encode())
+                sp._sync_incremental(os.path.join(t, "image"), os.path.join(t, "have"), lambda line: None)
+                with open(os.path.join(t, "have", "tools", "a.py"), "rb") as f:
+                    self.assertEqual(f.read(), b"image" if replaced else b"have")
+
+
 class Phone(unittest.TestCase):
     """phone.py install against a stand-in adb (SA_ADB): what it would run, never a real phone."""
 

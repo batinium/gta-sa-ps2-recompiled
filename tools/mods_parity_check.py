@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -56,7 +57,7 @@ def build(out_dir, phone=False):
     os.makedirs(out_dir, exist_ok=True)
     exe = os.path.join(out_dir, "mods_native_cli" + ("_phone" if phone else ""))
     paths = [os.path.join(ROOT, s) for s in SOURCES + ["launcher/model/mods_native.h", "src/core/mods/mod_install.h", "src/core/mods/mod_external.h",
-                                                             "src/core/mods/mod_limits.h", "src/core/mods/mod_status.h", "src/util/zip.h", "src/util/zlib_util.h",
+                                                             "src/core/mods/mod_limits.h", "src/core/mods/mod_rank.h", "src/core/mods/mod_status.h", "src/util/zip.h", "src/util/zlib_util.h",
                                                              *("src/util/unarc%s.h" % n for n in ("", "_io", "_codecs", "_ppmd", "_rar"))]]
     if os.path.exists(exe) and os.path.getmtime(exe) >= max(os.path.getmtime(p) for p in paths):
         return exe
@@ -418,6 +419,57 @@ def fixtures(d):
     return d
 
 
+def game_archives(exe, scratch):
+    """a mod's whole gta3.img against single files of other mods (src/core/mods/mod_rank.h): the list, the choice, the lines it writes"""
+    def img(names, count=None):
+        table = b"".join(struct.pack("<IHH", 1, 1, 0) + n.encode().ljust(24, b"\0") for n in names)
+        return b"VER2" + struct.pack("<I", len(names) if count is None else count) + table
+
+    many = ["m%d.dff" % i for i in range(2001)]
+    files = {"Fixes/models/GTA3.IMG": img(["Cheetah.dff", "cheetah.txd", "nebula.dff", "walk.ifp"]), "Fixes/own.dff": b"d",
+             "A Car/cheetah.dff": b"d", "A Car/cheetah.txd": b"t", "Z Car/nebula.dff": b"d", "Z Car/own.dff": b"d",
+             "Walk/walk.ifp": b"i", "Small/extra.img": img(["cheetah.dff"]), "Whole/gta3.img": img(many), "Full/gta3.img": img(many),
+             "Full/mod.ini": b"img_full=1\n", "Many/m7.dff": b"d", "Cut/player.img": img(["cheetah.dff"], 9), "Other Fixes/gta3.img": img(["nebula.dff"])}
+    roots = [os.path.join(scratch, "archives", side, "mods") for side in ("py", "nat")]
+    for root in roots:
+        for rel, data in files.items():
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "wb") as f:
+                f.write(data)
+
+    def both(step, *args):
+        ra, rb = run_python(roots[0], list(args)), run_native(exe, roots[1], list(args))
+        compare("game archives: " + step, ra, rb, *roots)
+        return {m["name"]: m for m in ra.get("mods", [])}
+
+    def wants(step, got, want):
+        if got != want:
+            fail("game archives: %s: %s, expected %s" % (step, got, want))
+
+    def ini():
+        with open(os.path.join(roots[0], "modmanager.ini"), encoding="utf-8") as f:
+            return f.read()
+
+    m = both("list", "list")
+    wants("Fixes' conflicts", m["Fixes"]["conflicts"], ["A Car", "Other Fixes", "Z Car"])
+    wants("by order", m["Fixes"]["by_order"], ["Other Fixes", "Z Car"])
+    wants("who wins over Fixes", [n for n in sorted(m) if "Fixes" in m[n]["wins_over"]], ["A Car", "Z Car"])
+    wants("a whole copy is not used", (m["Whole"]["conflicts"], m["Many"]["conflicts"]), ([], ["Full"]))
+    order = ["A Car", "Fixes", "Z Car"]
+    both("order without a choice", "order", *order)
+    wants("no [wins] without a choice", "[wins]" in ini(), False)
+    both("Fixes chosen", "order", *order, "--wins", "Fixes", "A Car")
+    m = both("list after the choice", "list")
+    wants("Fixes over A Car", (m["Fixes"]["wins_over"], m["A Car"]["wins_over"]), (["A Car"], []))
+    both("a second choice", "order", *order, "--wins", "Fixes", "Z Car")
+    both("A Car chosen again", "order", *order, "--wins", "a car", "Fixes")  # a name in the wrong case: the same answer on both sides
+    both("turned round", "order", *order, "--wins", "A Car", "Fixes")
+    wants("the lines", ini().split("[wins]\n")[1], "Fixes=Z Car\nA Car=Fixes\n")
+    both("off keeps the choice", "disable", "Z Car")
+    both("remove", "remove", "Z Car")
+    wants("the lines of a removed mod", ini().split("[wins]\n")[1], "A Car=Fixes\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--real", default=os.path.expanduser("~/Desktop/gta_sa_mods"))
@@ -451,6 +503,7 @@ def main():
         import mods  # its list of unpackers is its own (PATH, and Program Files\\7-Zip on Windows)
         both("list (no folder)", ["list"])
         chips(exe, scratch)
+        game_archives(exe, scratch)
         sources = ["wrapped.zip", "bigpack.zip", "modloader_one.zip", "script.zip", "single.dff", "folder_mod", "slip.zip", "locked.zip", "empty.zip", "broken.zip", "name437.zip", "nameutf8.zip", "alphabets.zip", "unknown.xyz", "missing.zip"]
         if not mods.external_tools():
             print("[mods-parity] SKIP the .7z / .rar sources: no unpacker for the python side")
@@ -471,6 +524,25 @@ def main():
                  "sndonly.zip": [("Only/SoundFX.zip", sounds), ("Only/read.txt", b"r")]}
         make_zip(os.path.join(src, "leave.zip"), {"Mod/a.dff": b"d", "Mod/Bad.TXD": b"t", "Mod/cleo/bad.cs": b"c"})
         fresh("leave-out", ["install", os.path.join(src, "leave.zip"), "--leave-out", "bad.txd", "--leave-out", "bad.cs"])
+        # the whole_archive step: img_full=1 in the part's mod.ini, the same in both installers
+        fresh("whole-archive", ["install", os.path.join(src, "leave.zip"), "--whole-archive"])
+        for side, run in (("python", run_python), ("native", lambda r, a: run_native(exe, r, a))):
+            root = os.path.join(scratch, side + "whole", "mods")
+            os.makedirs(root)
+            run(root, ["install", os.path.join(src, "leave.zip"), "--whole-archive"])
+            inis = [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs if f.lower() == "mod.ini"]
+            if not inis or not all("img_full=1" in open(i, encoding="utf-8", errors="replace").read() for i in inis):
+                fail("%s: a whole_archive step does not write img_full=1 into the mod.ini" % side)
+        # the same step for one part of a pack: the other part keeps its archive rule
+        make_zip(os.path.join(src, "two.zip"), {"modloader/Fixes/a.dff": b"d", "modloader/Textures/b.dff": b"d"})
+        fresh("archive-of", ["install", os.path.join(src, "two.zip"), "--archive-of", "fixes"])
+        for side, run in (("python", run_python), ("native", lambda r, a: run_native(exe, r, a))):
+            root = os.path.join(scratch, side + "archiveof", "mods")
+            os.makedirs(root)
+            run(root, ["install", os.path.join(src, "two.zip"), "--archive-of", "fixes"])
+            full = {os.path.basename(d): "img_full=1" in open(os.path.join(d, f), encoding="utf-8", errors="replace").read() for d, _, fs in os.walk(root) for f in fs if f.lower() == "mod.ini"}
+            if len(full) != 2 or any(on != ("Fixes" in name) for name, on in full.items()):
+                fail("%s: whole_archive with a part: img_full=1 belongs into that part's mod.ini alone (%s)" % (side, full))
         for side, run in (("python", run_python), ("native", lambda r, a: run_native(exe, r, a))):
             root = os.path.join(scratch, side + "leave", "mods")
             os.makedirs(root)

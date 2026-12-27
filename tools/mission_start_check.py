@@ -8,6 +8,11 @@ The default is the missions that clear their cutscene twice (73 Supply Lines, 66
 
 Missions 36 (a lowrider, its handle in $8788) and 132 (a mountain bike, the course 1 to 3 in $7196) need what their launcher
 script sets first. Started on foot they stop the game on a vehicle that does not exist: the test's fault, not the game's.
+
+--gym N: instead, N times the call after Drive-Thru and the scene that shows the gym (public issue 53): CJ answers the phone, still holds
+it when the picture goes black and the camera leaves for the gym. Each from another street of the gangs, with the PS2's 32 MB of game
+memory (--ram): there the hands of the gang signs were made from models the game had already dropped. A model that is none
+(`[sa-list]`) and a damaged heap count as a stop too.
 """
 import os
 import re
@@ -114,6 +119,49 @@ def end_mission(g, secs=90):
     return True
 
 
+GYM_SCRIPT, GYM_CALL, GYM_SCENE, GYM_END = "mob_la1", 183067, 183131, 183609  # main.scm: the calls to CJ's phone in Los Santos; the one about the gym, its scene
+CALL_ANSWERED, L1, TRIANGLE = 5656, "0400", "1000"
+GYM_STREETS = ((2495, -1668, 13.4), (2230, -1400, 24), (2070, -1600, 13.5), (2430, -1500, 24), (2780, -1390, 22), (1950, -1770, 13.5),
+               (2300, -1650, 14.6), (2660, -1110, 69))
+GYM_STOP = re.compile(STOP.pattern + r"|\[sa-list\]|which is no task|walk problems [1-9]|\[sa-heap\] CORRUPT", re.I)
+
+
+def gym(a):
+    """The gym's scene a.gym times; the number of faults."""
+    why, played = "", 0
+    with gamectl.HiddenGame(a.exe, a.iso, a.data, a.port, prefix="gym_", save="outside", env={"SA_RAM_MB": str(a.ram), "SA_LIMITS": "0", "SA_HEAPCHECK": "30"}) as g:
+        try:
+            g.boot()
+            g.send("trainer god 1")
+            for i in range(a.gym):
+                g.send("trainer tp %g %g %g" % GYM_STREETS[i % len(GYM_STREETS)])
+                time.sleep(14)  # the street fills, its people greet each other
+                at = scripts(g)[GYM_SCRIPT][0]
+                g.send("poke 0x%x %s" % (at + PLACE, struct.pack("<I", SCRIPT_SPACE + GYM_CALL).hex()))
+                end, seen, pad = time.time() + 120, False, ""
+                while True:
+                    time.sleep(0.5)
+                    place = struct.unpack("<I", guest_bytes(g, at + PLACE, 4))[0] - SCRIPT_SPACE
+                    answered = guest_bytes(g, SCRIPT_SPACE + CALL_ANSWERED, 4) == b"\1\0\0\0"
+                    seen = seen or GYM_SCENE < place < GYM_END
+                    if seen and place < GYM_CALL:
+                        break
+                    if time.time() > end:
+                        raise TimeoutError("the call or its scene stands at %d" % place)
+                    # L1 takes the call; once CJ talks, Triangle ends it
+                    pad = "0" if seen or pad not in ("", "0") else TRIANGLE if answered else L1
+                    g.send("padhold " + pad)
+                played += 1
+        except (OSError, TimeoutError, KeyError, SystemExit) as e:
+            why = "%r, exit code %s" % (e, g.proc.poll())
+        with open(g.log_path, errors="replace") as f:
+            hits = [line.strip() for line in f if GYM_STOP.search(line)]
+    for line in [why] * bool(why) + hits[:8]:
+        print("FAIL " + line[:300])
+    print("gym scene: %d of %d played, %d faults in the log" % (played, a.gym, len(hits)))
+    return bool(why) + len(hits)
+
+
 def one(a, number, port):
     state = why = ""
     with gamectl.HiddenGame(a.exe, a.iso, a.data, port, prefix="mission_%d_" % number, save="outside") as g:
@@ -156,7 +204,11 @@ def main():
     p.add_argument("--secs", type=float, default=60)
     p.add_argument("--watch", action="store_true")
     p.add_argument("--shots", help="folder for a picture of each mission")
+    p.add_argument("--gym", type=int, metavar="N", help="the gym's scene after Drive-Thru N times instead")
+    p.add_argument("--ram", type=int, default=32, help="--gym: MB of game memory")
     a = p.parse_args()
+    if a.gym:
+        return 1 if gym(a) else 0
     numbers = []
     for part in a.missions.split(","):
         lo, _, hi = part.partition("-")

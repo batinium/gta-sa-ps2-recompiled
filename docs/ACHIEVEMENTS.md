@@ -18,17 +18,41 @@ Status: the core, the frame rule, the cheat sources, the pop-up cards, the netwo
 The client, the network, the sign-in, the pop-ups, the list (F5 and F2) and the launcher's page are shared (`src/core/achievements/`). A
 game hands in a descriptor (`core::achievements::Game`, `src/core/achievements/game.h`): its name for the server, the disc's boot name,
 the hash its set belongs to, its table of what counts as cheating, when its memory is ready, and the ranges its build moved. The launcher
-reads the hash from the game's descriptor too (`achievementsHash`) and shows the page when there is one.
+reads the hash from the game's descriptor too (`achievementsHash`) and shows the page when there is one. A launcher with several titles takes
+`Title::achievementsHash` and `achievementsProduct` of the open tab first (`launcher/core/game.h`).
 
 | Game | Descriptor | Hash (md5 of the boot name and the executable) | What turns achievements off for the session |
 |---|---|---|---|
 | San Andreas, USA v1.03 | `src/game/sa_achievements.cpp` | `src/game/sa_achievements_rules.h` | "The session lock" below |
-| Bully, USA (SLUS-21269) | `games/bully/achievements.cpp` | `games/bully/achievements_id.h` | the trainer's memory writes, script calls that change something (mission start and skip included; the ones that only ask, `Get...`, `Is...`, do not), a mod that changes missions, scripts or data, multiplayer. Pictures from a mod, the frame rate and all display settings do not |
-| Stories | none yet | | Needs a descriptor, `recomp_core_achievements()` in its `game.cmake`, and the hash of each city's executable |
+| Bully, USA (SLUS-21269) | `achievements.cpp` | `achievements_id.h` | the trainer's memory writes, script calls that change something (mission start and skip included; the ones that only ask, `Get...`, `Is...`, do not), a mod that changes missions, scripts or data, multiplayer. Pictures from a mod, the frame rate and all display settings do not |
+| Liberty City Stories, USA (SLUS-21423) | `stories_achievements.cpp` | `achievements_id.h` | `stories_achievements_rules.h`: "GTA Stories" below |
+| Vice City Stories, USA (SLUS-21590) | the same file | the same file | the same table |
 
 Each game keeps its own sign-in in its own data folder: signing in for San Andreas does not sign in Bully. Bully's memory is the
 console's, nothing is moved. Its hash was computed from the disc by the site's rule; whether the site has a set for it can only be seen
 with an account.
+
+### GTA Stories
+
+Two cities are two games there: each has its own hash, its own name in the User-Agent (`GTALCSRecompiled`, `GTAVCSRecompiled`: the name is also
+the key's place in a keyring) and its own sign-in in its own data folder (`GTAStoriesRecomp/LCS`, `/VCS`). The build has the console's 32 MB and
+moves no table, so the module reads what a set expects; nothing is evaluated until the city's frame counter runs. Both hashes were computed from
+the executables by the site's rule. **Nobody has signed in or played with it yet**, and whether the site's sets answer to these hashes is not
+known (2026-12-23).
+
+What locks the session (the ids of the table):
+
+- `trainer-action`: a trainer job once its script is started in the game (`runActions` in both trainers), the jump to the free camera and the
+  missions included. A job that is refused, notes a position or changes only what is shown does not count, nor does "Put me back after loading".
+- `trainer-switch`: god mode, unlimited ammo, no reload and the like when they go on, and fast forward. The free camera, the hidden HUD and
+  "Get in spawned vehicles" do not count.
+- `button-cheat`: the games' own codes. Both cities compare the last buttons with each code in one function (VCS `0x283B20`, LCS `0x16EEF0`,
+  game-internals.md "Button cheats"); a hook makes the same comparison first. Were the function not
+  there to hook, the session would be locked from the start.
+- `mod-gameplay-data`: a mod that wrote a handling or weapon value, or replaced a disc file other than text, picture, model or sound.
+- `multiplayer`; `both-cities` (the launcher's GTA Stories tab, from the start on).
+- `swimming`: Toni swims where the PS2 lets him drown. `driveby-rate`: a drive-by shot held back by *The gun's own rate*. Both are off by default,
+  and count when they first take effect.
 
 ## Frames
 
@@ -63,15 +87,29 @@ RA address 0x00000000-0x01FFFFFF = EE RAM, 0x02000000-0x02003FFF = scratchpad (E
 
 A set written for the unmodified game keeps working until it reads a table marked NO. `ach table` prints the ranges of the running build.
 
-## The session lock
+## Local eligibility
 
-`gtasa::achievements::cheatUsed(reason)` (`sa_achievements.h`; any thread). From the first call until the process ends: no unlock is processed (the frame is not evaluated), none is sent (an award request is refused at the server boundary too), a loaded save or reloaded set does not lift it. `sessionLocked()` and `lockReason()` (the first reason) report it; the `ach` command prints both.
+RetroAchievements always runs in **casual mode**. The default local eligibility setting allows achievements while using cheats
+and gameplay mods. The optional **Strict local eligibility** switch on the launcher’s Achievements page or the in-game
+Achievements account page pauses evaluation and submissions after a counted gameplay change. Restart the game to apply a
+changed choice. This setting does not enable RetroAchievements hardcore mode.
 
-**Every source records itself from process start, achievements on or off, at no per-frame cost:** the game's button cheats are wrapped in `install()` (the cheat table is data of the ELF, which is loaded by then); a wrapper only runs when a cheat code fires. The other sources call `cheatUsed` at the moment they change the game. A cheat typed before the achievements are switched on, or before a set is loaded, locks that session; the Locked card is then shown when the set loads.
+The game records the first matching rule and its reason from process start. In strict mode the reason appears in the
+Achievements page and the pause card. Restarting the process clears the session evidence. Loading a save does not clear it.
+In casual mode the same evidence does not block evaluation or submissions. No saved PS2 cheat counter is used to decide
+eligibility. Hidden test runs require a local debug set or a valid loopback test server and cannot contact production.
+
+### Resetting progress
+
+Close the game, then use **Achievements > Reset local progress** in the launcher. Confirm **Back up and clear** to preserve
+the local journal and cached progress files in a timestamped backup folder before clearing them. The account token,
+settings and saves remain untouched. Restart the launcher afterward. The next online refresh can restore unlocks from the
+server. To reset account unlocks, open the game’s RetroAchievements page from the launcher and use the website’s own
+controls. The launcher never submits an account reset.
 
 ### What counts
 
-One table decides, `src/game/sa_achievements_rules.h` (`kRules[]`: id, counts or not, the reason shown, what it is). The code asks it by id (`ruleHit("<id>")`), `ach rules` prints it, and this page follows it. A rule that counts locks the session (the first one, with its reason, stays in `ach`).
+One table decides, `src/game/sa_achievements_rules.h` (`kRules[]`: id, counts or not, the reason shown, what it is). The code asks it by id (`ruleHit("<id>")`), `ach rules` prints it, and this page follows it. A rule that counts records the session reason and pauses achievements only when strict local eligibility is selected.
 
 **Counts:**
 
@@ -81,6 +119,7 @@ One table decides, `src/game/sa_achievements_rules.h` (`kRules[]`: id, counts or
 - **A CLEO script that is loaded and running** (`cleo-script`). One lock at the moment a script thread is made (`makeScript` in `sa_cleo.cpp`: a mod's scripts at start, a script started by another script, from the list, by the control command). A CLEO script can write memory and run any command, so it counts whatever it does; no script, no lock.
 - **A Lua mod that calls a function that changes the game** (`lua-change`). The Lua API reaches the game only through `script::call`; `script::changesGame(opcode)` (`sa_script.cpp`, the list `kHarmless`, and the exemptions of the table) says which commands do not change it. A mod that is merely loaded, reads (`player.position()`, `vehicle.health()`, ...), prints text, moves the camera, streams a model or releases a handle does not lock; the first call of `player.setHealth`, `player.addMoney`, `player.teleport`, `world.spawn...`, `clock.set`, `weather.set`, `vehicle.setHealth`, `world.explosion`, `player.giveWeapon`, ... does, and so does a command the table does not know.
 - **The tuning garage** (`tuning-garage`: F5 > Tuning and the `tuning` command: parts, paint, nitro, hydraulics on the car the player sits in, anywhere).
+- **Forgiving lowrider timing** (`lowrider-assist`): strict eligibility pauses when a matching input falls in an extended scoring band. Selecting the setting alone does not count.
 - **A mod that replaces gameplay data** (`mod-gameplay-data`): while it is enabled, a mod that carries `DATA/HANDLING.CFG`, `DATA/WEAPON.DAT`, `DATA/PED.DAT` or `DATA/PEDSTATS.DAT` replaces how cars drive, what weapons do or how peds are. Switching such a mod on after the start locks the session when the mod folder is rescanned.
 
 **Does not count:**
@@ -89,7 +128,7 @@ One table decides, `src/game/sa_achievements_rules.h` (`kRules[]`: id, counts or
 - two players / co-op (`coop`);
 - map mods (`.ide` / `.ipl`, new buildings) and vehicle and model mods that bring none of the data files above (`map-mods`, `vehicle-model-mods`);
 - aim helpers: `Auto lock-on` off, the aimed ped's health bar, change weapon in vehicles (`aim-helpers`);
-- pool limits and `Game memory` (`pool-limits`);
+- the size of the game's memory and lists (`pool-limits`);
 - frame rate, frame generation, interpolation (`frame-rate`);
 - Lua `SET_PLAYER_CONTROL` (`player.setControl`) and `CHANGE_CAR_COLOUR` (`vehicle.setColours`) (`lua-set-player-control`, `lua-change-car-colour`);
 - mods that only change what is drawn or heard (textures, models, sounds, text), the camera, the display and control settings, opening the trainer or F2 without using it (`visual-mods`), and the game's own repair and guard code (`sa_physguard`, the frame-rate fixes, `sa_framefix`, `sa_controls`' drive-by repair, the co-op seat hold): they never make the game easier. In Lua: the queries, `PRINT_*`, the camera commands, `SWITCH_WIDESCREEN`, model / collision streaming, `MARK_*_AS_NO_LONGER_NEEDED`.
@@ -106,6 +145,18 @@ One C++ module, shared by the launcher and the game (`src/core/achievements/{net
 - **Test server.** `SA_ACHIEVEMENTS_SERVER=http://127.0.0.1:PORT` (or `localhost`) sends every request there, over plain http, and the game prints `TEST SERVER in use`. Any other value is ignored and says so. `tests/achievements/fake_ra_server.py` is such a server (made-up everything).
 
 ## Sign-in and the token
+
+On desktop and in the combined Android app, open **Library > Launcher settings > RetroAchievements** to sign in once.
+Use the Achievements page in each game to turn tracking on or off and view that game's unlocks.
+A game that has achievements enabled and no saved account can use this sign-in when opened. Existing game accounts take
+priority. A game that is already open may need reopening. Sign out from Launcher settings to revoke shared access. The separate
+game settings, badge lists, local unlock journals and saves stay in their original folders. Separate mobile apps keep
+their own accounts.
+
+The desktop shared login lives in the default data home's `metadata/library/retroachievements` directory.
+The combined Android app uses its private no-backup directory and Android Keystore. The current marker
+selects a single login. The display name and storage type are local metadata. Each sign-in uses a separate platform
+token store. The launcher and game check the marker before sending queued API calls and delivering their replies.
 
 - The user types a name and a password once (`Session::signIn(user, password&)`). The password is held only for the request, is wiped from memory on every path (success, failure, a cancelled call), and never reaches a log, a file, a crash report, a capture, a command line, an environment variable or the control channel (the control channel has no sign-in command). The answer holds a token; the token is kept (below), the password is gone.
 - Every later start signs in with the token only. Sign out deletes the token. A token the server refuses (expired or revoked) gives the state `sign_in_again`, with the user name kept so the screen can ask for the password again.
@@ -124,7 +175,7 @@ The token file is on the never-list of every report and every saves backup (`NEV
 
 ## Shared settings and state
 
-The launcher and the game use one folder, `<settings folder>/achievements/` (the data home when there is one): `settings.ini` (`enabled`, `refused`, `user`: no secret), the token store file, `badges/`. `achievements.enabled` is off by default; switching it on without a sign-in is fine and shows "signed out". A change made by one program is read by the other at its next start or focus (`Session::refreshShared()`). The two never sign each other out: a sign-out deletes the token and the next start of the other program reads that.
+The launcher and the game use one folder, `<settings folder>/achievements/` (the data home when there is one): `settings.ini` (`enabled`, `refused`, `user`: no secret), the token store file, `badges/`. `achievements.enabled` is off by default (GTA Stories: on, `Game::onByDefault` and the launcher's `Title::achievementsOn`; the page then shows the sign-in at once); on without a sign-in is fine, shows "signed out" and sends nothing. A change made by one program is read by the other at its next start or focus (`Session::refreshShared()`). A local sign-out deletes the title token. A shared sign-out also revokes the login in linked games.
 
 ## The session (game start)
 
@@ -142,7 +193,7 @@ With the setting on and a token: sign in by the token, then the game's hash is c
 
 An unlock the server has not confirmed is kept on disk the moment it happens, so a crash or `kill -9` loses nothing: `<data home>/achievements/journal.dat` (`src/core/achievements/journal.{h,cpp}`). A line per unlock: the achievement id, the game hash, the unlock time (unix seconds), how often the server refused it, and the user name. **Never the token or the password.** The file is written atomically (`sa_util::writeFileAtomic`), at most 200 entries and 32 KB, ends with a CRC; a damaged file is ignored and renamed `journal.dat.bad`.
 
-- **Written** by `Glue::server` just before an award request leaves (rc_client's own request, so the "playing" and unlock calls stay as rcheevos builds them). A locked (cheated) session writes nothing and sends nothing.
+- **Written** by `Glue::server` just before an award request leaves (rc_client's own request, so the "playing" and unlock calls stay as rcheevos builds them). A session paused by strict eligibility writes nothing and sends nothing.
 - **Sent again** at the next signed-in start of the SAME user and the SAME game hash, and whenever the connection returns, through rcheevos' own request builder (`rc_api_init_award_achievement_request_hosted`) with `o=` the seconds since the unlock. An entry of another user or another hash is never sent.
 - **Removed** only when the server confirms the unlock or says the user already has it. A refusal with a body (HTTP 4xx other than 429) counts; after 5 refusals the entry is given up, removed and a visible note ("n unlock(s) could not be sent and were dropped") shows on the page. 5xx, 429 and no answer keep the entry and count nothing.
 - **Quit** waits at most about 2 seconds for an award that is on its way; the rest stays in the journal.
@@ -184,7 +235,7 @@ Hardcore (never planned), the "n unlocks waiting to be sent" line of the launche
 
 ## The launcher's page
 
-The launcher (the main place to sign in, on computers and phones) has an **Achievements** page next to Mods / Media / Saves (`launcher/screens/achievements_page.cpp`, `launcher/model/achievements.*`). Settings > Achievements holds the same switch and a button to the page: one form, not two. It links the shared module (`src/core/achievements/` (account, catalog, client, journal, net, store), `src/util/https`, `spawn`, `src/ui/achievement_card_core`, rcheevos) and never creates an `rc_client`.
+The launcher (the main place to sign in, on computers and phones) has an **Achievements** page next to Mods / Media / Saves (`launcher/screens/achievements_page.cpp`, `launcher/model/achievements.*`). Settings > Playing holds the same switch and a button to the page: one form, not two. It links the shared module (`src/core/achievements/` (account, catalog, client, journal, net, store), `src/util/https`, `spawn`, `src/ui/achievement_card_core`, rcheevos) and never creates an `rc_client`.
 
 - **Signed out:** user name, password (hidden, with Show), Sign in, "No account? retroachievements.org" (opens the system browser only when pressed). Signing in shows progress and Cancel (`Account::cancelSignIn`). Each failure has its own plain message (`failureMessage`), and an expired token shows "sign in again". Enter in the password field signs in, Tab moves between the fields, Paste works.
 - **Signed in:** name and points, "12 of 261 unlocked, 85 of 2000 points, casual" (`ach::headerText`), filter All / Locked / Unlocked, Refresh, a state line ("Last updated ...", or "Offline. Showing the list from ..."), "Start the game", and the list (the same order as the in-game page: `ach::orderForList`; only the rows in view are drawn, so 300 entries are cheap). Website texts (titles, descriptions) are shown as they come, in English, after `ui::achcard::sanitizeText` (control characters, direction overrides, zero-width marks, over-long texts).
@@ -195,6 +246,10 @@ The launcher (the main place to sign in, on computers and phones) has an **Achie
 - **Controller / Steam Deck:** the launcher has no pad navigation anywhere; the fields are reachable with the Deck's touch screen and trackpad (and its on-screen keyboard through SDL text input), not with the pad's buttons.
 - **Windows and curl:** the https function starts `System32\curl.exe` by its full path, never by search order (no fallback: without it the player sees "no network"). macOS and Linux use `/usr/bin/curl` and fall back to the search path only there (`src/util/https.cpp`, `src/util/spawn.cpp`).
 - **Test:** `python3 tools/launcher_achievements_check.py` (fake server `tests/achievements/fake_ra_server.py`, a 300-entry hostile set from `tests/achievements/make_set.py`, a scratch data home, a search for the made-up password and token in every file written).
+
+**Several titles** (GTA Stories): the page belongs to the open city's tab. Another tab cancels what is on its way, wipes a typed password and opens
+that city's folder (`achievements::init`, `achievementsTitle`); the next account is made only when the last one's thread has ended, because the
+product's name is one for the process. The tab with both cities has no page.
 
 **One sign-in.** The launcher and the game use the same folder, so a sign-in, a sign-out or the switch in one is the other's too. A running
 game looks at `settings.ini`'s time every two seconds (`followLauncher`, `src/game/sa_achievements.cpp`) and reads the account again when it
@@ -211,7 +266,7 @@ The drawing layer keys a card's layout and place on `Queue::started()`. A queue 
 off and on) was a new `Queue` and its counter restarted at 1, so the next card looked like the one already placed and kept that
 card's place, made before the touch overlay was on: over the touch top row. `Queue::reset()` keeps the counter; `achcard clear`
 now asks the main thread to drop the queue. Checks: `tools/achcards_check.py` (counter), `tools/achcards_live.py` (card top below
-`rownow`), `tools/achievements_live.py` (the whole set on a hidden game: evaluations per VBlank, unlock card, touch row, Lua lock,
+`rownow`, also when the touch controls come up while a card stands there: it moves under their top row), `tools/achievements_live.py` (the whole set on a hidden game: evaluations per VBlank, unlock card, touch row, Lua lock,
 typed code, off).
 
 ## Recomp Achievements (RecompLauncher): a draft list, not wired in

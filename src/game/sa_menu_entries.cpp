@@ -81,7 +81,7 @@ namespace gtasa::menu
             {"coop.p2", "coop", "Player 2", "", I, nullptr},
             {"coop.start", "coop", "Start co-op now (player 2 beside CJ)", "Creates player 2 next to CJ. The second controller plays them.", A, nullptr},
             {"coop.end", "coop", "End co-op", "Removes player 2 again.", A, nullptr},
-            {"coop.mode", "coop", "Controller mode", "Auto, Shared (both pads drive one player), Two players, or Swapped. The same setting as F2 > Controllers.", V, nullptr},
+            {"coop.mode", "coop", "Controller mode", "Auto, Shared (both pads drive one player), Two players, or Swapped. The same setting as F2 > Controls > Gamepad.", V, nullptr},
             // ---- Experimental ----
             {"exp.missions", "experimental", "Missions (replay mode)", "Starts a mission from the story again. Risky: it can change your progress; a backup is made first.", P, nullptr},
             // ---- Mods ----
@@ -114,7 +114,7 @@ namespace gtasa::menu
             {"set.f2", "settings", "All settings (F2)", "The full settings menu: graphics, controls, sound, mods, expert options.", A, nullptr},
             {"set.controls", "settings", "Controls (keys, mouse, pad)", "Rebind keys, mouse buttons and the pad's buttons on one page: the keyboard picture, the action list and the pad's button remap. The same settings as F2 > Controls.", A, nullptr},
             {"set.toasts", "settings", "Toast messages", "The little messages at the screen's edge that say what an action did. Off hides them.", T, nullptr},
-            {"set.beep", "settings", "Trainer beep", "Plays the game's menu sound with each message. The same setting as F2 > Sound.", T, nullptr},
+            {"set.beep", "settings", "Trainer beep", "Plays the game's menu sound with each message. The same setting as F2 > Audio.", T, nullptr},
             {"set.opacity", "settings", "Panel opacity", "How see-through the menu panels are.", V, nullptr},
             {"set.size", "settings", "Menu size", "How big every menu is.", V, nullptr},
             {"set.close", "settings", "Close the menu", "Closes the menu. F5, Insert or the X do the same.", A, nullptr},

@@ -12,7 +12,7 @@ For each overlay the game declares (`overlay list`: settings, trainer, modbay, r
      a time, the top level closes (at most 4 presses);
   3. the same with Start (closes at once from any level) and with Escape;
 and that the input stays held for the game until the press is over (no pause menu behind a closed screen). Then the
-settings menu's own items: the page list ends with `Exit to launcher` / `Quit the game` (and `Edit layout` on a touch device);
+settings menu's own items: the page list ends with `Exit to launcher` / `Quit the game`, and Customize screen's Move and resize buttons opens the layout editor;
 the layout editor opens and B leaves it; with --exit the exit item (asks twice) ends the game and the run log says so.
 Exits non-zero on a failure. The overlay ids below must name every overlay: tools/overlay_exits_check.py fails when a
 declared overlay is missing from this table.
@@ -38,6 +38,7 @@ OVERLAYS = {
     "achievements": (True, 1),  # F2 > Achievements / F5 > Achievements; its sign-in box (when open) takes the first Esc / B
     "multiplayer": (True, 2),  # F2 > Multiplayer: a list of games is one level down
     "saves": (True, 1),  # F2 > Saves
+    "settings_search": (True, 4),  # over the settings menu: B / Esc go back to it, X and Start close both
     "touch_editor": (False, 1),  # its Done button is the panel's (tools/touch_check.py); here Esc / B / Start
 }
 PORT = 50952
@@ -175,14 +176,11 @@ def main():
     send("menu")
     frames(10)
     rows = send("menu rows")
-    touch_dev = "Edit layout" in rows  # the page list's shortcut is for phones and tablets only
     check("Exit to launcher" in rows or "Quit the game" in rows, "the settings menu lists Exit to launcher / Quit the game")
     shot("settings_list_foot")
-    if touch_dev:
-        menu_select("Edit layout")
-        send("press Return 60")
-    else:
-        send("touch edit on")
+    send("menu row touch.edit")  # Customize screen > Move and resize buttons, on a computer too
+    frames(6)
+    send("press Return 60")
     frames(12)
     touch = send("touch")
     check("editing=1" in touch, "the layout editor opens (%s)" % re.search(r"editing=\d", touch).group(0))

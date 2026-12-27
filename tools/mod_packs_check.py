@@ -2,7 +2,7 @@
 """Checks the mod pack recipes (launcher/data/mod_packs/*.json, docs/MOD_PACKS.md) and the two readers of them: tools/mod_packs.py and
 the launcher's C++ (`GTASALauncher --modpacks-test`) must give the same answers on the same made-up zips and folders.
 
-  * every shipped recipe passes the rules; the generated launcher/model/mod_packs_data.h is current; the pack's statuses agree with
+  * every shipped recipe passes the rules; the generated launcher/model/mod_packs_data.h and the published list are current; the pack's statuses agree with
     docs/MOD_INDEX.md (the pack is named there with its version, and a recipe never says "works" for what the index calls broken)
   * rules that must refuse: a link that is not https, a link with a user name, javascript:, a key that could hold code or a command,
     a status that is not one of the four, "Works" with a part that does not work, a not-yet part that is not left off, a path in a part
@@ -18,6 +18,7 @@ the launcher's C++ (`GTASALauncher --modpacks-test`) must give the same answers 
         mod's archive) is recognised by the same entry in Python and C++. The made-up vectors above are San Andreas' recipes'
 """
 import copy
+import json
 import os
 import shutil
 import subprocess
@@ -65,16 +66,46 @@ def rosa_folder(tmp):
     return top
 
 
+def check_published(game):
+    """The list "Refresh catalogue" fetches: made of the entries as they are, for this game, with the serial built into the launcher; and
+    a launcher that reads it out of the public repository asks for the right file."""
+    cat = mod_packs.games.load(game)["catalogue"]
+    if not mod_packs.SITE:
+        return
+    site, now = os.path.relpath(mod_packs.SITE, ROOT).replace(os.sep, "/"), mod_packs.published()
+    text = open(mod_packs.SITE, encoding="utf-8").read()
+    check(mod_packs.site_text() == text, "%s is current, and publishing it again changes nothing" % site)
+    check(now.get("game", "sa") == game, "%s says whose it is" % site)
+    check("kBundledSerial = %d;" % now["serial"] in open(mod_packs.HEADER, encoding="utf-8").read(), "the launcher has its serial")
+    home = mod_packs.SITE
+    with tempfile.TemporaryDirectory(prefix="sa-packs-site-") as tmp:
+        mod_packs.SITE = os.path.join(tmp, "catalogue.json")
+        with open(mod_packs.SITE, "w", encoding="utf-8") as f:
+            f.write(text.replace('"recipes": [', '"recipes": [{"id": "gone"}' + ("," if now["recipes"] else "")))
+        changed = json.loads(mod_packs.site_text())
+        check(changed["serial"] > now["serial"] and changed["game"] == game and changed["recipes"] == now["recipes"], "other entries: a higher serial")
+        mod_packs.SITE = home
+    descriptor = {"bully": "games/bully/launcher.h", "stories": "games/stories/launcher/game.h"}.get(game)
+    if descriptor:
+        url = "https://raw.githubusercontent.com/%s/main/%s" % (mod_packs.games.load(game)["repository"], site)
+        check('"%s"' % url in open(os.path.join(ROOT, *descriptor.split("/")), encoding="utf-8").read(), "the launcher asks for " + url)
+    check(bool(cat.get("categories")), "every entry needs a category")
+
+
 def check_other_game(game):
     """A game's own catalogue (not San Andreas'): its rules, header and index, and Python and C++ agree on the real archives given."""
     files = []
     while "--file" in sys.argv:
         files.append(launcher_hits.pop_option(sys.argv, "--file"))
     recipes = mod_packs.load_all()
-    check(len(recipes) >= 1, "%s has at least one entry" % game)
+    if (mod_packs.games.load(game).get("catalogue") or {}).get("may_be_empty") and not recipes:
+        print("note %s has no entry yet: its page says so" % game)
+    else:
+        check(len(recipes) >= 1, "%s has at least one entry" % game)
     for n, r in recipes:
         check(not mod_packs.validate_recipe(r, n), "%s passes the rules %s" % (n, mod_packs.validate_recipe(r, n)))
     check(mod_packs.recipes_header_text() == open(mod_packs.HEADER, encoding="utf-8").read(), "%s is current" % os.path.relpath(mod_packs.HEADER, ROOT))
+    check_published(game)
     index = open(mod_packs.INDEX, encoding="utf-8").read() if mod_packs.INDEX else ""
     for n, r in recipes:
         check(r["name"] in index and (r["version"] or "") in index, "%s is named in %s (with its version)" % (r["id"], os.path.relpath(mod_packs.INDEX or "-", ROOT)))
@@ -85,7 +116,10 @@ def check_other_game(game):
         for _, r in recipes:
             py[(r["id"], f)] = mod_packs.match(r, names, size, f)[0] if names is not None else "no"
         check(any(v == "sure" for (i, p), v in py.items() if p == f), "Python: %s is surely one entry" % os.path.basename(f))
-    exe = launcher_hits.launcher_exe()
+    name = mod_packs.games.load(game)["launcher"]
+    mac = os.path.join(ROOT, name + ".app", "Contents", "MacOS", name)
+    default = mac if os.path.isfile(mac) else os.path.join(ROOT, name + (".exe" if os.name == "nt" else ""))
+    exe = launcher_hits.launcher_exe(sys.argv if any(not a.startswith("--") for a in sys.argv[1:]) else [sys.argv[0], default])
     if os.path.isfile(exe):
         with tempfile.TemporaryDirectory(prefix="sa-packs-check-") as tmp:
             env = dict(os.environ, SA_HOME=tmp, SDL_VIDEODRIVER="dummy")
@@ -113,6 +147,7 @@ def main():
         problems = mod_packs.validate_recipe(r, n)
         check(not problems, "%s passes the rules %s" % (n, problems))
     check(mod_packs.recipes_header_text() == open(mod_packs.HEADER, encoding="utf-8").read(), "mod_packs_data.h is current")
+    check_published("sa")
     check(mod_packs.site_text() == open(mod_packs.SITE, encoding="utf-8").read(), "site/catalogue.json is current (python3 tools/mod_packs.py publish)")
     index = open(mod_packs.INDEX, encoding="utf-8").read()
     for n, r in recipes:
@@ -139,6 +174,9 @@ def main():
     refused(lambda r: r.update(page="https://example.com/a b"), "a link with a space")
     refused(lambda r: r.update(page="https://localhost/x"), "a host without a dot")
     refused(lambda r: r.update(command="rm -rf ~"), "an unknown key (a command)")
+    refused(lambda r: r.pop("category"), "an entry of San Andreas without a category")
+    refused(lambda r: r.update(category="Maps / World"), "a category by its label, not its key")
+    refused(lambda r: r.update(category=["maps"]), "a category that is no text")
     refused(lambda r: r["parts"][0].update(note="run `x`"), "code in a note")
     refused(lambda r: r["parts"][2].update(status="supported"), "a status that is not one of the four")
     refused(lambda r: r["parts"][0].update(status="not_yet"), "a part that does not work yet and is not left off")
@@ -151,6 +189,12 @@ def main():
     refused(lambda r: r["parts"][2].update(choice=True), "a part to choose that does not say what it takes")
     refused(lambda r: r["parts"][-1].update(choice=True, unpacked_mb=10), "a choice about everything else")
     refused(lambda r: r["parts"][1].update(memory_mb="16 GB"), "a part's memory in words")
+
+    refused(lambda r: r["parts"][0].update(only_with="Urbanize", status="works", leave_off=False), "only_with on a part that is not left off")
+    refused(lambda r: r["parts"][0].update(only_with="Urbanize", status="works", leave_off=True, main=True), "only_with on a main part")
+    refused(lambda r: r["parts"][0].update(only_with="Urbanize", status="partly", leave_off=True, main=False), "only_with on a part that works in part")
+    refused(lambda r: r["parts"][0].update(only_with="", status="works", leave_off=True, main=False), "only_with without a name")
+    refused(lambda r: r["parts"][-1].update(only_with="Urbanize", leave_off=True, main=False, status="works"), "only_with about everything else")
 
     def all_works(r):
         for p in r["parts"]:
@@ -166,6 +210,10 @@ def main():
     r = copy.deepcopy(base)
     addon()(r)
     check(mod_packs.badge(r) == "works" and not mod_packs.validate_recipe(r), "an untested add-on that is off at first does not hold back Works")
+    refused(addon(status="works"), "a working part that is left off for no reason")
+    r = copy.deepcopy(base)
+    addon(status="works", only_with="Urbanize")(r)
+    check(mod_packs.badge(r) == "works" and not mod_packs.validate_recipe(r), "a working part that is only for use with another mod may be left off")
     refused(addon(leave_off=False), "Works with an untested add-on that is switched on")
     refused(addon(status="not_yet"), "Works with an add-on that is known not to work")
     refused(addon(status="partly"), "Works with an add-on that works in part")
@@ -251,7 +299,10 @@ def main():
             for k in py:
                 if cpp.get(k) != py[k]:
                     print("   differs: %s python=%s c++=%s" % (k, py[k], cpp.get(k)))
+            want_with = {"%s|%s|%s|%s" % (r["id"], p["match"], p["status"], p["only_with"]) for _, r in recipes for p in r["parts"] if p.get("only_with")}
+            check({l[len("only-with: "):] for l in out.splitlines() if l.startswith("only-with: ")} == want_with, "C++ reads the same only_with parts as Python (%d)" % len(want_with))
             check("recipe: %s works_in_part" % rid in out, "C++ badge for the pack is works_in_part")
+            check([l for l in out.splitlines() if l.startswith("category: ")] == ["category: %s %s" % (r["id"], r["category"]) for _, r in recipes], "C++ knows every entry's category")
             # the Downloads help: names only, in a fake folder
             dl = os.path.join(tmp, "dl")
             os.makedirs(dl)

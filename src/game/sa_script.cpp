@@ -7,6 +7,7 @@
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 
 #include "game/sa_trainer.h"
+#include "game/sa_wideids.h"
 #include "runtime/ps2_control.h"
 #include "runtime/ps2_memory.h" // [sa] PS2_RAM_SIZE
 
@@ -46,6 +47,7 @@ namespace gtasa::script
             // peds
             {0x009A, "CREATE_CHAR", "iifffo"},
             {0x0129, "CREATE_CHAR_INSIDE_CAR", "viio"},
+            {0x01C8, "CREATE_CHAR_AS_PASSENGER", "viiio"},
             {0x009B, "DELETE_CHAR", "c"},
             {0x01C2, "MARK_CHAR_AS_NO_LONGER_NEEDED", "c"},
             {0x00A0, "GET_CHAR_COORDINATES", "cFFF"},
@@ -91,6 +93,7 @@ namespace gtasa::script
             // player
             {0x01F5, "GET_PLAYER_CHAR", "io"},
             {0x036A, "WARP_CHAR_INTO_CAR", "cv"},
+            {0x0430, "WARP_CHAR_INTO_CAR_AS_PASSENGER", "cvi"},
             {0x0109, "ADD_SCORE", "ii"},                 // player money
             {0x010B, "GET_SCORE", "io"},
             {0x010D, "ALTER_WANTED_LEVEL", "ii"},
@@ -202,6 +205,20 @@ namespace gtasa::script
                     return fmt<256>("%s: %s handle 0x%X is not a live %s", c->name, ch == 'c' ? "char" : "vehicle", h, ch == 'c' ? "ped" : "vehicle");
             }
             return {};
+        }
+
+        // A person or vehicle made while its model is not in memory has no shape: the game goes on and reads its bones from address 0. Whoever
+        // asked "is it loaded" did so in an earlier job, and what ran in between can have thrown it out again. SA_SCRIPT_MODEL_CHECK=0: not asked
+        std::string missingModel(uint16_t id, const std::vector<Arg> &args)
+        {
+            static const bool on = sa_env::defaultOn("SA_SCRIPT_MODEL_CHECK");
+            const size_t at = id == 0x00A5 ? 0 : id == 0x009A ? 1 : id == 0x0129 || id == 0x01C8 ? 2 : ~size_t{0};
+            if (!on || at >= args.size() || args[at].kind != Arg::Int)
+                return {};
+            const uint32_t model = static_cast<uint32_t>(args[at].i);
+            if (model < wideids::kModelSlots && (r8(wideids::kStreamingInfo + 12u * model + 6u) & 7u) == 1u) // loaded
+                return {};
+            return fmt<256>("%s: model %d is not in memory", find(id)->name, args[at].i);
         }
 
         // checks and normalises the arguments against the table entry; returns an error text (empty: fine)
@@ -396,7 +413,10 @@ namespace gtasa::script
                 const uint32_t script = scratch + kScratchScript, code = scratch + kScratchCode;
                 std::memset(ram() + script, 0, kScriptSize);
                 std::memset(ram() + code, 0, kCodeMax); // operands past the end read as END (type 0)
-                if (const std::string bad = badHandle(cmd, st->args); !bad.empty())
+                std::string bad = badHandle(cmd, st->args);
+                if (bad.empty())
+                    bad = missingModel(opcode, st->args);
+                if (!bad.empty())
                 {
                     Result r;
                     r.error = bad;

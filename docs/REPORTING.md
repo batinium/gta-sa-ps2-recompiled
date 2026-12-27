@@ -59,9 +59,9 @@ the log and the device report, scrubbed and zipped by the game, shared with the 
 they print the first error of the build log (not only its last lines), say where the full log is, and write
 `setup-report.txt` next to them: the step, exit code, the computer's names, the checks (`doctor.py`), and the first
 error and last 60 lines of the log. Your user name and home folder are taken out (the same scrubbing as the zips above).
-Nothing is sent: attach that one file to an [issue](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new/choose).
+Attach that file yourself when you open an issue on [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new/choose) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/issues/new/choose). Nothing is sent automatically.
 `python3 tools/setup_report.py --step "what you were doing"` makes it by hand. Before the first build the scripts say that
-the first start downloads and builds (about 1 GB on Windows, 3 GB of free space, several minutes).
+setup uses the tools in the release ZIP or downloads them for a source checkout. Building the launcher can take several minutes.
 
 ## The Report a problem page (every platform)
 
@@ -118,7 +118,8 @@ A folder in `crashes/` is written when:
   head) and `log.txt`, the last 500 lines);
 - the runtime reports a guest fault: a branch to an address with no code (`[guest-branch:missing-target]`: registers,
   the last calls and the stack slots are in that line), or the game's main thread ending (`[ee] thread 1 -> dormant`);
-- the game thread makes no new game frame for 8 seconds outside a loading screen (System > Advanced > Reports > Freeze report after:
+- the game thread makes no new game frame for 8 seconds outside a loading screen, with the app in front of you (not in the background, not
+  minimised; `SA_FREEZE_AWAY=1` counts that time too) (Support > Reports and debug > Freeze report after:
   off / 8 / 15 / 30 s, `SA_FREEZE_S`). Progress is the game's own frame counter and its once-a-frame update, not the
   pictures in the window: the window keeps repeating the last picture when the game thread is stuck, so a picture that
   does not change while the music plays on is also caught. The log gets a `[diag] game thread stopped: ...` line (with
@@ -139,7 +140,7 @@ For three days after a crash or freeze every start also repeats its main lines i
 
 ## The plugin health table
 
-**F5 > Tools** (*Report a problem*; a key of your own: Settings > Controls > Tool keys > Report a problem page; an sa.ini from before
+**F5 > Tools** (*Report a problem*; a key of your own: Settings > Controls > Menu and tool keys > Report a problem page; an sa.ini from before
 `defaults.version` 5 keeps F10) shows it in game, under the report steps (Capture now, What happened, Make the report, Send it: docs/CONTROLS.md); `tools/gamectl.py report` in a test run;
 it is also in every log head, `state.txt` and `crash.txt`.
 
@@ -151,7 +152,7 @@ it is also in every log head, `state.txt` and `crash.txt`.
 | notes | worth knowing, not wrong: low game memory, a plugin not installed |
 | last message | the newest of these, with its kind |
 
-A plugin that reaches the error limit (System > Advanced > Reports > Switch a plugin off after: 10 / 25 (default) / 100 errors /
+A plugin that reaches the error limit (Support > Reports and debug > Switch a plugin off after: 10 / 25 (default) / 100 errors /
 never, `SA_HEALTH_LIMIT`) is switched off for the rest of the session with a popup, instead of taking the game down.
 The PC model drawer, texture mods, sound mods, CLEO and vehicle features can switch themselves off that way; the others
 only count. The page also has **Next start in safe mode** and **Save a report now** (a folder in `crashes/`
@@ -174,7 +175,7 @@ starting the game):
 | lodlights | distant lights, corona range | `SA_LODLIGHTS=0` |
 | population | traffic / ped density, spawn distance | `SA_POPULATION=0` |
 | drawdist | detail and view distance, streaming guard | `SA_DRAWDIST=0` |
-| limits | 64 MB heap, raised pools | `SA_LIMITS=0` (PS2 pools), `SA_RAM_MB=32` (PS2 heap); saves made with raised pools need the same setting |
+| limits | 256 MB of game memory, high pools | `SA_LIMITS=0` (PS2 pools; a save with more people or cars than they hold does not load), `SA_RAM_MB=32` (PS2 heap) |
 | all mods | the mods folder | `SA_MODS=0`, or switch single mods off in the Mod Manager (F5 > Mods) |
 
 A picture that flickers for single frames (a bug capture shows one frame that differs from both neighbours) can be a
@@ -219,7 +220,8 @@ Control commands (`tools/gamectl.py`, hidden runs): `report` (the table and the 
 0|1`, `report safenext 0|1`, `report limit N`, `report bundle` (a report folder now), `report error|refusal|note NAME
 MSG` (a counter by hand: the auto-off test); `runlog` (file, bytes, lines written / collapsed / suppressed / dropped,
 mean and longest nanoseconds a line took), `runlog bench N`, `runlog fill MB` (distinct lines, for the size cap);
-`crashtest [game|main|abort|guestline]` (a real crash on that thread, or a test guest-fault line); `freezetest [s]` (the
+`crashtest [game|main|abort|guestline]` (a real crash on that thread, or a test guest-fault line); `appaway on|off` (as if the app went to the
+background and came back); `freezetest [s]` (the
 game thread sleeps while the window goes on: the freeze report, the `game thread stopped` line and the message);
 `physguard nan` (the player's car gets a speed that is not a number: with `SA_PHYS_GUARD=0` the game thread hangs in the
 collision code, the case the freeze report must catch; with the guard on the car is put back and the game goes on).

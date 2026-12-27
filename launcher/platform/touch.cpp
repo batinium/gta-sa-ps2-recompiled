@@ -1,6 +1,6 @@
 // Touch for every backend, written once (docs/LAUNCHER.md, "Touch"): fingers become the pointer the widgets already
 // read, and a list of the frame's touch events for what needs more than one finger. A phone's backend calls touchFeed()
-// with what the OS reports; the desktop's has no touch, so with touchSimulate() the left mouse button is a finger,
+// with what the OS reports; on a desktop with touchSimulate() the left mouse button is a finger,
 // which is also how the touch UI is run and photographed on a computer. Nothing here knows an OS.
 #include "platform/platform.h"
 
@@ -23,7 +23,7 @@ namespace platform
         };
 
         bool g_sim = false;
-        bool g_fed = false;              // a real finger was seen: the pointer is a finger from now on
+        bool g_fed = false;              // the most recent pointer was a real finger
         std::deque<PointerFrame> g_queue;
         std::vector<Touch> g_incoming;   // events since the last frame
         int g_primary = -1;              // the finger that drives the pointer
@@ -74,6 +74,15 @@ namespace platform
             if (id != g_primary)
                 return;
             g_primary = -1;
+            if (phase == Touch::Cancel)
+            {
+                // A cancelled contact is neither a click nor a drop. Discard just its queued
+                // press/moves, preserving complete taps that arrived in the same event batch.
+                while (!g_queue.empty() && g_queue.back().inside && !g_queue.back().released)
+                    g_queue.pop_back();
+                push({}); // clear active widgets even when another finger arrives immediately
+                return;
+            }
             PointerFrame f;
             f.x = x, f.y = y, f.inside = true, f.released = true;
             push(f);
@@ -90,6 +99,21 @@ namespace platform
         else
             fingerUp(id, phase, x, y);
         window.needsRedraw = true;
+    }
+
+    void resetTouchPointer()
+    {
+        g_queue.clear();
+        g_incoming.clear();
+        g_primary = -1;
+        g_simDown = g_fed = false;
+        g_last = {};
+        input.touches.clear();
+        input.mouseInside = input.mouseMoved = false;
+        input.mouseX = input.mouseY = -1e6f;
+        input.down[kMouseLeft] = input.pressed[kMouseLeft] = input.released[kMouseLeft] = false;
+        input.clicks = 0;
+        window.touchPointer = g_sim;
     }
 
     void touchSimulate(bool on) { g_sim = on; }
@@ -145,6 +169,11 @@ namespace platform
                 fingerUp(0, Touch::Up, g_simX, g_simY);
             }
         }
+        // Real mouse activity after a gesture takes the pointer back. SDL filters
+        // the synthetic mouse events from a finger before updating these fields.
+        if (g_primary < 0 && g_queue.empty() &&
+            (input.mouseMoved || input.pressed[kMouseLeft] || input.pressed[kMouseRight] || input.pressed[kMouseMiddle] || input.wheel))
+            g_fed = false;
         window.touchPointer = g_sim || g_fed;
         input.touches = std::move(g_incoming);
         g_incoming.clear();

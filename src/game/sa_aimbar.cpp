@@ -142,10 +142,13 @@ namespace gtasa::aimbar
 
         bool aimingNow()
         {
-            if (controls::context() != controls::Context::OnFoot || !controls::freeAimActive())
+            if (controls::context() != controls::Context::OnFoot || !controls::freeAimTargetHeld())
                 return false;
             uint32_t pl = rd32(kPlayersPed);
-            return inRam(pl, kPedSize) && rd32(pl + kPedLockTarget) == 0; // the game's own lock-on draws its marker: no second indicator
+            // Native MarkTarget remains visible until its expiry, even after the lock pointer is cleared.
+            const bool nativeMark = (rd8(addr::kTargetMarkActive) & 1) &&
+                                    rd32(addr::kTargetMarkUntil) > rd32(addr::kTimerMs);
+            return inRam(pl, kPedSize) && rd32(pl + kPedLockTarget) == 0 && !nativeMark;
         }
     }
 
@@ -180,15 +183,17 @@ namespace gtasa::aimbar
         return true;
     }
 
-    bool findTarget(PedInfo &out, float &sx, float &sy)
+    bool findTarget(PedInfo &out, float &sx, float &sy, bool interaction)
     {
         out = PedInfo{};
         const uint32_t player = rd32(kPlayersPed);
         const Pool pool = pedPool();
         if (!inRam(player, kPedSize) || !pool.ok)
             return false;
-        const float range = weaponRange(player);
-        const View v = overlaysync::shownView(); // [sa] the camera of the picture on screen (SA_OVERLAY_SYNC=0: readView(), live)
+        const float armedRange = weaponRange(player);
+        // Empty hands have no weapon range. Restrict interaction to nearby people.
+        const float range = controls::freeAimTargetHeld() && armedRange <= 0.0f ? 15.0f : armedRange;
+        const View v = interaction ? readView() : overlaysync::shownView(); // [sa] the camera of the picture on screen (SA_OVERLAY_SYNC=0: readView(), live)
         if (range <= 0.0f || !v.ok)
             return false;
         float cx, cy;
@@ -244,21 +249,28 @@ namespace gtasa::aimbar
                 best = ped;
             }
         }
+        const char *result = "ray";
+        bool found = false;
+        if (best)
+        {
+            result = "pool";
+            if (describePed(best, out))
+            {
+                result = "distance";
+                if (out.distance <= range + 2.0f)
+                {
+                    float h[3];
+                    result = "projection";
+                    if (overlaysync::shownHead(best, h) && project(v, h, sx, sy))
+                        result = "ok", found = true;
+                }
+            }
+        }
         {
             std::lock_guard<std::mutex> lock(g_mu);
-            std::snprintf(g_dbg, sizeof g_dbg, "peds=%d nearmiss=%.2f at_t=%.1f range=%.0f rel=%.1f;%.1f;%.1f d=%.2f;%.2f;%.2f", considered, nearMiss, nearT, range, (np[0]-v.pos[0])*v.right[0]+(np[1]-v.pos[1])*v.right[1]+(np[2]-v.pos[2])*v.right[2], (np[0]-v.pos[0])*v.fwd[0]+(np[1]-v.pos[1])*v.fwd[1]+(np[2]-v.pos[2])*v.fwd[2], (np[0]-v.pos[0])*v.up[0]+(np[1]-v.pos[1])*v.up[1]+(np[2]-v.pos[2])*v.up[2], d[0], d[1], d[2]);
+            std::snprintf(g_dbg, sizeof g_dbg, "result=%s peds=%d nearmiss=%.2f at_t=%.1f range=%.0f rel=%.1f;%.1f;%.1f", result, considered, nearMiss, nearT, range, (np[0]-v.pos[0])*v.right[0]+(np[1]-v.pos[1])*v.right[1]+(np[2]-v.pos[2])*v.right[2], (np[0]-v.pos[0])*v.fwd[0]+(np[1]-v.pos[1])*v.fwd[1]+(np[2]-v.pos[2])*v.fwd[2], (np[0]-v.pos[0])*v.up[0]+(np[1]-v.pos[1])*v.up[1]+(np[2]-v.pos[2])*v.up[2]);
         }
-        if (!best || !describePed(best, out))
-            return false;
-        if (out.distance > range + 2.0f)
-            return false;
-        float h[3];
-        if (!overlaysync::shownPosition(best, h)) // [sa] where the picture has the ped
-            pedPos(best, h);
-        h[2] += 0.85f; // a little above the head
-        if (!project(v, h, sx, sy))
-            return false;
-        return true;
+        return found;
     }
 
     void install()
@@ -306,6 +318,8 @@ namespace gtasa::aimbar
         rep.mode = readView().mode;
 
         Shown &s = g_s;
+        if (!aiming)
+            s = {}; // the game can draw its own lock marker immediately
         if (enabled && seen)
         {
             if (s.ped != info.ped || s.model != info.model) // another ped: its own value, no drain from the last one
@@ -337,9 +351,8 @@ namespace gtasa::aimbar
         {
             View v = overlaysync::shownView(); // [sa] the picture's camera and ped (sa_overlaysync.h)
             float h[3];
-            if (v.ok && (overlaysync::shownPosition(s.ped, h) || pedPos(s.ped, h)))
+            if (v.ok && overlaysync::shownHead(s.ped, h))
             {
-                h[2] += 0.85f;
                 float x, y;
                 if (project(v, h, x, y))
                     s.sx = x, s.sy = y;
@@ -384,14 +397,42 @@ namespace gtasa::aimbar
         ImDrawList *dl = ImGui::GetForegroundDrawList();
         const float a = s.alpha * s.alpha * (3.0f - 2.0f * s.alpha); // eased fade
         auto col = [&](int r, int g, int b, float al) { return IM_COL32(r, g, b, static_cast<int>(std::clamp(al * a, 0.0f, 1.0f) * 255.0f)); };
-        // [sa] AIMSTYLE (controls.aim_bar_style 1): instead of a bar a small arrow over the head, its colour the target's health
+        // [sa] AIMSTYLE: instead of a bar a small arrow or three rotating wedges, coloured by health
         // (green full, yellow half, red low: the colours of the game's own lock-on marker), smaller for a ped farther away
-        if (settings::value("controls.aim_bar_style") == 1)
+        const int style = settings::value("controls.aim_bar_style");
+        if (style == 2)
         {
             const float f = std::clamp(s.frac, 0.0f, 1.0f);
             const int r = static_cast<int>(255.0f * std::clamp(2.0f * (1.0f - f), 0.0f, 1.0f));
             const int g = static_cast<int>(255.0f * std::clamp(2.0f * f, 0.0f, 1.0f));
-            const float sz = std::max(w * 0.14f * std::clamp(10.0f / std::max(rep.info.distance, 1.0f), 0.55f, 1.0f), 7.0f), ty = yb - h * 0.5f;
+            // [sa] The native target mark has three inward pointing wedges, 120 degrees apart.
+            // The picture's head anchor is shared with the other health styles.
+            const float x = s.sx, y = s.sy;
+            if (x < 0.0f || x > 1.0f || y < 0.0f || y > 1.0f)
+                return;
+            const float mx = px0 + x * pw, my = py0 + y * ph;
+            const float scale = std::clamp(10.0f / (rep.info.distance + 3.0f), 0.3f, 1.2f) * ph / 448.0f;
+            const float inner = 5.0f * scale, outer = 25.0f * scale;
+            for (int i = 0; i < 3; ++i)
+            {
+                const float angle = static_cast<float>(std::fmod(g_time * 1.5, 6.283185307)) + i * 2.0943951f;
+                const ImVec2 tip(mx + inner * std::cos(angle), my + inner * std::sin(angle));
+                const ImVec2 left(mx + outer * std::cos(angle - 0.2617994f), my + outer * std::sin(angle - 0.2617994f));
+                const ImVec2 right(mx + outer * std::cos(angle + 0.2617994f), my + outer * std::sin(angle + 0.2617994f));
+                dl->AddTriangleFilled(tip, left, right, col(0, 0, 0, 1.0f));
+                const ImVec2 mid((tip.x + left.x + right.x) / 3.0f, (tip.y + left.y + right.y) / 3.0f);
+                auto inset = [&](ImVec2 p) { return ImVec2(mid.x + (p.x - mid.x) * 0.75f, mid.y + (p.y - mid.y) * 0.75f); };
+                dl->AddTriangleFilled(inset(tip), inset(left), inset(right), col(r, g, 0, 1.0f));
+            }
+            return;
+        }
+        if (style == 1)
+        {
+            const float f = std::clamp(s.frac, 0.0f, 1.0f);
+            const int r = static_cast<int>(255.0f * std::clamp(2.0f * (1.0f - f), 0.0f, 1.0f));
+            const int g = static_cast<int>(255.0f * std::clamp(2.0f * f, 0.0f, 1.0f));
+            const float sz = std::max(w * 0.14f * std::clamp(10.0f / std::max(rep.info.distance, 1.0f), 0.55f, 1.0f), 7.0f);
+            const float ty = std::clamp(py0 + s.sy * ph, py0 + sz * 1.6f + edge, py0 + ph - edge * 1.5f);
             const ImVec2 p0(cxp - sz, ty - sz * 1.6f), p1(cxp + sz, ty - sz * 1.6f), p2(cxp, ty);
             dl->AddTriangleFilled(ImVec2(p0.x - edge, p0.y - edge), ImVec2(p1.x + edge, p1.y - edge), ImVec2(p2.x, p2.y + edge * 1.5f), col(0, 0, 0, 0.85f));
             dl->AddTriangleFilled(p0, p1, p2, col(r, g, 30, 1.0f));

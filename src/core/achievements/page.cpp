@@ -4,6 +4,7 @@
 #include "core/achievements/game.h"
 #include "core/achievements/catalog.h" // the header text and the row rank the launcher's page uses too
 #include "platform/platform.h"
+#include "platform/second_screen.h"
 #include "render/presenter.h"
 #include "runtime/ps2_control.h"
 #include "settings/settings.h"
@@ -156,7 +157,7 @@ namespace ui::achpage
                                            : tagged("Offline: trying again quietly. {0}", {g_info.message});
             case ach::State::Locked:
                 col = P.red;
-                return tagged("Off for this session because of CHEAT: {0}. Start the game again to earn achievements.", {achcard::sanitizeText(g_info.lockReason, 80)});
+                return tagged("Paused by strict eligibility: {0}. Restart the game to earn achievements.", {achcard::sanitizeText(g_info.lockReason, 80)});
             case ach::State::Unsupported: col = P.gold; return TR_NOOP("Not supported: this version of the game has no achievements.");
             case ach::State::SignInAgain: col = P.gold; return tagged("Sign in again: {0}", {g_info.message.empty() ? std::string(TR_NOOP("your sign-in expired.")) : g_info.message});
             }
@@ -361,7 +362,7 @@ namespace ui::achpage
             dropAllTextures();
             ui::overlay::closed();
             if (g_fromMenu)
-                ui::openSettingsMenu("");
+                ui::resumeSettingsMenu();
             else if (!g_returnTab.empty())
                 ui::host::returnToTab(g_returnTab);
             g_fromMenu = false;
@@ -393,6 +394,10 @@ namespace ui::achpage
             r.push_back({TR_NOOP("Pop-ups"), achcard::popupsOn() ? "On" : "Off", TR_NOOP("A card when an achievement unlocks, progress moves, you sign in or cheats turn achievements off."), 2, achcard::popupsOn(), true});
             if (achcard::hasSound())
                 r.push_back({TR_NOOP("Pop-up sound"), achcard::soundOn() ? "On" : "Off", TR_NOOP("A short sound when an achievement unlocks."), 3, achcard::soundOn(), true});
+            const bool strict = core::achievements::strictEligibilitySelected();
+            r.push_back({TR_NOOP("Strict local eligibility"), strict ? "On" : "Off",
+                         TR_NOOP("Strict eligibility pauses achievements after gameplay changes. Casual eligibility allows them. Changes apply after restarting the game."),
+                         4, strict, true});
             return r;
         }
         void activateAccount(int id)
@@ -419,6 +424,12 @@ namespace ui::achpage
             }
             case 2: settings::set("ui.achievement_popups", achcard::popupsOn() ? 0 : 1); break;
             case 3: settings::set("audio.achievement_sound", achcard::soundOn() ? 0 : 1); break;
+            case 4:
+                if (core::achievements::setStrictEligibility(!core::achievements::strictEligibilitySelected()))
+                    flash(TR_NOOP("Restart the game to apply this choice."));
+                else
+                    flash(TR_NOOP("Couldn't save the choice."));
+                break;
             default: break;
             }
         }
@@ -640,7 +651,7 @@ namespace ui::achpage
     void showAchievements(bool fromSettingsMenu)
     {
         if (fromSettingsMenu)
-            ui::closeSettingsMenu();
+            ui::suspendSettingsMenu("game.achievements_page");
         g_fromMenu = fromSettingsMenu;
         g_returnTab.clear();
         g_open = true;
@@ -718,7 +729,7 @@ namespace ui::achpage
             core::achievements::refreshShared(); // the launcher may have signed in or out meanwhile
         }
         wasOpen = isUp;
-        if (!isUp || ui::settingsMenuOpen())
+        if (!isUp || ui::pagesCovered())
             return;
         const double now = ImGui::GetTime();
         g_info = core::achievements::currentInfo();
@@ -773,7 +784,7 @@ namespace ui::achpage
         const bool tabPrev = !formOpen && pn && pt.edge(ui::padnav::TabPrev);
         const bool accept = !formOpen && ((!hidden && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) ||
                                           inj(platform::KEY_ENTER) || (pn && pt.edge(ui::padnav::Accept)));
-        if (!formOpen && ui::overlay::keys().any())
+        if (!formOpen && (ui::overlay::keys().any() || key(ImGuiKey_Backspace, platform::KEY_BACKSPACE)))
         {
             leavePage();
             wasOpen = false;
@@ -801,12 +812,14 @@ namespace ui::achpage
             // header
             // a phone's page is a few text lines high: one slim header (title and counts, the account under them), small chips,
             // no key hint, the cheat rule on the Account page only, so the list keeps the room
-            const float hs = touchy ? fs * 0.85f : fs; // the header's and the chips' text
+            // The second screen is all the page's: it has the room for full finger targets.
+            const bool slim = touchy && !platform::second::inScope();
+            const float hs = slim ? fs * 0.85f : fs; // the header's and the chips' text
             const float hsLine = th::lineAdvance(hs);
-            const float headH = touchy ? std::max(tm::targetSize() * 0.75f, lineH + hsLine) : body * 2.0f;
+            const float headH = touchy ? std::max(tm::targetSize() * (slim ? 0.75f : 1.0f), lineH + hsLine) : body * 2.0f;
             tm::Rect backR, closeR;
             if (!formOpen) // the sign-in box covers the header on a phone; these buttons take no tap under it
-                tm::headerButtons(px0, py0 + pad * 0.5f, px1, headH, false, P.accent, backR, closeR);
+                tm::headerButtons(px0, py0 + pad * 0.5f, px1, headH, g_fromMenu, P.accent, backR, closeR);
             auto widthOf = [&](float size, const std::string &t) { return th::font()->CalcTextSizeA(size, 1e9f, 0.0f, gametext::trs(t).c_str()).x; };
             const std::string btn = gametext::trs(primaryLabel());
             bool summaryInHead = false, stateInHead = false;
@@ -832,7 +845,7 @@ namespace ui::achpage
             }
             else
                 th::bold(dl, body, ix0, py0 + pad + (headH - body) * 0.5f - pad * 0.5f, P.accent, TR_NOOP("ACHIEVEMENTS"));
-            if (canTap && closeR.contains(g_gesture.downX(), g_gesture.downY()))
+            if (canTap && (closeR.contains(g_gesture.downX(), g_gesture.downY()) || backR.contains(g_gesture.downX(), g_gesture.downY())))
                 closeAfter = true;
             y += headH;
             // the summary and the state, with the one button
@@ -841,7 +854,7 @@ namespace ui::achpage
                 th::text(dl, hs, ix0, y, ix1, P.text, summaryLine());
                 y += hsLine * (touchy ? 1.1f : 1.25f);
             }
-            const float btnH = std::max(lineH * 1.5f, touchy ? tm::targetSize() * 0.75f : 0.0f);
+            const float btnH = std::max(lineH * 1.5f, touchy ? tm::targetSize() * (slim ? 0.75f : 1.0f) : 0.0f);
             float stRight = ix1;
             if (!btn.empty())
             {
@@ -867,7 +880,7 @@ namespace ui::achpage
             if (ImGui::GetTime() < g_messageUntil && !g_message.empty())
                 ruleLine = g_message;
             else if (g_info.state != ach::State::Off && !locked && (!touchy || g_view == View::Account))
-                ruleLine = TR_NOOP("Cheats turn achievements off until the game is started again.");
+                ruleLine = TR_NOOP("RetroAchievements runs in casual mode. Strict local eligibility is optional.");
             if (!ruleLine.empty())
             {
                 th::text(dl, std::min(hs, fs * 0.92f), ix0, y, ix1, P.dim, ruleLine);
@@ -875,10 +888,10 @@ namespace ui::achpage
             }
             y += fs * 0.2f;
             // the chips: All, Locked, Unlocked, Account
-            const float chipsH = touchy ? std::max(hsLine * 1.3f, tm::targetSize() * 0.55f) : lineH * 1.3f;
+            const float chipsH = touchy ? std::max(hsLine * 1.3f, tm::targetSize() * (slim ? 0.55f : 1.0f)) : lineH * 1.3f;
             {
                 const float gap = fs * 0.4f;
-                const float all = (ix1 - ix0 - gap * 3.0f) / 4.0f, cw = touchy ? std::min(all, fs * 9.0f) : all;
+                const float all = (ix1 - ix0 - gap * 3.0f) / 4.0f, cw = slim ? std::min(all, fs * 9.0f) : all;
                 for (int i = 0; i < 4; ++i)
                 {
                     const tm::Rect cr{ix0 + (cw + gap) * static_cast<float>(i), y, ix0 + (cw + gap) * static_cast<float>(i) + cw, y + chipsH};

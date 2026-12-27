@@ -50,6 +50,7 @@ namespace ps2x::iop::detail
             "ps2ip",
             "dbcman",
             "dbcm",
+            "mc2_d", // [gta-recomp] newer memory card driver, over dbcman
         };
         for (const std::string_view module : modules)
             m_builtinKeys.emplace(module);

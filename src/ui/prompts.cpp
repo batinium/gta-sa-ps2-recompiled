@@ -133,9 +133,9 @@ namespace ui::prompts
     {
         const Device d = device();
         if (d == Device::Touch)
-            return "Tap";
+            return TR_NOOP("Tap");
         const std::string n = core::prompts::name(Button::Cross, d);
-        return n.empty() ? "Enter" : d == Device::Keyboard ? "Enter" : n;
+        return n.empty() || d == Device::Keyboard ? TR_NOOP("Enter") : n;
     }
 
     NameFn defaultNames()

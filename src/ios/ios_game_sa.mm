@@ -39,6 +39,8 @@ namespace
         if (sa_env::nonZero("SA_IOS_KBD_SELFTEST"))
             keyboardSelfTest();
         const auto &sa = gtasa::disc::kGameSa;
+        if (!sa_ios::validatePack("sa", error)) // [sa] check the iOS stamp before the Android-format overlay entry
+            return false;
         return sa_android::loadGamePack(sa_ios::packLibraryPath("sa"), {sa.id, sa.elfSha1, gtasa::disc::kTitle}, error);
     }
 }

@@ -230,6 +230,8 @@ if(PS2X_ENABLE_FFMPEG AND PS2X_IS_ANDROID)
     endif()
 endif()
 
+# [gta-recomp] what FFmpeg's configure stops at in a path (its shell script quotes little)
+set(_ffmpeg_stops_at "[] [()&#;'\"$`*?<>|!{}^\\]")
 if(NOT PS2X_ENABLE_FFMPEG)
     message(STATUS "FFmpeg disabled; MPEG video decode falls back to stub frames")
     add_library(ffmpeg INTERFACE)
@@ -342,13 +344,17 @@ elseif(APPLE AND NOT SA_FFMPEG STREQUAL "system")
     # [gta-recomp] FFmpeg's configure stops on a path with a space ("cd: .../Library/Application: No such file"), and
     # the launcher builds in ~/Library/Application Support/...: then FFmpeg is built in ~/Library/Caches instead, in a
     # folder of this build tree's own (keyed by its path)
-    if(CMAKE_BINARY_DIR MATCHES " ")
+    if(CMAKE_BINARY_DIR MATCHES "${_ffmpeg_stops_at}")
         string(SHA1 _ffmpeg_tree "${CMAKE_BINARY_DIR}")
         string(SUBSTRING "${_ffmpeg_tree}" 0 12 _ffmpeg_tree)
-        set(FFMPEG_PREFIX_DIR "$ENV{HOME}/Library/Caches/GTAStoriesRecomp/ffmpeg-${_ffmpeg_tree}")
-        if(FFMPEG_PREFIX_DIR MATCHES " ")
-            message(FATAL_ERROR "FFmpeg can't be built in a folder with a space in its path (${CMAKE_BINARY_DIR}), "
-                                "and the fallback has one too (${FFMPEG_PREFIX_DIR}): build in a folder without spaces, "
+        set(_ffmpeg_cache "GTAStoriesRecomp")
+        if(SA_GAME STREQUAL "bully")
+            set(_ffmpeg_cache "BullyRecomp")
+        endif()
+        set(FFMPEG_PREFIX_DIR "$ENV{HOME}/Library/Caches/${_ffmpeg_cache}/ffmpeg-${_ffmpeg_tree}")
+        if(FFMPEG_PREFIX_DIR MATCHES "${_ffmpeg_stops_at}")
+            message(FATAL_ERROR "FFmpeg can't be built in a folder with a space or a sign such as ( & ' in its path (${CMAKE_BINARY_DIR}), "
+                                "and the fallback has one too (${FFMPEG_PREFIX_DIR}): build in a folder without them, "
                                 "or use the system's FFmpeg (SA_FFMPEG=system)")
         endif()
         message(STATUS "FFmpeg: the build folder's path has a space; building FFmpeg in ${FFMPEG_PREFIX_DIR}")
@@ -431,8 +437,8 @@ elseif(UNIX AND NOT APPLE AND SA_FFMPEG STREQUAL "bundled")
         set(FFMPEG_SOURCE_URL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_SOURCE_VERSION}.tar.xz")
     endif()
     set(FFMPEG_PREFIX_DIR "${CMAKE_BINARY_DIR}/ThirdParty/ffmpeg-prefix")
-    if(FFMPEG_PREFIX_DIR MATCHES " ")  # FFmpeg's configure stops on a space in a path
-        message(FATAL_ERROR "FFmpeg can't be built in a folder with a space in its path (${CMAKE_BINARY_DIR})")
+    if(FFMPEG_PREFIX_DIR MATCHES "${_ffmpeg_stops_at}")  # FFmpeg's configure stops on it
+        message(FATAL_ERROR "FFmpeg can't be built in a folder with a space or a sign such as ( & ' in its path (${CMAKE_BINARY_DIR})")
     endif()
     set(FFMPEG_INSTALL_DIR "${FFMPEG_PREFIX_DIR}/install")
     set(FFMPEG_INCLUDE_DIR "${FFMPEG_INSTALL_DIR}/include")
@@ -502,6 +508,7 @@ elseif(WIN32)
 
     ExternalProject_Add(ffmpeg_external
         URL "${FFMPEG_PREBUILT_URL}"
+        URL_HASH SHA256=b985887dbca8c0a9a4c47f9d2bac7ec3ab994335b1b7fe7000bdb1dcd772ac68 # [gta-recomp] of the tag above
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
         PREFIX "${FFMPEG_PREFIX_DIR}"
         CONFIGURE_COMMAND ""
@@ -568,8 +575,11 @@ elseif(WIN32)
     )
 
     set(PS2X_FFMPEG_BIN_DIR "${FFMPEG_BIN_DIR}" CACHE INTERNAL "Directory containing FFmpeg runtime DLLs")
+    # [gta-recomp] a copy in the build folder: Ninja runs it behind the link inside a second cmd /C, which reads the & or ^ of a
+    # source folder such as "Mum & Dad" as its own, so the game's build stopped at the very end
+    file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CopyFfmpegDlls.cmake" DESTINATION "${CMAKE_BINARY_DIR}/ThirdParty")
     set(PS2X_COPY_FFMPEG_DLLS_SCRIPT
-        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CopyFfmpegDlls.cmake"
+        "${CMAKE_BINARY_DIR}/ThirdParty/CopyFfmpegDlls.cmake"
         CACHE INTERNAL
         "Script used to stage FFmpeg runtime DLLs beside executables")
 else()
@@ -624,6 +634,7 @@ add_library(ps2_runtime STATIC
     src/lib/ps2_pad.cpp
     src/lib/ps2_rom_device.cpp
     src/lib/ps2_side_executor.cpp # [sa]
+    src/lib/ps2_held_interrupts.cpp # [bully]
     src/lib/ps2_vfs.cpp
     src/lib/ps2_disc_image.cpp
     src/lib/ps2_audio_out.cpp

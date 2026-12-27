@@ -39,6 +39,7 @@ namespace launcher
         double num(double fallback = 0) const { return m_type == Type::Number ? m_number : fallback; }
         bool boolean(bool fallback = false) const { return m_type == Type::Bool ? m_bool : fallback; }
         const std::map<std::string, Json> &members() const;
+        const std::vector<std::string> &keys() const; // the members' names in the order the text has them
 
     private:
         Type m_type = Type::Null;
@@ -47,6 +48,7 @@ namespace launcher
         std::string m_string;
         std::shared_ptr<std::vector<Json>> m_array;
         std::shared_ptr<std::map<std::string, Json>> m_object;
+        std::shared_ptr<std::vector<std::string>> m_keys;
 
         friend class JsonParser;
     };

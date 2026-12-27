@@ -282,6 +282,15 @@ def credentials(allow_missing=False):
     return env
 
 
+def gradle_credentials():
+    """Map the selected game's stored key to the Android project's signing variables."""
+    key = credentials()
+    out = dict(zip(("SA_KEYSTORE", "SA_KEYSTORE_PASS", "SA_KEY_ALIAS"), (key[ENV_STORE], key[ENV_PASS], key[ENV_ALIAS])))
+    if "SA_KEY_PASS" in key:
+        out["SA_KEY_PASS"] = key["SA_KEY_PASS"]
+    return out
+
+
 def backup(to, with_password=False):
     """Copies the key, its info and a note on where the password is into `to` (never a repository)."""
     to = os.path.abspath(os.path.expanduser(to))

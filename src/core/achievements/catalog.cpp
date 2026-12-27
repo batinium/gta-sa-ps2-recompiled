@@ -263,11 +263,9 @@ namespace core::ach
         failure_ = Failure::None;
         shared_ = std::make_shared<Shared>();
         std::shared_ptr<Shared> shared = shared_;
-        const fs::path dir = opt_.dir;
-        const StoreKind kind = opt_.account->store().kind();
+        const auto store = opt_.account->store();
         // the token is read on a thread of its own: a Secret Service or a sealing call can take a moment, the window never waits for it
-        std::thread([shared, dir, kind] {
-            TokenStore store(dir, kind);
+        std::thread([shared, store] {
             Credentials c;
             const bool ok = store.load(c);
             std::lock_guard<std::mutex> lk(shared->mutex);

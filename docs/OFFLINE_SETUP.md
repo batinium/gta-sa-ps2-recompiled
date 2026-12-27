@@ -16,7 +16,7 @@ Nothing here is needed when the downloads work. Most people need only the entrie
 
 Created by hand? Make the folder if it does not exist yet. If you build from a git clone, `<data>` is the clone's `build/` folder, `<source>` is the clone itself and `<data>/android` is `build/android`. The launcher's **Open folder** button opens the right one for your setup. SHA-256 is a checksum: when one is listed, the launcher (and the build) compare the file with it, and a file that differs is not used (a blocked download often arrives cut short or replaced by a web page).
 
-The folder names and the release pages under *Updates* are San Andreas'. For Bully, the launcher's **Open folder** button shows where its files go, and its updates come from its own release page. GTA Stories has a page of its own for this, `games/stories/docs/OFFLINE_SETUP.md`.
+The folder names and the release pages under *Updates* are San Andreas'. For Bully, the launcher's **Open folder** button shows where its files go, and its updates come from its own release page. GTA Stories has a page of its own for this, `OFFLINE_SETUP.md`.
 
 ## Build tools
 

@@ -3,23 +3,26 @@
 A build of the game for arm64 Android phones with Vulkan 1.3 (installs from Android 10; most phones need Android 13 or
 newer for Vulkan 1.3, see "Which Android versions"): the same source, SDL3
 platform layer, Vulkan renderer and recompiled game code as the desktop build, as an APK with a launcher and on-screen
-touch controls, plus a **game pack** - the code recompiled from your own disc - that you prepare on your computer and
-import into the app. Everything Android-only is marked `[android]` in the code and guarded by `__ANDROID__`; the
+touch controls. Build the **game pack** from your own disc on the phone, or prepare it on a computer and import it into the app. Everything Android-only is marked `[android]` in the code and guarded by `__ANDROID__`; the
 desktop builds are unchanged.
 
-Status: **early build**, run far less than the desktop game. **Only Snapdragon devices have been tested** (a phone with
-a Snapdragon 8 Elite Gen 5); devices with other chips may not work. GPUs and drivers differ widely; "What is verified"
-below lists what the automated checks cover.
+**Updating to v0.1.3.** Install the standalone San Andreas APK over your current copy. If the app asks for a new game pack, rebuild it from your disc. The pack contains no saves.
 
-## One app project, two games
+**Moving to DiscTailor later.** The shared app uses separate storage. In San Andreas, choose **Saves > Export my saves (zip)** and keep the ZIP outside the app. When DiscTailor is released, follow the transfer guide in this repository and check that you can load a known save before removing San Andreas.
 
-`android/app` and `tools/android.py` build San Andreas' app and Bully's. This page names San Andreas' files; for Bully every command takes
-`--game bully`:
+Status: **early build**, run far less than the desktop game. **We test on one phone, with a Snapdragon 8 Elite Gen 5**;
+[which phones are tested](#tested-phones) has the list and what is not supported. "What is verified" below lists what the
+automated checks cover.
+
+## One app project, three games
+
+`android/app` and `tools/android.py` build the apps of San Andreas, Bully and GTA Stories. This page names San Andreas' files; for Bully every command takes
+`--game bully` (GTA Stories is below the table):
 
 | | San Andreas | Bully (`--game bully`) |
 |---|---|---|
 | Application id | `io.github.batinium.sarecomp` | `io.github.batinium.bullyrecomp` |
-| Version | `VERSION` | `games/bully/VERSION.txt` |
+| Version | `VERSION` | `VERSION.txt` |
 | Built in | `build/android` (or the data home) | `build/bully/android` |
 | The app | `GTASARecompiled-debug.apk` | `BullyRecompiled-debug.apk` |
 | The game pack | `GTASARecompiled-pack.sapack`, `libsa_game.so` | `BullyRecompiled-pack.bullypack`, `libbully_game.so` |
@@ -29,9 +32,9 @@ below lists what the automated checks cover.
 The names and the list of what an app has (`features`) are in `tools/games/<game>.json` under `phone`; Python reads them through
 `tools/app_ids.py`, Gradle directly (`-PrecompGame`), Java as `BuildConfig` fields, the launcher from the game's descriptor
 (`launcher/core/game.h`). In C++ a game fills `src/android/android_game.h`: San Andreas in `src/android/android_game_sa.cpp`, Bully in
-`games/bully/android_game.cpp` with `games/bully/android.cmake`. Without the feature `phone_build` the app has no builder, no service for
+`android_game.cpp` with `android.cmake`. Without the feature `phone_build` the app has no builder, no service for
 one and none of the permissions only that needs (`android/app/src/nophonebuild`), and its Game pack step says to make the pack on a
-computer; all three games have it. GTA Stories (`games/stories/docs/ANDROID.md`) is one app for two cities: the title is
+computer; all three games have it. GTA Stories (`ANDROID.md`) is one app for two cities: the title is
 chosen on Play, and each has its own disc, pack, folder and saves (`titles` in its `phone` block, `Title` in `launcher/core/game.h`;
 `--title` of `tools/android.py`). A game's own Java, when it needs any, is a class `GamePart` in the folder `phone.java` names (the
 empty one: `android/app/src/nopart`). `phone_feel` gives an app aiming by the gyroscope and vibration of the phone itself.
@@ -112,7 +115,7 @@ is linked with `--no-undefined`, so a pack that needs something the runtime does
 the phone. A pack refused by the native check stops the game with a message saying why.
 
 The **interface id** is a hash of the runtime's headers (`third_party/PS2Recomp/ps2xRuntime/include`) and of
-`pack_abi.h` (Bully's also of `games/bully/pack_abi.h`), made by CMake for both libraries (`sa_pack_abi.txt` in the build tree; the APK has it as
+`pack_abi.h` (Bully's also of `pack_abi.h`), made by CMake for both libraries (`sa_pack_abi.txt` in the build tree; the APK has it as
 `BuildConfig.SA_PACK_ABI`, shown under About). A pack made for another interface id is refused ("prepare it again"). The
 commit and the version never decide: after an update the app keeps playing a pack made by an earlier version as long as the
 interface id (and the other hard checks below) fit.
@@ -285,9 +288,10 @@ phone sleep and does not count as build time; Continue lets them go on, nothing 
 paused build: then it is a stopped one. Stop ends the programs and frees the memory; every finished file stays and Continue goes on
 from there, only the few files being compiled start again. While the tools download there is only Stop (what arrived stays).
 
-**Save a copy.** Setup > Game pack has the button when a pack is installed: `PackSaver.java` writes the installed library and its
+**Back up the pack.** Setup > Game pack and Settings > Compiled game have the button when a pack is installed: `PackSaver.java` writes the installed library and its
 `pack.json` as `GTASARecompiled-pack.sapack` into the phone's Downloads (MediaStore, no permission), checks the library's SHA-256 on the
-way and leaves nothing half behind. "Choose another" reads it on a new phone or after a reinstall. The pack is compiled from the
+way and leaves nothing half behind. **I have a backup** in Setup, or **Restore** in Settings, reads it on a new phone or after a reinstall; the pack that
+is there stays until the new one is checked and in place. The pack is compiled from the
 player's disc: it is for their own phones, and the screen says not to share it online.
 
 **The compiler inside the APK.** `SA_PHONE_TOOLS=1 python3 tools/android.py build ...` adds it: about 46 MB more. The packages
@@ -466,8 +470,8 @@ The errors are `no_device`, `many_devices` and `device_<state>` (`device_unautho
 ## The launcher
 
 The launcher is the C++ program of `launcher/` (docs/LAUNCHER.md), the screens of the desktop launcher with a phone's set of
-features (`--caps mobile`): Home with Play and the disc and game pack cards, Setup's disc and pack steps, Mods, Settings
-(language, drawing, **Device**, the data), all laid out for a finger (docs/LAUNCHER.md "Touch"). It is `libsa_launcher.so`,
+features (`--caps mobile`). Tap **Library**, then the gear for **Launcher settings > Language**. To change the game text,
+open San Andreas and choose **Settings > Playing > The language of the game's text**. The launcher is `libsa_launcher.so`,
 loaded by `LauncherActivity`, which is SDL3's activity: the SDL3 platform backend gives it fingers, the safe area, the soft
 keyboard and the activity's lifecycle, and its Vulkan renderer draws into the activity's `ANativeWindow`. The text is Inter,
 bundled (Android has no fontconfig). Nothing about what it shows or decides is written in Java.
@@ -487,7 +491,8 @@ that process ends with the game, as before. The launcher's process ends with its
 | (none: SDL) | opening a link, the clipboard, the language, the app's folders | `SDL_OpenURL`, `SDL_SetClipboardText`, ... in `system_android.cpp` / `system_sdl_common.cpp` |
 | `LauncherBridge.startGame` | the device check, then `SAActivity` with the launch as the Intent's extras (`GameStart`: only `SA_*` / `PS2X_*` names are passed on); `gameAlive`, `closeGame`, `killGame` follow its process | `launcher::setHandoverHooks` |
 | `DeviceUi`, `DeviceInfo`, `DeviceCheck`, `DeviceReport`, `GpuDrivers`, `LaunchGuard`, `ProbeService` | the device check, the custom GPU driver and what the last start left behind: system dialogs, data and files | `launcher::phone::DeviceHooks`: Settings > Device |
-| `ModsFolder` | the chosen mods folder and the drop folder (`Android/data/<app>/files/mods`), copied into the game's inbox on every resume of the launcher and the game | - (the shared inbox takes it from there) |
+| `ModsFolder` | the chosen mods folder and the drop folder (`Android/data/<app>/files/mods`), copied into the game's inbox on every resume of the launcher and the game | - (the shared inbox takes it from there; Bully: a newer Scholarship Edition pack goes in without Install all, games/bully/docs/SCHOLARSHIP.md) |
+| `PowerState` (`LauncherBridge.inBackground` / `battery`) | whether the launcher is out of sight (onStop / onStart) and the battery's level, for Settings > Your data > **Make the disc image smaller (CHD)**: the `.chd` is written into the app's storage, the confirmation says how much space is missing and warns on a low battery that is not charging, the screen stays on, and the work waits while the app is in the background (docs/DISC.md) | `DeviceHooks::background` / `battery` |
 | `StorageMove`, `StorageChoice`, `StorageUi` | Settings > Device > **Mod storage**: the installed mods on the phone or on an SD card (below, "Mods on an SD card") | `DeviceHooks::storageLine` / `storage` |
 | `SAActivity`, `TouchControls` (retired) | the game's activity; its Intent's disc and switches | - |
 
@@ -521,7 +526,7 @@ The launcher keeps its files where the game keeps its own: its data home is the 
   (a phone that can't run the game, and what to do). Not in the shared launcher yet: the old Java launcher's
   **Graphics test** row (still reachable: `adb shell am start -n <app id>/io.github.batinium.sarecomp.SAActivity --ez
   smokeTest true`) and its **Controls** rows (mode, size, opacity, vibration, Edit layout): those are in the game's own
-  Settings > Touch controls.
+  F2 > Customize screen and F2 > Controls > On-screen buttons.
 - **Mods**: the launcher's Mods page (C++, `model/mods_native.cpp`, the same installer as the iOS app and the desktop's
   `--native-mods`) installs a `.zip`, a single mod file or a folder the player picks, switches and removes mods in
   `files/userdata/mods`. See [MODS.md](MODS.md) "On Android and iPad". Checks on a computer: `python3 tools/android.py mods-check`.
@@ -544,8 +549,9 @@ orientation|density`, `resizeableActivity="true"`, every way up with `fullSensor
 the new shape (`[touch] screen WxH: layout for ...`; docs/CONTROLS.md "Touch controls"). Android 16 may ignore the
 orientation request on a large screen (the unfolded inner screen): the near-square class handles it either way round.
 Turning is seamless: the swapchain follows the window each frame (`rhi::Device::resize`, no restart, the game thread
-never waits for it), the picture is letterboxed again at once (docs/CONTROLS.md "Turning the device"). *Settings > Display > Orientation* (`display.orientation`, `SA_ORIENTATION`; also in the launcher's Settings on the phone)
-keeps the game upright or on its side; *Auto*, the default, turns with the phone. A nearly square screen (an unfolded
+never waits for it), the picture is letterboxed again at once (docs/CONTROLS.md "Turning the device"). *F2 > Display > Window > Orientation* (`display.orientation`, `SA_ORIENTATION`; also the launcher's Settings > Playing > Game orientation on the phone)
+keeps the game upright or on its side. Since 0.1.3 the default is **Landscape** (on its side); *Auto* turns with the phone
+(`SA_ORIENTATION=0` for the old default). A nearly square screen (an unfolded
 foldable) turns freely whatever is chosen, because Android letterboxes an app that asks for one way there. The code is
 `src/platform/orientation.cpp` and `android/shared` `ScreenOrientation.java`, which reads the choice before the first
 frame; the manifest's `fullSensor` is only what the activity starts with. The launcher itself always turns.
@@ -559,7 +565,7 @@ launcher is not locked to landscape by the code; the manifest's orientation for 
 
 - `TouchControls.java` (retired, below) hands the Java launcher's old Controls settings (mode, size, opacity, vibrate,
   and moves made in the old Java editor) to the native controls when the game starts (`NativeBridge.syncPrefs`); the shared
-  launcher has no such rows any more, so the game's own Settings > Touch controls (and its Edit layout) are the place, and
+  launcher has no such rows any more, so the game's own F2 > Customize screen > On-screen buttons (and Controls > On-screen buttons) are the place, and
   the values already stored there stand.
 - `SAActivity.java` passes the editor flag (`SA_TOUCH_EDIT`), keeps the game's rumble on the phone's vibrator and
   hands over the hinge angle and the display's rotation (foldables).
@@ -578,10 +584,61 @@ machine, the editor and its panel, the camera drag's degrees per cm at several f
 retired Java layout's `TouchLayoutCheck` on this computer's JDK. The default layout places every control exactly where
 the Java layout did.
 
+### Keyboard and mouse
+
+A USB or Bluetooth keyboard and mouse play the game as on a computer: the same keys and the same mouse camera
+(docs/CONTROLS.md, Modern PC layout). **F2 > Controls > On-screen buttons > Keyboard and mouse** (`controls.kbm_phone`, env
+`SA_KBM_PHONE`, shown on phones and tablets only):
+
+| Choice | What happens |
+|---|---|
+| **Auto** (default) | A key or the mouse used hides the on-screen controls (as a gamepad does) and the game holds the mouse pointer for the camera. A finger on the screen brings the controls back at once. |
+| **On** | The controls stay hidden while a keyboard or mouse is connected, and the pointer is held whenever you play. With nothing connected the controls are there. |
+| **Off** | The controls stay; the pointer is never held, so the mouse does not turn the camera (keys still work). |
+
+The pointer is let go while a menu is open (F2, F5, the pause menu: point and click there) and when the app goes to the
+background; it is held again when you play on. Touch controls **Off** is not needed for any of this.
+
+**No buttons on the screen?** A tap on the three dots at the top shows them, whatever hid them: the dots themselves, *On-screen
+controls* Off (it goes back to Auto), a keyboard, or a gamepad that is connected. A gamepad connected later hides them again, and
+when it goes away they come back. Touch the game while they are hidden and nothing else is in use, and a message says so: at the
+first touch when the setting hides them, at the third after the three dots (for a picture or a video, don't touch the screen). With
+the dots switched off in the button editor the message names the setting instead: Settings > Controls > On-screen buttons.
+`SA_TOUCH_HIDE_OLD=1`: the behaviour before. Which keyboards and mice are connected comes from Android's list of input devices
+(`CapturedMouseSurface.java`): external ones only, no touch panel or gamepad that also calls itself one; the log says `a keyboard
+or mouse is connected`. `SA_KBM_CONNECTED=0` / `1` sets it for a test.
+
+What a phone starts with is kept in one table: `python3 tools/phone_defaults_check.py --exe build/sa` fails when a default changed.
+
+While the keyboard and mouse are the way of playing, aiming works as on a computer: the right button aims and the mouse
+moves the crosshair (free aim), even when Auto lock-on is On for touch and pad (the phone's default). A finger on the screen
+or a pad used afterwards brings back that setting's lock-on. Your saved settings don't change (`SA_KBM_AIM=0`: the setting
+only).
+
+How (`src/platform/platform_sdl3.cpp`, `KBMPHONE`): the game wants the mouse captured whenever it is played on a phone
+(the touch camera drags travel the same way); the system's pointer capture (`SDL_SetWindowRelativeMouseMode` ->
+`View.requestPointerCapture`) follows that unless the setting is Off. A held pointer's events reach `onCapturedPointerEvent`
+as `ACTION_MOVE` and button presses, which SDL's listener at our pinned commit drops (it reads only hover moves and the
+wheel from a mouse), so the camera did not turn and the buttons did not fire: `CapturedMouseSurface.java` (android/shared)
+passes them on to SDL as relative motion and button changes. Keys: Android shows a key to the system's input method before the
+game, and some (seen: Honor's, Android 16, a Bluetooth keyboard) send a letter key on as a tap of their own virtual keyboard
+(down and up at once) however long it is held, so W did not walk while Shift and Ctrl worked. The same surface takes a real
+keyboard's keys before the input method (`onKeyPreIme`, `KBMKEYS`); system keys and pad buttons go the old way. SDL also makes
+each left click of a mouse a touch (`SDL_HINT_MOUSE_TOUCH_EVENTS`, on by default on Android): while the pointer is held that
+touch is dropped, and with the pointer free it no longer counts as a finger, so a shot does not bring the on-screen controls
+back. The log says `keyboard in use`, `mouse in use`, `mouse pointer
+held for the camera` / `let go` (with SDL's error if the system refused). `SA_KBM_PHONE_OLD=1`: the behaviour before.
+Tried 2026-12-22 on a Honor phone (Android 16) with a Bluetooth keyboard and mouse: walking, Ctrl punches, mouse camera,
+free aim with the right button.
+
+A game started without the launcher's Play (Android bringing it back after an app update, or the recent apps list after its
+process ended) came with no disc and failed with "The disc image could not be read" on a good disc. It now opens the
+launcher instead; press Play there (`SAActivity.onCreate`). A disc pushed with adb still starts directly.
+
 ### Leaving the game
 
 The settings menu (the gear in the touch controls' top row; or the pause menu's own gear) ends with **Exit to launcher** (a second
-tap confirms) and **Edit layout** just above it. Exit asks the game's loop to end as a closed window does (`platform::exitGame`,
+tap confirms); **Customize screen** at its top has the button editor. Exit asks the game's loop to end as a closed window does (`platform::exitGame`,
 `src/platform/exit_game.cpp`); once the run log is closed (the very last step, so the launcher does not report a crash), `SAActivity` (message `0x8002`) starts `LauncherActivity` with `REORDER_TO_FRONT` and finishes; the
 game's process ends with the activity (`onDestroy`), so the next Play starts clean. Every overlay screen has a Back / Close button
 and B / Circle / Start / the system Back key (docs/CONTROLS.md "Leaving a screen"). A cut-off disc image in the app's own folder
@@ -592,16 +649,22 @@ is explained and can be deleted from the launcher (docs/LAUNCHER.md "A cut-off d
 Handhelds with two screens (the AYN Thor is what this was made for) and phones with a second display. **Not run on such a
 device yet**: nobody here owns one; what was checked, and how, is below.
 
-- **What it shows.** With no menu open: the game's radar, large, and its weapon, clock, bars, money and stars, over a row of
-  buttons (Trainer menu, Settings, Achievements). Those parts are then gone from the main picture. Help texts, subtitles, mission
+- **What it shows**, in San Andreas, in both cities of GTA Stories and in Bully (there also timers, counters, the health of a mission's opponent and a race's display). With no menu open: the game's radar, large, and its weapon, clock, bars, money and stars, each on its own
+  light panel, over big buttons with an icon and a word (Trainer menu, Settings, Multiplayer, Achievements). Those parts are then gone from the main picture. Help texts, subtitles, mission
   timers, the crosshair, the pause menu and cutscenes stay on the main screen. A menu (F2, F5, achievements, keyboard map, mods,
-  report) opens on the second screen, sized for it, while the game goes on on the main one; the HUD is in the main
-  picture for as long. There is no big map: the only map picture is the game's own pause menu.
+  report) opens on the second screen, in the middle, over its full height and as wide as is comfortable to read, with rows for a finger, while
+  the game goes on on the main one. On a wide screen (16:9) the HUD stays there, beside the menu; where there is no room for both it is in
+  the main picture for as long. There is no big map: the only map picture is the game's own pause menu.
 - **Who has the pad.** A menu opened with the pad or a key has the pad, as always. A menu opened by a finger on the second screen is
   worked by fingers only and the pad keeps playing; a text field or "press a key" takes the keyboard and pad back to the menu.
 - **Setting.** Display, under its own heading Second screen: Show there (`display.second_screen`): Auto / Off / Menus / Menus and HUD. Auto means menus and HUD, but
   only on a display smaller than about 8.5 inches, so a TV or monitor keeps showing the phone's picture. The row is there
   only while a second display is.
+- **What is on it is yours to choose**, on the same page of the settings and under Second screen HUD and Second screen buttons. Second screen layout: Large minimap, Large status, Same size or
+  Buttons only. Minimap side: which side it is on. A switch for the minimap, the weapon, the health bars, the clock, the money and the
+  wanted level: a part that is off stays on the main screen. Frame rate there (off at the start) puts the frame rate line of Display > Frame rate in a row over the rest instead
+  of on the main screen, also while Show frame rate is off. A switch for each button: the four menus, and quick save, quick load,
+  screenshot and (GTA Stories) fast forward, which are off at the start. There is room for eight buttons. Parts cannot be dragged about.
 - **Which display.** One of the category for presentations first, else any other public display that is on and is not the
   game's own. A display that refuses the window is left alone until the displays change. There is no "swap screens": Android
   gives the window to other displays only, not to the main one; a device whose own menu moves an app between its screens can do
@@ -612,9 +675,11 @@ keyboard stay with the game) with a `SurfaceView`; `src/android/second_screen.cp
 `src/platform/second_screen.*`; `src/render/second_screen.*` draws a texture of that size, at most 30 times a second (60 with a
 menu), and `src/rhi/vulkan/second_output.inl` copies it into a second swapchain of the same device. That swapchain never waits: it
 uses mailbox or immediate presentation only (a driver with neither gets no second screen), asks for an image with no timeout and leaves
-the picture out when there is none. The HUD parts are drawn again from the game's own draws at the second screen's resolution
-(`src/render/gs_hud_second.h`), the menus are the same Dear ImGui frame seen at another place (`platform::second::Scope`). What goes there:
-`src/game/sa_screen2.*`. A lost surface, a removed display or a paused app closes the swapchain, and the next frame has
+the picture out when there is none. When a menu opens or closes the last picture stays until the new page is whole (at most about 0.15 s). The HUD parts are drawn again from the game's own draws at the second screen's resolution, with the edges of its small
+pictures smoothed (`src/render/gs_hud_second.h`, `sampleSmooth` in `gs_draw.hlsl`), the menus are the same Dear ImGui frame seen at another place (`platform::second::Scope`). The page itself is every
+game's: `src/ui/second_screen_page.*`; what a game has for it: `src/game/sa_screen2.*`, `games/stories/common/stories_second.*`,
+`games/bully/second_screen.*`
+([how to add a game](SHARED_CODE.md#the-second-screen-in-a-game)). A lost surface, a removed display or a paused app closes the swapchain, and the next frame has
 everything on the main screen. Without a second display: one display listener in Java and one flag read a frame.
 
 Trying it without such a device:
@@ -622,10 +687,34 @@ Trying it without such a device:
 1. Any phone: Developer options > Simulate secondary displays > 720p (the overlay window stands for the second screen; whether
    touches on it arrive depends on the Android version). `tools/android.py log` shows `[screen2]` lines.
 2. A computer: `SA_SECOND_SCREEN=1240x1080@300` starts with a pretend display (no window; its picture: the control command
-   `screen2 shot FILE`). `screen2 plug WxH[@dpi] [tv]`, `unplug`, `touch down|move|up FX FY`, `state` drive it in a running game.
+   `screen2 shot FILE`). `screen2 plug WxH[@dpi] [tv]`, `unplug`, `touch down|move|up|cancel FX FY`, `state`, `buttons`, `parts`, `hide PART` (as if the game did not draw it now), `watch start` and `watch FILE.png` (every picture between the two, small, one below the other) drive it in a running game.
 3. `python3 tools/screen2_check.py --exe build/sa --iso DISC --data DATA [--backend vulkan@moltenvk]`: the whole list in one hidden
    game; with a Vulkan build (`SA_RHI_VULKAN=1`) also through the real second swapchain on a headless surface.
-   `python3 tools/screen2_layout_check.py`: the layout on seven sizes.
+   `python3 tools/screen2_check.py --game vcs|lcs --data DATA --pictures DIR`: the same for GTA Stories; `--game bully --iso DISC` for Bully
+   (DATA holds a memory card with a save).
+   `python3 tools/screen2_layout_check.py`: every layout on seven sizes.
+4. A film of both screens, hidden: `record start A.mp4` and right after it `screen2 record B.mp4`; play; `screen2 record stop` and
+   `record stop`. Then, side by side at 30 pictures a second:
+   `ffmpeg -i A.mp4 -i B.mp4 -filter_complex "[0]fps=30,scale=-2:1080[a];[1]fps=30,scale=-2:1080[b];[a][b]hstack" both.mp4`
+
+## Tested phones
+
+A green **Before you start** check means the phone reports the required features. Performance varies by device and driver.
+
+| Tested by us | Chip | Graphics | Vulkan |
+|---|---|---|---|
+| Honor PNM-N49 | Snapdragon 8 Elite Gen 5 (SM8850) | Adreno 840 | 1.4 |
+
+That is the only one. Everything else is a guess, or a [player's report](COMPATIBILITY.md#android) (San Andreas):
+
+| Phone or tablet | Status |
+|---|---|
+| Snapdragon with Adreno 7xx or 8xx, Vulkan 1.3 | should work, not tested by us. Players' reports: a tablet with a Snapdragon 8s Gen 4 plays San Andreas great, a Galaxy A36 (Snapdragon 6 Gen 3) runs it at about 0.75x speed; GTA Stories shows faults on Adreno 740 and 750 |
+| Snapdragon with Adreno 6xx | often slow. Players' reports: a Snapdragon 865 holds 60 fps at 1x in GTA Stories and has a low frame rate and glitches in San Andreas. Many have no Vulkan 1.3 of their own and need a [custom driver](#custom-gpu-driver-adreno-only), which can crash (reported on an Adreno 616) |
+| **MediaTek (Dimensity, Helio), Google Tensor, Samsung Exynos, Kirin, Unisoc** or Mali, Immortalis, Xclipse or PowerVR graphics | **not tested, no support.** If the required features are present, the app warns before you play (**Don't show this again**, or the switch in Settings > Device, turns that off). It may be very slow, look wrong or not start. We have no such device, so we can't fix faults that show only there |
+| **No Vulkan 1.3**, 32-bit, or older than Android 10 | **does not run.** Vulkan 1.1 or 1.2 is not enough. The app says so and does not start the game |
+
+To see what yours has: install the app, **Settings > Device > Show the check**.
 
 ## Device support
 
@@ -654,13 +743,13 @@ on a GPU that has it, to try a Mali-like path elsewhere.
 settings for this build of the app: full barriers and copies, no specialised shaders, no early submits, no pipeline cache
 (`LaunchGuard.SAFE_ENV`). Settings > Device > Show the check says so and has **Safe graphics off**.
 
-GPU families. What to expect, not a list of tested devices:
+GPU families. What to expect; the tested ones are under [Tested phones](#tested-phones):
 
 | GPU | Expected |
 |---|---|
 | Adreno 6xx, 7xx, 8xx (Qualcomm) | should work with a Vulkan 1.3 driver, system or Mesa Turnip (the same renderer runs the Stories port on an Adreno 840) |
 | Adreno 5xx and older | no Vulkan 1.3 driver: not supported |
-| Mali / Immortalis (Arm), Xclipse (Samsung), PowerVR (Imagination) | should start when the device check is green or yellow (Mali: single-source blend and pixel-shader clipping). One Mali-G52 MC2 phone (Android 16, driver r49p1, no push descriptor, clip distance or depth clamp, but with dual-source blend) has run the game, at about 5 fps, reported by a player; no other Mali, Xclipse or PowerVR has been tried. Custom drivers are Adreno only |
+| Mali / Immortalis (Arm), Xclipse (Samsung), PowerVR (Imagination) | should start when the device check is green or yellow (Mali: single-source blend and pixel-shader clipping). One Mali-G52 MC2 phone (Android 16, driver r49p1, no push descriptor, clip distance or depth clamp, but with dual-source blend) has run the game, at about 5 fps, and one Mali-G57 MC2 tablet got into the game, both reported by players; no Xclipse or PowerVR has been reported. The check is always yellow on them. Custom drivers are Adreno only |
 | The Android emulator (SwiftShader) | a software renderer: starts (no push descriptors: the fallback), far too slow to play |
 | The Android emulator on a Mac with `-gpu host` (API 36.1, "Goldfish GFXStream") | draws the game at about 27 to 37 pictures a second (Bully, 2026-12-21). Its driver crashes when objects get names for debugging tools, so none are given there |
 
@@ -675,7 +764,7 @@ verdict:
 
 - **green** (Ready): everything needed and wanted is there.
 - **yellow** (Should run): something optional is missing and worked around (named, with what it changes), little
-  memory, a software renderer, or the check itself crashed or timed out (the game may crash the same way).
+  memory, a software renderer, a chip that is not tested (all but Adreno: "Not tested on this chip"), or the check itself crashed or timed out (the game may crash the same way).
 - **red** (Not supported): something needed is missing. Play is refused with the reason and what to do (a system
   update; on Adreno, a custom driver), never a black screen.
 
@@ -775,7 +864,7 @@ and its state - are kept in `device.json` (`gpu_events`) and the failure report'
 
 What the game does to run well on a phone, the switches for measuring it, and how to measure.
 
-**Performance profile.** Settings (F2) > Graphics > Performance > Performance profile has three buttons that set the frame rate,
+**Performance profile.** Settings (F2) > Graphics > Quality and speed > Performance > Performance profile has three buttons that set the frame rate,
 render scale, texture filtering, distances and crowds together (`src/core/display/gpu_pick.cpp`):
 
 | | Battery | Balanced | High |
@@ -785,8 +874,9 @@ render scale, texture filtering, distances and crowds together (`src/core/displa
 | Render scale | 1x | 2x | 2x |
 | Edge smoothing (MSAA) | off | off | off |
 | Texture detail | bilinear | anisotropic 2x | anisotropic 4x |
-| View / detail distance | 100% / 100% | 100% / 100% | 125% / 125% |
+| Draw distance | Original | Original | Normal |
 | Grass | simple | simple | on |
+| Dithering | PS2 pattern | smooth | smooth |
 | Traffic / pedestrians / spawn distance | 100% / 100% / 100% (the PS2's) | 125% / 125% / 100% | 175% / 150% / 125% (the computer's defaults) |
 
 On a phone or tablet the first start picks one from the GPU's name and the memory (`recommend`: Adreno 730 and newer,
@@ -870,7 +960,7 @@ every 5 s to the log (with the longest host frame, the render worker's and the G
 
 ## Power and heat
 
-**30 fps when hot** (F2 > Display > Frame rate, on by default; `display.hot_30`, `SA_COOLING=0` off). When Android reports
+**30 fps when hot** (F2 > Display > Advanced > Frame rate, on by default; `display.hot_30`, `SA_COOLING=0` off). When Android reports
 thermal status *severe* or worse, the game holds 30 fps. It returns to your frame rate after a minute below severe.
 *Moderate* does not count: a fast phone sits there in normal 60 fps play. A short note on screen says when the hold starts
 and ends (`src/game/sa_cooling.cpp`, logged as `[power] cooling ...`).
@@ -894,7 +984,7 @@ Vulkan port of Eden's and lsfg-vk's code (`src/rhi/vulkan/lsfg`, GPL-3.0-or-late
 game.** They are read at run time from the `Lossless.dll` of a Lossless Scaling that **you own**; the game does not include,
 download or link it, and does nothing until you choose a file. Without a DLL the switch stays off.
 
-- **Choose the DLL.** Launcher > Settings > Frame generation (Lossless Scaling) > Choose Lossless.dll... (a system file
+- **Choose the DLL.** Launcher > Settings > Graphics > Frame generation (Lossless Scaling) > Choose Lossless.dll... (a system file
   chooser; the DLL is in the Lossless Scaling folder, about 7.5 MB, copy it to the phone first), or in the game F2 > Display >
   Frame generation > Choose Lossless.dll.... The file is copied into the app's private folder (`files/lsfg/Lossless.dll`, with
   its original name and SHA-1 in `Lossless.dll.info`); the original stays where it is. Remove deletes the copy only. For a
@@ -921,7 +1011,7 @@ game does for it:
 - **It does not step aside.** An overlay window on top of the game does not pause it; the game pauses only when its activity
   goes to the background (home, recents, another full-screen app). The launcher's "after launch" choice does nothing on
   Android (the game's activity covers the launcher), so there is nothing to minimise.
-- **One button sets the rest.** Settings (F2) > Display > External frame generation > Apply sets: a fixed frame rate (30 or
+- **One button sets the rest.** Settings (F2) > Display > Frame generation > External frame generation / scaling > Apply sets: a fixed frame rate (30 or
   60, your choice in "Frame rate for the app"), V-sync on (frames wait for the panel, so frame times are even and no finished
   frame is thrown away), the game's own Frame interpolation off, the Upscaler off, Render resolution 100 %, Render scale
   1x (the original's resolution: the cheapest input), edge smoothing off. "Hide the on-screen controls" also turns the touch
@@ -938,7 +1028,7 @@ capture app's permission prompts leave the game running. Report what you find wi
 
 ## Intro movies
 
-The Rockstar logos and the intro (`VCNTSC.PSS`, `OPEN1.PSS`) are skipped by default on Android (F2 > System > Start-up >
+The Rockstar logos and the intro (`VCNTSC.PSS`, `OPEN1.PSS`) are skipped by default on Android (F2 > General > Start-up >
 Skip splash videos; on the desktop they play by default). With them on, the boot no longer hangs: both movies run in
 real time (about 15 s and 89 s; Start skips the intro) and the game goes on to the first cutscene. Their picture and
 sound come from the MPEG stub (shared code, verified on the desktop); not checked on a phone yet. `docs/PS2RECOMP_PATCHES.md` has
@@ -953,11 +1043,25 @@ From the same Android host as the Stories port, renamed for this project (`sa_an
   (`docs/CONTROLS.md` "Which controller is which player").
 - `power.cpp`: an ADPF performance hint session, thermal readings (`SA_ADPF=0` turns the hints off) and the busy
   threads' cores and priorities ("Speed on phones").
-- `stats.cpp`: frame counters (no stats overlay in the app yet).
+- `stats.cpp`: the graphics chip's time a frame and the log's frame line every 30 s ("The numbers behind the frame rate strip").
 - `game_main.cpp`: `SDL_main`, which reads `env.txt`, opens the game pack and runs
   `main.cpp`'s main.
 - `pack_abi.h`, `pack_loader.cpp`, `pack_entry.cpp`: the game pack's interface, the loader (in `libmain.so`) and the
   pack's entry point (in `libsa_game.so` only).
+
+## The numbers behind the frame rate strip
+
+F2 > Display > Frame rate > Show frame rate is the same small strip as on a computer, drawn by the game itself (`src/ui/stats_bar.cpp`;
+[SETTINGS.md](SETTINGS.md#frame-rate-strip)). No Java view draws numbers any more. With *What it shows* on Detailed a phone adds:
+
+| Number | From | How often |
+|---|---|---|
+| GPU ms | `sa_android::gpuFrameMs()` (`src/android/stats.cpp`): timestamps of the Vulkan renderer, asked for with `wantGpuFrameMs` while the strip is on (and by the log line, `SA_FPS_LOG`) | averaged over half a second |
+| cool, warm, hot, too hot | `sa_android::thermalStatus()` (`src/android/power.cpp`): Android's thermal status none, light, moderate, severe and above | read once a second for the game's "30 fps when hot" anyway |
+| battery | `platform::batteryPercent()` (SDL) | every ten seconds at most |
+
+It keeps to the safe area and a little off the edge, stands beside the touch buttons and takes no touches. The CPU clock, memory,
+temperature and watts of the overlay in GTA Stories' app up to 0.3.4 are not shown; a problem report has the memory and the build.
 
 ## What is verified
 
@@ -1030,8 +1134,11 @@ The launcher tells you about a new version on Home. Rules are the shared C++ one
 connect and read limits, a 512 KB cap, https only and no redirect to another host. It runs on a thread of its own, at most once a day
 (a failure again after 6 hours), only while **Settings > Updates > Check for updates** is on. Nothing personal is sent.
 
-- Home shows a small pill, **Update vX.Y.Z**. A press opens a panel with one sentence from the release notes and **Get the update**, which opens the release
-  page (`https://github.com/` only) in the browser. Nothing is downloaded or installed by the app.
+- Home shows a small pill, **Update vX.Y.Z**. Open it and press **Download it** to fetch the APK for this app from the project's GitHub
+  release. The app checks the named SHA-256 in the release notes before offering **Install**. Android asks you to confirm the installation.
+  If Android asks for permission to install from this source, grant it in Settings, return and press **Install** again. Android checks the
+  package identity, signing key and version. An app signed with a different key cannot be updated this way. Keep your existing app and data.
+  Your disc, saves, settings, game packs and build cache remain in place during an in-place update.
 - **Only for a release with a newer APK.** 0.1.1 shipped the 0.1.0 APK, so a version number alone would offer an update that
   is not one. The phone offers an update only when the release notes carry the line `APK: X.Y.Z` (the version of the attached APK)
   and it is newer than the installed app; no line, or an older or equal version, shows nothing.
@@ -1043,10 +1150,8 @@ connect and read limits, a 512 KB cap, https only and no redirect to another hos
 
 ## Not done yet
 
-- A stats overlay. (Portrait play and turning are done; `tools/game_rotate_check.py` checks them on a computer.)
 - Settings profiles: the game's F2 Profiles page works on the phone (shared C++; export / import through `files/profile-exports` and
   `files/profile-imports` with `adb` or the Files app). The app launcher's own Profiles page is not built yet.
-- APK download and self-install (the app only opens the release page; see "Update check" below).
 
 - **Pack and app** are compared by interface id, table layout, revision and processor (hard), and by content id (soft: "a newer
   pack is available"); the commit in `pack.json` is only shown. `SA_PACK_CONTENT`, `SA_PACK_LAYOUT` and `SA_PACK_MIN_REVISION` set the

@@ -2,6 +2,7 @@
 // the three Tool keys modes, how mods clash or do not, the keyboard picture's layout and the step from key to key. No game, no SDL,
 // no settings: the inputs are written here (platform::keyName is the game's, so this check has its own small name function).
 #include "game/sa_keymap_core.h"
+#include "core/mods/control_keys.h"
 #include "platform/platform.h"
 
 #include <cstdio>
@@ -74,8 +75,44 @@ static bool anyUse(const KeyInfo *k, Owner o, bool chord)
     return false;
 }
 
+static void testModernBindings()
+{
+    using namespace core::controlkeys;
+    struct Expected { const char *id; int modern, legacy; };
+    const Expected keys[] = {
+        {"cam_up", platform::KEY_I, platform::KEY_I}, {"cam_left", platform::KEY_J, platform::KEY_J},
+        {"cam_down", platform::KEY_K, platform::KEY_K}, {"cam_right", platform::KEY_L, platform::KEY_L},
+        {"lean_forward", platform::KEY_UP, platform::KEY_W}, {"lean_back", platform::KEY_DOWN, platform::KEY_S},
+        {"air_primary", platform::KEY_NULL, platform::KEY_NULL}, {"air_secondary", platform::KEY_NULL, platform::KEY_NULL},
+    };
+    for (const auto &want : keys)
+    {
+        int found = -1;
+        for (int i = 0; i < kControlCount; ++i)
+            if (std::string(kControlBindings[i].id) == want.id)
+            {
+                CHECK(found == -1);
+                found = i;
+            }
+        CHECK(found >= 0);
+        if (found >= 0)
+        {
+            CHECK(kControlBindings[found].def == want.modern);
+            CHECK(legacyKeyOf(found) == want.legacy);
+        }
+    }
+}
+
 int main()
 {
+    testModernBindings();
+    CHECK(aircraftWeapon(true, false, false, false, true));  // either free stock alias
+    CHECK(!aircraftWeapon(true, false, false, false, false)); // release or conflict
+    CHECK(aircraftWeapon(true, false, false, true, false));   // inherited custom binding
+    CHECK(!aircraftWeapon(true, true, false, true, true));    // explicit override wins
+    CHECK(aircraftWeapon(true, true, true, false, false));    // explicit key held
+    CHECK(!aircraftWeapon(false, true, true, false, true));   // outside aircraft
+    CHECK(aircraftWeapon(false, false, false, true, false));  // usual weapon still works
     const NameFn name = nm;
 
     // ---- plain F-keys: the tool keys are the plain keys, a mod on one of them clashes ----

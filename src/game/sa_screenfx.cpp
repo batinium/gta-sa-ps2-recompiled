@@ -10,6 +10,7 @@
 #include "game/sa_addr.h"
 #include "game/sa_guest.h"
 #include "core/guest/hook.h"
+#include "core/display/picture_rows.h"
 #include "render/crt.h"
 #include "runtime/ps2_control.h"
 #include "util/settings_rows.h" // settings::Rows
@@ -69,24 +70,13 @@ namespace gtasa::screenfx
                              {{"Off", 0}, {"On (as the game)", 1}}, [](int v) { setGlow(v != 0); });
         imageEffects.lookRow("graphics.film_grain", "Film grain", "The fine speckle over the picture when it rains.",
                              {{"Off", 0}, {"On (as the game)", 1}}, [](int v) { setGrain(v != 0); });
+        settings::add(core::display::rows::dithering(imageEffects)); // [sa] graphics.dither, shared with the other games
     }
 
     void registerFilters()
     {
         const settings::Rows filters{"Graphics", "Filters"};
-        filters.choice("graphics.crt_filter", "CRT filter", "Makes the game look like it does on an old TV. Menus stay sharp.",
-                       {{"Off", 0}, {"Scan lines", 1}, {"Flat TV", 2}, {"Curved TV", 3}}, 0, "SA_CRT_FILTER",
-                       [](int v) { render::crt::setLook(v); });
-        settings::Spec s = filters.spec("graphics.filter_strength", "Filter strength", "How strong the filter is. 0 % looks like Off.",
-                                        settings::Type::Integer, 100, "SA_FILTER_STRENGTH");
-        s.min = 0;
-        s.max = 100;
-        s.format = "%d%%";
-        s.onChange = [](int v) { render::crt::setStrength(v / 100.0f); };
-        s.locked = [] { return settings::value("graphics.crt_filter") == 0; };
-        s.lockedValueFn = [] { return settings::value("graphics.filter_strength"); };
-        s.lockedNote = "Switch a filter on first.";
-        settings::add(s);
+        core::display::rows::crtFilter(filters, "SA_CRT_FILTER", "SA_FILTER_STRENGTH");
     }
 
     void install(PS2Runtime &runtime)

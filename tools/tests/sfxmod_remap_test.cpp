@@ -28,6 +28,12 @@ int main()
     check(consoleSound(67, 12) == -1 && consoleSound(67, 11) == 11, "Bank_068: 13 none, 12 one to one");
     // banks not listed are one to one
     check(consoleSound(45, 3) == 3 && consoleSound(0, 0) == 0, "other banks map one to one");
+    // a file outside a Bank_N folder: only a name that says "bank and sound" is one
+    using sa::sfxremap::isBankFileName;
+    for (const char *yes : {"bank_033_sound_005", "bank033_sound005", "genrl_096_001", "spc_ea_12_3", "33-5", "sfx 12 7"})
+        check(isBankFileName(yes), yes);
+    for (const char *no : {"x2a001", "xb007", "mission1_line2", "2 fast 4 you", "scripted_1_2", "\xd0\xb0 1 2"})
+        check(!isBankFileName(no), no);
     // every listed bank: console numbers rise strictly (order kept, nothing used twice) except the Bank_132 swap
     for (const auto &b : sa::sfxremap::kBanks)
     {

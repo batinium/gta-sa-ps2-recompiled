@@ -19,6 +19,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gamectl  # noqa: E402
+from net_feel import how_late, first_seen, trace_rows, wrap  # noqa: E402
 from net_play_check import together, waitFor  # noqa: E402
 
 SPOT = (1490.0, -2493.0, 13.6)  # the airport's runway: flat, open, no traffic
@@ -27,29 +28,8 @@ ADDRESS = "127.0.0.1:7833"
 LATE_MS = 150.0  # a shot, from one game to the other, over a line of 25 ms
 
 
-def wrap(a):
-    return math.remainder(a, 2 * math.pi)
-
-
 def deg(a):
     return abs(math.degrees(wrap(a)))
-
-
-def trace_rows(path):
-    """A `net trace` file: one dict of number lists (and words) for every frame."""
-    out = []
-    with open(path, errors="replace") as f:
-        for line in f:
-            row = {}
-            for k, v in re.findall(r"(\w+)=(\S+)", line):
-                parts = v.split(",")
-                try:
-                    row[k] = [float(x) for x in parts]
-                except ValueError:
-                    row[k] = parts
-            if "t" in row and line.endswith("\n"):
-                out.append(row)
-    return out
 
 
 class Pair:
@@ -538,9 +518,7 @@ def action(p, name, do, seen, undo=None, hold=1.2, limit=None):
         time.sleep(0.6)
     when = []
     for rows in (guest, host):
-        calm = [r for r in rows if r["t"][0] <= start and "is1" in r]
-        base = calm[-1] if calm else None
-        when.append(next((r["t"][0] for r in rows if r["t"][0] > start and base and "is1" in r and seen(base, r)), None))
+        when.append(first_seen(rows, start, lambda r: "is1" in r, seen))
     own, theirs = when
     p.table.append((name, None if own is None else own - start, None if None in when else theirs - own))
     print("     %-24s %5s ms in the own game, %5s ms more in the other" % ((name,) + tuple("never" if v is None else "%.0f" % v for v in p.table[-1][1:])), flush=True)
@@ -635,6 +613,75 @@ class Bursts:
         self.thread.join(20)
 
 
+def tyre_wheels(g, name):
+    """slid / led: wheels of cars in motion that the tyre repair has worked on / has left alone, because another player's game leads the car"""
+    return int(re.search(r"\b%s=(\d+)" % name, g.send("timing phys")).group(1))
+
+
+def rough(rows, key):
+    """the hardest change of speed of a car from one picture to the next, m/s: (forward or back, frames looked at)"""
+    speeds = [r[key][3] for r in rows if key in r]
+    return max((abs(b - a) for a, b in zip(speeds, speeds[1:])), default=0.0), len(speeds)
+
+
+def handover(p):
+    """the car changes hands: the news stop for 0.4 s and come back, the driver gets out, the guest gets in and drives on"""
+    afoot(p)
+    p.both("trainer clear 300")
+    p.host.send("trainer tp %f %f %f" % FREE)
+    p.guest.send("trainer tp %f %f %f" % (FREE[0] - 12, FREE[1], FREE[2]))
+    time.sleep(4)
+    p.host.send("trainer veh 567 drive")
+    waitFor(lambda: p.how(p.host) == "car", 10)
+    time.sleep(2)
+    before = tyre_wheels(p.guest, "slid"), tyre_wheels(p.guest, "led")
+    p.record("gaps")
+    p.host.run("key W down", "key D down")
+    for _ in range(8):
+        time.sleep(1.2)
+        p.host.run("net link 0 0 100", "key W up")
+        time.sleep(0.4)
+        p.host.run("net link 0 0 0", "key W down")
+    host, guest = p.recorded()
+    p.host.run("key W up", "key D up", "key Space down")
+    time.sleep(3)
+    way = [(r["t"][0], r["is0"][4], r["is0"][5], r["is0"][3]) for r in host if "is0" in r]
+    seen = [(r["t"][0], float(r["p0"][1]), float(r["p0"][2])) for r in guest if "p0" in r and r["p0"][0] == "car"]
+    late, hops = how_late(way, seen)
+    mine, led = tyre_wheels(p.guest, "slid") - before[0], tyre_wheels(p.guest, "led") - before[1]
+    p.check(len(late) > 300, "handover: the guest sees the car drive on (%d pictures)" % len(late))
+    print("     handover: news stopped 8 times for 0.4 s: a hop of %.2f m for 99 of 100, %.2f m at most; the guest's copy: %d wheels worked on, %d left alone" % (
+        hops[int(len(hops) * 0.99)], hops[-1], mine, led), flush=True)
+    if " grip=1" in p.host.send("timing phys"):
+        p.check(led > 300 and mine < led / 50, "handover: the copy stays led while the news are late")
+    p.host.run("key Space up", "press F 200")
+    if not p.check(waitFor(lambda: p.how(p.host) == "foot", 8), "handover: the driver got out"):
+        return
+    time.sleep(1.5)
+    at = re.search(r" p0=foot,([-\d.]+),([-\d.]+),([-\d.]+)", p.guest.send("net"))
+    p.guest.send("trainer tp %f %f %f" % (float(at.group(1)) - 1, float(at.group(2)) + 1, float(at.group(3)) + 0.3))
+    time.sleep(2)
+    p.record("getin")
+    p.guest.send("press F 200")
+    if not p.check(waitFor(lambda: p.how(p.guest) == "car", 10), "handover: the guest got into it"):
+        print("     guest: %s" % p.guest.send("net")[:300], flush=True)
+        return
+    time.sleep(1.5)
+    still = rough(p.recorded()[1][-90:], "is1")
+    before = tyre_wheels(p.guest, "slid"), tyre_wheels(p.guest, "led")
+    p.record("drives")
+    p.guest.run("key W down", "key D down")
+    time.sleep(4)
+    p.guest.run("key W up", "key D up")
+    drives = rough(p.recorded()[1], "is1")
+    mine, led = tyre_wheels(p.guest, "slid") - before[0], tyre_wheels(p.guest, "led") - before[1]
+    print("     handover: hardest change of speed from picture to picture: %.2f m/s standing, %.2f driving (%d pictures); %d wheels worked on, %d left alone" % (
+        still[0], drives[0], drives[1], mine, led), flush=True)
+    p.check(still[0] < 0.6 and drives[0] < 1.5, "handover: no jolt when the guest takes the wheel")
+    if " grip=1" in p.host.send("timing phys"):
+        p.check(mine > 3.5 * drives[1], "handover: his own car now, the repair works on its four wheels in every picture")  # led: other cars
+
+
 def motion(p):
     """the host drives in a circle: how late and how evenly the guest sees the car, over 40 seconds"""
     afoot(p)
@@ -646,6 +693,7 @@ def motion(p):
     time.sleep(2)
     p.host.run("key W down", "key D down")
     time.sleep(1)
+    before = tyre_wheels(p.host, "slid"), tyre_wheels(p.guest, "led")
     p.record("motion")
     for _ in range(35):  # on and off: flat out the bend gets so wide that the car leaves the runway
         p.host.send("key W up")
@@ -656,21 +704,24 @@ def motion(p):
     p.host.run("key W up", "key D up")
     way = [(r["t"][0], r["is0"][4], r["is0"][5], r["is0"][3]) for r in host if "is0" in r]
     seen = [(r["t"][0], float(r["p0"][1]), float(r["p0"][2])) for r in guest if "p0" in r and r["p0"][0] == "car"]
-    late, at = [], 0
-    for t, x, y in seen:  # the moment the car really was there, at most half a second ago
-        while at < len(way) - 1 and way[at][0] < t - 500:
-            at += 1
-        best = min((w for w in way[at:at + 90] if w[0] <= t + 5), key=lambda w: math.dist(w[1:3], (x, y)), default=None)
-        if best and best[3] > 5.0:  # a car that stands is everywhere late
-            late.append(t - best[0])
-    # a hop: metres a frame's step differs from what the steps around it make it
-    speed = [math.dist(a[1:], b[1:]) / max(b[0] - a[0], 1.0) for a, b in zip(seen, seen[1:])]
-    hops = [abs(math.dist(seen[k][1:], seen[k + 1][1:]) - statistics.median(speed[max(0, k - 15):k + 16]) * (seen[k + 1][0] - seen[k][0])) for k in range(len(speed))]
+    late, hops = how_late(way, seen)
     if not p.check(len(late) > 500, "motion: the guest sees the car drive (%d pictures)" % len(late)):
         return
-    late.sort(), hops.sort()
     print("     motion: %.0f ms late in the middle, %.0f for nine of ten, %.0f at most; a hop of %.2f m for 99 of 100, %.2f m at most" %
           (late[len(late) // 2], late[int(len(late) * 0.9)], late[-1], hops[int(len(hops) * 0.99)], hops[-1]), flush=True)
+    by = [r["is1"][4:6] for r in guest if "is1" in r]
+    paces = [sorted(b["t"][0] - a["t"][0] for a, b in zip(rows, rows[1:])) for rows in (host, guest)]
+    print("     motion: the car %.0f to %.0f m/s, x %.0f to %.0f, y %.0f to %.0f, %.1f m from the guest at the nearest; a picture every %s ms" % (
+        min(w[3] for w in way), max(w[3] for w in way), min(w[1] for w in way), max(w[1] for w in way), min(w[2] for w in way), max(w[2] for w in way),
+        min(math.dist(w[1:3], by[len(by) // 2]) for w in way) if by else -1,
+        " / ".join("%.0f, %.0f for 99 of 100, %.0f at most" % (q[len(q) // 2], q[int(len(q) * 0.99)], q[-1]) for q in paces)), flush=True)
+    real = how_late(way, [w[:3] for w in way])[1]  # the car itself in its driver's game, measured the same way
+    print("     motion: the car itself: a hop of %.2f m for 99 of 100, %.2f m at most" % (real[int(len(real) * 0.99)], real[-1]), flush=True)
+    mine, led = tyre_wheels(p.host, "slid") - before[0], tyre_wheels(p.guest, "led") - before[1]
+    if " grip=1" in p.host.send("timing phys"):
+        p.check(mine > 1000 and led > 1000, "motion: the tyre repair works on the driver's own car (%d wheels), not on the guest's copy of it (%d left alone)" % (mine, led))
+    for name, g in (("host", p.host), ("guest", p.guest)):  # a held call that was cut would leave its work half done
+        print("     motion: %s: %s" % (name, " ".join(re.findall(r"longest_hold_ms=\S+|holds_cut=\S+", g.send("hookcalls")))), flush=True)
     p.check(late[len(late) // 2] < 120 and hops[int(len(hops) * 0.99)] < 0.35, "motion: close behind, and even")
 
 
@@ -767,7 +818,7 @@ def own(p):
     p.check(abs(a[0] - b[0]) < 1.0 and abs(a[1] - b[1]) < 1.5 and abs(a[2] - b[2]) < 2.5 and abs(a[3] - b[3]) < 12, "own: the car drives the same alone and together")
 
 
-PARTS = {"crash": crash, "person": person, "aim": aim, "seats": back_seats, "camera": camera, "delays": delays, "motion": motion, "own": own, "finger": finger}
+PARTS = {"crash": crash, "person": person, "aim": aim, "seats": back_seats, "camera": camera, "delays": delays, "motion": motion, "handover": handover, "own": own, "finger": finger}
 
 
 def main():

@@ -14,7 +14,7 @@ namespace ui::host
     bool othersOpen();                 // one of them is open and the game gets no input
     bool typing();                     // text goes into one of them: no shortcuts
     bool onSecondScreen();             // the menus belong on the second screen now (platform/second_screen.h)
-    // The first page's "Session" group: these rows, then Edit layout (touch devices) and Exit.
+    // The first page's "Session" group: these rows, then Exit.
     std::vector<const settings::Spec *> sessionRows();
     const char *exitHelp(bool launcher); // what Exit does here; launcher: the launcher comes back
     // The game's tab menu (F5) open at `tab` again: a page opened from that tab (ui/row_page.h showFromTab) goes back there when it closes.

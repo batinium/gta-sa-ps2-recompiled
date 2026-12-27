@@ -9,6 +9,7 @@
 
 #include "core/i18n.h"
 #include "os.h"
+#include "python_search.h"
 #include "system.h"
 
 #ifdef _WIN32
@@ -37,8 +38,8 @@ namespace launcher
                 return c.hasPhoneInstall;
             if (tool == "sa_paths.py" || tool == "sa_disc.py" || tool == "vu1_recomp.py" || tool == "bugreport.py")
                 return c.hasDataHome;
-            if (tool == "mods.py")
-                return c.hasModsPage;
+            if (tool == "mods.py") // a game whose Mods page does it all in C++ (core/game.h modsInTools off) never runs it, and its
+                return c.hasModsPage && !c.nativeMods; // public source has none: asking for it stopped Bully's setup
             return tool != "data_dir.py" || c.hasDataChoice;
         }
 
@@ -72,19 +73,6 @@ namespace launcher
 
     }
 
-#if defined(__APPLE__)
-    // Apple's Command Line Tools (or Xcode) are installed: xcode-select knows a developer folder
-    bool macCommandLineTools()
-    {
-        Process p;
-        Process::Options options;
-        std::string ignored;
-        if (!p.start({"/usr/bin/xcode-select", "-p"}, options, ignored))
-            return false;
-        return p.wait() == 0;
-    }
-#endif
-
     void App::checkToolScripts()
     {
         // the scripts every button runs: all there, or the folder doesn't match this launcher
@@ -109,11 +97,12 @@ namespace launcher
         // py.exe can exist with no Python behind it, and the Microsoft Store's python.exe stub only opens the Store)
         std::vector<std::vector<std::string>> candidates;
 #ifdef _WIN32
-        if (const fs::path own = root / "python" / "python.exe"; !root.empty() && fs::is_regular_file(own))
+        // In a packaged launcher root is still empty here. Its Python lives beside the executable, not in the copied source.
+        for (const auto &own : python_search::carried(exePath().parent_path(), root))
             candidates.push_back({pathText(own)});
-        if (std::string exe = findOnPath("python.exe"); !exe.empty() && exe.find("WindowsApps") == std::string::npos)
+        if (std::string exe = findOnPath("python.exe"); !exe.empty() && !python_search::storeAlias(exe))
             candidates.push_back({exe});
-        if (std::string py = findOnPath("py.exe"); !py.empty())
+        if (std::string py = findOnPath("py.exe"); !py.empty() && !python_search::storeAlias(py))
             candidates.push_back({py, "-3"});
 #else
 #if defined(__APPLE__)
@@ -216,6 +205,7 @@ namespace launcher
             options.env.push_back(kv);
         m_doctor = std::make_unique<Process>();
         m_doctorOut.clear();
+        m_doctorSince = std::chrono::steady_clock::now();
         std::string error;
         if (!m_doctor->start(argv, options, error))
         {
@@ -228,6 +218,8 @@ namespace launcher
 
     void App::runTool(const std::string &kind, const std::string &title, const std::vector<std::string> &args)
     {
+        if (caps().runsTools && kind != "mods_list" && kind != "backup_list" && afterReading([=, this] { runTool(kind, title, args); }))
+            return;
         if (busy() || !caps().runsTools)
             return;
         task = std::make_unique<Task>();
@@ -299,6 +291,31 @@ namespace launcher
         return out;
     }
 
+    std::vector<std::string> App::iosTool(const std::vector<std::string> &args) const
+    {
+        std::vector<std::string> out = titleTool("ios.py", args);
+        // Single-title games use the shared tool, whose default is San Andreas.
+        if (core::kTitleCount == 1)
+            out.insert(out.begin() + 1, {"--game", core::kGame.id});
+        return out;
+    }
+
+    static std::string titleIds(const std::vector<const core::Title *> &titles)
+    {
+        std::string ids;
+        for (const core::Title *t : titles)
+            ids += (ids.empty() ? "" : ",") + std::string(t->id);
+        return ids;
+    }
+
+    void App::startGameCopy(bool back, const fs::path &where, const std::vector<const core::Title *> &titles)
+    {
+        gameCopyNote.clear();
+        gameCopyError.clear();
+        runTool(back ? "game_restore" : "game_backup", back ? tr("Restoring the game") : tr("Backing up the game"),
+                {toolPath(root, "game_backup.py"), "--game", titleIds(titles), back ? "restore" : "make", pathText(where)});
+    }
+
     // a game built in the source folder: its build.py recompiles the disc when the code isn't current, then builds. The one
     // with a data home has prepare.py for all of it
     void App::startBuildOf(const core::Title &title)
@@ -306,6 +323,8 @@ namespace launcher
         if (!core::kGame.buildFolder)
             return startPrepare(false);
         m_lastBuild = &title;
+        std::error_code none;
+        m_firstBuild = !fs::is_regular_file(titleBuild(title) / os::exeName(title.program), none);
         std::vector<std::string> args = {toolPath(root, "build.py")};
         if (core::kTitleCount > 1)
             args.insert(args.end(), {"--game", title.id});
@@ -448,7 +467,7 @@ namespace launcher
     void App::startIosStatus()
     {
         iosAsked = true;
-        std::vector<std::string> args = {toolPath(root, "ios.py"), "setup", "--progress", "json"};
+        std::vector<std::string> args = iosTool({"setup", "--progress", "json"});
         if (homeMode()) // the recompiled code is in the data home
             args.insert(args.end(), {"--generated", pathText(paths.generated)});
         runTool("ios_status", tr("Checking Xcode, signing and the device"), args);
@@ -456,7 +475,14 @@ namespace launcher
 
     void App::startIosFile()
     {
-        std::vector<std::string> args = titleTool("ios.py", {"insert", "--shell", pathText(iosShellFile), pathText(iso), "--progress", "json"});
+        std::vector<std::string> args = iosTool({"insert", "--shell", pathText(iosShellFile), "--progress", "json"});
+        if (iosUsePacks)
+        {
+            for (const fs::path &pack : iosPackFiles)
+                args.insert(args.end(), {"--pack", pathText(pack)});
+        }
+        else
+            args.push_back(pathText(iso));
         runTool("ios_file", tr("Making your iPhone app"), args);
         if (busy())
             keepAwake(true);
@@ -465,12 +491,12 @@ namespace launcher
     void App::startIosProvision()
     {
         runTool("ios_status", tr("Creating the app's provisioning profile"),
-                {toolPath(root, "ios.py"), "setup", "--provision", "--progress", "json"});
+                iosTool({"setup", "--provision", "--progress", "json"}));
     }
 
     void App::startIosBuild()
     {
-        std::vector<std::string> args = {toolPath(root, "ios.py"), "build", "--progress", "json"};
+        std::vector<std::string> args = iosTool({"build", "--progress", "json"});
         if (homeMode())
             args.insert(args.end(), {"--generated", pathText(paths.generated)});
         if (!iosOpt.empty())
@@ -482,7 +508,7 @@ namespace launcher
 
     void App::startIosInstall()
     {
-        std::vector<std::string> args = {toolPath(root, "ios.py"), "install", "--progress", "json"};
+        std::vector<std::string> args = iosTool({"install", "--progress", "json"});
         if (!iosOpt.empty())
             args.insert(args.end(), {"--opt", iosOpt}); // the same build that was made
         if (!iosChosen.empty())
@@ -492,7 +518,7 @@ namespace launcher
 
     void App::startIosRun()
     {
-        std::vector<std::string> args = {toolPath(root, "ios.py"), "run", "--progress", "json"};
+        std::vector<std::string> args = iosTool({"run", "--progress", "json"});
         if (!iosChosen.empty())
             args.insert(args.end(), {"--device", iosChosen});
         runTool("ios_run", tr("Opening the game on the device"), args);
@@ -508,12 +534,12 @@ namespace launcher
     void App::startIosPushDisc()
     {
         runTool("ios_disc", tr("Copying the disc to the iPhone / iPad"),
-                {toolPath(root, "ios.py"), "push-disc", pathText(iso), "--progress", "json"});
+                iosTool({"push-disc", pathText(iso), "--progress", "json"}));
         if (busy())
             keepAwake(true);
     }
 
-    void App::startIosLog() { runTool("ios_log", tr("The iPhone / iPad's log"), {toolPath(root, "ios.py"), "log", "--progress", "json"}); }
+    void App::startIosLog() { runTool("ios_log", tr("The iPhone / iPad's log"), iosTool({"log", "--progress", "json"})); }
 
     void App::startMigrate(bool dryRun)
     {
@@ -559,13 +585,18 @@ namespace launcher
 #endif
     }
 
-    void App::startBackup() { runTool("backup", tr("Backing up your saves"), titleTool("backup.py", {"create"})); }
+    void App::startBackup()
+    {
+        if (!afterReading([this] { startBackup(); }))
+            runTool("backup", tr("Backing up your saves"), titleTool("backup.py", {"create"}));
+    }
 
     void App::startBackupList() { runTool("backup_list", tr("Listing backups"), titleTool("backup.py", {"list"})); }
 
     void App::startRestore(const std::string &name)
     {
-        runTool("restore", tr("Restoring your saves"), titleTool("backup.py", {"restore", name}));
+        if (!afterReading([this, name] { startRestore(name); }))
+            runTool("restore", tr("Restoring your saves"), titleTool("backup.py", {"restore", name}));
     }
 
     void App::startReport(bool withSaves, const std::vector<std::string> &choices)

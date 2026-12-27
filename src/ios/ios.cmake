@@ -11,9 +11,7 @@ set(SA_IOS_MAIN_NAME "sa_game_main")
 # resized by the user at any moment. The launcher and the game follow live (docs/LAUNCHER.md, docs/CONTROLS.md "Turning the
 # device"), so it is on; -DSA_IOS_MULTITASKING=OFF makes the app full screen again.
 option(SA_IOS_MULTITASKING "iOS: take part in iPad multitasking (the app is resized live)" ON)
-set(SA_IOS_PLIST_EXTRA "
-    <!-- [sa] multiplayer (docs/MULTIPLAYER.md): iOS asks before an app may talk to the home network -->
-    <key>NSLocalNetworkUsageDescription</key><string>To play together with people in your network. Only used when you start or join a multiplayer game.</string>")
+set(SA_IOS_PLIST_EXTRA "")
 set(RECOMP_PACK_GAMES sa) # RECOMP_PACK_ABI, RECOMP_PACK_HEADERS: the top CMakeLists.txt
 include("${CMAKE_SOURCE_DIR}/src/ios/app.cmake")
 

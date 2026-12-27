@@ -30,11 +30,17 @@ choose one). Never share the image.
 The game, the launcher and the tools also read the disc as a `.chd`, the compressed format chdman and PCSX2 use. It holds exactly
 the same disc in less space.
 
-- **In the launcher** (computers): it asks once, after the first setup. Later: Settings > Your data > **Make the disc image smaller**. It writes a `.chd` of about 2.9 GB next to
-  your 4.5 GB `.iso`, reads all of it back against the `.iso`, and then uses it. It never deletes the `.iso`: do that yourself when you
-  want the space. Keep the `.iso` if you install with RecompLauncher, which only takes that. The same as a command:
+- **In the launcher** (computers): it asks once, after the first setup. Later: Settings > Your data > **Make the disc image smaller (CHD)**. It writes a `.chd` of about 2.9 GB next to
+  your 4.5 GB `.iso`, reads all of it back against the `.iso`, and then uses it. It never deletes an `.iso` of yours: do that yourself when you
+  want the space (one the launcher copied into its own data folder it offers to delete, and only deletes on your yes). If you install with RecompLauncher, keep the `.iso`: our entry there takes a `.chd` too, but only the `.iso` was tried. The same as a command:
   `GTASALauncher --compress-disc sa.iso --to sa.chd`.
-- **On a phone or tablet**: make the `.chd` on a computer and copy that over instead of the `.iso`. The GTA Stories apps take one too.
+- **On an Android phone or tablet**: the same entry, Settings > Your data > **Make the disc image smaller (CHD)** (and asked once after the
+  first game pack is imported). The `.chd` goes into the app's own storage, so it needs about 3 GB free there; the screen says how much is
+  missing. It takes a few minutes: keep the app open and the phone charging. The screen stays on; in the background the copy waits and goes
+  on when you come back, and if the app is closed meanwhile the half-made file is removed. It is checked against the `.iso` sector by sector,
+  then the app uses it. The `.iso` you picked stays where it is: delete it with your file manager to get the space back. You can also
+  make the `.chd` on a computer and copy that over instead of the `.iso`. The GTA Stories apps take one too.
+- **On an iPhone or iPad**: make the `.chd` on a computer and copy that over.
 - **With chdman**: `chdman createdvd -i sa.iso -o sa.chd -hs 2048 -c zlib`. The block size (`-hs 2048`) and zlib matter: the game reads
   many small pieces, and bigger blocks or LZMA take more work to unpack. Files with chdman's own defaults, Zstandard, and the CD type
   (`createcd`) are read too; all were checked sector by sector against the disc (chdman 0.289).

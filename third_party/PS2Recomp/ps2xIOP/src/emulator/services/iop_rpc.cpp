@@ -21,6 +21,7 @@ namespace ps2x::iop::detail
     void IopRpcBridge::reset()
     {
         m_servers.clear();
+        m_commandHandlers.clear(); // [gta-recomp]
         m_queueThreads.clear();
         m_handlerThread = -1;
         m_nextDmaId = 1u;
@@ -142,14 +143,25 @@ namespace ps2x::iop::detail
         switch (ordinal)
         {
         case 4: // InitCmd
-        case 5:
         case 6:
         case 7:
         case 8:
         case 9:
-        case 10:
-        case 11:
         case 14: // InitRpc
+            setV0(0);
+            return true;
+        // [gta-recomp] Preserve the registering module's gp for later EE commands.
+        case 5: // ExitCmd
+            m_commandHandlers.clear();
+            setV0(0);
+            return true;
+        case 10: // AddCmdHandler
+            if (cpu.gpr[5] && !(cpu.gpr[5] & 3u) && m_memory.ownsRamRange(cpu.gpr[5], 4u))
+                m_commandHandlers[cpu.gpr[4]] = {cpu.gpr[5], cpu.gpr[6], cpu.gpr[28]};
+            setV0(0);
+            return true;
+        case 11: // RemoveCmdHandler
+            m_commandHandlers.erase(cpu.gpr[4]);
             setV0(0);
             return true;
         case 12: // sceSifSendCmd
@@ -356,17 +368,28 @@ namespace ps2x::iop::detail
         return thread != m_kernel.threads().end() ? thread->second.priority : UINT32_MAX;
     }
 
-    void IopRpcBridge::onSifTransfer(const SifTransfer &transfer)
+    // [gta-recomp] The sender owns the packet until the callback returns. Ordinary
+    // DMA and GetOtherData must never mirror an IOP address into EE RAM.
+    void IopRpcBridge::onSifTransfer(const SifTransfer &transfer, IopGuestExecutor &executor)
     {
-        // The EE SIF transport owns the actual directional memory movement.
-        // Services still receive both phases through IopSubsystem, but mirroring
-        // IOP bytes through an equal-numbered EE address would alias two distinct
-        // PS2 address spaces and can overwrite live game data.
-        (void)transfer;
+        const uint32_t packet = transfer.destinationAddress;
+        if (transfer.kind != SifTransferKind::Command || transfer.phase != SifTransferPhase::AfterCopy ||
+            transfer.size < 16u || transfer.size > 112u || (packet & 3u) ||
+            !m_memory.ownsRamRange(packet, transfer.size) || (m_memory.read32(packet) & 255u) != transfer.size)
+            return;
+        const auto found = m_commandHandlers.find(m_memory.read32(packet + 8u));
+        if (found == m_commandHandlers.end())
+            return;
+        const auto handler = found->second;
+        (void)executor.executeGuestFunction(handler.function, packet, handler.argument, 0, 0, handler.gp);
     }
 
     void IopRpcBridge::removeServersInRange(uint32_t base, uint32_t size)
     {
+        // [gta-recomp] Unloaded IRX code must not receive a later command.
+        std::erase_if(m_commandHandlers, [base, size](const auto &item) {
+            return IopMemory::physicalAddress(item.second.function) - base < size;
+        });
         for (auto server = m_servers.begin(); server != m_servers.end();)
         {
             const uint32_t function = IopMemory::physicalAddress(server->second.function);

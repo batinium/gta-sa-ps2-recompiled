@@ -26,6 +26,7 @@ search for it: `python3 tools/find_helper.py <words>` (every game; `--game bully
 | `src/util/atomic_util.h` | atomic counters: atomicMax (peak), storeZero (reset a list of counters) | exists |
 | `src/util/zlib_util.h` | zlib inflate with a size limit: sa_util::zlibInflate (targets that link zlib) | exists |
 | `src/util/vec3.h` | 3D float points: dist3 / dist3Sq (distance between two float[3]) | exists |
+| `src/util/quat.h` | a rotation as quaternion and as matrix rows: matrixToQuat / quatToMatrix | exists |
 | `src/util/kv.h` | key=value / ini text: truthy / falsy / iniSections / splitLine | exists |
 | `src/util/json_out.h` | JSON writer / string escape | exists |
 | `src/util/strfmt.h` | printf into a std::string: sa_str::fmt<Cap> (Cap = the old char buffer; longer text is cut) | exists |
@@ -39,7 +40,7 @@ search for it: `python3 tools/find_helper.py <words>` (every game; `--game bully
 | `src/game/sa_keygen.h` | the game's name keys (CKeyGen::GetUppercaseKey: model info +4) | exists |
 | `src/game/sa_modscript.h` | what the CLEO and Lua script hosts share: answer-once replies, keys the game may read | exists |
 | `src/core/vu1/vu1_window.h` | VU1 world / vehicle / ped setup: VU data rows, window-matrix fold, strip det / ADC bridging, VcsWorld constants | exists |
-| `src/game/sa_camview.h` | camera view + world-to-screen projection | exists |
+| `src/util/picture_view.h` | a camera view, world-to-screen projection, the game frames around the picture on screen and their blend | exists |
 | `src/ui/key_repeat.h` | the overlay menus' key tracker: ui::KeyRepeat (now / prev, edge, auto-repeat after 0.38 s every 60 ms) | exists |
 | `src/game/sa_model_origin.h` | where a model comes from for the overlays: modelorigin::originOf(kind, model, imgToo) (name + disc / mod source, 2 s cache) | exists |
 | `tools/gamectl.py` | THE hidden-run harness (HiddenGame for SA or Bully: scratch copy, env, start, boot, quit) + control-channel commands | exists |
@@ -92,6 +93,7 @@ search for it: `python3 tools/find_helper.py <words>` (every game; `--game bully
 - `src/util/update_apply.h`: `sha256File`, `hashFromNotes`, `hashFromSidecar`, `sidecarAsset`, `checkHash`, `tarballUrl`, `downloadUrlAllowed`, `redirectTargetAllowed`, `redirectLocation`, `headerStatus`, `checkTarEntries`, `commitFromRootFolder`, `protectedPath`, `protectedTopLevel`, ...
 - `src/util/update_check.h`: `parseVersion`, `compareVersions`, `installedVersion`, `channelFromText`, `channelText`, `url`, `apiOrigin`, `testApiActive`, `repoSlug`, `setDefaultRepo`, `mainShaUrl`, `evaluate`, `evaluateMain`, `plainNotes`, ...
 - `src/util/vec3.h`: `dist3Sq`, `dist3`
+- `src/util/quat.h`: `matrixToQuat`, `quatToMatrix`
 - `src/util/zip.h`: `findEnd`, `readEnd64`, `nameText`, `readDirEntry`, `dirReadText`, `readDirectory`, `dataStart`, `openArchive`, `readEntry`, `copyEntry`
 - `src/util/zlib_util.h`: `zlibInflate`, `zlibInflateStream`, `zlibDeflateRaw`
 - `tools/android_env.py`: `exe`, `local_java_home`, `find_sdk`, `tools_revision`, `usable_sdkmanager`, `sdkmanager`, `apply_env`, `download`, `by_hand`, `jdk_package`, `install_jdk`, `cmdline_tools_package`, `install_sdk_tools`, `status`

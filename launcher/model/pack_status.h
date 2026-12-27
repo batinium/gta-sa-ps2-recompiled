@@ -164,16 +164,16 @@ namespace launcher::pack
     // ---- a copy for the player --------------------------------------------------------------------------------------
     // The platform's hook (Android: PackSaver.java): the installed pack as one .sapack where the player finds it (Downloads).
     // Answers the file's name there, "" when it was not saved. Slow (the whole library is read): called on a worker thread.
-    using Saver = std::function<std::string(const std::filesystem::path &packDir, const std::string &library, const std::string &sha256)>;
+    using Saver = std::function<std::string(const std::filesystem::path &packDir, const std::string &library, const std::string &sha256, const std::string &name)>;
     void setSaver(Saver saver);
     bool canSave(); // a hook is set
-    std::string saveCopy(const std::filesystem::path &packDir, const Expect &expect);
+    std::string saveCopy(const std::filesystem::path &packDir, const Expect &expect, const std::string &name); // name: the file's (core::packFileName)
 
     // ---- text for the player (translated) ---------------------------------------------------------------------------
-    // one short line: "Ready: 213 MB, made from your disc", "No game pack yet", "Made for another version of the app"
+    // one short line: "Ready: 213 MB, made from your disc", "No game pack yet", "Made for another version: make it again"
     std::string line(const Status &status);
     // what is wrong and what to do about it, a sentence or two
-    std::string help(const Status &status);
+    std::string help(const Status &status, bool canBuildHere = false); // canBuildHere: the app has "Build on this phone", so it is named too
     // the English one-line reason the tools and logs use
     std::string reason(const Status &status);
 

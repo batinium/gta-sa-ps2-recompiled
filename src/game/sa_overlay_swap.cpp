@@ -63,22 +63,32 @@ namespace gtasa
         uint8_t *ram = trainer::guestRam();
         if (m_in || !ram)
             return why = "the game is not running", false;
+        if (m_name != name)
+            m_kept.clear();
         if (!read(name, why))
             return false;
         const Sizes s = sizesOf(m_file);
         m_saved.assign(ram + kOverlayBase, ram + kOverlayEnd);
         m_before = sa_overlays::activeName();
-        std::memcpy(ram + kOverlayBase, m_file.data(), s.file);
-        std::memset(ram + kOverlayBase + s.file, 0, s.zeroed);
+        if (m_kept.size() == m_saved.size())
+            std::memcpy(ram + kOverlayBase, m_kept.data(), m_kept.size());
+        else
+        {
+            std::memcpy(ram + kOverlayBase, m_file.data(), s.file);
+            std::memset(ram + kOverlayBase + s.file, 0, s.zeroed);
+        }
+        m_kept.clear();
         sa_overlays::setActiveByName(name);
         return m_in = true;
     }
 
-    void OverlaySwap::out()
+    void OverlaySwap::out(bool keep)
     {
         uint8_t *ram = trainer::guestRam();
         if (!m_in || !ram)
             return;
+        if (keep)
+            m_kept.assign(ram + kOverlayBase, ram + kOverlayEnd);
         std::memcpy(ram + kOverlayBase, m_saved.data(), m_saved.size());
         if (m_before.empty())
             sa_overlays::setActiveId(0);

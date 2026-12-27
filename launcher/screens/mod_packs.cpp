@@ -1,9 +1,12 @@
 // Mods > Mod packs (screens/mod_packs.h). Every pack is a row; a press opens its card. A card is laid out twice, first dry (its
 // height), then drawn on a card of that height.
 #include "mod_packs.h"
+#include "mod_widgets.h"
 
 #include "core/i18n.h"
 #include "core/text.h"
+#include "model/catalogue_view.h"
+#include "model/game_part.h"
 #include "model/mod_packs.h"
 #include "model/mods_native.h"
 #include "model/os.h"
@@ -24,6 +27,9 @@
 #include <fstream>
 #include <map>
 #include <set>
+#if defined(__APPLE__)
+#include <TargetConditionals.h> // platformKey
+#endif
 
 namespace screens::modpacks
 {
@@ -34,6 +40,7 @@ namespace screens::modpacks
     namespace fs = std::filesystem;
     namespace mp = launcher::modpacks;
     namespace mi = core::modinstall;
+    namespace cv = launcher::catview;
 
     namespace
     {
@@ -41,6 +48,7 @@ namespace screens::modpacks
         {
             fs::path file;
             std::vector<std::string> names;
+            std::map<std::string, std::vector<std::string>> partFolders;
             int64_t size = 0;
             bool readable = true;
             std::string problem;                 // why it is not
@@ -63,12 +71,18 @@ namespace screens::modpacks
             std::vector<std::string> lastArgs;
             std::string lastTitle;
             std::string touched;
-            // the page follows a run: where its panel is (content coordinates) and which phase it was in (0 none, 1 running, 2 result)
-            float panelTop = 0, resultTop = 0;
-            int phase = 0, shownPhase = 0;
-            std::string search;     // the catalogue's search box
-            std::string showId;     // the card a drop opened: the page scrolls to it
-            double followUntil = 0; // the page keeps the panel in view this long after a change (the content's height settles over a frame or two)
+            // An install never moves the page: its progress and result are also at the top of the Mods page (mods.cpp installCard), and the
+            // card's own panel takes the place of the Install button that was pressed. (It used to scroll to the panel, then to the result:
+            // on a short window, or a card near the end, that pinned the page to its bottom, again each time the list was read.)
+            std::string search; // the catalogue's search box
+            unsigned filters = 0;         // cv::Filter
+            cv::Sort sort = cv::Sort::Name;
+            bool filtersOpen = false;     // the panel under the search
+            std::set<cv::Category> foldedFound; // sections closed by hand while something is searched for (which opens every section)
+            std::string foldedFor;        // the search foldedFound is for
+            ui::Id focusSeen = 0;         // the widget the keyboard was on: a new one is brought into view
+            std::string showId; // the card a drop opened ("" is "Another pack"): the page scrolls to it once, while show is set
+            bool show = false;
             // demo
             std::string demoState;
             bool demoActive = false;
@@ -137,6 +151,9 @@ namespace screens::modpacks
             return out;
         }
 
+        // what the mods command takes: the folder's name, or the id of a game whose mods have one ([stories]: two can have one name)
+        std::string commandName(const Json &m) { return m["id"].str().empty() ? m["name"].str() : m["id"].str(); }
+
         std::string lowered(std::string t)
         {
             std::transform(t.begin(), t.end(), t.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
@@ -179,6 +196,7 @@ namespace screens::modpacks
         {
             c.file = p;
             c.names.clear();
+            c.partFolders.clear();
             c.size = 0;
             c.include.clear();
             std::vector<uint64_t> sizes;
@@ -190,8 +208,48 @@ namespace screens::modpacks
             c.why.clear();
         }
 
+        std::string partFolderNames(const std::map<std::string, std::vector<std::string>> &folders, const mp::Part &part)
+        {
+            std::string names;
+            const auto it = folders.find(part.match);
+            if (it == folders.end())
+                return names;
+            size_t count = 0;
+            for (const std::string &folder : it->second)
+            {
+                if (count++ == 4)
+                    break;
+                names += (names.empty() ? "" : ", ") + folder;
+            }
+            if (it->second.size() > 4)
+                names += trf(" and {0} more", {std::to_string(it->second.size() - 4)});
+            return names;
+        }
+
         void classifyChosen(Card &c, const mp::Recipe *r)
         {
+            c.partFolders.clear();
+            // Collect folder names once when a file is chosen, not while drawing
+            // every frame. Some packs have thousands of archive entries.
+            if (r && c.readable)
+                for (const mp::Part &part : r->parts)
+                {
+                    if ((!mp::addonPart(part) && !part.choice) || part.match.empty())
+                        continue;
+                    std::set<std::string> folders;
+                    const std::string match = lowered(part.match);
+                    for (const std::string &name : c.names)
+                    {
+                        const auto path = sa_util::splitParts(name, '/');
+                        for (size_t k = 0; k + 2 < path.size(); ++k)
+                            if (lowered(path[k]).find(match) != std::string::npos)
+                            {
+                                folders.insert(path[k + 1]);
+                                break;
+                            }
+                    }
+                    c.partFolders[part.match] = {folders.begin(), folders.end()};
+                }
             if (r && c.readable)
                 c.match = mp::match(*r, c.names, c.size, launcher::pathText(c.file), &c.why);
             else
@@ -532,8 +590,8 @@ namespace screens::modpacks
                 std::string note;
                 if (r)
                     for (const mp::Part &p : r->parts)
-                        if (p.leaveOff)
-                            note += (note.empty() ? "" : " ") + tr(p.note);
+                        if (const std::string text = p.leaveOff ? tr(p.note) : std::string(); !text.empty() && note.find(text) == std::string::npos) // once for all parts
+                            note += (note.empty() ? "" : " ") + text;
                 if (!note.empty())
                     c.text(kFontBody, px(theme::smallText()), theme::kDim, note, 1.3f);
             }
@@ -550,7 +608,7 @@ namespace screens::modpacks
             std::vector<std::string> all, back;
             for (const Json *p : parts)
             {
-                all.push_back((*p)["name"].str());
+                all.push_back(commandName(*p));
                 if (!(*p)["left_off"].boolean())
                     back.push_back(all.back());
             }
@@ -575,7 +633,9 @@ namespace screens::modpacks
             std::string by;
             for (size_t i = 0; r && i < r->authors.size(); ++i)
                 by += (i ? ", " : "") + r->authors[i];
-            const std::string under = r ? trf("by {0}", {by}) : tr("A .zip, .7z, .rar or folder with mods, or a PC game folder");
+            std::string under = r ? trf("by {0}", {by}) : tr("A .zip, .7z, .rar or folder with mods, or a PC game folder");
+            if (r && g.sort == cv::Sort::Size) // what the rows are sorted by
+                under += "  \xC2\xB7  " + (r->downloadMb > 0 ? mp::recipeMbText(r->downloadMb) : tr("size not known"));
             int on = 0;
             for (const Json *p : parts)
                 on += (*p)["enabled"].boolean();
@@ -615,7 +675,7 @@ namespace screens::modpacks
                     else
                     {
                         bool value = on > 0;
-                        if (ui::toggle("#cat-on", {right - px(44), mid - px(24), px(44), px(48)}, value, !app.busy()))
+                        if (ui::toggle("#cat-on", {right - px(44), mid - px(24), px(44), px(48)}, value, app.takes()))
                             switchParts(app, parts, on > 0, name);
                     }
                 }
@@ -643,9 +703,9 @@ namespace screens::modpacks
         {
             const float pad = px(16);
             Col c{dry, box.x + pad, box.w - pad * 2, box.y + px(12)};
-            const bool idle = !app.busy() || demoOn();
-            const bool running = (!demoOn() || g.demoState == "progress") && app.modsBusy() && g.ran && g.runId == id;
-            const bool showResult = g.ran && g.runId == id && !running && !app.busy();
+            const bool idle = app.takes() || demoOn();
+            const bool running = (!demoOn() || g.demoState == "progress") && app.modsBusy() && !(app.reading() && app.takes()) && g.ran && g.runId == id;
+            const bool showResult = g.ran && g.runId == id && !running && app.takes();
             // the installed parts: of the recipe's pack, or (any other pack) of the pack the last install here made
             const std::string otherPack = (!r && g.ran && g.runId == id && app.modsResult.isObject()) ? app.modsResult["pack"].str() : std::string();
             const std::string packKey = r ? r->id : otherPack;
@@ -661,13 +721,19 @@ namespace screens::modpacks
             if (r)
             {
                 c.text(kFontBody, px(theme::bodyText()), theme::kText, tr(r->summary));
+                if (r->wholeArchive)
+                    c.text(kFontBody, px(theme::smallText()), theme::kDim, tr("Uses the mod's full game archive when available."), 1.3f);
+                for (const std::string &part : r->archiveOf)
+                    c.text(kFontBody, px(theme::smallText()), theme::kDim, trf("Uses the full game archive for {0} when available.", {part}), 1.3f);
                 if (!r->knownIssues.empty())
                 {
                     c.text(kFontSemibold, px(theme::smallText()), theme::kText, tr("Known problems"), 1.3f);
                     for (const std::string &issue : r->knownIssues)
                         c.text(kFontBody, px(theme::smallText()), theme::kDim, "\xE2\x80\xA2 " + tr(issue), 1.3f);
                 }
-                c.y = addonRows(app, *r, {c.x, c.y, c.w, 0}, c.y, dry);
+                c.y = addonRows(app, *r, {c.x, c.y, c.w, 0}, c.y, dry, &cd.partFolders);
+                for (const auto &nv : r->never)
+                    c.text(kFontBody, px(theme::smallText()), theme::kDim, trf("Not installed: {0}. {1}", {tr(nv.first), tr(nv.second)}), 1.3f);
                 std::string facts;
                 auto fact = [&](const std::string &t) { facts += (facts.empty() ? "" : "  \xC2\xB7  ") + t; };
                 if (r->downloadMb > 0)
@@ -713,7 +779,7 @@ namespace screens::modpacks
                     auto names = [&](const char *status) {
                         std::string all;
                         for (const mp::Part &p : r->parts)
-                            if (p.status == status && p.note.empty() && !p.match.empty() && !mp::untestedAddon(p))
+                            if (p.status == status && p.note.empty() && !p.match.empty() && !mp::addonPart(p))
                                 all += (all.empty() ? "" : ", ") + p.match;
                         if (!all.empty())
                             line(partStatusColor(status), theme::kText, statusWord(status) + ": " + all);
@@ -721,11 +787,9 @@ namespace screens::modpacks
                     names("works");
                     names("partly");
                     for (const mp::Part &p : r->parts)
-                        if (!p.note.empty() && !mp::untestedAddon(p)) // the add-ons are listed above
+                        if (!p.note.empty() && !mp::addonPart(p)) // the add-ons are listed above
                             line(partStatusColor(p.status), theme::kText, (p.match.empty() ? tr("Everything else") : p.match) + ": " + tr(p.note));
                     names("not_yet");
-                    for (const auto &nv : r->never)
-                        line(theme::kRed, theme::kText, tr(nv.first) + ": " + tr(nv.second));
                     names("untested");
                     if (!r->performanceNote.empty())
                         c.text(kFontBody, px(theme::smallText()), theme::kDim, tr(r->performanceNote), 1.3f);
@@ -907,12 +971,8 @@ namespace screens::modpacks
             c.y = indent.y + px(8);
 
             // 3. install, once there is something to install
-            if (!dry && g.runId == id)
-                g.panelTop = c.y;
             if (cd.file.empty() && !running && !showResult)
             {
-                if (!dry && g.runId == id)
-                    g.phase = 0;
                 return c.y - box.y + px(4);
             }
             stepHead(r ? 3 : 2, tr("Install"));
@@ -948,6 +1008,10 @@ namespace screens::modpacks
                         const std::string title = trf("Include {0}", {p->match});
                         const std::string elsewhere = installedElsewhere(app, r->id, p->match);
                         std::string detail = trf("{0} more on the disk.", {core::sizeText(double(mp::partBytes(cd.parts, p->match)))});
+                        if (!p->note.empty())
+                            detail = tr(p->note) + " " + detail;
+                        if (const std::string names = partFolderNames(cd.partFolders, *p); !names.empty())
+                            detail += " " + trf("Folders in the selected file: {0}", {names});
                         if (p->memoryMb > 0)
                             detail += " " + trf("Needs {0} of memory.", {mp::recipeMbText(p->memoryMb)});
                         if (!memoryEnough(*p))
@@ -1019,10 +1083,7 @@ namespace screens::modpacks
             {
                 c.gap(px(10));
                 if (!dry)
-                {
-                    g.resultTop = c.y;
                     rect({c.x, c.y, c.w, 1}, theme::ink(0.08f));
-                }
                 c.gap(px(10));
                 resultPanel(app, c, r);
                 if (app.modsError.empty() && !app.modsCancelled && app.modsResult.isObject())
@@ -1039,56 +1100,77 @@ namespace screens::modpacks
                     c.y += px(theme::tap(38));
                 }
             }
-            if (!dry && g.runId == id)
-                g.phase = running ? 1 : (showResult && (!app.modsError.empty() || app.modsCancelled || app.modsResult.isObject())) ? 2 : 0;
             return c.y - box.y + pad;
         }
     }
 
-    float addonRows(App &app, const mp::Recipe &recipe, Rect r, float y, bool dry)
+    std::string whyNotInstalled(const std::string &code, const std::string &message) { return plainWhy(code, message); }
+
+    float addonRows(App &app, const mp::Recipe &recipe, Rect r, float y, bool dry,
+                    const std::map<std::string, std::vector<std::string>> *folders)
     {
         const Json &list = app.mods["mods"];
-        const float small = px(theme::smallText()), rowH = px(theme::tap(28));
-        bool first = true;
-        for (size_t i = 0; i < recipe.parts.size(); ++i)
+        const float small = px(theme::smallText());
+        std::vector<const mp::Part *> addons;
+        for (const bool untested : {false, true})
+            for (const mp::Part &p : recipe.parts)
+                if (mp::addonPart(p) && mp::untestedAddon(p) == untested)
+                    addons.push_back(&p);
+        for (size_t i = 0; i < addons.size(); ++i)
         {
-            const mp::Part &p = recipe.parts[i];
-            if (!mp::untestedAddon(p))
-                continue;
-            if (first)
+            const mp::Part &p = *addons[i];
+            const bool untested = mp::untestedAddon(p);
+            if (i == 0 || untested != mp::untestedAddon(*addons[i - 1]))
             {
                 y += px(4);
+                const std::string heading = untested ? tr("Untested add-ons") : tr("Add-ons for another mod");
+                const float h = ui::paragraphHeight(kFontSemibold, small, r.w, heading, 1.3f);
                 if (!dry)
-                    ui::label(kFontSemibold, small, {r.x, y, r.w, px(20)}, theme::kText, tr("Untested add-ons"));
-                y += px(24);
-                first = false;
+                    ui::paragraph(kFontSemibold, small, {r.x, y, r.w, 0}, theme::kText, heading, 1.3f);
+                y += h + px(4);
             }
+            const Json *mod = nullptr;
+            for (size_t k = 0; k < list.size(); ++k)
+                if (list[k]["pack_id"].str() == recipe.id && mp::partOfFolder(recipe, list[k]["name"].str()) == &p)
+                    mod = &list[k];
+            const float control = mod ? px(theme::tap(44)) + px(8) : 0.0f;
+            const float textW = std::max(px(32), r.w - control - px(14));
+            const float top = y + px(4);
+            const std::string title = p.match + (untested ? "  ·  " + tr("Not tried yet") : "");
+            const std::string with = p.onlyWith.empty() ? "" : untested ? trf("Only with {0}", {p.onlyWith}) : trf("Works, only with {0}", {p.onlyWith});
+            const std::string names = folders ? partFolderNames(*folders, p) : std::string();
+            float ty = top;
+            auto text = [&](Font font, Color color, const std::string &s) {
+                if (s.empty())
+                    return;
+                const float h = ui::paragraphHeight(font, small, textW, s, 1.3f);
+                if (!dry)
+                    ui::paragraph(font, small, {r.x + px(14), ty, textW, 0}, color, s, 1.3f);
+                ty += h;
+            };
+            text(kFontSemibold, theme::kText, title);
+            if (p.leaveOff)
+                text(kFontBody, theme::kDim, tr("Off at first"));
+            text(kFontBody, theme::kDim, with);
+            text(kFontBody, theme::kDim, tr(p.note));
+            if (!names.empty())
+                text(kFontBody, theme::kDim, trf("Folders in the selected file: {0}", {names}));
             if (!dry)
             {
-                const Json *mod = nullptr; // the installed folder of it
-                for (size_t k = 0; k < list.size(); ++k)
-                    if (list[k]["pack_id"].str() == recipe.id && mp::partOfFolder(recipe, list[k]["name"].str()) == &p)
-                        mod = &list[k];
-                ui::pushId("#addon" + recipe.id);
-                drawIcon(kFontIcons, px(13), r.x + px(7), y + rowH * 0.5f, theme::kAmber, theme::icon::kHelp);
-                const Rect text{r.x + px(22), y, r.w - px(22) - (mod ? px(52) : 0.0f), rowH};
-                ui::label(kFontBody, small, text, theme::kText, p.match);
-                if (!p.note.empty())
-                {
-                    ui::interact(ui::id(p.match), text, false);
-                    ui::tooltip(ui::id(p.match), text, tr(p.note));
-                }
+                drawIcon(kFontIcons, px(13), r.x + px(5), top + px(10), untested ? theme::kAmber : theme::kTeal,
+                         untested ? theme::icon::kInfo : theme::icon::kCheck);
                 if (mod)
                 {
+                    ui::pushId("#addon" + recipe.id);
                     bool on = (*mod)["enabled"].boolean();
-                    if (ui::toggle("#on" + p.match, {r.right() - px(44), y, px(44), rowH}, on, !app.busy()))
-                        app.startModsCommand({on ? "enable" : "disable", (*mod)["name"].str()}, on ? trf("Turning on {0}", {p.match}) : trf("Turning off {0}", {p.match}));
+                    if (ui::toggle("#on" + p.match, {r.right() - px(theme::tap(44)), top, px(theme::tap(44)), px(theme::tap(44))}, on, app.takes()))
+                        app.startModsCommand({on ? "enable" : "disable", commandName(*mod)}, on ? trf("Turning on {0}", {p.match}) : trf("Turning off {0}", {p.match}));
+                    ui::popId();
                 }
-                ui::popId();
             }
-            y += rowH;
+            y = std::max(ty, top + (mod ? px(theme::tap(44)) : 0.0f)) + px(6);
         }
-        return first ? y : y + px(10);
+        return addons.empty() ? y : y + px(8);
     }
 
     bool installShown() { return g.ran; }
@@ -1187,6 +1269,8 @@ namespace screens::modpacks
         mp::Match best = mp::Match::No;
         for (const mp::Recipe &r : mp::recipes())
         {
+            if (!mp::forTitle(r.titles, shell.app->gameId))
+                continue;
             classifyChosen(file, &r);
             if (file.match > best)
             {
@@ -1194,20 +1278,236 @@ namespace screens::modpacks
                 id = r.id;
             }
         }
-        chooseRecipe(g.cards[id], mp::recipeById(id), files[0]);
+        const mp::Recipe *known = mp::recipeById(id); // the last used card may be of the launcher's other game
+        if (launcher::gamePart().ownModsTool() && (!known || !mp::forTitle(known->titles, shell.app->gameId)))
+            return false;
+        chooseRecipe(g.cards[id], known, files[0]);
         g.cards[id].open = true;
         g.touched = g.showId = id;
+        g.show = true;
+        // nothing may hide the card it opened: no search, no filter, no folded section
+        g.search.clear();
+        g.filters = 0;
+        if (known)
+        {
+            auto &folded = shell.app->settings.foldedCategories;
+            folded.erase(std::remove(folded.begin(), folded.end(), core::modmeta::categoryKey(cv::categoryOf(known->category))), folded.end());
+        }
         return true;
+    }
+
+    namespace
+    {
+        // the open game's entries as the search and the filters see them; which[i]: the recipe of entry i
+        std::vector<cv::Entry> entriesOf(App &app, std::vector<const mp::Recipe *> &which)
+        {
+            // the texts change with the list and the language only
+            static std::vector<cv::Entry> texts;
+            static std::string textsFor;
+            const std::vector<mp::Recipe> &all = mp::recipes();
+            if (const std::string now = std::to_string(mp::serial()) + i18n::current(); textsFor != now || texts.size() != all.size())
+            {
+                textsFor = now;
+                texts.clear();
+                for (const mp::Recipe &r : all)
+                {
+                    cv::Entry e;
+                    e.category = cv::categoryOf(r.category);
+                    std::string text = r.name + " " + r.tag + " " + r.summary + " " + tr(r.summary) + " " + core::modmeta::categoryLabel(e.category) + " " + modui::catLabel(e.category);
+                    for (const auto *names : {&r.authors, &r.replaces})
+                        for (const std::string &n : *names)
+                            text += " " + n;
+                    e.name = cv::plainLetters(r.name);
+                    e.text = cv::plainLetters(text);
+                    e.sizeMb = r.downloadMb;
+                    const std::string badge = mp::recipeBadge(r);
+                    for (const auto &pl : r.platforms)
+                        if (pl.first == platformKey())
+                            e.worksHere = (pl.second == "works" || pl.second == "works_in_part") && (badge == "works" || badge == "works_in_part");
+                    texts.push_back(std::move(e));
+                }
+            }
+            std::map<std::string, std::string> installed; // pack id -> the version of its first part
+            const Json &mods = app.mods["mods"];
+            for (size_t i = 0; i < mods.size(); ++i)
+                if (const std::string id = mods[i]["pack_id"].str(); !id.empty())
+                    installed.emplace(id, mods[i]["pack_version"].str());
+            std::vector<cv::Entry> out;
+            which.clear();
+            for (size_t i = 0; i < all.size(); ++i)
+            {
+                if (!mp::forTitle(all[i].titles, app.gameId))
+                    continue;
+                cv::Entry e = texts[i];
+                const auto have = installed.find(all[i].id);
+                e.installed = have != installed.end();
+                e.update = e.installed && !all[i].version.empty() && have->second != all[i].version;
+                const auto card = g.cards.find(all[i].id);
+                e.pinned = card != g.cards.end() && card->second.open;
+                out.push_back(std::move(e));
+                which.push_back(&all[i]);
+            }
+            return out;
+        }
+
+        std::string filterName(cv::Filter f)
+        {
+            return f == cv::WorksHere ? tr("Works on this device") : f == cv::Installed ? tr("Installed") : f == cv::NotInstalled ? tr("Not installed") : tr("Update available");
+        }
+        int filterCount()
+        {
+            int n = 0;
+            for (const cv::Filter f : cv::kFilters)
+                n += (g.filters & f) != 0;
+            return n;
+        }
+        std::string filterNames()
+        {
+            std::string all;
+            for (const cv::Filter f : cv::kFilters)
+                if (g.filters & f)
+                    all += (all.empty() ? "" : "  \xC2\xB7  ") + filterName(f);
+            return all;
+        }
+
+        bool sectionOpen(const App &app, cv::Category c, bool searching)
+        {
+            const std::vector<std::string> &folded = app.settings.foldedCategories;
+            return searching ? !g.foldedFound.count(c) : std::find(folded.begin(), folded.end(), core::modmeta::categoryKey(c)) == folded.end();
+        }
+        // remembered in launcher.ini; while something is searched for only until the search changes
+        void foldSection(App &app, cv::Category c, bool fold, bool searching)
+        {
+            if (searching)
+            {
+                if (fold)
+                    g.foldedFound.insert(c);
+                else
+                    g.foldedFound.erase(c);
+                return;
+            }
+            std::vector<std::string> &folded = app.settings.foldedCategories;
+            const std::string key = core::modmeta::categoryKey(c);
+            folded.erase(std::remove(folded.begin(), folded.end(), key), folded.end());
+            if (fold)
+                folded.push_back(key);
+        }
+
+        // "v Maps / World  6": the whole row folds the section. The y under it.
+        float sectionHead(App &app, const cv::Section &s, float x, float w, float y, bool searching)
+        {
+            const float h = px(theme::tap(38));
+            const bool open = sectionOpen(app, s.category, searching);
+            if (ui::foldRow(std::string("#cat-section-") + core::modmeta::categoryKey(s.category), {x, y, w, h}, x + px(14), open))
+            {
+                foldSection(app, s.category, open, searching);
+                app.saveSettings();
+            }
+            const int rows = int(s.rows.size());
+            const std::string name = modui::catLabel(s.category);
+            const std::string count = rows == s.total ? std::to_string(rows) : trf("{0} of {1}", {std::to_string(rows), std::to_string(s.total)});
+            const float countW = measure(kFontBody, px(theme::bodyText()), count) + px(2), left = x + px(30);
+            const float nameW = std::min(measure(kFontSemibold, px(theme::kHeading), name) + px(2), w - px(30) - px(10) - countW);
+            ui::label(kFontSemibold, px(theme::kHeading), {left, y, nameW, h}, theme::kText, name);
+            ui::label(kFontBody, px(theme::bodyText()), {left + nameW + px(10), y, countW, h}, theme::kFaint, count);
+            return y + h + px(6);
+        }
+
+        // what the filter button opens: what to show, the order, all sections at once. A filter that would change nothing is not there.
+        float catalogueFilterPanel(App &app, const std::vector<cv::Entry> &entries, const cv::View &view, float x, float w, float y, bool searching)
+        {
+            const float top = y, ix = x + px(14), iw = w - px(28);
+            ui::pushId("#cat-filters");
+            y += px(12);
+            std::vector<cv::Filter> offered;
+            std::vector<std::string> labels;
+            std::vector<bool> on;
+            for (const cv::Filter f : cv::kFilters)
+                if (const int n = cv::passing(entries, f); (g.filters & f) || (n > 0 && n < int(entries.size())))
+                {
+                    offered.push_back(f);
+                    labels.push_back(filterName(f) + " " + std::to_string(n));
+                    on.push_back((g.filters & f) != 0);
+                }
+            int picked = -1;
+            if (!offered.empty())
+            {
+                y = modui::panelHeading(ix, iw, y, tr("Show"));
+                y = modui::chipFlow(ix, iw, y, labels, on, picked) + px(4);
+                if (picked >= 0)
+                    g.filters = cv::flipped(g.filters, offered[size_t(picked)]);
+            }
+            y = modui::panelHeading(ix, iw, y, tr("Sort by"));
+            picked = -1;
+            y = modui::chipFlow(ix, iw, y, {tr("Name"), tr("Download size")}, g.sort == cv::Sort::Size ? 1 : 0, picked);
+            if (picked >= 0)
+                g.sort = picked == 1 ? cv::Sort::Size : cv::Sort::Name;
+            if (view.sections.size() > 1)
+            {
+                const bool anyOpen = std::any_of(view.sections.begin(), view.sections.end(), [&](const cv::Section &s) { return sectionOpen(app, s.category, searching); });
+                const std::string label = anyOpen ? tr("Fold all categories") : tr("Open all categories");
+                const float bh = px(theme::tap(36));
+                if (ui::button(label, {ix - ghostPad(), y, ui::buttonWidth(label), bh}, ButtonStyle::Ghost))
+                {
+                    for (const cv::Section &s : view.sections)
+                        foldSection(app, s.category, anyOpen, searching);
+                    app.saveSettings();
+                }
+                y += bh + px(4);
+            }
+            y += px(4);
+            ui::popId();
+            outline({x, top, w, y - top}, theme::ink(0.12f), ui::hairline(), px(14));
+            return y + px(10);
+        }
+
+        // the search box with its X, the filter button and Refresh beside it. The keyboard gets into the box with Tab and Enter.
+        float catalogueSearchRow(App &app, float x, float w, float y, bool refresh, bool filters)
+        {
+            y += filters ? px(6) : 0; // room for the number on the filter button
+            const float h = px(theme::tap(44)), gap = px(8);
+            const Rect box{x, y, w - (float(refresh) + float(filters)) * (h + gap), h};
+            const ui::Id stop = ui::id("#cat-search-box");
+            const ui::Interaction in = ui::interact(stop, box, true);
+            if (in.clicked && in.focused && ui::state.focusVisible)
+                ui::focusField("#cat-search");
+            ui::FieldOptions options;
+            options.rightRoom = g.search.empty() ? 0 : h;
+            if (ui::textFieldEx("#cat-search", box, g.search, tr("Search"), 80, options) == ui::FieldEvent::Tab)
+            { // on to the next button, or back to the box itself
+                ui::clearFieldFocus();
+                ui::requestFocus(platform::input.shift || !(refresh || filters) ? stop : ui::id(filters ? "#cat-filter" : "#cat-refresh"));
+                ui::state.focusVisible = true;
+            }
+            ui::focusRing(box, in.w->focus, px(10));
+            if (!g.search.empty() && ui::iconButton("#cat-clear", theme::icon::kClose, {box.right() - h, y, h, h}, tr("Clear"), true, px(13)))
+                g.search.clear();
+            float bx = box.right() + gap;
+            if (filters)
+            {
+                modui::filterButton("#cat-filter", {bx, y, h, h}, filterCount(), g.filtersOpen);
+                bx += h + gap;
+            }
+            if (refresh && ui::iconButton("#cat-refresh", theme::icon::kRefresh, {bx, y, h, h}, tr("Refresh catalogue"), !app.catalogueRefreshing(), px(18)))
+                app.refreshCatalogue();
+            return y + h + px(10);
+        }
     }
 
     void draw(App &app, Rect r)
     {
-        if (!g.demoActive && g.runId.empty() && g.cards.empty() && mp::recipes().empty())
-        {
-            ui::paragraph(kFontBody, px(theme::bodyText()), {r.x, r.y, r.w, 0}, theme::kFaint, tr("The list of packs is missing."));
-        }
+        const bool none = std::none_of(mp::recipes().begin(), mp::recipes().end(), [&](const mp::Recipe &rc) { return mp::forTitle(rc.titles, app.gameId); }) &&
+                          mp::newerEntries().empty();
+        if (none)
+            g.search.clear();
+        std::vector<const mp::Recipe *> which;
+        const std::vector<cv::Entry> entries = entriesOf(app, which);
+        const bool grouped = cv::grouped(entries); // a list without categories is one plain list, as it comes
+        if (!grouped)
+            g.filters = 0;
         const ui::Id scroll = ui::id("#mods-catalogue");
         ui::beginScroll(scroll, r);
+        const size_t firstStop = ui::state.focusOrder.size();
         float y = r.y;
         const float cardW = r.w; // the same right edge as My mods and the top bar
         const float x = r.x;
@@ -1217,33 +1517,29 @@ namespace screens::modpacks
             const float h = packCard(app, rc, cd, id, probe, true);
             ui::card({x, y, cardW, h});
             packCard(app, rc, cd, id, {x, y, cardW, h}, false);
-            // an install starts or ends below the fold: the page scrolls to its panel by itself (once per change)
-            if (g.runId == id && g.phase != g.shownPhase)
-            {
-                g.shownPhase = g.phase;
-                g.followUntil = g.phase ? ui::state.wall + 0.6 : 0;
-            }
-            if (g.runId == id && ui::state.wall < g.followUntil)
-            {
-                ui::scrollIntoView(scroll, g.phase == 2 && app.modsError.empty() ? g.resultTop : g.panelTop, y + h);
-                ui::wakeAt(g.followUntil);
-            }
-            if (g.showId == id && g.runId != id)
+            // once, for the card a drop opened. (The test was showId == id alone, and "" is the id of "Another pack", the last card:
+            // once any card's install had started, every frame brought that card into view and the page stuck at its bottom.)
+            if (g.show && g.showId == id)
             {
                 ui::scrollIntoView(scroll, y, y + h);
-                g.showId.clear();
+                g.show = false;
             }
             y += h + px(10);
         };
         {
-            // the search box and, beside it, "Refresh catalogue" (the last press's answer goes under them)
-            // (a game without a website has its list built in: no button)
+            // the search box and, beside it, the filters and "Refresh catalogue" (the last press's answer goes under them)
+            // (a game that publishes no list has only the built-in one: no button)
             const bool refresh = core::kGame.catalogueUrl != nullptr;
-            const float h = px(theme::tap(44)), sw = refresh ? cardW - h - px(8) : cardW;
-            ui::textField("#cat-search", {x, y, sw, h}, g.search, tr("Search"), 80);
-            if (refresh && ui::iconButton("#cat-refresh", theme::icon::kRefresh, {x + sw + px(8), y, h, h}, tr("Refresh catalogue"), !app.catalogueRefreshing(), px(18)))
-                app.refreshCatalogue();
-            y += h + px(10);
+            if (!none)
+                y = catalogueSearchRow(app, x, cardW, y, refresh, grouped);
+            else if (refresh) // nothing to search in: the button alone, with its name
+            {
+                const std::string label = tr("Refresh catalogue");
+                const float h = px(theme::tap(36));
+                if (ui::button(label + "##cat-refresh", {x, y, ui::buttonWidth(label, theme::icon::kRefresh), h}, ButtonStyle::Secondary, theme::icon::kRefresh, !app.catalogueRefreshing()))
+                    app.refreshCatalogue();
+                y += h + px(10);
+            }
             if (!app.catalogueStatus.empty())
             {
                 ui::paragraph(kFontBody, px(theme::smallText()), {x, y, cardW, 0}, theme::kDim, app.catalogueStatus, 1.3f);
@@ -1252,11 +1548,43 @@ namespace screens::modpacks
             if (app.catalogueRefreshing())
                 ui::wakeAt(ui::state.wall + 0.1);
         }
-        const std::string wanted = sa_util::lower(g.search);
+        const std::vector<std::string> words = cv::searchWords(g.search);
+        const std::string wanted = words.empty() ? std::string() : sa_util::lower(g.search);
+        if (g.foldedFor != wanted)
+        {
+            g.foldedFor = wanted;
+            g.foldedFound.clear();
+        }
+        if (grouped && g.filtersOpen)
+            y = catalogueFilterPanel(app, entries, cv::arrangeEntries(entries, words, g.filters, g.sort), x, cardW, y, !words.empty());
+        const cv::View view = cv::arrangeEntries(entries, words, g.filters, grouped ? g.sort : cv::Sort::Listed);
+        // an entry for a newer launcher is known by its name only: it is not installed, and nobody can say that it works here
+        const auto waits = [&](const mp::Waiting &w) { return mp::forTitle(w.titles, app.gameId) && cv::fits(cv::plainLetters(w.name), words); };
+        const bool waitingShown = !(g.filters & ~unsigned(cv::NotInstalled));
+        const int hidden = view.hidden + (waitingShown ? 0 : int(std::count_if(mp::newerEntries().begin(), mp::newerEntries().end(), waits)));
+        if (g.filters)
+        { // how many they hide, which they are, and one press that ends them
+            const std::string clear = tr("Clear");
+            const float h = px(theme::tap(36)), bw = ui::buttonWidth(clear, theme::icon::kCancel);
+            const float size = px(theme::smallText()), room = cardW - bw - px(12);
+            const std::string count = trf("{0} hidden by filters", {std::to_string(hidden)}), line = count + "  \xC2\xB7  " + filterNames();
+            const bool two = measure(kFontSemibold, size, line) > room; // a phone: which they are goes under it
+            ui::label(kFontSemibold, size, {x + px(4), y, room, h}, theme::kPink, two ? count : line);
+            if (ui::button(clear + "##cat-filters", {x + cardW - bw, y, bw, h}, ButtonStyle::Ghost, theme::icon::kCancel))
+                g.filters = 0;
+            y += h + px(two ? 0 : 6);
+            if (two)
+                y += ui::paragraph(kFontBody, size, {x + px(4), y, cardW - px(8), 0}, theme::kDim, filterNames()) + px(8);
+        }
         int shown = 0;
+        if (const float own = launcher::gamePart().drawCatalogue(app, {x, y, cardW, 0}, wanted); own > 0) // [bully] the game's own content first
+        {
+            y += own + px(10);
+            ++shown;
+        }
         for (const mp::Waiting &w : mp::newerEntries()) // entries for a newer launcher: first, so the update is seen
         {
-            if (!wanted.empty() && sa_util::lower(w.name).find(wanted) == std::string::npos)
+            if (!waitingShown || !waits(w))
                 continue;
             ++shown;
             const float pad = px(16), h = px(64);
@@ -1271,24 +1599,34 @@ namespace screens::modpacks
                 app.updatePanelOpen = true;
             y += h + px(10);
         }
-        for (const mp::Recipe &rc : mp::recipes())
+        for (const cv::Section &section : view.sections)
         {
-            std::string text = rc.name;
-            for (const std::string &a : rc.authors)
-                text += " " + a;
-            if (!wanted.empty() && sa_util::lower(text).find(wanted) == std::string::npos)
-                continue;
-            ++shown;
-            ui::pushId(rc.id);
-            place(&rc, rc.id);
-            ui::popId();
+            shown += int(section.rows.size());
+            if (grouped)
+            {
+                y = sectionHead(app, section, x, cardW, y, !words.empty());
+                if (!sectionOpen(app, section.category, !words.empty()))
+                    continue;
+            }
+            for (const int i : section.rows)
+            {
+                const mp::Recipe &rc = *which[size_t(i)];
+                ui::pushId(rc.id);
+                place(&rc, rc.id);
+                ui::popId();
+            }
+            if (grouped)
+                y += px(6);
         }
         if (!shown)
         {
-            ui::paragraph(kFontBody, px(theme::smallText()), {x, y, cardW, 0}, theme::kDim, tr("No mod with that name here yet."), 1.3f);
-            y += px(28);
+            const std::string line = hidden > 0               ? trf("Nothing left with these filters: {0}", {filterNames()})
+                                     : !wanted.empty()        ? tr("No mod matches your search.")
+                                     : mp::recipes().empty() && !mp::problems().empty() ? tr("The list of packs is missing.")
+                                                              : tr("No mods are listed here yet. Only mods somebody has tried in this game get in. You can add any mod under My mods.");
+            y += ui::paragraph(kFontBody, px(theme::smallText()), {x, y, cardW, 0}, theme::kDim, line, 1.3f) + px(10);
         }
-        if (wanted.empty())
+        if (wanted.empty() && (!g.filters || g.cards[""].open) && !launcher::gamePart().ownModsTool())
         {
             ui::pushId("#other");
             place(nullptr, "");
@@ -1296,6 +1634,11 @@ namespace screens::modpacks
         }
         for (const std::string &p : mp::problems())
             ui::paragraph(kFontBody, px(theme::smallText()), {x, y, cardW, 0}, theme::kRed, tr("A pack note was left out: ") + p);
+        // Tab on to a row below the edge (or above it): the list follows
+        const auto &stops = ui::state.focusOrder;
+        if (ui::state.focusVisible && ui::state.focus != g.focusSeen && std::find(stops.begin() + std::ptrdiff_t(firstStop), stops.end(), ui::state.focus) != stops.end())
+            ui::scrollIntoView(scroll, ui::state.focusRect.y, ui::state.focusRect.bottom());
+        g.focusSeen = ui::state.focus;
         ui::endScroll(scroll, y + px(10));
         if (app.modsBusy())
             ui::wakeAt(ui::state.wall + 0.1);

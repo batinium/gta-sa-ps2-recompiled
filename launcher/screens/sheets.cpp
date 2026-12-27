@@ -1,6 +1,10 @@
 // Sheets: Saves, Settings, Logs, the game's settings and the build folder slide in from the right over a dimmed
 // window, on a spring. Escape, the scrim or the title bar's button close them.
+#include "game_window.h"
 #include "shell.h"
+#include "library_wave.h"
+#include "release_notes.h"
+#include "model/compat.h" // [stories]
 #include "model/graphics.h" // windowsPreview
 
 #include "core/i18n.h"
@@ -11,6 +15,7 @@
 #include "model/mobile_flow.h"
 #include "model/os.h"
 #include "model/phone_hooks.h"
+#include "model/recomp_play.h"
 #include "model/report_plan.h"
 #include "model/report_share.h"
 #include "model/system.h"
@@ -19,7 +24,12 @@
 #include "ui/text_field.h"
 #include "util/env.h"
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -40,12 +50,23 @@ namespace screens
 
     std::string shrinkText(const App &app)
     {
-        std::error_code ec;
-        uint64_t size = std::filesystem::file_size(app.iso, ec);
-        if (ec)
+        uint64_t size = app.chosenDiscBytes();
+        if (!size)
             size = 4499767296; // a screenshot without a disc
-        return trf("Makes a smaller copy (.chd) next to your .iso, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.",
-                   {launcher::sizeLabel(size / 1000 * 645), launcher::sizeLabel(size)});
+        const std::string small = launcher::sizeLabel(size / 1000 * 645), full = launcher::sizeLabel(size);
+        return launcher::caps().spawnsGame
+                   ? trf("Makes a smaller copy (.chd) next to your .iso, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.", {small, full})
+                   : trf("Makes a smaller copy (.chd) in the app's storage, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.", {small, full});
+    }
+
+    std::string shrinkWarning(const App &app)
+    {
+        if (std::string space = app.shrinkSpaceProblem(); !space.empty())
+            return space;
+        if (const launcher::phone::DeviceHooks *device = launcher::phone::deviceHooks(); device && device->battery)
+            if (const int battery = device->battery(); battery >= 0 && battery < 30)
+                return trf("The battery is at {0}%. Plug the phone in first: this takes several minutes.", {std::to_string(battery)});
+        return {};
     }
 
     namespace
@@ -554,28 +575,85 @@ namespace screens
                 shell.pending = std::move(work);
         }
 
+        void savedSlotPicture(const launcher::Json &s, Rect shot)
+        {
+            std::shared_ptr<const launcher::thumbs::Mosaic> picture;
+            const auto state = s["shot"].str().empty() ? launcher::thumbs::State::Failed
+                                                       : launcher::thumbs::get(launcher::pathFrom(s["shot"].str()), uint64_t(s["shot_time"].num()), picture);
+            if (state == launcher::thumbs::State::Pending)
+                ui::keepAnimating();
+            if (picture)
+            {
+                drawMosaic(shot, *picture, 1.0f, px(6));
+                outline(shot, theme::ink(0.12f), 1, px(6));
+            }
+            else
+            {
+                rect(shot, theme::ink(0.05f), px(6));
+                ui::label(kFontSemibold, px(theme::bodyText()), shot, theme::kPink, std::to_string(int(s["slot"].num())), ui::Align::Centre);
+            }
+        }
+
+        // Keep the name and time together so two copies can be distinguished
+        // before choosing Delete or Restore, even on a narrow display.
+        int saveFileRow(Rect r, float &y, Color icon, const std::string &name, const std::string &detail,
+                        const std::vector<ui::RowButton> &actions, const launcher::Json *slot = nullptr)
+        {
+            const float title = px(theme::bodyText()), small = px(theme::smallText());
+            float buttons = 0;
+            for (const auto &button : actions)
+                buttons += (buttons ? px(8) : 0) + ui::buttonWidth(button.label, button.icon);
+            const float shotW = slot ? std::min(px(96), r.w * 0.26f) : 0;
+            const float inset = slot ? shotW + px(12) : r.w >= px(280) ? px(34) : 0;
+            const float column = r.w - inset - buttons - px(12);
+            const bool below = buttons && (column < px(230) || measure(kFontSemibold, title, name) > column ||
+                                            measure(kFontBody, small, detail) > column);
+            const float width = std::max(px(1), below || !buttons ? r.w - inset : column);
+            const float h1 = ui::paragraphHeight(kFontSemibold, title, width, name, 1.3f);
+            const float h2 = ui::paragraphHeight(kFontBody, small, width, detail, 1.3f);
+            const float textH = h1 + px(2) + h2, shotH = shotW * 9 / 16;
+            const float height = std::max(std::max(textH, shotH) + px(12), px(theme::tap(36)));
+            const Rect item{r.x - px(10), y, r.w + px(20), height};
+            const Rect meta{r.x + inset, item.cy() - textH / 2, width, textH};
+            rect(item, theme::ink(ui::mouseOver(item) ? 0.035f : 0.0f), px(10));
+            if (slot)
+                savedSlotPicture(*slot, {r.x, item.cy() - shotH / 2, shotW, shotH});
+            else if (inset)
+                drawIcon(kFontIcons, px(15), r.x + px(12), below ? meta.y + h1 / 2 : item.cy(), icon, theme::icon::kSave);
+            if (shell.options.screenshot)
+                ui::interact(ui::id("#save-meta"), meta, false, false);
+            ui::paragraph(kFontSemibold, title, meta, theme::kText, name, 1.3f);
+            ui::paragraph(kFontBody, small, {meta.x, meta.y + h1 + px(2), width, h2}, theme::kDim, detail, 1.3f);
+            y = item.bottom() + px(4);
+            if (actions.empty())
+                return -1;
+            float top = below ? y : item.cy() - px(theme::tap(36)) / 2;
+            const Rect controls{below ? r.x : r.right() - buttons, top, below ? r.w : buttons + px(1), px(theme::tap(36))};
+            const int pressed = ui::buttonRow(controls, top, actions, 36);
+            if (slot)
+                ui::tooltip(ui::id(actions.front().label), controls, tr("Start the game and load this save"));
+            if (below)
+                y = top;
+            return pressed;
+        }
+
         // The quick saves and autosaves (docs/SAVES.md): files beside the game's eight, each can be taken out or deleted here
         void quickSaveRows(App &app, const Rect &r, float &y, bool free)
         {
             if (app.quickSaves.empty())
                 return;
             eyebrowRow(r, y, tr("QUICK SAVES AND AUTOSAVES"));
-            const std::string exportLabel = tr("Export"), deleteLabel = tr("Delete");
-            const float ew = ui::buttonWidth(exportLabel, theme::icon::kSave), dw = ui::buttonWidth(deleteLabel), bh = px(theme::tap(36));
+            const std::vector<ui::RowButton> actions = {{tr("Export"), ButtonStyle::Ghost, theme::icon::kSave, free},
+                                                         {tr("Delete"), ButtonStyle::Ghost, 0, free}};
             for (size_t i = 0; i < app.quickSaves.size(); ++i)
             {
                 const sa_util::quicksave::Info &save = app.quickSaves[i];
                 const std::string file = launcher::pathText(save.path.filename());
-                const Rect item{r.x - px(10), y, r.w + px(20), px(50)};
                 ui::pushId(3000 + int(i));
-                rect(item, theme::ink(ui::mouseOver(item) ? 0.035f : 0.0f), px(10));
-                drawIcon(kFontIcons, px(15), item.x + px(26), item.cy(), theme::kTeal, theme::icon::kSave);
-                const float textW = item.w - px(76) - ew - dw;
                 const std::string kind = save.kind == sa_util::quicksave::Kind::Auto ? tr("Autosave") : save.kind == sa_util::quicksave::Kind::Mission ? tr("Before a mission") : tr("Quick save"), dot = "  \xC2\xB7  ";
-                ui::label(kFontSemibold, px(theme::bodyText()), {item.x + px(48), item.y + px(5), textW, px(22)}, theme::kText, kind + (save.place.empty() ? "" : dot + save.place));
-                ui::label(kFontBody, px(theme::smallText()), {item.x + px(48), item.y + px(26), textW, px(20)}, theme::kFaint,
-                          launcher::report::whenText(double(save.time)) + (save.title.empty() ? "" : dot + save.title));
-                if (ui::button(exportLabel, {item.right() - ew - dw - px(16), item.cy() - bh / 2, ew, bh}, ButtonStyle::Ghost, theme::icon::kSave, free))
+                const int pressed = saveFileRow(r, y, theme::kTeal, kind + (save.place.empty() ? "" : dot + save.place),
+                                                launcher::report::whenText(double(save.time)) + (save.title.empty() ? "" : dot + save.title), actions);
+                if (pressed == 0)
                 {
                     if (launcher::share::isSheet())
                         app.startSavesExportQuick(file);
@@ -586,13 +664,12 @@ namespace screens
                                 app.startSavesExportQuick(file, picked);
                         });
                 }
-                if (ui::button(deleteLabel, {item.right() - dw - px(10), item.cy() - bh / 2, dw, bh}, ButtonStyle::Ghost, 0, free))
+                if (pressed == 1)
                 {
                     shell.deleteSave = file;
                     openDialog(Dialog::DeleteSave);
                 }
                 ui::popId();
-                y += item.h + px(4);
             }
             y += px(4);
             divider(r, y);
@@ -600,11 +677,41 @@ namespace screens
 
         // ---- Saves: the memory card (tools/backup.py) ------------------------------------------------------------
         // Import and export of San Andreas saves (model/saves_native.h): a PS2 save, a save folder, a zip, a PS2 memory card image
+        // [stories] a launcher with two titles: the saves of both in one file, and back (model/saves_native.h exportTitles)
+        void bothGamesRows(App &app, const Rect &r, float &y, bool free)
+        {
+            para(r, y, tr("Both games in one .zip file, to keep somewhere safe or to take to another device. Backup files of the old Android app work too."));
+            if (action(r, y, tr("Back up both games"), ButtonStyle::Ghost, theme::icon::kSave, free))
+            {
+                if (launcher::share::isSheet())
+                    app.startSavesExportAll();
+                else
+                    savesDialog([&app] {
+                        std::filesystem::path picked;
+                        if (savesPickInTest(picked) || platform::openFolderDialog(picked, tr("Export the saves to").c_str(), launcher::knownFolder(launcher::Folder::Documents)))
+                            app.startSavesExportAll(picked);
+                    });
+            }
+            if (action(r, y, tr("Restore both games"), ButtonStyle::Ghost, theme::icon::kUndo, free))
+                savesDialog([] {
+                    std::filesystem::path picked;
+                    const std::string all = tr("All files");
+                    if (savesPickInTest(picked) || platform::openFileDialog(picked, tr("Choose the backup file").c_str(), {{all.c_str(), "*"}}))
+                    {
+                        shell.restoreFile = picked;
+                        openDialog(Dialog::RestoreAll);
+                    }
+                });
+        }
+
         void transferRows(App &app, Rect r, float &y, bool free)
         {
             eyebrowRow(r, y, tr("IMPORT AND EXPORT"));
-            para(r, y, core::savesTogether() ? tr("A .psu, .max, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.")
-                                            : tr("A save file, .psu, .max, .zip, memory card image or save folder. Your saves are backed up first."));
+            constexpr bool psv = core::kGame.psvSaves; // [stories]
+            para(r, y, core::savesTogether() ? (psv ? tr("A .psu, .max, .cbs, .psv, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.")
+                                                    : tr("A .psu, .max, .cbs, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first."))
+                                            : (psv ? tr("A save file, .psu, .max, .cbs, .psv, .zip, memory card image or save folder. Your saves are backed up first.")
+                                                   : tr("A save file, .psu, .max, .cbs, .zip, memory card image or save folder. Your saves are backed up first.")));
             if (action(r, y, core::savesTogether() ? tr("Import a PS2 save") : tr("Import a PS2 or PC save"), ButtonStyle::Primary, theme::icon::kDownload, free))
                 savesDialog([&app] {
                     std::filesystem::path picked;
@@ -641,6 +748,8 @@ namespace screens
                             app.startSavesExportCard(picked);
                     });
             }
+            if (core::kSeveralTitles)
+                bothGamesRows(app, r, y, free);
             if (app.busy() && app.task->kind.rfind("saves_", 0) == 0)
             {
                 busyLine(r, y, app.task->title);
@@ -653,47 +762,59 @@ namespace screens
             divider(r, y);
         }
 
+        // the formats of one save: a folder zip (any platform imports it), a .psu (PS2 tools, other emulators)
+        void exportFormatRows(App &app, const Rect &r, float &y, int index, const std::string &saveName, bool free)
+        {
+            const struct
+            {
+                const char *format;
+                std::string label;
+            } formats[] = {{"zip", tr("As a zip (the save folder)")}, {"psu", tr("As a .psu file")}};
+            for (const auto &f : formats)
+            {
+                ui::pushId(2000 + index * 4 + (f.format[0] == 'z' ? 0 : 1));
+                if (action({r.x + px(24), 0, r.w - px(24), 0}, y, f.label, ButtonStyle::Ghost, theme::icon::kSave, free))
+                {
+                    const std::string fmt = f.format;
+                    shell.exportSave.clear();
+                    if (launcher::share::isSheet())
+                        app.startSavesExportOne(saveName, fmt);
+                    else
+                        savesDialog([&app, saveName, fmt] {
+                            std::filesystem::path picked;
+                            if (savesPickInTest(picked) || platform::openFolderDialog(picked, tr("Export the save to").c_str(),
+                                                                                      launcher::knownFolder(launcher::Folder::Documents)))
+                                app.startSavesExportOne(saveName, fmt, picked);
+                        });
+                }
+                ui::popId();
+            }
+        }
+
         // a save the tool names by its slot (backup.py list): its picture, and Play from there when the game can start in it
-        void savedSlotRow(App &app, const launcher::Json &s, int index, Rect r, float &y)
+        void savedSlotRow(App &app, const launcher::Json &s, int index, Rect r, float &y, bool free)
         {
             const int slot = int(s["slot"].num());
             const std::string number = trf("Slot {0}", {std::to_string(slot)});
-            const Rect item{r.x - px(10), y, r.w + px(20), px(66)};
+            const std::string file = s["file"].str();
+            const bool exports = launcher::caps().hasSaveTransfer && core::openTitle().saveSize && !file.empty();
+            const bool opened = exports && shell.exportSave == file;
+            std::vector<ui::RowButton> actions = {{tr("Play"), ButtonStyle::Ghost, theme::icon::kPlay, canPlay(app)}};
+            if (exports)
+                actions.push_back({tr("Export"), opened ? ButtonStyle::Secondary : ButtonStyle::Ghost, theme::icon::kSave, free});
             ui::pushId(1000 + index);
-            rect(item, theme::ink(ui::mouseOver(item) ? 0.035f : 0.0f), px(10));
-            const Rect shot{item.x + px(10), item.y + px(6), px(96), px(54)};
-            std::shared_ptr<const launcher::thumbs::Mosaic> picture;
-            const auto state = s["shot"].str().empty() ? launcher::thumbs::State::Failed
-                                                       : launcher::thumbs::get(launcher::pathFrom(s["shot"].str()), uint64_t(s["shot_time"].num()), picture);
-            if (state == launcher::thumbs::State::Pending)
-                ui::keepAnimating();
-            if (picture)
+            const int pressed = saveFileRow(r, y, theme::kPink, s["name"].str().empty() ? number : s["name"].str(),
+                                            number + "  \xC2\xB7  " + launcher::report::whenText(s["time"].num()), actions, &s);
+            if (pressed == 0)
             {
-                drawMosaic(shot, *picture, 1.0f, px(6));
-                outline(shot, theme::ink(0.12f), 1, px(6));
+                shell.sheet = Sheet::None;
+                play(app, nullptr, slot);
             }
-            else
-            {
-                rect(shot, theme::ink(0.05f), px(6));
-                ui::label(kFontSemibold, px(theme::bodyText()), shot, theme::kPink, std::to_string(slot), ui::Align::Centre);
-            }
-            const std::string playL = tr("Play");
-            const float bw = core::kGame.slotEnv ? ui::buttonWidth(playL, theme::icon::kPlay) : 0.0f;
-            const float tx = shot.right() + px(14), tw = item.right() - tx - bw - px(18);
-            ui::label(kFontSemibold, px(theme::bodyText()), {tx, item.y + px(12), tw, px(22)}, theme::kText, s["name"].str().empty() ? number : s["name"].str());
-            ui::label(kFontBody, px(theme::smallText()), {tx, item.y + px(35), tw, px(20)}, theme::kFaint, number + "  \xC2\xB7  " + launcher::report::whenText(s["time"].num()));
-            if (bw > 0)
-            {
-                const Rect pb{item.right() - bw - px(10), item.y + px(15), bw, px(36)};
-                if (ui::button(playL, pb, ButtonStyle::Ghost, theme::icon::kPlay, canPlay(app)))
-                {
-                    shell.sheet = Sheet::None;
-                    play(app, nullptr, slot);
-                }
-                ui::tooltip(ui::id(playL), pb, tr("Start the game and load this save"));
-            }
+            if (pressed == 1)
+                shell.exportSave = opened ? std::string() : file;
             ui::popId();
-            y += item.h + px(4);
+            if (opened)
+                exportFormatRows(app, r, y, index, file, free);
         }
 
         float saves(App &app, Rect r)
@@ -711,7 +832,7 @@ namespace screens
             y += px(6);
             const std::string backUpLabel = tr("Back up now"), openLabel = tr("Open the folder");
             const float w1 = ui::buttonWidth(backUpLabel, theme::icon::kSave);
-            if (ui::button(backUpLabel, {r.x, y, w1, px(theme::tap(38))}, ButtonStyle::Primary, theme::icon::kSave, !app.busy()))
+            if (ui::button(backUpLabel, {r.x, y, w1, px(theme::tap(38))}, ButtonStyle::Primary, theme::icon::kSave, app.takes()))
                 app.startBackup();
             if (launcher::caps().hasFileManager &&
                 ui::button(openLabel, {r.x + w1 + px(8), y, ui::buttonWidth(openLabel, theme::icon::kFolder), px(theme::tap(38))},
@@ -720,7 +841,7 @@ namespace screens
             y += px(theme::tap(38) + 10);
             divider(r, y);
 
-            const bool free = !app.busy() && !app.gameRunning;
+            const bool free = app.takes() && !app.gameRunning;
             const bool native = launcher::caps().hasSaveTransfer; // the launcher reads the game's save files itself
             if (native)
                 transferRows(app, r, y, free);
@@ -731,57 +852,26 @@ namespace screens
                                                                                                  "shows up here."), theme::kFaint);
             for (size_t i = 0; i < app.saves.size(); ++i)
             {
-                if (app.saves[i].has("slot"))
+                if (core::kGame.slotEnv && app.saves[i].has("slot")) // (backup.py numbers every game's files; San Andreas and Bully name theirs)
                 {
-                    savedSlotRow(app, app.saves[i], int(i), r, y);
+                    savedSlotRow(app, app.saves[i], int(i), r, y, free);
                     continue;
                 }
                 const launcher::Json &sv = app.saves[i];
-                const Rect item{r.x - px(10), y, r.w + px(20), px(50)};
                 ui::pushId(1000 + int(i));
-                rect(item, theme::ink(ui::mouseOver(item) ? 0.035f : 0.0f), px(10));
                 const std::string saveName = sv["name"].str();
-                const bool isSaveFile = saveName.size() > 2 && saveName.compare(saveName.size() - 2, 2, ".b") == 0; // the gallery etc. have no export
-                const std::string exportLabel = tr("Export");
-                const float ew = isSaveFile ? ui::buttonWidth(exportLabel, theme::icon::kSave) : 0.0f;
-                drawIcon(kFontIcons, px(15), item.x + px(26), item.cy(), theme::kTeal, theme::icon::kSave);
-                const float textW = item.w - px(60) - (ew > 0 ? ew + px(8) : 0.0f);
-                ui::label(kFontSemibold, px(theme::bodyText()), {item.x + px(48), item.y + px(5), textW, px(22)}, theme::kText, saveName);
-                ui::label(kFontBody, px(theme::smallText()), {item.x + px(48), item.y + px(26), textW, px(20)}, theme::kFaint,
-                          launcher::report::whenText(sv["time"].num()) + "  \xC2\xB7  " + core::sizeText(sv["size"].num()) + "  \xC2\xB7  " + sv["folder"].str());
+                const bool isSaveFile = saveName.size() > 2 && saveName.compare(saveName.size() - 2, 2, ".b") == 0;
                 const bool opened = isSaveFile && shell.exportSave == saveName;
-                if (isSaveFile && ui::button(exportLabel, {item.right() - ew - px(10), item.cy() - px(theme::tap(36)) / 2, ew, px(theme::tap(36))},
-                                             opened ? ButtonStyle::Secondary : ButtonStyle::Ghost, theme::icon::kSave, free))
+                std::vector<ui::RowButton> actions;
+                if (isSaveFile)
+                    actions.push_back({tr("Export"), opened ? ButtonStyle::Secondary : ButtonStyle::Ghost, theme::icon::kSave, free});
+                const std::string detail = launcher::report::whenText(sv["time"].num()) + "  \xC2\xB7  " +
+                                           core::sizeText(sv["size"].num()) + "  \xC2\xB7  " + sv["folder"].str();
+                if (saveFileRow(r, y, theme::kTeal, saveName, detail, actions) == 0)
                     shell.exportSave = opened ? std::string() : saveName;
                 ui::popId();
-                y += item.h + px(4);
-                if (opened) // the formats of one save: a folder zip (any platform imports it), a .psu (PS2 tools, other emulators)
-                {
-                    const struct
-                    {
-                        const char *format;
-                        std::string label;
-                    } formats[] = {{"zip", tr("As a zip (the save folder)")}, {"psu", tr("As a .psu file")}};
-                    for (const auto &f : formats)
-                    {
-                        ui::pushId(2000 + int(i) * 4 + (f.format[0] == 'z' ? 0 : 1));
-                        if (action({r.x + px(24), 0, r.w - px(24), 0}, y, f.label, ButtonStyle::Ghost, theme::icon::kSave, free))
-                        {
-                            const std::string fmt = f.format;
-                            shell.exportSave.clear();
-                            if (launcher::share::isSheet())
-                                app.startSavesExportOne(saveName, fmt);
-                            else
-                                savesDialog([&app, saveName, fmt] {
-                                    std::filesystem::path picked;
-                                    if (savesPickInTest(picked) || platform::openFolderDialog(picked, tr("Export the save to").c_str(),
-                                                                                              launcher::knownFolder(launcher::Folder::Documents)))
-                                        app.startSavesExportOne(saveName, fmt, picked);
-                                });
-                        }
-                        ui::popId();
-                    }
-                }
+                if (opened)
+                    exportFormatRows(app, r, y, int(i), saveName, free);
             }
             y += px(4);
             divider(r, y);
@@ -802,24 +892,15 @@ namespace screens
                 {
                     const launcher::Json &b = app.backups[i];
                     const std::string name = b["name"].str();
-                    const Rect item{r.x - px(10), y, r.w + px(20), px(56)};
+                    const std::string detail = launcher::report::whenText(b["time"].num()) + "  \xC2\xB7  " + b["saves"].str();
                     ui::pushId(int(i));
-                    const bool over = ui::mouseOver(item);
-                    rect(item, theme::ink(over ? 0.035f : 0.0f), px(10));
-                    drawIcon(kFontIcons, px(15), item.x + px(26), item.cy(), theme::kPink, theme::icon::kSave);
-                    ui::label(kFontSemibold, px(theme::bodyText()), {item.x + px(48), item.y + px(8), item.w - px(170), px(22)}, theme::kText, name);
-                    ui::label(kFontBody, px(theme::smallText()), {item.x + px(48), item.y + px(29), item.w - px(170), px(20)}, theme::kFaint,
-                              launcher::report::whenText(b["time"].num()) + "  \xC2\xB7  " + b["saves"].str());
-                    const std::string restoreLabel = tr("Restore");
-                    const float bw = ui::buttonWidth(restoreLabel, theme::icon::kUndo);
-                    if (ui::button(restoreLabel, {item.right() - bw - px(10), item.y + px(10), bw, px(theme::tap(36))}, ButtonStyle::Ghost, theme::icon::kUndo,
-                                   !app.busy() && !app.gameRunning))
+                    if (saveFileRow(r, y, theme::kPink, name, detail,
+                                    {{tr("Restore"), ButtonStyle::Ghost, theme::icon::kUndo, free}}) == 0)
                     {
                         shell.restoreName = name;
                         openDialog(Dialog::Restore);
                     }
                     ui::popId();
-                    y += item.h + px(4);
                 }
             if (app.gameRunning)
                 para(r, y, tr("Quit the game to restore a backup."), theme::kAmber);
@@ -830,16 +911,10 @@ namespace screens
         }
 
         // ---- Settings: the launcher's own options -------------------------------------------------------------------
-        // ---- Language: the way to the game's language, then the launcher's own -----------------------------------------------
+        // ---- Language: the launcher interface -----------------------------------------------
         float language(App &app, Rect r)
         {
             float y = r.y;
-            eyebrowRow(r, y, tr("THE GAME"));
-            const int game = app.gameLanguage();
-            para(r, y, tr("The language of the game's text"), theme::kFaint);
-            if (action(r, y, (game == 0 ? tr("Automatic") : gameLanguageLabel(app, game)) + "##gamelang", ButtonStyle::Secondary, theme::icon::kGlobe))
-                openSheet(Sheet::GameLanguage);
-            divider(r, y);
             eyebrowRow(r, y, tr("THE LAUNCHER"));
             std::vector<i18n::Language> options = {{"system", tr("Same as the system"), false}};
             bool anyBeta = false;
@@ -868,7 +943,7 @@ namespace screens
                 std::vector<ui::RowButton> links = {{tr("Open the issue page"), ButtonStyle::Secondary, theme::icon::kOpen}};
                 if (ui::buttonRow(r, y, links, theme::tap(34)) == 0)
                 {
-                    const std::string url = launcher::report::issueUrl();
+                    const std::string url = launcher::report::issueUrl(app);
                     if (!url.empty() && launcher::report::urlAllowed(url))
                         launcher::openUrl(url);
                     else
@@ -880,7 +955,7 @@ namespace screens
             return y;
         }
 
-        // ---- Game language: the language of the game's own text (sa.ini game.language), from the Language page ------------------------
+        // ---- Game language: the language of the game's own text (sa.ini game.language), from Manage game ------------------------
         // What the "Add a language" part keeps between frames: the file picked, the name typed, the slot chosen
         namespace fs = std::filesystem;
         struct LanguagePick
@@ -1189,117 +1264,118 @@ namespace screens
         {
             eyebrowRow(r, y, tr("GAME ORIENTATION"));
             int now = app.gameOrientation();
-            if (ui::segmented("#orientation", {r.x, y, std::min(r.w, px(420)), px(theme::tap(38))}, {tr("Auto"), tr("Portrait"), tr("Landscape")}, now, !app.gameRunning))
+            if (segmentRow(r, y, "#orientation", {tr("Auto"), tr("Portrait"), tr("Landscape")}, now, 420, !app.gameRunning))
             {
                 if (app.setGameOrientation(now))
                     toast(tr("Saved. It applies the next time the game starts."), 0);
                 else
                     toast(trf("Couldn't save the choice. Is {0} read-only?", {core::kGame.settingsFile}), theme::kAmber);
             }
-            y += px(theme::tap(38) + 8);
-            para(r, y, tr("Auto turns with the phone."), theme::kFaint);
-            divider(r, y);
+            if (now == 0)
+                para(r, y, tr("Auto turns with the phone."), theme::kFaint);
         }
 
-        float settings(App &app, Rect r)
+        // ---- Settings: a few sections, each a heading over a card; the most used first, the rare ones folded -----------
+        std::map<std::string, float> g_sectionH; // each card's height, from the frame before (the card is drawn under its rows)
+        bool g_moreUpdates = false, g_profilesOpen = false;
+
+        struct Section
+        {
+            std::string id;
+            float top = 0;
+        };
+
+        float sectionPad() { return px(theme::touchFirst ? 14 : 18); }
+
+        // a section's heading and its card; the rows go into the rect it returns
+        Rect sectionBegin(Rect r, float &y, Section &s, const std::string &id, std::string_view title)
+        {
+            ui::label(kFontSemibold, px(theme::type(15)), {r.x + px(2), y, r.w, px(24)}, theme::kText, title);
+            y += px(30);
+            s = {id, y};
+            if (const float h = g_sectionH[id]; h > 0)
+                ui::card({r.x, y, r.w, h});
+            y += sectionPad();
+            return {r.x + sectionPad(), y, r.w - 2 * sectionPad(), r.h};
+        }
+
+        void sectionEnd(float &y, const Section &s)
+        {
+            y += sectionPad() - px(6);
+            g_sectionH[s.id] = y - s.top;
+            y += px(26);
+        }
+
+        // [stories] single switches for a phone the game does not run well on (model/compat.h); true: one was changed
+        bool compatRows(App &app, Rect r, float &y)
+        {
+            static bool open = false;
+            bool changed = false;
+            const std::string &on = app.settings.compat;
+            para(r, y, on.empty() ? tr("Only for a phone the game does not run well on. Try one at a time.") : tr("Some switches are on. If they do not help, turn them off again."), theme::kFaint);
+            if (foldHeader(r, y, tr("Show the switches"), tr("Hide the switches"), open))
+                open = !open;
+            for (const launcher::compat::Switch &s : launcher::compat::switches())
+            {
+                bool value = launcher::compat::compatOn(on, s.key);
+                if (open && optionRow(r, y, (std::string("#compat-") + s.key).c_str(), tr(s.label), value, tr(s.help)))
+                {
+                    app.settings.compat = launcher::compat::withCompat(app.settings.compat, s.key, value);
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+
+        float settings(App &app, Rect outer)
         {
             const bool gamePages = launcher::caps().hasGamePages;
-            float y = r.y;
+            const bool phone = launcher::caps().touchFirst;
+            float y = outer.y;
             bool changed = false;
-            eyebrowRow(r, y, tr("INTERFACE SIZE") + (r.w < px(440) ? " (%)" : ""));
-            {
-                std::vector<std::string> names;
-                const bool narrow = r.w < px(440); // seven segments on a phone upright: the numbers alone
-                int selected = 3;
-                for (int i = 0; i < int(std::size(theme::kUiSizes)); ++i)
-                {
-                    names.push_back(std::to_string(theme::kUiSizes[i]) + (narrow ? "" : "%"));
-                    if (app.settings.uiSize >= theme::kUiSizes[i])
-                        selected = i;
-                }
-                if (r.w >= px(340))
-                {
-                    if (ui::segmented("#ui-size", {r.x, y, std::min(r.w, px(480)), px(theme::tap(36))}, names, selected))
-                    {
-                        app.settings.uiSize = theme::kUiSizes[selected];
-                        changed = true;
-                    }
-                    y += px(theme::tap(36) + 8);
-                }
-                else // too narrow for one row: buttons that wrap
-                {
-                    std::vector<ui::RowButton> sizes;
-                    for (int i = 0; i < int(names.size()); ++i)
-                        sizes.push_back({names[size_t(i)] + "##size", i == selected ? ButtonStyle::Primary : ButtonStyle::Secondary});
-                    sizes[0].label = std::to_string(theme::kUiSizes[0]) + "##size0";
-                    for (int i = 1; i < int(sizes.size()); ++i)
-                        sizes[size_t(i)].label += std::to_string(i);
-                    if (const int hit = ui::buttonRow(r, y, sizes, theme::tap(36)); hit >= 0)
-                    {
-                        app.settings.uiSize = theme::kUiSizes[hit];
-                        changed = true;
-                    }
-                }
-            }
-            {
-                std::vector<ui::RowButton> links;
-                if (theme::touchFirst) // the bottom tab strip has no room for a Language tab: it opens from here
-                    links.push_back({tr("Language"), ButtonStyle::Ghost, theme::icon::kGlobe});
-                const bool keys = sheetAvailable(Sheet::GameKeys); // a computer: what F2, F5, F8 ... do in the game
-                if (keys)
-                    links.push_back({tr("Game keys"), ButtonStyle::Ghost, theme::icon::kKeyboard});
-                if (gamePages || launcher::caps().runsTools)
-                    links.push_back({tr("Help"), ButtonStyle::Ghost, theme::icon::kHelp});
-                if (gamePages)
-                    links.push_back({tr("Mods guide"), ButtonStyle::Ghost, theme::icon::kHelp});
-                const int hit = links.empty() ? -1 : ui::buttonRow(r, y, links, theme::tap(34));
-                const int first = theme::touchFirst ? 1 : 0, help = first + (keys ? 1 : 0);
-                if (theme::touchFirst && hit == 0)
-                    openSheet(Sheet::Language);
-                else if (keys && hit == first)
-                    openSheet(Sheet::GameKeys);
-                else if (hit == help)
-                    openHelp(core::kGame.guide);
-                else if (hit == help + 1)
-                    openHelp(core::kGame.modsGuide);
-                divider(r, y);
-            }
-            if (launcher::caps().touchFirst)
-                orientationRow(app, r, y);
-            if (launcher::caps().spawnsGame) // a game that replaces the launcher has no "after it starts"
-            {
-                eyebrowRow(r, y, tr("WHEN THE GAME STARTS"));
-                const char *values[] = {"minimize", "close", "stay"};
-                const char *titles[] = {TR_NOOP("Minimize the launcher"), TR_NOOP("Close the launcher"), TR_NOOP("Keep the launcher open")};
-                const char *details[] = {TR_NOOP("It returns when the game ends"), "", ""};
-                for (int i = 0; i < 3; ++i)
-                {
-                    const float h = details[i][0] ? px(56) : px(theme::tap(44));
-                    const std::string detailText = details[i][0] ? tr(details[i]) : std::string();
-                    if (ui::choiceRow(values[i], {r.x - px(10), y, r.w + px(20), h}, tr(titles[i]), detailText, app.settings.afterLaunch == values[i]))
-                    {
-                        app.settings.afterLaunch = values[i];
-                        changed = true;
-                    }
-                    y += h + px(2);
-                }
-                divider(r, y);
-            }
+            Section sec;
+            Rect r;
 
-            if (gamePages)
-                drawAchievementsSettings(app, r, y);
-            eyebrowRow(r, y, tr("AT START-UP"));
-            changed |= optionRow(r, y, "#skip-intro", tr("Skip the intro movies"), app.settings.skipIntro);
-            divider(r, y);
-
-            if (const launcher::phone::DeviceHooks *device = launcher::phone::deviceHooks()) // a phone: what its GPU can do
+            if (sheetAvailable(Sheet::GameSettings))
             {
-                eyebrowRow(r, y, tr("DEVICE"));
+                if (action(outer, y, tr("Game settings"), ButtonStyle::Primary, theme::icon::kGame))
+                    openSheet(Sheet::GameSettings);
+            }
+            else
+                para(outer, y, phone ? tr("Graphics, sound and controls are in the game's pause menu.")
+                                 : trf("Graphics, sound and controls are in the game: press {0}.", {core::kGame.settingsKey}),
+                     theme::kFaint);
+            if (phone && sheetAvailable(Sheet::Report) && action(outer, y, tr("Report a problem"), ButtonStyle::Ghost, theme::icon::kBug))
+                openSheet(Sheet::Report);
+
+            if (!phone)
+            {
+                std::vector<ui::RowButton> tools;
+                if (sheetAvailable(Sheet::Logs))
+                    tools.push_back({tr("Logs"), ButtonStyle::Ghost, theme::icon::kDocument});
+                if (sheetAvailable(Sheet::Mobile))
+                    tools.push_back({tr("Mobile"), ButtonStyle::Ghost, theme::icon::kChip});
+                if (!tools.empty())
+                {
+                    const int hit = ui::buttonRow(outer, y, tools, theme::tap(38));
+                    if (hit >= 0)
+                        openSheet(hit == 0 && sheetAvailable(Sheet::Logs) ? Sheet::Logs : Sheet::Mobile);
+                }
+            }
+            // ---- A phone, first of all: can it run the game (the device check), its driver, where the mods live
+            if (const launcher::phone::DeviceHooks *device = launcher::phone::deviceHooks())
+            {
+                r = sectionBegin(outer, y, sec, "device", tr("Device"));
                 const int level = device->level ? device->level() : 0;
                 statusRow(r, y, level == 1, tr("Device check"), device->summary());
+                const launcher::phone::DeviceState &state = launcher::phone::deviceState();
+                if (state.level == 3 && !state.reason.empty())
+                    para(r, y, state.reason, theme::kRed);
+                else if (state.untested || state.unknown)
+                    para(r, y, deviceWarningText(), theme::kAmber);
                 if (device->driverLine)
                     y += row({r.x, y, r.w, 0}, tr("GPU driver"), device->driverLine());
-                std::vector<ui::RowButton> actions{{tr("Show the check") + "##device", ButtonStyle::Ghost}};
+                std::vector<ui::RowButton> actions{{tr("Show the check") + "##device", ButtonStyle::Secondary}};
                 std::vector<std::function<void()>> run{device->check};
                 if (launcher::caps().hasModsPage && device->storage && device->storageLine) // where the mods live: the phone or an SD card
                 {
@@ -1314,10 +1390,88 @@ namespace screens
                     actions.push_back({tr("Last problem") + "##device", ButtonStyle::Ghost}), run.push_back(device->problem);
                 if (const int hit = ui::buttonRow(r, y, actions, 38); hit >= 0)
                     run[size_t(hit)]();
+                if (state.untested && optionRow(r, y, "#chip-warning", tr("Warn before playing"), app.settings.chipWarning))
+                    app.saveSettings();
+                sectionEnd(y, sec);
+            }
+
+            // ---- Playing: how the game starts (the orientation first on a phone: the question asked most)
+            {
+                r = sectionBegin(outer, y, sec, "play", tr("Playing"));
+                if (phone)
+                {
+                    orientationRow(app, r, y);
+                    divider(r, y);
+                }
+                if (const auto *host = launcher::phone::appHooks(); !host || !host->returnToLibrary)
+                    changed |= optionRow(r, y, "#auto-start", tr("Start the game at once"), app.settings.autoStart[&core::openTitle() - core::kTitles]);
+                if (launcher::caps().spawnsGame) // a game that replaces the launcher has no "after it starts"
+                {
+                    ui::label(kFontBody, px(theme::bodyText()), {r.x, y, r.w, px(theme::tap(30))}, theme::kText, tr("When the game starts"));
+                    y += px(theme::tap(30) + 2);
+                    changed |= wordSegments(r, y, "#after-launch", app.settings.afterLaunch, {"minimize", "close", "stay"},
+                                            {gamewindow::oneWindow() ? tr("Hide") : tr("Minimize"), tr("Close"), tr("Stay open")}, 420);
+                    if (app.settings.afterLaunch != "close" && app.settings.afterLaunch != "stay")
+                        para(r, y, tr("It returns when the game ends"), theme::kFaint);
+                }
+                changed |= optionRow(r, y, "#skip-intro", tr("Skip the intro movies"), app.settings.skipIntro);
+                if (gamePages)
+                {
+                    divider(r, y);
+                    const int game = app.gameLanguage();
+                    para(r, y, tr("The language of the game's text"), theme::kFaint);
+                    if (action(r, y, (game == 0 ? tr("Automatic") : gameLanguageLabel(app, game)) + "##gamelang", ButtonStyle::Secondary, theme::icon::kGlobe))
+                        openSheet(Sheet::GameLanguage);
+                    divider(r, y);
+                    drawAchievementsSettings(app, r, y);
+                }
+                sectionEnd(y, sec);
+            }
+
+            // ---- Graphics: the game's look and what this platform adds (the rest is in the game's own menu)
+            {
+                r = sectionBegin(outer, y, sec, "graphics", tr("Graphics"));
+                if (gamePages)
+                {
+                    drawLookSettings(app, r, y);
+                    divider(r, y);
+                }
+            if (gamePages && (launcher::os::kWindows || launcher::graphics::windowsPreview()) && launcher::caps().spawnsGame) // the renderer, the upscaler, DLSS (graphics_page.cpp)
+            {
+                drawGraphicsSettings(app, r, y);
+                divider(r, y);
+            }
+            else if (gamePages && launcher::os::kMac && launcher::caps().spawnsGame) // [sa] M1: the upscaler and MetalFX frame generation
+            {
+                drawMacGraphicsSettings(app, r, y);
                 divider(r, y);
             }
 
-            eyebrowRow(r, y, tr("YOUR DATA"));
+            if (gamePages && launcher::os::kAndroid)
+            {
+                drawLsfgSettings(app, r, y);
+                divider(r, y);
+            }
+
+                if (const float h = launcher::gamePart().drawSettings(app, {r.x, y, r.w, 0}); h > 0)
+                    y += h;
+                sectionEnd(y, sec);
+            }
+
+            if (phone && core::kGame.compatSwitches)
+            {
+                r = sectionBegin(outer, y, sec, "compat", tr("If the game has trouble"));
+                if (compatRows(app, r, y))
+                {
+                    changed = true;
+                    toast(tr("Saved. It applies the next time the game starts."), 0);
+                }
+                sectionEnd(y, sec);
+            }
+
+            // ---- Your data: folders, the disc (and its smaller copy), build files
+            {
+                r = sectionBegin(outer, y, sec, "data", tr("Your data"));
             {
                 const bool locked = app.busy() || app.gameRunning;
                 if (launcher::caps().hasDataHome) // moving the data home is a desktop's business
@@ -1409,6 +1563,17 @@ namespace screens
                             app.startHomeReset();
                     }
                 }
+                if (launcher::caps().spawnsGame && launcher::caps().hasFileManager)
+                {
+                    if (action(r, y, tr("Create a desktop shortcut"), ButtonStyle::Ghost, theme::icon::kOpen))
+                    {
+                        std::string error;
+                        if (app.shortcut(error))
+                            toast(tr("Desktop shortcut created."), 0);
+                        else
+                            toast(error, theme::kAmber);
+                    }
+                }
                 // the disc: where it is, remembered; a copy into the data home only when asked
                 if (app.disc.ok)
                 {
@@ -1432,23 +1597,30 @@ namespace screens
                         else if (action(r, y, tr("Copy the disc to the data folder"), ButtonStyle::Ghost, theme::icon::kDisc, !locked))
                             g_confirm = "disc";
                     }
-                    if (app.discShrinkable())
+                }
+                // the disc as a .chd (model/disc_shrink.h): asked here, the second press starts it
+                if (app.discShrinkable())
+                {
+                    if (g_confirm == "shrink")
                     {
-                        if (g_confirm == "shrink")
+                        para(r, y, shrinkText(app), theme::kText);
+                        const std::string warning = shrinkWarning(app);
+                        const bool noRoom = !app.shrinkSpaceProblem().empty();
+                        if (!warning.empty())
+                            para(r, y, warning, theme::kAmber);
+                        if (!launcher::caps().spawnsGame)
+                            para(r, y, tr("It takes a few minutes. Keep the app open: it waits while the app is in the background."), theme::kFaint);
+                        if (action(r, y, tr("Make the smaller copy"), ButtonStyle::Primary, theme::icon::kDisc, !locked && !noRoom))
                         {
-                            para(r, y, shrinkText(app), theme::kText);
-                            if (action(r, y, tr("Make the smaller copy"), ButtonStyle::Primary, theme::icon::kDisc, !locked))
-                            {
-                                g_confirm.clear();
-                                app.startShrinkDisc();
-                            }
+                            g_confirm.clear();
+                            app.startShrinkDisc();
                         }
-                        else if (action(r, y, tr("Make the disc image smaller"), ButtonStyle::Ghost, theme::icon::kDisc, !locked))
-                            g_confirm = "shrink";
                     }
+                    else if (action(r, y, tr("Make the disc image smaller (CHD)"), ButtonStyle::Ghost, theme::icon::kDisc, !locked))
+                        g_confirm = "shrink";
                 }
                 // the compiler's build folders: a big part of an install that the game does not need to run (model/build_clean.h)
-                if (launcher::caps().runsTools)
+                if (launcher::caps().runsTools && !sa_env::is1("RECOMPLAUNCHER")) // there the build is RecompLauncher's
                 {
                     if (app.buildFilesBytes == -1 && !app.busy())
                         app.measureBuildFiles();
@@ -1460,63 +1632,58 @@ namespace screens
                     }
                 }
             }
-            divider(r, y);
-
-            if (gamePages)
-            {
-                drawLookSettings(app, r, y);
-                divider(r, y);
+                if (y <= sec.top + sectionPad() + px(1))
+                    para(r, y, tr("No disc chosen yet."), theme::kFaint);
+                sectionEnd(y, sec);
             }
 
-            if (gamePages && (launcher::os::kWindows || launcher::graphics::windowsPreview()) && launcher::caps().spawnsGame) // the renderer, the upscaler, DLSS (graphics_page.cpp)
+            // ---- the compiled game: kept and put back
+            if (gameBackupHere())
             {
-                drawGraphicsSettings(app, r, y);
-                divider(r, y);
-            }
-            else if (gamePages && launcher::os::kMac && launcher::caps().spawnsGame) // [sa] M1: the upscaler and MetalFX frame generation
-            {
-                drawMacGraphicsSettings(app, r, y);
-                divider(r, y);
+                r = sectionBegin(outer, y, sec, "compiled", tr("Compiled game"));
+                gameBackupRows(app, r, y);
+                sectionEnd(y, sec);
             }
 
-            if (gamePages && launcher::os::kAndroid)
+            // An individual game can have its own updater. A combined install only updates from the library.
+            if (const auto *host = launcher::phone::appHooks(); launcher::caps().hasUpdateCheck && (!host || !host->returnToLibrary))
             {
-                drawLsfgSettings(app, r, y);
-                divider(r, y);
-            }
-
-            eyebrowRow(r, y, tr("APPEARANCE"));
-            {
-                static const char *themes[] = {"system", "light", "dark"};
-                int selected = 0;
-                for (int i = 0; i < 3; ++i)
-                    if (app.settings.theme == themes[i])
-                        selected = i;
-                if (ui::segmented("#theme", {r.x, y, std::min(r.w, px(340)), px(theme::tap(38))}, {tr("System"), tr("Light"), tr("Dark")}, selected))
+                r = sectionBegin(outer, y, sec, "updates", tr("Updates"));
+                const bool canApply = launcher::caps().runsTools;
+                changed |= optionRow(r, y, "#check-updates", tr("Check for updates"), app.settings.checkUpdates,
+                                     tr("Once a day, from GitHub. Nothing about you is sent."));
+                eyebrowRow(r, y, tr("Game updates"));
+                const std::string installed = app.installedVersionText().empty() ? tr("unknown") : app.installedVersionText();
+                y += row({r.x, y, r.w, 0}, tr("Installed"), app.sourceCommit.empty() ? installed : installed + " (" + app.sourceCommit.substr(0, 7) + ")");
+                if (!app.updateStatus.empty())
+                    y += row({r.x, y, r.w, 0}, tr("Last check"), app.updateStatus);
+                if (!app.updateNote.empty())
+                    para(r, y, app.updateNote, app.updateNoteOk ? theme::kDim : theme::kAmber);
+                if (app.updateResult.outcome == update::Outcome::Available && app.updateBanner() && !app.updateResult.release.notes.empty())
+                    para(r, y, app.updateResult.release.notes, theme::kDim); // a phone: only for a release with a newer APK
                 {
-                    app.settings.theme = themes[selected];
-                    changed = true;
+                    std::vector<ui::RowButton> buttons{{app.updateChecking ? tr("Checking...") : tr("Check now"), ButtonStyle::Ghost, theme::icon::kRefresh, !app.updateChecking}};
+                    const bool offer = app.updateAvailable(), page = app.updateBanner();
+                    if (offer)
+                        buttons.push_back({tr("Update..."), ButtonStyle::Primary, theme::icon::kDownload, !app.busy()});
+                    if (page)
+                        buttons.push_back({tr("Open the release page"), ButtonStyle::Secondary, theme::icon::kOpen});
+                    const int hit = ui::buttonRow(r, y, buttons, theme::tap(38));
+                    if (hit == 0)
+                        app.startUpdateCheck(true);
+                    else if (offer && hit == 1)
+                    {
+                        app.openUpdatePanel(); // Home shows the panel
+                        shell.sheet = Sheet::None;
+                    }
+                    else if (page && hit == (offer ? 2 : 1))
+                        app.openUpdatePage();
                 }
-                y += px(theme::tap(38) + 10);
-                para(r, y, selected == 0 ? (platform::window.darkMode ? tr("Follows your system (now dark).") : tr("Follows your system (now light)."))
-                                         : (selected == 1 ? tr("Always light.") : tr("Always dark.")),
-                     theme::kFaint);
-                bool reduce = reduceMotion(app);
-                if (optionRow(r, y, "#reduce-motion", tr("Reduce motion"), reduce,
-                              tr("Turns off animations.")))
+                const bool more = canApply || app.settings.updateChannel != "main";
+                if (more && foldHeader(r, y, tr("More update options"), tr("Fewer update options"), g_moreUpdates))
+                    g_moreUpdates = !g_moreUpdates;
+                if (more && g_moreUpdates)
                 {
-                    app.settings.reduceMotion = reduce;
-                    changed = true;
-                }
-            }
-            divider(r, y);
-            if (launcher::caps().hasUpdateCheck)
-            {
-                eyebrowRow(r, y, tr("UPDATES"));
-                {
-                    const bool canApply = launcher::caps().runsTools;
-                    para(r, y, tr("Checks GitHub once a day. Nothing about you is sent."), theme::kFaint);
-                    changed |= optionRow(r, y, "#check-updates", tr("Check for updates"), app.settings.checkUpdates);
                     if (canApply)
                     {
                         // which newest thing is offered: the published releases, or the newest commit of the main branch
@@ -1528,136 +1695,189 @@ namespace screens
                         y += px(theme::tap(38) + 10);
                         if (channel == 1)
                             para(r, y, tr("For testers: the newest code, which may be unfinished."), theme::kAmber);
+                        if (app.sourceCommit.empty() && app.settings.updateChannel == "main")
+                            para(r, y, tr("This copy came from a download: the first update installs the newest main."), theme::kFaint);
                     }
                     if (app.settings.updateChannel != "main")
                         changed |= optionRow(r, y, "#update-pre", tr("Include pre-releases"), app.settings.updatePrerelease);
-                    y += row({r.x, y, r.w, 0}, tr("Installed"), app.installedVersionText().empty() ? tr("unknown") : app.installedVersionText());
-                    if (!app.sourceCommit.empty())
-                        y += row({r.x, y, r.w, 0}, tr("Commit"), app.sourceCommit.substr(0, 7));
-                    else if (canApply && app.settings.updateChannel == "main")
-                        para(r, y, tr("This copy came from a download: the first update installs the newest main."), theme::kFaint);
-                    if (!app.updateStatus.empty())
-                        y += row({r.x, y, r.w, 0}, tr("Last check"), app.updateStatus);
-                    if (!app.updateNote.empty())
-                        para(r, y, app.updateNote, app.updateNoteOk ? theme::kDim : theme::kAmber);
-                    if (app.updateResult.outcome == update::Outcome::Available && app.updateBanner() && !app.updateResult.release.notes.empty())
-                        para(r, y, app.updateResult.release.notes, theme::kDim); // a phone: only for a release with a newer APK
-                    if (action(r, y, app.updateChecking ? tr("Checking...") : tr("Check now"), ButtonStyle::Ghost, theme::icon::kRefresh, !app.updateChecking))
-                        app.startUpdateCheck(true);
-                    if (app.updateAvailable() && action(r, y, tr("Update..."), ButtonStyle::Primary, theme::icon::kDownload, !app.busy()))
-                    {
-                        app.openUpdatePanel(); // Home shows the panel
-                        shell.sheet = Sheet::None;
-                    }
-                    if (app.updateBanner() && action(r, y, tr("Open the release page"), ButtonStyle::Secondary, theme::icon::kOpen))
-                        app.openUpdatePage();
                     if (canApply && action(r, y, tr("Install manually"), ButtonStyle::Ghost, theme::icon::kDownload))
                         offlineOpen(app, "update-release");
-                    // the source an update replaced stays next to the install until it is let go
-                    if (canApply && app.updatePrevExists())
-                    {
-                        static bool confirmBack = false;
-                        const std::string was = app.updatePrevVersion();
-                        para(r, y, trf("The previous version ({0}) is kept beside this one.", {was.empty() ? tr("an earlier version") : was}),
-                             theme::kFaint);
-                        if (action(r, y, confirmBack ? tr("Press again: go back (the launcher restarts)") : tr("Go back to the previous version"),
-                                   ButtonStyle::Secondary, theme::icon::kRepair, !app.busy() && !app.gameRunning))
-                        {
-                            if (confirmBack)
-                                app.rollbackUpdate();
-                            confirmBack = !confirmBack;
-                        }
-                        if (action(r, y, tr("Delete the old copy"), ButtonStyle::Ghost, theme::icon::kClose, !app.busy()))
-                            app.removeUpdatePrev(), confirmBack = false;
-                    }
                 }
-                divider(r, y);
-            }
-            if (launcher::caps().runsTools) // a phone downloads nothing (the app has no network permission)
-            {
-                eyebrowRow(r, y, tr("DOWNLOADS"));
-                para(r, y, tr("If downloads are blocked, you can save the files by hand."),
-                     theme::kFaint);
-                if (action(r, y, tr("Manual setup..."), ButtonStyle::Secondary, theme::icon::kDownload))
-                    offlineOpen(app);
-                divider(r, y);
+                // the source an update replaced stays next to the install until it is let go
+                if (canApply && app.updatePrevExists())
+                {
+                    static bool confirmBack = false;
+                    const std::string was = app.updatePrevVersion();
+                    para(r, y, trf("The previous version ({0}) is kept beside this one.", {was.empty() ? tr("an earlier version") : was}),
+                         theme::kFaint);
+                    if (action(r, y, confirmBack ? tr("Press again: go back (the launcher restarts)") : tr("Go back to the previous version"),
+                               ButtonStyle::Secondary, theme::icon::kRepair, !app.busy() && !app.gameRunning))
+                    {
+                        if (confirmBack)
+                            app.rollbackUpdate();
+                        confirmBack = !confirmBack;
+                    }
+                    if (action(r, y, tr("Delete the old copy"), ButtonStyle::Ghost, theme::icon::kClose, !app.busy()))
+                        app.removeUpdatePrev(), confirmBack = false;
+                }
+                sectionEnd(y, sec);
             }
 
-            if (gamePages)
+            // ---- Advanced: settings profiles, downloads by hand
+            if (gamePages || launcher::caps().runsTools)
             {
-                eyebrowRow(r, y, tr("PROFILES"));
-                const bool busy = app.busy();
-                para(r, y, tr("A copy of your settings to keep or share. No saves or personal details in it."),
-                     theme::kFaint);
-                static std::string selected;
-                if (app.profileList.empty())
-                    app.refreshProfiles();
-                bool known = false;
-                for (const auto &p : app.profileList)
-                    known = known || p.name == selected;
-                if (!known)
-                    selected = app.profileList.empty() ? std::string() : app.profileList.front().name;
-                for (const auto &p : app.profileList)
+                r = sectionBegin(outer, y, sec, "advanced", tr("Advanced"));
+                bool first = true;
+                if (gamePages)
                 {
-                    const std::string label = p.name + (p.isDefault ? "  " + tr("(default)") : std::string()) +
-                                              (p.active ? "  " + tr("(in use)") : std::string());
-                    if (ui::choiceRow(("#profile-" + p.slug).c_str(), {r.x - px(10), y, r.w + px(20), px(theme::tap(44))}, label, "", p.name == selected))
-                        selected = p.name;
-                    y += px(theme::tap(44) + 2);
+                    first = false;
+                    if (foldHeader(r, y, tr("Settings profiles"), tr("Settings profiles"), g_profilesOpen))
+                        g_profilesOpen = !g_profilesOpen;
+                    if (g_profilesOpen)
+                    {
+                        const bool busy = app.busy();
+                        para(r, y, tr("A copy of your settings to keep or share. No saves or personal details in it."),
+                             theme::kFaint);
+                        static std::string selected;
+                        if (app.profileList.empty())
+                            app.refreshProfiles();
+                        bool known = false;
+                        for (const auto &p : app.profileList)
+                            known = known || p.name == selected;
+                        if (!known)
+                            selected = app.profileList.empty() ? std::string() : app.profileList.front().name;
+                        for (const auto &p : app.profileList)
+                        {
+                            const std::string label = p.name + (p.isDefault ? "  " + tr("(default)") : std::string()) +
+                                                      (p.active ? "  " + tr("(in use)") : std::string());
+                            if (ui::choiceRow(("#profile-" + p.slug).c_str(), {r.x - px(10), y, r.w + px(20), px(theme::tap(44))}, label, "", p.name == selected))
+                                selected = p.name;
+                            y += px(theme::tap(44) + 2);
+                        }
+                        if (app.profileList.empty())
+                            para(r, y, tr("No profile yet."), theme::kDim);
+                        // a name for the next one: Profile 1, 2, ... (rename with the game's control channel; the file is plain json)
+                        std::string fresh;
+                        for (int i = 1; i < 1000; ++i)
+                        {
+                            fresh = "Profile " + std::to_string(i);
+                            if (std::none_of(app.profileList.begin(), app.profileList.end(), [&](const auto &p) { return p.slug == settings::profiles::slugFor(fresh); }))
+                                break;
+                        }
+                        const bool have = !selected.empty();
+                        if (action(r, y, trf("Save current settings as {0}", {fresh}), ButtonStyle::Secondary, theme::icon::kSave, !busy))
+                        {
+                            app.profileAction("save", fresh);
+                            selected = fresh;
+                        }
+                        if (action(r, y, tr("Update the selected profile with current settings"), ButtonStyle::Ghost, theme::icon::kSave, have && !busy))
+                            app.profileAction("save", selected);
+                        if (action(r, y, tr("Use the selected profile"), ButtonStyle::Primary, theme::icon::kRefresh, have && !busy && !app.gameRunning))
+                            app.profileAction("load", selected);
+                        if (action(r, y, tr("Make it the default"), ButtonStyle::Ghost, 0, have && !busy))
+                            app.profileAction("default", selected);
+                        if (action(r, y, tr("Export as one file"), ButtonStyle::Ghost, theme::icon::kOpenFile, have))
+                            app.profileAction("export", selected);
+                        if (action(r, y, tr("Import from the imports folder"), ButtonStyle::Ghost, theme::icon::kOpenFile, !busy))
+                        {
+                            app.profileAction("import", "");
+                            launcher::openFolder(settings::profiles::importsDir(app.profileRoots()));
+                        }
+                        if (action(r, y, tr("Delete the selected profile"), ButtonStyle::Ghost, theme::icon::kClose, have && !busy))
+                            app.profileAction("delete", selected);
+                        if (action(r, y, tr("Restore the latest settings backup"), ButtonStyle::Ghost, theme::icon::kRefresh, !busy && !app.gameRunning))
+                            app.profileAction("restore", "");
+                        if (!app.profileMessage.empty())
+                            para(r, y, app.profileMessage, theme::kTeal);
+                    }
                 }
-                if (app.profileList.empty())
-                    para(r, y, tr("No profile yet."), theme::kDim);
-                // a name for the next one: Profile 1, 2, ... (rename with the game's control channel; the file is plain json)
-                std::string fresh;
-                for (int i = 1; i < 1000; ++i)
+                if (launcher::caps().runsTools) // a phone downloads nothing (the app has no network permission)
                 {
-                    fresh = "Profile " + std::to_string(i);
-                    if (std::none_of(app.profileList.begin(), app.profileList.end(), [&](const auto &p) { return p.slug == settings::profiles::slugFor(fresh); }))
-                        break;
+                    if (!first)
+                        divider(r, y);
+                    para(r, y, tr("If downloads are blocked, you can save the files by hand."), theme::kFaint);
+                    if (action(r, y, tr("Manual setup..."), ButtonStyle::Secondary, theme::icon::kDownload))
+                        offlineOpen(app);
                 }
-                const bool have = !selected.empty();
-                if (action(r, y, trf("Save current settings as {0}", {fresh}), ButtonStyle::Secondary, theme::icon::kSave, !busy))
-                {
-                    app.profileAction("save", fresh);
-                    selected = fresh;
-                }
-                if (action(r, y, tr("Update the selected profile with current settings"), ButtonStyle::Ghost, theme::icon::kSave, have && !busy))
-                    app.profileAction("save", selected);
-                if (action(r, y, tr("Use the selected profile"), ButtonStyle::Primary, theme::icon::kRefresh, have && !busy && !app.gameRunning))
-                    app.profileAction("load", selected);
-                if (action(r, y, tr("Make it the default"), ButtonStyle::Ghost, 0, have && !busy))
-                    app.profileAction("default", selected);
-                if (action(r, y, tr("Export as one file"), ButtonStyle::Ghost, theme::icon::kOpenFile, have))
-                    app.profileAction("export", selected);
-                if (action(r, y, tr("Import from the imports folder"), ButtonStyle::Ghost, theme::icon::kOpenFile, !busy))
-                {
-                    app.profileAction("import", "");
-                    launcher::openFolder(settings::profiles::importsDir(app.profileRoots()));
-                }
-                if (action(r, y, tr("Delete the selected profile"), ButtonStyle::Ghost, theme::icon::kClose, have && !busy))
-                    app.profileAction("delete", selected);
-                if (action(r, y, tr("Restore the latest settings backup"), ButtonStyle::Ghost, theme::icon::kRefresh, !busy && !app.gameRunning))
-                    app.profileAction("restore", "");
-                if (!app.profileMessage.empty())
-                    para(r, y, app.profileMessage, theme::kTeal);
-                divider(r, y);
+                sectionEnd(y, sec);
             }
-            eyebrowRow(r, y, tr("THE GAME'S SETTINGS"));
-            para(r, y, launcher::caps().touchFirst
-                      ? tr("Graphics, sound and controls are in the game's pause menu.")
-                      : trf("Graphics, sound and controls are in the game: press {0}.", {core::kGame.settingsKey}),
-                 theme::kFaint);
-            if (sheetAvailable(Sheet::GameSettings) && action(r, y, tr("Game settings"), ButtonStyle::Secondary, theme::icon::kSettings))
-                openSheet(Sheet::GameSettings);
-            if (const float h = launcher::gamePart().drawSettings(app, {r.x, y, r.w, 0}); h > 0)
-                y += h;
-            if (!launcher::caps().hasReport) // no Logs page to say it
+
+            // ---- Help and About (the Logs page has About where there is one)
             {
-                divider(r, y);
-                aboutRows(app, r, y);
+                r = sectionBegin(outer, y, sec, "about", launcher::caps().hasReport ? tr("Help") : tr("Help and about"));
+                std::vector<ui::RowButton> links;
+                const bool keys = sheetAvailable(Sheet::GameKeys); // a computer: what F2, F5, F8 ... do in the game
+                if (keys)
+                    links.push_back({tr("Game keys"), ButtonStyle::Ghost, theme::icon::kKeyboard});
+                const bool help = gamePages || launcher::caps().runsTools;
+                if (help)
+                    links.push_back({tr("Help"), ButtonStyle::Ghost, theme::icon::kHelp});
+                if (gamePages)
+                    links.push_back({tr("Mods guide"), ButtonStyle::Ghost, theme::icon::kHelp});
+                links.push_back({tr("Licences"), ButtonStyle::Ghost, theme::icon::kDocument});
+                const int hit = ui::buttonRow(r, y, links, theme::tap(34));
+                if (hit == int(links.size()) - 1)
+                    openSheet(Sheet::Licences);
+                else if (keys && hit == 0)
+                    openSheet(Sheet::GameKeys);
+                else if (help && hit == (keys ? 1 : 0))
+                    openHelp(core::kGame.guide);
+                else if (gamePages && hit == (keys ? 2 : 1))
+                    openHelp(core::kGame.modsGuide);
+                if (!launcher::caps().hasReport) // no Logs page to say it
+                {
+                    divider(r, y);
+                    aboutRows(app, r, y);
+                }
+                sectionEnd(y, sec);
             }
             if (changed)
                 app.saveSettings();
+            return y;
+        }
+
+        // ---- Licences: the two texts every package ships (Settings > Help) ------------------------------------------
+        int g_licence = 0; // 0: the app's own (LICENSE), 1: the parts by others (THIRD_PARTY_NOTICES.md)
+
+        const std::string &licenceText(const App &app, int which)
+        {
+            static std::string texts[2];
+            std::string &t = texts[which];
+            if (!t.empty())
+                return t;
+            auto folder = app.root;
+            if (folder.empty() && sa_env::isNonEmpty("DT_BOOTSTRAP"))
+                folder = launcher::pathFrom(sa_env::strOr("DT_BOOTSTRAP")).parent_path();
+            if (!folder.empty())
+                t = sa_util::readFile(folder / (which ? "THIRD_PARTY_NOTICES.md" : "LICENSE"));
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE) // tools/android_phonebuild.py apk_notices, tools/ios.py add_licences
+            for (const char *name : which ? std::array{"licenses/THIRD_PARTY_NOTICES.md", ""} : std::array{"licenses/LICENSE.txt", "licenses/LICENSE"})
+                if (t.empty() && *name)
+                    t = launcher::packagedText(name);
+#endif
+            if (!which && !t.empty())
+            {
+                // The package uses an underlined Markdown title. Our reader understands # headings.
+                constexpr std::string_view heading = "GNU General Public License\n==========================";
+                if (t.starts_with(heading))
+                    t.replace(0, heading.size(), "# GNU General Public License");
+                else if (t.find("\n## ") == std::string::npos)
+                    t = "```\n" + t + "\n```"; // Preserve plain-text licences from older packages.
+            }
+            return t;
+        }
+
+        float licences(App &app, Rect r)
+        {
+            float y = r.y;
+            segmentRow(r, y, "#licence", {tr("This app"), tr("Parts by others")}, g_licence, 420, true);
+            y += px(8);
+            const std::string &text = licenceText(app, g_licence);
+            if (text.empty())
+                para(r, y, tr("The licence files are missing. They come with every download."), theme::kFaint);
+            else
+                y += notes::releaseNotes(g_licence ? "#licence-others" : "#licence-own", text, {r.x, y, r.w, 0},
+                                         theme::touchFirst ? 16 : 14);
             return y;
         }
 
@@ -1890,6 +2110,120 @@ namespace screens
         }
     }
 
+    static void launcherAppearance(App &app, Rect r, float &y)
+    {
+        bool changed = false;
+        auto &prefs = app.settings;
+        eyebrowRow(r, y, tr("Background"));
+        const Rect preview{r.x, y, r.w, px(100)};
+        libraryWave(preview, !app.gameRunning, prefs.libraryPalette, prefs.libraryMotion);
+        y = preview.bottom() + px(10);
+        {
+            // Keep each colour readable and tappable on narrow phones as well as desktops.
+            struct PaletteOption { const char *value; std::string label; };
+            const PaletteOption options[] = {
+                {"ocean", tr("Ocean")}, {"violet", tr("Violet")}, {"emerald", tr("Emerald")},
+                {"rose", tr("Rose")}, {"amber", tr("Amber")}, {"slate", tr("Slate")}, {"midnight", tr("Midnight")}
+            };
+            const float width = std::min(r.w, px(640));
+            float needed = px(90);
+            for (const auto &option : options)
+                needed = std::max(needed, ui::buttonWidth(option.label));
+            const int columns = std::clamp(int((width + px(8)) / (needed + px(8))), 1, 4);
+            const float gap = px(8), height = px(theme::tap(42));
+            const float cell = (width - gap * (columns - 1)) / columns;
+            ui::pushId("#library-palette");
+            for (int i = 0; i < int(std::size(options)); ++i)
+            {
+                const auto &option = options[i];
+                const Rect box{r.x + (i % columns) * (cell + gap), y + (i / columns) * (height + gap), cell, height};
+                const bool selected = prefs.libraryPalette == option.value;
+                if (ui::button(option.label + "##palette-" + option.value, box,
+                               selected ? ButtonStyle::Primary : ButtonStyle::Secondary))
+                {
+                    prefs.libraryPalette = option.value;
+                    changed = true;
+                }
+                const auto accent = libraryColors(option.value).accent;
+                render::rect({box.x + px(12), box.bottom() - px(5), std::max(0.f, box.w - px(24)), px(2)}, accent, px(1));
+            }
+            ui::popId();
+            y += ((int(std::size(options)) + columns - 1) / columns) * (height + gap);
+        }
+        const std::vector<const char *> motions{"symbols", "waves", "still"};
+        const std::vector<std::string> labels{tr("Falling symbols"), tr("Waves"), tr("Still")};
+        const float segment = std::min(r.w, px(520)) / labels.size();
+        if (std::all_of(labels.begin(), labels.end(), [&](const auto &label) {
+                return measure(kFontSemibold, px(theme::smallText()), label) + px(16) <= segment;
+            }))
+            changed |= wordSegments(r, y, "#library-motion", prefs.libraryMotion, motions, labels, 520);
+        else
+        {
+            // Give translated choices their natural widths on a narrow phone.
+            std::vector<ui::RowButton> choices;
+            for (size_t i = 0; i < labels.size(); ++i)
+                choices.push_back({labels[i], prefs.libraryMotion == motions[i] ? ButtonStyle::Primary : ButtonStyle::Secondary});
+            ui::pushId("#library-motion");
+            if (const int selected = ui::buttonRow(r, y, choices, theme::tap(38)); selected >= 0)
+            {
+                prefs.libraryMotion = motions[size_t(selected)];
+                changed = true;
+            }
+            ui::popId();
+        }
+        divider(r, y);
+        eyebrowRow(r, y, tr("INTERFACE SIZE") + (r.w < px(440) ? " (%)" : ""));
+        {
+            std::vector<std::string> names;
+            const bool narrow = r.w < px(440); // seven segments on a phone upright: the numbers alone
+            int selected = 3;
+            for (int i = 0; i < int(std::size(theme::kUiSizes)); ++i)
+            {
+                names.push_back(std::to_string(theme::kUiSizes[i]) + (narrow ? "" : "%"));
+                if (app.settings.uiSize >= theme::kUiSizes[i])
+                    selected = i;
+            }
+            if (r.w >= px(340))
+            {
+                if (ui::segmented("#ui-size", {r.x, y, std::min(r.w, px(480)), px(theme::tap(36))}, names, selected))
+                {
+                    app.settings.uiSize = theme::kUiSizes[selected];
+                    changed = true;
+                }
+                y += px(theme::tap(36) + 8);
+            }
+            else // too narrow for one row: buttons that wrap
+            {
+                std::vector<ui::RowButton> sizes;
+                for (int i = 0; i < int(names.size()); ++i)
+                    sizes.push_back({names[size_t(i)] + "##size", i == selected ? ButtonStyle::Primary : ButtonStyle::Secondary});
+                sizes[0].label = std::to_string(theme::kUiSizes[0]) + "##size0";
+                for (int i = 1; i < int(sizes.size()); ++i)
+                    sizes[size_t(i)].label += std::to_string(i);
+                if (const int hit = ui::buttonRow(r, y, sizes, theme::tap(36)); hit >= 0)
+                {
+                    app.settings.uiSize = theme::kUiSizes[hit];
+                    changed = true;
+                }
+            }
+        }
+        divider(r, y);
+        {
+            eyebrowRow(r, y, tr("APPEARANCE"));
+            changed |= wordSegments(r, y, "#theme", app.settings.theme, {"system", "light", "dark"}, {tr("System"), tr("Light"), tr("Dark")}, 340);
+            bool reduce = reduceMotion(app);
+            if (optionRow(r, y, "#reduce-motion", tr("Reduce motion"), reduce))
+            {
+                app.settings.reduceMotion = reduce;
+                changed = true;
+            }
+        }
+        if (changed)
+            app.saveSettings();
+    }
+
+    void licencesDemo(bool others) { g_licence = others ? 1 : 0; }
+
     void drawSheets(Rect window)
     {
         App &app = *shell.app;
@@ -1908,7 +2242,7 @@ namespace screens
         }
         Rect area = window;
         if (theme::touchFirst)
-            area = {window.x, window.y, window.w, layout.content.bottom() - window.y}; // a page from the top edge to the tabs
+            area = {window.x, layout.content.y, window.w, layout.content.h}; // keep the brand and navigation outside every sheet
         else
             core::cutTop(area, px(theme::titleBar()));
         const Layer previous = setLayer(Layer::Overlay);
@@ -1926,7 +2260,16 @@ namespace screens
         {
             panel = area;
             ui::blockInput(panel);
-            rect(panel, withAlpha(theme::kBase, 0.93f)); // the backdrop shows through a little
+            const bool library = libraryPage(shell.sheetShown);
+            if (library)
+                libraryWave(panel, want == shell.sheetShown && !app.gameRunning, app.settings.libraryPalette, app.settings.libraryMotion);
+            if (shell.sheetShown != Sheet::Library)
+            {
+                const auto colors = libraryColors(app.settings.libraryPalette);
+                // Keep the wallpaper visible behind library pages without competing with text.
+                const float alpha = library ? .82f : 1.f;
+                gradient(panel, withAlpha(colors.top, alpha), withAlpha(mix(colors.top, colors.surface, .80f), alpha));
+            }
         }
         else
         {
@@ -1934,7 +2277,7 @@ namespace screens
             rect(area, withAlpha(theme::kScrim, alphaOf(theme::kScrim) * core::clamp01(open)));
             const ui::Interaction scrim = ui::interact(ui::id("#scrim"), area, false);
             if (scrim.clicked)
-                shell.sheet = Sheet::None;
+                shell.sheet = sheetBehind(shell.sheetShown);
             // a phone: the sheet is edge to edge; a tablet keeps the side panel
             float width = std::min(px(480), area.w * 0.9f);
             if (phoneLike())
@@ -1950,8 +2293,20 @@ namespace screens
         const char *title = "";
         switch (shell.sheetShown)
         {
+        case Sheet::LibraryOptions: title = TR_NOOP("Launcher settings"); break;
+        case Sheet::LibraryAbout: title = TR_NOOP("About"); break;
+        case Sheet::LibraryLinks: title = TR_NOOP("Linked launchers"); break;
+        case Sheet::LibraryLicences: title = TR_NOOP("Licences"); break;
+        case Sheet::LibraryAppearance: title = TR_NOOP("Appearance"); break;
+        case Sheet::LibraryImport: title = TR_NOOP("Import saves"); break;
+        case Sheet::LibraryCovers: title = TR_NOOP("Cover files"); break;
+        case Sheet::LibraryAccount: title = TR_NOOP("RetroAchievements"); break;
+        case Sheet::LibrarySources: title = TR_NOOP("Catalogue and updates"); break;
+        case Sheet::Library: title = TR_NOOP("Game library"); break;
+        case Sheet::LibraryDetail: title = TR_NOOP("Game details"); break;
+        case Sheet::LibraryRequest: title = TR_NOOP("Request a game"); break;
         case Sheet::Saves: title = TR_NOOP("Saves"); break;
-        case Sheet::Settings: title = TR_NOOP("Settings"); break;
+        case Sheet::Settings: title = TR_NOOP("Manage game"); break;
         case Sheet::Language: title = TR_NOOP("Language"); break;
         case Sheet::Logs: title = TR_NOOP("Logs"); break;
         case Sheet::GameLanguage: title = TR_NOOP("Game language"); break;
@@ -1961,42 +2316,86 @@ namespace screens
         case Sheet::Mobile: title = TR_NOOP("Mobile"); break;
         case Sheet::Media: title = TR_NOOP("Media"); break;
         case Sheet::Offline: title = TR_NOOP("Manual setup"); break;
+        case Sheet::Licences: title = TR_NOOP("Licences"); break;
         case Sheet::Achievements: title = TR_NOOP("Achievements"); break;
         case Sheet::Report: title = TR_NOOP("Report a problem"); break;
         case Sheet::GameSettings: title = TR_NOOP("Game settings"); break;
         default: break;
         }
-        const std::string titleText = title[0] ? tr(title) : std::string();
+        std::string titleText = title[0] ? tr(title) : std::string();
+        if (!theme::touchFirst && (shell.sheetShown == Sheet::Settings || shell.sheetShown == Sheet::GameSettings ||
+            shell.sheetShown == Sheet::Saves || shell.sheetShown == Sheet::Achievements || shell.sheetShown == Sheet::Media))
+            titleText += std::string(" · ") + app.title();
         const platform::Insets &safe = platform::window.safeArea;
         Rect inner = theme::touchFirst ? Rect{panel.x + px(20) + safe.left, panel.y, panel.w - px(40) - safe.left - safe.right, panel.h}
                                        : panel.inset(px(32), 0);
+        if (shell.sheetShown == Sheet::Library && theme::touchFirst)
+            inner = inner.inset(-px(10), 0);
         if (page) // a centred column; the wide tabs (logs, phone) get more room
         {
-            const float column = std::min(px(shell.sheetShown == Sheet::Logs || shell.sheetShown == Sheet::Mobile || shell.sheetShown == Sheet::Media || shell.sheetShown == Sheet::Offline || shell.sheetShown == Sheet::Achievements ? 980 : 760), inner.w);
+            const float column = std::min(px(shell.sheetShown == Sheet::Library ? 1140 : shell.sheetShown == Sheet::Logs || shell.sheetShown == Sheet::Mobile || shell.sheetShown == Sheet::Media || shell.sheetShown == Sheet::Offline || shell.sheetShown == Sheet::Achievements ? 980 : 760), inner.w);
             inner = {inner.x + (inner.w - column) / 2, panel.y, column, panel.h};
         }
-        float y = theme::touchFirst ? panel.y + safe.top + px(10) : panel.y + px(22);
+        float y = panel.y + px(theme::touchFirst ? 10 : 22);
+        if (shell.sheetShown == Sheet::Library)
         {
-            const float room = inner.w - (page ? ui::buttonWidth(tr("Back"), theme::icon::kBack) : px(48)) - px(8);
-            float size = px(22);
-            if (const float need = measure(kFontSemibold, size, titleText); need > room && need > 0)
-                size = std::max(px(14), std::floor(size * room / need)); // a long title (or a large size) shrinks to fit
-            drawText(kFontSemibold, size, inner.x, (theme::touchFirst ? y + px(7) : y) + metrics(kFontSemibold, size).ascent, theme::kText, titleText);
+            const float side = px(theme::tap(38));
+            float x = inner.x;
+            if (!shell.libraryRoot)
+            {
+                if (ui::iconButton("#library-back", theme::icon::kBack, {inner.x, y, side, side}, tr("Back")))
+                    shell.sheet = Sheet::None;
+                x += side + px(6);
+            }
+            const auto &heading = tr("Library");
+            ui::label(kFontSemibold, px(24), {x, y, inner.right() - x, side}, theme::kText, heading);
+            // [sa] Share the heading row on a wide screen so a bulletin does
+            // not shrink the covers or push the request button below the fold.
+            const auto &message = app.announcementText();
+            float header = side;
+            if (!message.empty())
+            {
+                const float left = x + measure(kFontSemibold, px(24), heading) + px(24);
+                const bool beside = inner.right() - left >= px(440);
+                const float start = beside ? left : inner.x;
+                const float top = beside ? y : y + side + px(6);
+                const float size = px(theme::touchFirst ? 15 : 14);
+                const float width = inner.right() - start - side - px(16);
+                const float text = ui::paragraphHeight(kFontBody, size, width, message, 1.26f);
+                const float height = std::max(side, text + px(12));
+                rect({start, top, inner.right() - start, height}, withAlpha(theme::kSurfaceHi, .95f), px(12));
+                ui::paragraph(kFontBody, size, {start + px(12), top + (height - text) * .5f, width, 0}, theme::kText, message, 1.26f);
+                const Rect close{inner.right() - side, top + (height - side) * .5f, side, side};
+                if (ui::iconButton("#dismiss-library-announcement", theme::icon::kClose, close, tr("Dismiss")))
+                    app.dismissAnnouncement();
+                header = top + height - y;
+            }
+            y += header + px(10);
         }
-        if (page) // a labelled way back to the game (or Setup)
+        else
         {
-            const std::string backLabel = tr("Back");
-            const float bw = ui::buttonWidth(backLabel, theme::icon::kBack);
-            const float bh = px(theme::tap(34));
-            if (ui::button(backLabel, {inner.right() - bw, y - px(2), bw, bh}, ButtonStyle::Ghost, theme::icon::kBack))
-                shell.sheet = Sheet::None;
+            {
+                const float room = inner.w - (page ? ui::buttonWidth(tr("Back"), theme::icon::kBack) : px(48)) - px(8);
+                float size = px(22);
+                if (const float need = measure(kFontSemibold, size, titleText); need > room && need > 0)
+                    size = std::max(px(14), std::floor(size * room / need)); // a long title (or a large size) shrinks to fit
+                drawText(kFontSemibold, size, inner.x, (theme::touchFirst ? y + px(7) : y) + metrics(kFontSemibold, size).ascent, theme::kText, titleText);
+            }
+            if (page) // a labelled way back to the game (or Setup)
+            {
+                const std::string backLabel = tr("Back");
+                const float bw = ui::buttonWidth(backLabel, theme::icon::kBack);
+                const float bh = px(theme::tap(34));
+                if (ui::button(backLabel, {inner.right() - bw, y - px(2), bw, bh}, ButtonStyle::Ghost, theme::icon::kBack))
+                    shell.sheet = sheetBehind(shell.sheetShown);
+            }
+            else if (ui::iconButton("#closesheet", theme::icon::kClose,
+                                    theme::touchFirst ? Rect{panel.right() - safe.right - px(12) - px(theme::minTap()), y - px(2), px(theme::minTap()), px(theme::minTap())}
+                                                      : Rect{panel.right() - px(56), y - px(2), px(34), px(34)},
+                                    tr("Close (Esc)"), true, px(12)))
+                shell.sheet = sheetBehind(shell.sheetShown);
+            y += px(theme::touchFirst ? 54 : 40);
         }
-        else if (ui::iconButton("#closesheet", theme::icon::kClose,
-                                theme::touchFirst ? Rect{panel.right() - safe.right - px(12) - px(theme::minTap()), y - px(2), px(theme::minTap()), px(theme::minTap())}
-                                                  : Rect{panel.right() - px(56), y - px(2), px(34), px(34)},
-                                tr("Close (Esc)"), true, px(12)))
-            shell.sheet = Sheet::None;
-        y += px(theme::touchFirst ? 54 : 40);
 
         const Rect view{panel.x, y, panel.w, panel.bottom() - y};
         const ui::Id scroll = ui::id("#sheet-scroll", int(shell.sheetShown));
@@ -2010,6 +2409,17 @@ namespace screens
         float bottom = y;
         switch (shell.sheetShown)
         {
+        case Sheet::LibraryOptions:
+        case Sheet::LibraryAbout:
+        case Sheet::LibraryLinks:
+        case Sheet::LibraryCovers:
+        case Sheet::LibraryImport:
+        case Sheet::LibrarySources:
+        case Sheet::Library: bottom = drawLibrary(app, content, false); break;
+        case Sheet::LibraryAppearance: bottom = content.y; launcherAppearance(app, content, bottom); break;
+        case Sheet::LibraryAccount: bottom = drawLibraryAccount(app, content); break;
+        case Sheet::LibraryDetail: bottom = drawLibrary(app, content, true); break;
+        case Sheet::LibraryRequest: bottom = drawLibraryRequest(app, content); break;
         case Sheet::Saves: bottom = saves(app, content); break;
         case Sheet::Settings: bottom = settings(app, content); break;
         case Sheet::GameSettings: bottom = drawGameSettings(app, content); break;
@@ -2028,6 +2438,8 @@ namespace screens
         case Sheet::Report: bottom = drawReportBody(app, content); break;
         case Sheet::Media: bottom = drawMediaBody(app, content); break;
         case Sheet::Offline: bottom = drawOfflineBody(app, content); break;
+        case Sheet::LibraryLicences:
+        case Sheet::Licences: bottom = licences(app, content); break;
         case Sheet::Achievements: bottom = drawAchievementsBody(app, content); break;
         default: break;
         }

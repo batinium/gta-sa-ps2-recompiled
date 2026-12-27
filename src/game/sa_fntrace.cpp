@@ -4,6 +4,7 @@
 // With it also `tp x y z` (debug teleport of the player ped, hidden-run probes). Off (no env var): nothing is installed. Used to find which guest function runs and what it returns (cycle 20b traffic).
 #include "game/sa_fntrace.h"
 #include "game/sa_addr.h" // its guest addresses
+#include "runtime/ps2_hook_return.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 
 #include "ps2_runtime.h"
@@ -28,6 +29,7 @@ namespace gtasa::fntrace
             std::atomic<uint32_t> calls{0}, a0{0}, a1{0}, v0{0}, nonzero{0}, lastV0{0};
             uint32_t addr = 0;
             bool skip = false; // "<addr> skip" in the list: the call returns at once (v0 = 0), diagnostics only
+            bool leave = false; // "<addr> leave": returns at once and leaves the pc, the fault of ps2_hook_return.h on purpose
         };
         std::vector<Entry> g_entries; // indexed by (addr - kBase) / 4
         constexpr uint32_t kBase = ::gtasa::addr::kGuestRamLow, kEnd = ::gtasa::addr::byfile::fntrace::kTraceEnd; // the wrapped range (src/game/sa_addr.h)
@@ -43,6 +45,8 @@ namespace gtasa::fntrace
             e.calls.fetch_add(1, std::memory_order_relaxed);
             e.a0.store(getRegU32(ctx, 4), std::memory_order_relaxed);
             e.a1.store(getRegU32(ctx, 5), std::memory_order_relaxed);
+            if (e.leave)
+                return;
             if (e.skip)
             {
                 setReturnU32(ctx, 0);
@@ -83,6 +87,7 @@ namespace gtasa::fntrace
             e.orig = cur;
             e.addr = addr;
             e.skip = line.find("skip") != std::string::npos;
+            e.leave = ps2HookReturnEnabled() && line.find("leave") != std::string::npos;
             if (runtime.replaceFunction(addr, &trampoline))
                 ++n;
             else

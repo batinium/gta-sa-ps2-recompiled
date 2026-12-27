@@ -1,8 +1,14 @@
 // [sa] See sa_net_crowd.h.
 #include "game/sa_net_crowd.h"
 
+#include "game/sa_net_boom.h"
+#include "game/sa_net_crowd_rules.h"
+#include "game/sa_net_keep.h"
 #include "game/sa_net_world.h"
 #include "net/interp.h"
+#include "util/clock.h"
+#include "util/env.h"
+#include "util/seldom.h"
 #include "util/strfmt.h"
 
 #include <algorithm>
@@ -10,7 +16,6 @@
 #include <atomic>
 #include <cstdio>
 #include <functional>
-#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -51,6 +56,7 @@ namespace gtasa::net::crowd
             uint32_t seq = 0;
             int32_t ped = 0, car = 0; // the person, or the one at the wheel
             bool busy = false, made = false, dead = false;
+            crowdrules::Shown shown; // what it is made of, or is being made of
             float written = 0, owed = 0; // the health given to it, and what it lost here since the last event
             Gait gait;
             touch::Soft soft;
@@ -155,7 +161,7 @@ namespace gtasa::net::crowd
         {
             // a car without health burns for some seconds before it blows up: the copies wait for that
             const uint8_t kind = sa_guest::rd8(entity + n::kEntType);
-            const bool isCar = (kind & n::kEntTypeMask) == n::kEntVehicle, dead = isCar ? (kind & n::kEntStateMask) == n::kEntWrecked : !(health > 0.0f);
+            const bool isCar = (kind & n::kEntTypeMask) == n::kEntVehicle, dead = isCar ? (kind & n::kEntStateMask) == n::kEntWrecked || boom::wreckedQuietly(entity) : !(health > 0.0f);
             e.health = static_cast<uint16_t>(std::clamp(health, isCar && !dead ? 1.0f : 0.0f, 2000.0f));
             if (dead)
                 e.flags |= CrowdOne::Dead;
@@ -249,36 +255,37 @@ namespace gtasa::net::crowd
             const uint32_t entity = isCar ? carOf(handle) : pedOf(handle), me = rd32(a::kPlayersPed);
             float pos[3];
             entityPosition(entity, pos);
-            if (!entity || entity == me || metresApart(pos, at.others[e.from].pos) > 2 * kTellWithin)
+            const bool late = keeping::isLate(e, at.now); // it came during a pause: whoever took the car may be far away with it by now
+            if (!entity || (!late && metresApart(pos, at.others[e.from].pos) > 2 * kTellWithin))
                 return;
-            if (touch::Push push; e.id == kEventPush)
+            const bool mine = isCar && rd32(me + n::kPedFlags) & n::kPedInVehicle && rd32(me + n::kPedVehicle) == entity;
+            const crowdrules::Verdict v = crowdrules::verdictOn(e, {isCar, entity == me, mine && (guards() || e.id == kEventTaken), rdf(entity + (isCar ? n::kVehHealth : n::kPedHealth))}, late);
+            using crowdrules::Act;
+            if (isCar && at.spares && at.spares[e.from] && (v.act == Act::BlowUp || v.act == Act::Health))
+                boom::spare(entity, at.now);
+            switch (v.act)
             {
-                if (isCar && touch::readPush(e, push) && touch::give(entity, push, false, at.now))
+            case Act::Nothing: return;
+            case Act::MyCar:
+                if (at.aboutMyCar)
+                    at.aboutMyCar->push_back(v.mine);
+                return;
+            case Act::Push:
+                if (touch::Push push; touch::readPush(e, push) && touch::give(entity, push, false, at.now))
                     at.passing[e.from].until = at.now + kPassMs;
-            }
-            else if (e.id == kEventHurt && e.count == 2 && e.value[1] <= kCarGone)
-            {
-                const float lost = static_cast<float>(e.value[1]);
-                const float had = rdf(entity + (isCar ? n::kVehHealth : n::kPedHealth));
-                if (!(had > 0.0f))
-                    return;
-                if (isCar && e.value[1] >= kCarGone)
-                    run(kExplodeCar, {i(handle)});
-                else if (isCar) // not to 0, which says "blown up": it burns first, and the copies blow up when it does
-                    wrf(entity + n::kVehHealth, std::fmax(1.0f, had - lost));
-                else if (had - lost >= 1.0f)
-                    run(kCharHealth, {i(handle), i(static_cast<int32_t>(had - lost))});
-                else
-                    killPerson(handle);
-            }
-            else if (e.id == kEventTaken && isCar && !(rd32(me + n::kPedFlags) & n::kPedInVehicle && rd32(me + n::kPedVehicle) == entity))
-            {
+                return;
+            case Act::BlowUp: return boom::tooMany(e.from, at.now) ? void() : run(kExplodeCar, {i(handle)});
+            case Act::WreckQuietly: return boom::wreckQuietly(handle, at.now);
+            case Act::Kill: return killPerson(handle);
+            case Act::Health: return isCar ? wrf(entity + n::kVehHealth, v.health) : run(kCharHealth, {i(handle), i(static_cast<int32_t>(v.health))});
+            case Act::GiveAway:
                 // the other player sits in it now: theirs. Whoever sat in it here goes with it.
                 for (uint32_t s = 0; s < 9; ++s)
                     if (const int32_t who = scriptHandleOf(a::kPedPoolPtr, n::kPedPoolStride, rd32(entity + n::kVehDriver + 4 * s)))
                         run(kDeleteChar, {i(who)});
                 run(kDeleteCar, {i(handle)});
                 g_mine.erase(it);
+                return;
             }
         }
 
@@ -291,7 +298,7 @@ namespace gtasa::net::crowd
             c.ped = 0;
             if (carOf(c.car) && !tryRun(kDeleteCar, {i(c.car)}))
                 return false;
-            c.car = 0, c.made = false;
+            c.car = 0, c.made = false, c.shown = {};
             return true;
         }
         void copyStep(uint32_t key, uint16_t op, std::vector<Arg> args, std::function<void(Copy &, const script::Result &)> next)
@@ -310,7 +317,9 @@ namespace gtasa::net::crowd
                 if (!r.ok)
                 {
                     it->second.nextTry += 3000.0;
-                    std::fprintf(stderr, "[net] a copy's command %04X: %s\n", op, r.error.c_str());
+                    static sa_util::Seldom log[sa_net::kMaxPlayers]; // another player's game can bring this about as often as it likes
+                    if (std::string more; log[(key >> 16) % sa_net::kMaxPlayers].say(sa_clock::nowMsF(), more))
+                        std::fprintf(stderr, "[net] a copy of player %u's street, command %04X: %s%s\n", key >> 16, op, r.error.c_str(), more.c_str());
                     return;
                 }
                 next(it->second, r);
@@ -350,18 +359,13 @@ namespace gtasa::net::crowd
             const int room = e.flags & CrowdOne::Car ? (e.driver ? std::min(g_roomCars, g_roomPeople) : g_roomCars) : g_roomPeople;
             return room <= 0 ? 0.0f : room >= kAmple ? kShowWithin : kShowLeast + (kShowWithin - kShowLeast) * static_cast<float>(room) / kAmple;
         }
-        // every model in use stays in memory: of so many kinds copies are made, and no more
         bool roomForModel(int model)
         {
-            std::set<int> used;
+            std::vector<crowdrules::Shown> made;
             for (const auto &[key, c] : g_copies)
-                if (c.made)
-                {
-                    used.insert(c.is.model);
-                    if (c.is.driver && c.is.flags & CrowdOne::Car)
-                        used.insert(c.is.driver);
-                }
-            return used.count(model) || used.size() < kModelsMost;
+                if (c.made || c.busy)
+                    made.push_back(c.busy || pedOf(c.ped) ? c.shown : crowdrules::Shown{c.shown.model, 0, c.shown.car});
+            return crowdrules::roomForKind(model, made, kModelsMost);
         }
         void makeCopy(uint32_t key, Copy &c, const PlayerState &s, double now)
         {
@@ -372,6 +376,7 @@ namespace gtasa::net::crowd
             --(e.flags & CrowdOne::Car ? g_roomCars : g_roomPeople);
             if (!roomForModel(e.model) || !askForModel(e.model))
                 return;
+            c.shown = {e.model, 0, (e.flags & CrowdOne::Car) != 0};
             copyStep(key, kModelLoaded, {i(e.model)}, [key, e, s](Copy &, const script::Result &r) {
                 if (r.cond != 1)
                     return;
@@ -382,7 +387,7 @@ namespace gtasa::net::crowd
                     });
                 copyStep(key, kCreateCar, {i(e.model), f(s.pos[0]), f(s.pos[1]), f(s.pos[2]), Arg::out()}, [e](Copy &c2, const script::Result &r2) {
                     c2.car = r2.out[0].asInt(), c2.made = true, c2.written = 0;
-                    run(kCarColour, {i(c2.car), i(e.colour[0]), i(e.colour[1])});
+                    run(kCarColour, {i(c2.car), paintOf(e.colour[0]), paintOf(e.colour[1])});
                     modelUsed(e.model);
                 });
             });
@@ -397,6 +402,7 @@ namespace gtasa::net::crowd
             const int model = c.is.driver;
             if (!roomForModel(model) || !askForModel(model))
                 return;
+            c.shown.driver = c.is.driver;
             copyStep(key, kModelLoaded, {i(model)}, [key, model](Copy &c2, const script::Result &r) {
                 if (r.cond == 1 && carOf(c2.car))
                     copyStep(key, kCreateCharInCar, {i(c2.car), i(kPedTypeCivilian), i(model), Arg::out()}, [model](Copy &c3, const script::Result &r2) {
@@ -447,14 +453,19 @@ namespace gtasa::net::crowd
                 out.push_back(e);
                 c.owed = 0;
             }
-            if (dead || (!isCar && !(health > 0.0f)))
+            // a direct hit wrecks a copy here at once; its owner's word follows a moment later and must not blow the wreck up again
+            static const bool once = sa_env::defaultOn("SA_NET_WRECK_ONCE"); // 0: as before
+            const bool wrecked = once && isCar && (sa_guest::rd8(entity + n::kEntType) & n::kEntStateMask) == n::kEntWrecked;
+            if (dead || wrecked || (!isCar && !(health > 0.0f)))
             {
                 if (!c.dead)
                 {
+                    if (isCar && !wrecked && boom::tooMany(static_cast<int>(key >> 16), at.now))
+                        return static_cast<void>(takeOut(c)); // gone without a bang
                     c.dead = true, c.deadAt = at.now;
-                    if (isCar)
-                        run(kExplodeCar, {i(c.car)});
-                    else if (health > 0.0f)
+                    if (isCar && !wrecked)
+                        at.back ? boom::wreckQuietly(c.car, at.now) : at.spares && at.spares[key >> 16] ? boom::blowUpHarmlessly(c.car, at.now) : run(kExplodeCar, {i(c.car)});
+                    else if (!isCar && health > 0.0f)
                         killPerson(c.ped);
                 }
                 else if (!dead && at.now - c.deadAt > 3000.0)
@@ -483,6 +494,36 @@ namespace gtasa::net::crowd
             c.gait.fit(c.ped, s.pos, s.vel, at.now);
         }
 
+        void becomesOurs(std::unordered_map<uint32_t, Copy>::iterator it, const Around &at, std::vector<ModEvent> &out)
+        {
+            ModEvent e;
+            e.to = static_cast<uint8_t>(it->first >> 16), e.id = kEventTaken, e.count = 1, e.whole = 1;
+            e.value[0] = it->first & 0xFFFFu;
+            out.push_back(e);
+            g_foreignPeds.erase(it->second.ped), g_foreignCars.erase(it->second.car);
+            g_adopted.push_back({it->second.ped, it->second.car, at.now + 15000.0});
+            g_gone[it->first] = at.now + 5000.0;
+            g_copies.erase(it);
+        }
+        // This player sits in a copy, or the game takes them to one: it looks for a car farther away than takeOver does. It is this game's then:
+        // taken out like the other copies, the car would take the player out of the world with it. Also when the session is over
+        void keepWhatIsUsed(const Around &at, std::vector<ModEvent> &out)
+        {
+            static const bool on = sa_env::defaultOn("SA_NET_KEEP_USED"); // 0: as before
+            const uint32_t me = rd32(a::kPlayersPed);
+            if (!on || g_copies.empty() || !me)
+                return;
+            uint32_t used = vehicleOf(me);
+            for (const uint32_t vtable : {n::kEnterAsDriverVtbl, n::kEnterAsPassengerVtbl})
+                if (const uint32_t task = used ? 0 : taskOf(me, vtable))
+                    used = rd32(task + n::kEnterVehicle);
+            if (!used)
+                return;
+            for (auto it = g_copies.begin(); it != g_copies.end(); ++it)
+                if (!it->second.busy && carOf(it->second.car) == used)
+                    return becomesOurs(it, at, out);
+        }
+
         // "Enter a car" next to a copy: it is this game's from now on, so the game's own way into it - and the driver's out of it - works
         void takeOver(const Around &at, std::vector<ModEvent> &out)
         {
@@ -499,16 +540,8 @@ namespace gtasa::net::crowd
                     if (const float d = metresApart(pos, at.me.pos); d < near)
                         near = d, best = it;
                 }
-            if (best == g_copies.end())
-                return;
-            ModEvent e;
-            e.to = static_cast<uint8_t>(best->first >> 16), e.id = kEventTaken, e.count = 1, e.whole = 1;
-            e.value[0] = best->first & 0xFFFFu;
-            out.push_back(e);
-            g_foreignPeds.erase(best->second.ped), g_foreignCars.erase(best->second.car);
-            g_adopted.push_back({best->second.ped, best->second.car, at.now + 15000.0});
-            g_gone[best->first] = at.now + 5000.0;
-            g_copies.erase(best);
+            if (best != g_copies.end())
+                becomesOurs(best, at, out);
         }
         void releaseAdopted(double now)
         {
@@ -552,7 +585,7 @@ namespace gtasa::net::crowd
                 if (!g_copies.count(key) && ++known[part.from % sa_net::kMaxPlayers] > kKnownMost)
                     continue;
                 Copy &c = g_copies[key];
-                if (c.made && (c.is.model != e.model || (c.is.flags ^ e.flags) & CrowdOne::Car))
+                if (c.made && (c.shown.model != e.model || c.shown.car != ((e.flags & CrowdOne::Car) != 0)))
                 {
                     if (c.busy || !takeOut(c))
                         continue;
@@ -566,6 +599,7 @@ namespace gtasa::net::crowd
             }
         if (at.connected)
             takeOver(at, out);
+        keepWhatIsUsed(at, out);
         if (!g_copies.empty())
         {
             const bool many = 1 + std::count(at.seen, at.seen + sa_net::kMaxPlayers, true) >= kManyPlayers;
@@ -607,6 +641,11 @@ namespace gtasa::net::crowd
         return out;
     }
 
+    bool guards()
+    {
+        static const bool on = sa_env::defaultOn("SA_NET_GUARD");
+        return on;
+    }
     void emptyStreets(bool on) { g_empty = on; }
     bool emptied() { return g_empty; }
     bool makesOwn() { return g_makesOwn.load(std::memory_order_relaxed); }

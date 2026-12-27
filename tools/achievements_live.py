@@ -133,7 +133,11 @@ def main():
         fh.write("name=achtest\nauthor=test\nversion=1\ndescription=a read-only script for the achievements check\n")
     with open(os.path.join(mod, "scripts", "main.lua"), "w") as fh:
         fh.write("local x, y, z = player.position()\nlog('loaded, player at ' .. tostring(x))\n")
-    env = {"PS2X_HIDDEN_WINDOW": "1280x720"}
+    # This check exercises the optional strict policy in its own scratch home.
+    os.makedirs(os.path.join(data, "achievements"), exist_ok=True)
+    with open(os.path.join(data, "achievements", "eligibility.ini"), "w") as fh:
+        fh.write("strict=1\n")
+    env = {"PS2X_HIDDEN_WINDOW": "1280x720", "SA_HOME": data, "SA_HOME_LEGACY": "0"}
     if not a.off:
         env.update({"SA_ACHIEVEMENTS": "1", "SA_ACHIEVEMENTS_DEBUG_SET": os.path.abspath(a.debug_set)})
     with gamectl.HiddenGame(a.exe, a.iso, data, a.port, env=env, keep=a.keep, timeout=a.boot_timeout, copy_data=False, work=work) as g:

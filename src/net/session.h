@@ -23,7 +23,9 @@ namespace sa_net
 
     struct Counters
     {
-        uint64_t sent = 0, received = 0, bad = 0, strange = 0, limited = 0, sentBytes = 0; // sentBytes: with the 28 of UDP and IP; bad: not a valid message; strange: no such guest / token
+        uint64_t sent = 0, received = 0, bad = 0, strange = 0, limited = 0, sentBytes = 0;
+        uint32_t mostStates = 0, mostEvents = 0; // host: what one guest said within a second at the most (kStatesPerSecond, kEventsPerSecond)
+        // sentBytes: with the 28 of UDP and IP; bad: not a valid message; strange: no such guest / token
     };
 
     class Session
@@ -38,7 +40,8 @@ namespace sa_net
         // a guest: how long one address is asked before the next, and how long it looks for a game or for a host that has vanished
         static constexpr double kTryMs = 4000.0, kLookMs = 5.0 * 60.0 * 1000.0;
 
-        explicit Session(uint32_t gameVersion) : m_gameVersion(gameVersion) {}
+        // [bully] `limits`: what this game's States may hold (net/protocol.h); San Andreas' when not given
+        explicit Session(uint32_t gameVersion, const Limits &limits = kSanAndreas) : m_gameVersion(gameVersion), m_limits(limits) {}
 
         // `code`: what a guest has to know to join (cleanCode); "" lets everyone in
         bool host(const Address &at, int maxPlayers, const std::string &code, std::string &why);
@@ -66,6 +69,7 @@ namespace sa_net
         void hold(bool on) { m_hold = on; } // while Joining: ask nobody now (a mission runs); the time does not count
         const std::string &why() const { return m_why; } // the last reason a session ended or could not start
         int id() const { return m_id; }                  // this player's number (host 0), -1 while not in
+        uint32_t connection() const { return m_connection; } // another number after every host(), join() and lost line, in every Session: what was known of the others is void then
         int maxPlayers() const { return m_maxPlayers; }
         uint16_t port() const { return m_udp.port() ? m_udp.port() : m_udp.ownPort(); }
         const std::vector<Address> &asks() const { return m_to; } // a guest: the addresses it asks
@@ -77,6 +81,7 @@ namespace sa_net
         double pingMs() const { return m_pingMs; } // a guest's way to the host and back, -1: not known
         double quietMs(int player) const; // since this side heard of another player; -1: never yet
         double answerMs(int player) const; // how long an event to this player and its answer take, about
+        double wayMs(int player) const;    // measured: there and back, by the Ping (a guest's to the host) or by answered events (a host's); -1: not known
         const Counters &counters() const { return m_count; }
         // another player as it is now (interpolated); false: not here, or nothing heard of it yet
         bool remote(int player, double nowMs, PlayerState &out);
@@ -85,7 +90,8 @@ namespace sa_net
         void setName(const std::string &name) { writeName(m_own, name); }
         std::string name(int player) const;
         // A mod's message: arrives once, in order, on every computer it is for (one below kAnyOrderBelow: at once, in any order). False: not connected, that player is not here, the
-        // values cannot be sent, or too many are still on their way.
+        // values cannot be sent, or too many of this player's are still on their way (then nobody gets it). A guest who confirms nothing for
+        // three seconds with a full queue is dropped as one whose line is cut.
         bool sendEvent(ModEvent e);
         bool takeEvent(ModEvent &out); // the next one that arrived for this player
         // the host's time of day and weather: set by the host, read by the guests (set == 0: not known)
@@ -93,6 +99,8 @@ namespace sa_net
         const Clock &clock() const { return m_clock; }
         void setRules(uint8_t r) { m_rules = r; } // the host's: Rules
         uint8_t rules() const { return m_rules; }
+        void setChoices(uint8_t c) { m_choices = c; } // the host's: Choices
+        uint8_t choices() const { return m_choices; }
 
         // ---- who may play ----
         // this install's secret: a guest's key for a host is made from it. Never sent, never shown
@@ -159,7 +167,8 @@ namespace sa_net
             Address at;
             uint32_t token = 0, nonce = 0;
             Visitor visitor;
-            double heard = 0, freeAt = 0, allowance = 0, allowedAt = 0, crowds = 0, crowdsAt = 0;
+            double heard = 0, freeAt = 0, allowance = 0, allowedAt = 0, crowds = 0, crowdsAt = 0, states = 0, statesAt = 0, events = 0, eventsAt = 0, second = 0;
+            uint32_t saidStates = 0, saidEvents = 0; // since `second`
             Line line;
             Message welcome; // sent again when it got lost
         };
@@ -172,7 +181,9 @@ namespace sa_net
         };
         struct Link
         {
-            std::deque<Waiting> out; // not confirmed yet; the first has the number `first`
+            std::deque<Waiting> out; // sent and not confirmed, kEventWindow at most; the first has the number `first`
+            std::array<std::deque<ModEvent>, kMaxPlayers> behind; // for later, by who says it; they take turns, so nobody's many messages hold up another's
+            size_t turn = 0;
             std::map<uint32_t, std::optional<ModEvent>> early; // by number: came before one that is missing; empty: passed on already
             uint32_t first = 1, expect = 1;
             bool ack = false;
@@ -204,13 +215,16 @@ namespace sa_net
         bool isNear(uint32_t ip) const;
         void lineLost(double now);
         static bool queueEvent(Link &l, const ModEvent &e);
+        static void moveUp(Link &l);
+        bool roomFor(int seat, int from);
         void serveLink(int partner, double now);
         void atOnce(int partner, const ModEvent &e) // the game's own do not wait for the next frame
         {
             if (e.id < kAnyOrderBelow)
                 serveLink(partner, m_now);
         }
-        void deliver(const ModEvent &e, int seat);
+        void deliver(const ModEvent &e, int seat, uint32_t seq);
+        void countSaid(Guest &g, uint32_t &said);
         void eventMessage(Link &l, const Message &m, int seat); // seat: the guest it came from, 0: the host
         void strangerAsks(const Address &from, const Message &m, double now);
         void sendOut(int player, Reason why);
@@ -230,7 +244,9 @@ namespace sa_net
         Phase m_phase = Phase::Off;
         std::string m_why;
         uint32_t m_gameVersion;
+        Limits m_limits;
         int m_id = -1, m_maxPlayers = kUsualPlayers;
+        uint32_t m_connection = 0;
         Address m_host;
         std::vector<Address> m_to; // a guest: the addresses to ask, m_host is the one at m_at
         size_t m_at = 0;
@@ -282,6 +298,7 @@ namespace sa_net
         Line m_line; // guest: to the host
         Clock m_clock;
         uint8_t m_rules = 0;
+        uint8_t m_choices = 0;
         std::deque<CrowdPart> m_crowd;
         uint8_t m_present = 0; // guest: the host's last word on who is here
         bool m_renew = false; // the host slept: its socket is made again
@@ -291,7 +308,15 @@ namespace sa_net
         std::array<Guest, kMaxPlayers> m_guests;
         std::array<Remote, kMaxPlayers> m_remotes;
         std::array<Link, kMaxPlayers> m_links; // host: one per seat; a guest: [0], to the host
-        std::deque<ModEvent> m_events;
+        struct Came
+        {
+            ModEvent event;
+            uint32_t seq; // the number on its line
+        };
+        void keepEvent(const ModEvent &e, uint32_t seq); // for this player, until takeEvent()
+        bool stale(const Came &c) const;
+        std::deque<Came> m_events;
+        std::array<size_t, kMaxPlayers> m_kept{}; // how many of them are from whom
         char m_own[kNameBytes] = {};                    // this player's name
         char m_names[kMaxPlayers][kNameBytes] = {};     // the others', by their number
         Counters m_count;

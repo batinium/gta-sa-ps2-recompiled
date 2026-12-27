@@ -259,6 +259,25 @@ namespace gtasa::mods::merge
                     return false;
             return true;
         }
+        // [sa] The weapon of the disc a weapon.dat line with a name of its own is most like: the same kind of line and slot, then the same fire type,
+        // animation group and flags. Slots 1 to 9 are weapons to hit, shoot and throw with. base "": the name is the game's own. false: none.
+        bool weaponBase(const std::vector<std::vector<std::string>> &disc, const std::vector<std::string> &f, std::string &base)
+        {
+            int best = 0;
+            for (const auto &d : disc)
+            {
+                if (d.size() > 1 && lower(d[1]) == lower(f[1]))
+                    return base.clear(), true;
+                if (d.size() < 9 || f.size() < 9 || (d[0] == "$") != (f[0] == "$") || d[7] != f[7] || std::atoi(f[7].c_str()) < 1 || std::atoi(f[7].c_str()) > 9)
+                    continue;
+                const auto same = [&](size_t c) { return c < d.size() && c < f.size() && lower(d[c]) == lower(f[c]); };
+                const int score = 1 + 8 * same(2) + 4 * same(8) + 2 * same(f[0] == "$" ? 25 : 10);
+                if (score > best)
+                    best = score, base = d[1];
+            }
+            return best > 0;
+        }
+
         bool guardLine(Kind kind, Line &l, const Line *baseLine, const Context &ctx, const std::string &mod, Result &r)
         {
             if (!ctx.guards)
@@ -330,14 +349,34 @@ namespace gtasa::mods::merge
                     }
                 }
             }
-            else if (kind == Kind::Handling && l.group == "car" && !baseLine && ctx.handlingNames && !f.empty())
+            else if (kind == Kind::Ide && l.group == "peds" && !baseLine && ctx.newPed) // [sa] new people
             {
-                std::string up = f[0];
+                std::string why;
+                const std::string before = sa_util::join(f, ", ");
+                if (!ctx.newPed(f, why))
+                {
+                    note("refused: a new pedestrian: " + why);
+                    return false;
+                }
+                note("new pedestrian " + f[1] + " (id " + f[0] + "): " + why);
+                --r.guarded;
+                if (sa_util::join(f, ", ") != before)
+                {
+                    l.key = "peds:" + lower(f[0]);
+                    rewrite = true;
+                }
+            }
+            // [sa] "^" lines are animation groups, named by a number. The bike, boat and aircraft lines ("!", "%", "$") too: the loader takes
+            // the table's end for a name it does not find, and writes the row behind the table
+            else if (kind == Kind::Handling && l.group != "^" && !baseLine && ctx.handlingNames && !f.empty())
+            {
+                std::string up = l.group == "car" ? f[0] : l.key.substr(l.group.size());
                 for (char &c : up)
                     c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-                if (std::find(ctx.handlingNames->begin(), ctx.handlingNames->end(), up) == ctx.handlingNames->end())
+                const bool own = ctx.newHandling && std::find(ctx.newHandling->begin(), ctx.newHandling->end(), up) != ctx.newHandling->end();
+                if (!own && std::find(ctx.handlingNames->begin(), ctx.handlingNames->end(), up) == ctx.handlingNames->end())
                 {
-                    note("refused: a new handling name (the game's handling table has the disc's names only; a new vehicle with it uses its stand-in's handling)");
+                    note("refused: a new handling name (the game's handling table has the disc's names, and those of the vehicles the mods add)");
                     return false;
                 }
             }
@@ -365,6 +404,66 @@ namespace gtasa::mods::merge
                     note("animation file " + f[3] + " -> " + bf[3] + " (no animation file '" + f[3] + "' on the PS2: a PC animation add-on's group)");
                     f[3] = bf[3];
                     rewrite = true;
+                }
+                if (!baseLine && ctx.newWeapon)
+                {
+                    std::string why;
+                    const std::string before = f[0];
+                    if (!ctx.newWeapon(mod, f, why))
+                    {
+                        note("refused: a new weapon: " + why);
+                        return false;
+                    }
+                    if (f[0] != before)
+                    {
+                        note("new weapon " + f[1] + ": " + why);
+                        --r.guarded; // a note, not a change of the mod's line
+                        l.key = "weap:" + f[0];
+                        rewrite = true;
+                    }
+                }
+            }
+            else if (kind == Kind::Weapon && ctx.weaponModel && f.size() >= 7 && (f[0] == "$" || lower(f[2]) == "melee")) // [sa] new weapon ids
+            {
+                std::string base;
+                if (!baseLine && ctx.weaponNames && !weaponBase(*ctx.weaponNames, f, base))
+                {
+                    note(ctx.newWeaponType ? "refused: a new weapon in slot " + (f.size() > 7 ? f[7] : "?") + ", where the game has no weapon of its kind to make it from"
+                                           : "refused: a new weapon name (the game's list of weapons is fixed; a new weapon model is used through the line of one of them)");
+                    return false;
+                }
+                const std::vector<std::string> bf = baseLine ? fields(baseLine->text, commentChar(kind)) : std::vector<std::string>{};
+                for (const size_t c : {size_t(5), size_t(6)})
+                {
+                    const int id = std::atoi(f[c].c_str());
+                    if (!isInt(f[c]) || id <= 0 || (bf.size() > c && bf[c] == f[c]))
+                        continue;
+                    const int to = ctx.weaponModel(mod, id);
+                    if (to == id)
+                        continue;
+                    if (to < 0 && bf.size() <= c)
+                    {
+                        note("refused: model " + f[c] + " is no weapon model");
+                        return false;
+                    }
+                    const std::string v = to < 0 ? bf[c] : std::to_string(to);
+                    note("model " + f[c] + " -> " + v + (to < 0 ? " (the disc's: no weapon model has that id)" : " (the id its new weapon got)"));
+                    f[c] = v;
+                    rewrite = true;
+                }
+                for (const size_t c : {size_t(5), size_t(6)})
+                    if (ctx.weaponSwap && bf.size() > c && bf[c] != f[c] && std::atoi(bf[c].c_str()) > 0 && std::atoi(f[c].c_str()) > 0)
+                        ctx.weaponSwap(std::atoi(bf[c].c_str()), std::atoi(f[c].c_str()));
+                if (!base.empty())
+                {
+                    std::string why = "new weapon names are switched off (SA_NEWIDS_WEAPON_TYPES=0); a new weapon model is used through the line of a weapon the game has";
+                    if (!ctx.newWeaponType || !ctx.newWeaponType(mod, f[1], base, why))
+                    {
+                        note("refused: " + why);
+                        return false;
+                    }
+                    note("new weapon " + f[1] + ": a variant of " + base);
+                    --r.guarded; // a note, not a change of the mod's line
                 }
             }
             else if (kind == Kind::Ide && (l.group == "objs" || l.group == "tobj") && f.size() >= 3 && lower(f[2]) == "vehshare")
@@ -428,7 +527,7 @@ namespace gtasa::mods::merge
             }
             if (rewrite)
             {
-                l.text = sa_util::join(f, ", ");
+                l.text = sa_util::join(f, kind == Kind::Weapon ? "\t" : ", ");
                 l.value = joined(f);
                 l.nfields = f.size();
             }
@@ -487,9 +586,22 @@ namespace gtasa::mods::merge
             return datafiles::run(ctx.discPath, baseBytes, mods, ctx);
         Result r;
         std::vector<Line> base = parse(kind, baseBytes);
+        std::vector<std::vector<std::string>> weaponNames; // [sa] Context::weaponNames
+        if (kind == Kind::Weapon && ctx.weaponModel)
+        {
+            for (const Line &l : base)
+                if (const auto f = l.key.empty() ? std::vector<std::string>{} : fields(l.text, commentChar(kind)); f.size() > 1)
+                    weaponNames.push_back(f);
+            ctx.weaponNames = &weaponNames;
+        }
         std::unordered_map<std::string, size_t> baseAt; // key -> line index (first occurrence)
         std::unordered_map<std::string, size_t> groupEnd; // group -> index of its last keyed line
         std::unordered_map<std::string, std::map<size_t, int>> groupCols; // group -> column count -> lines
+        // [sa] vehicles.ide: a boat's line has no wheel columns (11 instead of 15), so a new vehicle is measured by the disc's of its type
+        auto typeGroup = [&](const Line &l) {
+            const std::vector<std::string> f = kind == Kind::Ide && l.group == "cars" ? fields(l.text, commentChar(kind)) : std::vector<std::string>();
+            return f.size() > 3 ? "cars:" + lower(f[3]) : std::string();
+        };
         for (size_t i = 0; i < base.size(); ++i)
         {
             if (base[i].key.empty())
@@ -497,6 +609,8 @@ namespace gtasa::mods::merge
             baseAt.emplace(base[i].key, i);
             groupEnd[base[i].group] = i;
             ++groupCols[base[i].group][base[i].nfields];
+            if (const std::string type = typeGroup(base[i]); !type.empty())
+                ++groupCols[type][base[i].nfields];
         }
         auto commonCols = [&](const std::string &group) -> size_t {
             size_t best = 0;
@@ -514,8 +628,10 @@ namespace gtasa::mods::merge
         std::unordered_map<std::string, Win> changed;           // key in the base, changed by a mod
         std::map<std::string, std::vector<std::string>> addedOrder; // group -> added keys in first-seen order
         std::unordered_map<std::string, Win> added;             // key -> the line (later mod wins)
+        r.shares.resize(mods.size());
         for (const Source &s : mods)
         {
+            Result::Share &own = r.shares[static_cast<size_t>(&s - mods.data())];
             if (!s.bytes)
                 continue;
             for (Line &l : parse(kind, *s.bytes))
@@ -528,9 +644,10 @@ namespace gtasa::mods::merge
                 if (columnsChecked(kind, l.group))
                 {
                     const size_t want = b != baseAt.end() ? base[b->second].nfields : commonCols(l.group);
-                    if (want && l.nfields != want)
+                    const std::string type = b == baseAt.end() ? typeGroup(l) : std::string();
+                    if (want && l.nfields != want && (type.empty() || l.nfields != commonCols(type)))
                     {
-                        ++r.misfits;
+                        ++r.misfits, ++own.misfits;
                         r.notes.push_back("misfit " + s.mod + ": '" + l.key + "' has " + std::to_string(l.nfields) + " columns, the PS2 game's format has " +
                                           std::to_string(want) + ": line not applied");
                         continue;
@@ -546,6 +663,7 @@ namespace gtasa::mods::merge
                         ++r.conflicts;
                         r.notes.push_back(l.key + ": changed by " + c->second.mod + " and " + s.mod + ", " + s.mod + " wins");
                     }
+                    ++own.changed;
                     changed[l.key] = Win{l.text, l.value, s.mod};
                     continue;
                 }
@@ -555,8 +673,8 @@ namespace gtasa::mods::merge
                     [&] { const auto w = addedOrder.find("weap"); return w == addedOrder.end() ? 0 : static_cast<int>(w->second.size()); }() >= ctx.weaponFree)
                 {
                     ++r.guarded;
-                    r.guardNotes.push_back(s.mod + ": '" + l.key + "' refused: a new weapon id, and the PS2 game's weapon model store (51 entries) has " +
-                                           std::to_string(ctx.weaponFree) + " left after the disc's (one more is written past it and the game stops at boot)");
+                    r.guardNotes.push_back(s.mod + ": '" + l.key + "' refused: a new weapon id, and the weapon model store has " + std::to_string(ctx.weaponFree) +
+                                           " places left after the disc's (one more would be written past it)");
                     continue;
                 }
                 if (a == added.end())
@@ -566,6 +684,7 @@ namespace gtasa::mods::merge
                     ++r.conflicts;
                     r.notes.push_back(l.key + ": added by " + a->second.mod + " and " + s.mod + ", " + s.mod + " wins");
                 }
+                ++own.added;
                 added[l.key] = Win{l.text, l.value, s.mod};
             }
         }
@@ -621,11 +740,11 @@ namespace gtasa::mods::merge
 
     // [sa] WEAPIDE: the records of an IDE file's `weap` sections go to `weap` (as a `weap` ... `end` file), every other line
     // (other sections, comments, section words) to `keep`; `lines` = records moved
-    void splitWeapLines(const std::vector<uint8_t> &in, std::vector<uint8_t> &keep, std::vector<uint8_t> &weap, size_t &lines)
+    void splitSection(const std::vector<uint8_t> &in, const std::string &name, std::vector<uint8_t> &keep, std::vector<uint8_t> &moved, size_t &lines)
     {
         lines = 0;
         keep.clear();
-        weap.clear();
+        moved.clear();
         std::vector<uint8_t> recs;
         std::string section;
         size_t p = 0;
@@ -644,7 +763,7 @@ namespace gtasa::mods::merge
             bool out = false;
             if (!w.empty() && w.find_first_of(", \t") == std::string::npos && !std::isdigit(static_cast<unsigned char>(w[0])))
                 section = w == "end" ? std::string() : w;
-            else if (section == "weap" && !w.empty() && std::isdigit(static_cast<unsigned char>(w[0])))
+            else if (section == name && !w.empty() && std::isdigit(static_cast<unsigned char>(w[0])))
                 out = true;
             auto &dst = out ? recs : keep;
             dst.insert(dst.end(), in.begin() + static_cast<std::ptrdiff_t>(p), in.begin() + static_cast<std::ptrdiff_t>(end));
@@ -658,10 +777,10 @@ namespace gtasa::mods::merge
         }
         if (!lines)
             return;
-        const std::string head = "weap\r\n", tail = "end\r\n";
-        weap.assign(head.begin(), head.end());
-        weap.insert(weap.end(), recs.begin(), recs.end());
-        weap.insert(weap.end(), tail.begin(), tail.end());
+        const std::string head = name + "\r\n", tail = "end\r\n";
+        moved.assign(head.begin(), head.end());
+        moved.insert(moved.end(), recs.begin(), recs.end());
+        moved.insert(moved.end(), tail.begin(), tail.end());
     }
     void vehicleNames(const std::vector<uint8_t> &ide, std::vector<std::string> &out)
     {

@@ -202,4 +202,36 @@ namespace gtasa::cleoscm
             return count(letters) >= 20 ? Text : count(digits) >= 10 ? Number : None;
         }
     };
+
+    // ---- a script's turn ----
+    // The PC runs a script until it waits: nobody can disappear between its "is he there" and the command after it. Here all scripts share
+    // a time limit per frame. A script that has not begun waits for the next frame; one that has begun gets to its WAIT, up to a far
+    // higher limit. One that never waits (cut kPatientCuts frames in a row) falls back to the small limits, so the game stays playable.
+    constexpr int kPatientCuts = 8;
+    constexpr double kTurnMs = 40.0;
+    inline int turnSteps(int perFrame, int cutsInRow) { return cutsInRow < kPatientCuts ? perFrame * 10 : perFrame; }
+    inline double turnMs(double perFrame, int cutsInRow) { return cutsInRow < kPatientCuts ? std::max(perFrame, kTurnMs) : perFrame; }
+    inline bool turnMayBegin(double spentMs, double perFrame, int stepsSoFar) { return stepsSoFar > 0 || spentMs <= perFrame; }
+
+    // ---- somebody a script knew is gone ----
+    // The PC's lookup answers "nobody" for such a number, and a handler that does not look at that answer crashes the game. Here the
+    // script goes on: a command without an answer is skipped, a test says no, an amount is 0, a handle is -1, a place stays as it was.
+    inline bool wasHandle(uint32_t v, uint32_t poolSize) { return v != 0 && (v >> 8) < poolSize && (v & 0xFFu) < 0x80u; }
+    enum class GoneOut
+    {
+        Keep,  // the variable stays as it is
+        Zero,  // 0
+        None,  // -1
+        Unsafe // text or a list: the script stops
+    };
+    inline GoneOut goneOut(char kind) // the operand kinds of sa_cleo_opcodes.inc
+    {
+        switch (kind)
+        {
+        case 'I': return GoneOut::Zero;
+        case 'C': case 'V': case 'J': return GoneOut::None;
+        case 'F': case 'N': return GoneOut::Keep;
+        default: return GoneOut::Unsafe;
+        }
+    }
 }

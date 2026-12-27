@@ -19,6 +19,7 @@ namespace ui::overlay
     {
         Keys g_keys;
         bool g_prevBack = false, g_prevStart = false;
+        ButtonEdge g_backspace;
         std::mutex g_mutex;
         bool g_injBack = false, g_injStart = false, g_injEsc = false; // from the control channel, taken at the next frame
         bool g_hold = false;
@@ -50,6 +51,7 @@ namespace ui::overlay
         k.start = startNow && !g_prevStart;
         k.esc = !hidden && (platform::keyPressed(platform::KEY_ESCAPE));
         k.esc = k.esc || ps2control::keyPressed(platform::KEY_ESCAPE);
+        k.backspace = g_backspace.read((!hidden && platform::keyDown(platform::KEY_BACKSPACE)) || ps2control::keyDown(platform::KEY_BACKSPACE));
         g_prevBack = backNow;
         g_prevStart = startNow;
         {
@@ -72,6 +74,7 @@ namespace ui::overlay
     bool touchOwned() { return g_touchOwned; }
     void closed()
     {
+        swallow(); // the press was this overlay's: what lies under it is drawn again at once and must not take it too
         if (g_touchOwned) // [sa] the game had its input all along
             return;
         g_hold = true;

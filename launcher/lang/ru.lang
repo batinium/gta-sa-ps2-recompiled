@@ -4,6 +4,7 @@
 @beta 1
 
   ·  tap Trust on it	  ·  нажмите «Доверять»
+ and {0} more	 and {0} more
 (default)	(по умолчанию)
 (in use)	(используется)
 (not a Windows DLL)	(это не Windows DLL)
@@ -17,6 +18,7 @@
 5. Choose Look again. Wireless debugging also works.	5. Нажмите «Искать снова». Отладка по Wi-Fi тоже подходит.
 A .cue file only describes the disc. Choose the .bin image it names (a plain one can be renamed to .iso), or make an .iso.	Файл .cue только описывает диск. Выберите образ .bin, который в нём указан (обычный можно переименовать в .iso), или создайте .iso.
 A .zip, .7z, .rar or folder with mods, or a PC game folder	.zip, .7z, .rar или папка с модами либо папка игры для ПК
+A Windows plug-in: it never runs here. Switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.	Плагин для Windows: здесь он не работает. Вместо него включите «Дыхание на холоде» в настройках игры, Графика, Дополнительно, Моды.
 A copy of your settings to keep or share. No saves or personal details in it.	Копия ваших настроек, чтобы хранить или делиться. Без сохранений и личных данных.
 A download failed	Загрузка не удалась
 A download was blocked. You can save the file by hand instead.	Загрузка заблокирована. Вместо этого можно сохранить файл вручную.
@@ -34,7 +36,8 @@ A program of the build stopped on an instruction this phone's processor doesn't 
 A program used an instruction this phone's processor doesn't have	Программа использовала инструкцию, которой нет у процессора этого телефона
 A program used an instruction this processor doesn't have	Программа использовала инструкцию, которой нет у этого процессора
 A ready-made APK from a release skips the build.	Готовый APK из релиза позволяет пропустить сборку.
-A save file, .psu, .max, .zip, memory card image or save folder. Your saves are backed up first.	Файл сохранения, .psu, .max, .zip, образ карты памяти или папка сохранения. Сначала делается копия ваших сохранений.
+A save file, .psu, .max, .cbs, .psv, .zip, memory card image or save folder. Your saves are backed up first.	Файл сохранения, .psu, .max, .cbs, .psv, .zip, образ карты памяти или папка сохранения. Сначала делается копия ваших сохранений.
+A save file, .psu, .max, .cbs, .zip, memory card image or save folder. Your saves are backed up first.	Файл сохранения, .psu, .max, .cbs, .zip, образ карты памяти или папка сохранения. Сначала делается копия ваших сохранений.
 A source library couldn't be fetched	Не удалось получить библиотеку исходников
 A task	Задача
 A text file is there: it is replaced	Текстовый файл уже есть: он будет заменён
@@ -47,7 +50,6 @@ ANDROID BUILD TOOLS (ONLY TO BUILD THE PHONE APP)	ИНСТРУМЕНТЫ СБО�
 APK (built here)	APK (собран здесь)
 APK (prebuilt)	APK (готовый)
 APPEARANCE	ВНЕШНИЙ ВИД
-AT START-UP	ПРИ ЗАПУСКЕ
 Accept USB debugging on the phone, then try again.	Разрешите отладку по USB на телефоне и повторите.
 Accept and download ({0} MB)	Принять и загрузить ({0} МБ)
 Accept the question on the phone, then look again.	Подтвердите запрос на телефоне и нажмите «Искать снова».
@@ -67,7 +69,19 @@ Add the game pack first	Сначала добавьте пакет игры
 Add the language	Добавить язык
 Add your Apple ID in Xcode > Settings > Accounts, then check again.	Добавьте свой Apple ID в Xcode > Settings > Accounts и проверьте снова.
 Add your Apple ID in Xcode. With a free one, the app stops after 7 days.	Добавьте свой Apple ID в Xcode. С бесплатным приложение перестаёт работать через 7 дней.
+Aircraft primary fire	Основной огонь летательного аппарата
+Aircraft secondary fire	Дополнительный огонь летательного аппарата
+Camera down (on foot)	Камера вниз (пешком)
+Camera left (on foot)	Камера влево (пешком)
+Camera right (on foot)	Камера вправо (пешком)
+Camera up (on foot)	Камера вверх (пешком)
+Folders in the selected file: {0}	Folders in the selected file: {0}
 Got San Andreas on PC? Look in its text folder for french.gxt, german.gxt, italian.gxt or spanish.gxt.	Есть San Andreas на ПК? Поищите french.gxt, german.gxt, italian.gxt или spanish.gxt в её папке text.
+Lean back / nose up	Наклон назад / нос вверх
+Lean forward / nose down	Наклон вперёд / нос вниз
+No breath steam from Cold Steam (a Windows plug-in): switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.	Нет пара от дыхания из Cold Steam (плагин для Windows): вместо него включите «Дыхание на холоде» в настройках игры, Графика, Дополнительно, Моды.
+Not installed: {0}. {1}	Not installed: {0}. {1}
+Off at first	Off at first
 On Steam, right-click the game, then Manage > Browse local files.	В Steam: правый клик по игре, затем Управление > Просмотреть локальные файлы.
 It has to be the old San Andreas. The Definitive Edition doesn't have these files.	Нужна старая San Andreas. В Definitive Edition этих файлов нет.
 European PS2 discs have them too, in the TEXT folder.	На европейских дисках для PS2 они тоже есть, в папке TEXT.
@@ -87,8 +101,6 @@ Already building there	Там уже идёт сборка
 Already installed: {0}. Switch this on to replace it.	Уже установлено: {0}. Включите, чтобы заменить.
 Already installed: {0}. This replaces it.	Уже установлено: {0}. Будет заменено.
 Also in the folder: {0}	Ещё в папке: {0}
-Always dark.	Всегда тёмная.
-Always light.	Всегда светлая.
 An Android tool didn't install	Не удалось установить инструмент Android
 An update was interrupted. The previous version is back.	Обновление было прервано. Прежняя версия возвращена.
 Android	Android
@@ -202,6 +214,7 @@ CUT OFF	ОБРЕЗАНО
 Can't build there	Там нельзя собрать
 Can't copy: {0}	Не удалось скопировать: {0}
 Can't reach RetroAchievements. Check your connection.	RetroAchievements недоступен. Проверьте соединение.
+Can't write {0}	Не удалось записать {0}
 Cancel	Отмена
 Cars	Автомобили
 Cars, characters, weapons, menus, sounds and map fixes.	Машины, персонажи, оружие, меню, звуки и исправления карты.
@@ -235,7 +248,6 @@ Checking this copy...	Проверка этой копии...
 Checking your disc.	Проверка вашего диска.
 Checking your setup failed	Проверить настройку не удалось
 Checking...	Проверка...
-Checks GitHub once a day. Nothing about you is sent.	Проверяет GitHub раз в день. О вас ничего не отправляется.
 Choose Build for iPhone / iPad first.	Сначала выберите «Собрать для iPhone / iPad».
 Choose DLSS as the upscaler to use it.	Чтобы использовать DLSS, выберите его как апскейлер.
 Choose File transfer on the phone, then try again.	Выберите «Передача файлов» на телефоне и повторите.
@@ -252,6 +264,8 @@ Choose a text file...	Выбрать текстовый файл...
 Choose another	Выбрать другое
 Choose another Lossless.dll...	Выбрать другой Lossless.dll...
 Choose another folder for the build.	Выберите другую папку для сборки.
+Uses the full game archive for {0} when available.	Uses the full game archive for {0} when available.
+Uses the mod's full game archive when available.	Uses the mod's full game archive when available.
 With 5 or more, host on a computer with a fast line: your game sends everything to everybody.	Если вас 5 или больше, создавайте игру на компьютере с быстрым каналом: ваша игра отправляет всё всем.
 Choose one of the four slots.	Выберите один из четырёх слотов.
 Choose the {0} file the launcher made on your computer.	Выберите файл {0}, который лаунчер создал на вашем компьютере.
@@ -269,7 +283,7 @@ Choose the unpacked pack's folder	Выберите папку распакова
 Choose the whole disc image (.iso), not just {0}.	Выберите образ диска целиком (.iso), а не только {0}.
 Choose where to build the game	Выберите, где собрать игру
 Choose where to send the report.	Выберите, куда отправить отчёт.
-Choose your .iso	Выберите свой .iso
+Choose your .iso or .chd	Выберите свой .iso / .chd
 Choose your {0} disc (PS2, USA, {1})	Выберите свой диск {0} (PS2, USA, {1})
 Choose your Lossless.dll	Выберите свой Lossless.dll
 Choose your disc	Выберите свой диск
@@ -289,10 +303,8 @@ Close (Esc)	Закрыть (Esc)
 Close a panel or dialog	Закрыть панель или окно
 Close other programs and build again.	Закройте другие программы и соберите снова.
 Close the game first.	Сначала закройте игру.
-Close the launcher	Закрыть лаунчер
 Close the launcher and run start.sh (start-windows.bat on Windows).	Закройте лаунчер и запустите start.sh (start-windows.bat в Windows).
 Collecting and scrubbing the files...	Собираем файлы и стираем личное...
-Commit	Коммит
 Compile	Компиляция
 Compiler	Компилятор
 Computer	Компьютер
@@ -378,13 +390,11 @@ Creating your signing key	Создание вашего ключа подпис�
 DEBUG	ОТЛАДКА
 DEFAULT	ПО УМОЛЧАНИЮ
 DEVELOPER MODE	РЕЖИМ РАЗРАБОТЧИКА
-DEVICE	УСТРОЙСТВО
 DIDN'T WORK	НЕ ВЫШЛО
 DLSS	DLSS
 DLSS files downloaded: the build adds DLSS	Файлы DLSS загружены: сборка добавит DLSS
 DLSS files missing	Файлов DLSS нет
 DONE	ГОТОВО
-DOWNLOADS	ЗАГРУЗКИ
 DOWNLOADS BLOCKED	ЗАГРУЗКИ ЗАБЛОКИРОВАНЫ
 Dark	Тёмная
 Data	Данные
@@ -453,6 +463,29 @@ Experimental. PC plugins (.asi, .dll) don't run.	Экспериментальн�
 Export	Экспорт
 Export / share	Экспорт / поделиться
 Export as a memory card image (.ps2)	Экспорт как образ карты памяти (.ps2)
+If the game has trouble	Если с игрой проблемы
+Only for a phone the game does not run well on. Try one at a time.	Только для телефона, на котором игра работает плохо. Пробуй по одному.
+Some switches are on. If they do not help, turn them off again.	Некоторые переключатели включены. Если не помогают, выключи их.
+Show the switches	Показать переключатели
+Hide the switches	Скрыть переключатели
+Careful drawing	Осторожная отрисовка
+For flicker, wrong colours, or a game that closes by itself. Slower.	Если картинка мерцает, цвета неверны или игра сама закрывается. Медленнее.
+One shader for everything	Один шейдер на всё
+For things that are missing or black. Slower.	Если что-то пропало или чёрное. Медленнее.
+Make the shaders new at each start	Создавать шейдеры заново при каждом запуске
+For a game that stopped working after an update of the phone or its GPU driver. The first minutes can stutter.	Если игра перестала работать после обновления телефона или драйвера GPU. Первые минуты возможны рывки.
+One drawing thread	Один поток отрисовки
+For a picture that freezes now and then. Slower.	Если картинка иногда застывает. Медленнее.
+No drawing threads	Без потоков отрисовки
+If one drawing thread did not help. Much slower.	Если один поток отрисовки не помог. Намного медленнее.
+Both games in one .zip file, to keep somewhere safe or to take to another device. Backup files of the old Android app work too.	Обе игры в одном файле .zip: на хранение или для другого устройства. Резервные копии старого приложения для Android тоже подходят.
+Back up both games	Сохранить копию обеих игр
+Restore both games	Восстановить обе игры
+Choose the backup file	Выбери файл резервной копии
+Restore both games?	Восстановить обе игры?
+The saves in {0} take the place of the ones you have now. Those are backed up first.	Сохранения из {0} заменят нынешние. Сначала будет сделана их копия.
+Backing up both games	Копирование обеих игр
+Restoring both games	Восстановление обеих игр
 Export as one file	Экспорт одним файлом
 Export mod names and profiles	Экспортировать названия модов и профили
 Export my saves (zip)	Экспортировать мои сохранения (zip)
@@ -488,8 +521,6 @@ First it downloads the build tools: about {0} MB from {1} (Termux, a free softwa
 Folder	Папка
 Folder above	На папку выше
 Folder: {0}. Only the name shown here changes.	Папка: {0}. Меняется только показанное здесь имя.
-Follows your system (now dark).	Как в системе (сейчас тёмная).
-Follows your system (now light).	Как в системе (сейчас светлая).
 For testers: the newest code, which may be unfinished.	Для тестировщиков: новейший код, возможно, недоделанный.
 Frame generation	Генерация кадров
 Free	Свободно
@@ -646,7 +677,6 @@ Keep a backup of your key on another drive.	Храните копию ключа
 Keep going	Продолжить
 Keep it running	Оставить запущенным
 Keep the device unlocked and plugged in.	Не блокируйте устройство и держите его на зарядке.
-Keep the launcher open	Оставить лаунчер открытым
 LIBRARIES THE BUILD COMPILES	БИБЛИОТЕКИ, КОТОРЫЕ СОБИРАЕТ СБОРКА
 LOGS	ЖУРНАЛЫ
 LOOK	СТИЛЬ
@@ -687,7 +717,7 @@ Lossless.dll: {0}, {1}, SHA-1 {2}{3}	Lossless.dll: {0}, {1}, SHA-1 {2}{3}
 MEMORY CARD	КАРТА ПАМЯТИ
 MENUS	МЕНЮ
 Made	Создан
-Made for another version	Создан для другой версии
+Made for another version: make it again	Создан для другой версии: создайте заново
 Made for another version of the app. Prepare it again.	Создан для другой версии приложения. Подготовьте его снова.
 Made for newer phones	Создан для более новых телефонов
 Made from another disc	Создан из другого диска
@@ -698,7 +728,7 @@ Make it again	Создать снова
 Make it the default	Сделать основным
 Make the app and the game pack first, using the main button.	Сначала создайте приложение и пакет игры главной кнопкой.
 Make the pack	Создать пакет
-Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Создайте пакет на компьютере (Мобильное > Подготовить пакет игры), скопируйте файл {0} сюда и выберите его.
+Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Создайте пакет на компьютере (Телефон > Подготовить пакет игры), скопируйте файл {0} сюда и выберите его.
 Make the report	Создать отчёт
 Making a report	Создание отчёта
 Making a report zip	Создание zip с отчётом
@@ -711,7 +741,6 @@ Measuring...	Измерение...
 Media	Медиа
 Memory	Память
 MetalFX temporal	MetalFX temporal
-Minimize the launcher	Свернуть лаунчер
 Misc	Разное
 Missing	Отсутствует
 Missing tools? Run xcode-select --install.	Нет инструментов? Выполните xcode-select --install.
@@ -874,6 +903,11 @@ On a computer it takes minutes: make the pack there and choose the file.	На к
 On the device, trust your Apple ID in Settings > General > VPN & Device Management.	На устройстве доверьте свой Apple ID в Настройки > Основные > VPN и управление устройством.
 On the disk: {0}	На диске: {0}
 On the phone, tap Allow for USB debugging, then try again.	На телефоне нажмите «Разрешить» для отладки по USB и повторите.
+This phone's chip is not tested	Чип этого телефона не проверен
+The game is tested on Snapdragon phones only. With another chip it may be very slow, show wrong graphics or not start, and we can't help with it. You can still go on.	Игра проверена только на телефонах со Snapdragon. На другом чипе она может работать очень медленно, показывать неправильную графику или не запускаться, и мы не сможем помочь. Всё равно можно продолжить.
+The game is tested on Snapdragon phones only. With another chip it may be very slow, show wrong graphics or not start, and we can't help with it.	Игра проверена только на телефонах со Snapdragon. На другом чипе она может работать очень медленно, показывать неправильную графику или не запускаться, и мы не сможем помочь.
+Don't show this again	Больше не показывать
+Warn before playing	Предупреждать перед игрой
 One low-end phone ran it at about 5 frames per second. You can still go on.	На одном слабом телефоне игра шла примерно 5 кадров в секунду. Можно продолжить.
 One zip with logs, settings and any crash report. No disc or mod files, no user name. You send it yourself.	Один zip с журналами, настройками и отчётом о сбое, если он есть. Без диска и файлов модов, без имени пользователя. Вы отправляете его сами.
 Only {0} PS2 USA {1} works.	Работает только {0} PS2 USA {1}.
@@ -910,6 +944,7 @@ Open the backups folder	Открыть папку копий
 Open the folder	Открыть папку
 Open the guide	Открыть руководство
 Open the issue page	Открыть страницу задач
+Open the launcher	Открыть лаунчер
 Open the log	Открыть журнал
 Open the log to see what the phone said, then try again.	Откройте журнал, чтобы увидеть ответ телефона, и повторите.
 Open the log to see why, or make a report to get help.	Откройте журнал, чтобы узнать причину, или создайте отчёт и попросите помощи.
@@ -936,7 +971,6 @@ PC plug-ins (.asi)	Плагины для ПК (.asi)
 PC programs cannot run here	программы для ПК здесь не запускаются
 PC-like	Как на ПК
 PHOTO	ФОТО
-PROFILES	ПРОФИЛИ
 Pack	Пакет
 Pack for another game	Пакет для другой игры
 Pack has no description	У пакета нет описания
@@ -1060,6 +1094,7 @@ RetroAchievements is having trouble right now. Try again later.	У RetroAchievem
 Revoke script access	Отозвать доступ к скриптам
 Revoking script access for {0}	Отзываем доступ к скриптам для {0}
 Rewriting the game's PS2 code so this phone can build it.	Переписываем PS2-код игры, чтобы этот телефон мог его собрать.
+This step takes about two minutes.	Этот шаг занимает около двух минут.
 Run logs	Журналы запусков
 Run xcode-select --install to get Apple's Command Line Tools, then restart the launcher.	Выполните xcode-select --install, чтобы получить Command Line Tools от Apple, и перезапустите лаунчер.
 SCREENSHOT	СКРИНШОТ
@@ -1185,7 +1220,6 @@ System	Система
 TASK LOGS	ЖУРНАЛЫ ЗАДАЧ
 THE APP	ПРИЛОЖЕНИЕ
 THE GAME PACK	ПАКЕТ ИГРЫ
-THE GAME'S SETTINGS	НАСТРОЙКИ ИГРЫ
 THE PHONE	ТЕЛЕФОН
 THE REPORT	ОТЧЁТ
 Tags	Теги
@@ -1397,8 +1431,10 @@ This isn't a PS2 game disc (no SYSTEM.CNF).	Это не игровой диск 
 This isn't a disc image (.iso) or a PS2 executable.	Это не образ диска (.iso) и не исполняемый файл PS2.
 This isn't the right disc	Это не тот диск
 This one is an emulator, not a real phone.	Это эмулятор, а не настоящий телефон.
-This pack is from another version. Prepare it again with a matching launcher.	Этот пакет из другой версии. Подготовьте его снова подходящим лаунчером.
-This pack was made for phones with a newer processor than this one, and would crash it. Make it again with this version of the app, then choose it.	Этот пакет сделан для телефонов с более новым процессором, чем этот, и вызвал бы сбой. Создайте его снова этой версией приложения и выберите.
+This pack was made for another version of the app.	Этот пакет создан для другой версии приложения.
+This pack was made for phones with a newer processor than this one, and would crash it.	Этот пакет сделан для телефонов с более новым процессором, чем этот, и вызвал бы сбой.
+Make it again on a computer, with the launcher of this version of the app ({0} > {1}). Then copy the {2} file here and choose it.	Создайте его заново на компьютере, в лаунчере этой версии приложения ({0} > {1}). Затем скопируйте файл {2} сюда и выберите его.
+Or press "{0}".	Или нажмите «{0}».
 This pack works with this version of the app: press Play. A newer pack has the latest changes to the game's recompiled code. Making it takes hours on a phone, so do it when it suits you; nothing asks again.	Этот пакет работает с этой версией приложения: нажмите «Играть». В более новом пакете есть последние изменения перекомпилированного кода игры. На телефоне его создание занимает часы, так что сделайте это, когда удобно; повторных вопросов не будет.
 This phone can't run the game as it is	Этот телефон не запустит игру в таком виде
 This phone can't run the game. See Settings > Device.	Этот телефон не запустит игру. См. Настройки > Устройство.
@@ -1407,7 +1443,7 @@ This release has no notes.	У этого релиза нет описания.
 This release lists no checksum	У этого релиза нет контрольной суммы
 This release lists no checksum, so the download can't be checked.	У этого релиза нет контрольной суммы, поэтому загрузку нельзя проверить.
 This takes a while	Это займёт время
-This version of the app needs a newer pack. Make it again with this version, then choose it.	Этой версии приложения нужен более новый пакет. Создайте его заново в этой версии и выберите его.
+This version of the app needs a newer pack.	Этой версии приложения нужен более новый пакет.
 This version of the game isn't supported by RetroAchievements.	RetroAchievements не поддерживает эту версию игры.
 This window comes back when the game ends.	Это окно вернётся, когда игра закончится.
 Played {0}	Сыграно {0}
@@ -1434,7 +1470,6 @@ Turning every mod off	Выключаем все моды
 Turning every mod on	Включаем все моды
 Turning off {0}	Выключаем {0}
 Turning on {0}	Включаем {0}
-Turns off animations.	Отключает анимации.
 Type {0}	Наберите {0}
 UI / Textures	Интерфейс / Текстуры
 UP TO DATE	АКТУАЛЬНО
@@ -1502,14 +1537,12 @@ VulkanMemoryAllocator v3.3.0	VulkanMemoryAllocator v3.3.0
 WHAT HAPPENED?	ЧТО СЛУЧИЛОСЬ?
 WHAT TO INCLUDE	ЧТО ВКЛЮЧИТЬ
 WHAT'S NEW	ЧТО НОВОГО
-WHEN THE GAME STARTS	КОГДА ЗАПУСКАЕТСЯ ИГРА
 WHICH PHONE?	КАКОЙ ТЕЛЕФОН?
 Wait a moment and try again.	Подождите немного и повторите.
 Wait for "{0}" to finish, then drop the mods again.	Дождитесь завершения «{0}» и перетащите моды снова.
 Weapons	Оружие
 What did you do, and what happened?	Что вы делали и что произошло?
 What is sent, and only to retroachievements.org: your user name and password once, to sign in; then a sign-in key (not your password), the game's version, and your unlocks. Nothing is sent while this is off.	Что отправляется, и только на retroachievements.org: один раз имя пользователя и пароль для входа; затем ключ входа (не пароль), версия игры и полученные достижения. Пока это выключено, ничего не отправляется.
-THE GAME	ИГРА
 THE LAUNCHER	ЛАУНЧЕР
 Chat and find people to play with (opens your browser)	Общение и поиск игроков (откроется браузер)
 What your save uses (Menu > Language)	Как в сохранении (Меню > Язык)
@@ -1533,7 +1566,6 @@ Xcode is installed	Xcode установлен
 Xcode isn't installed	Xcode не установлен
 Xcode needs a look first.	Сначала загляните в Xcode.
 Xcode still has to make the permission to install on your device.	Xcode ещё должен создать разрешение на установку на ваше устройство.
-YOUR DATA	ВАШИ ДАННЫЕ
 Yes (team {0})	Да (команда {0})
 Yes, create the profile	Да, создать профиль
 Yes, install on {0}	Да, установить на {0}
@@ -1756,7 +1788,6 @@ Its scripts start when you play. Load a game to see if they work.	Скрипты
 Its scripts start when you pick them in the CLEO tab.	Скрипты запускаются, когда вы выбираете их на вкладке CLEO.
 This mod is switched off.	Этот мод выключен.
 Status	Состояние
-Save a copy	Сохранить копию
 Saving the copy...	Копия сохраняется...
 Saved in Downloads: {0}	Сохранено в Загрузках: {0}
 Couldn't save the copy. Free some space and try again.	Не удалось сохранить копию. Освободи место и попробуй ещё раз.
@@ -1767,10 +1798,11 @@ Stop frees the memory too and keeps what is done.	«Стоп» ещё и осв�
 Keep going when warm	Продолжать, даже если тёплый
 Faster, but the phone gets hotter. Android still slows it down by itself. Out of its case it stays cooler.	Быстрее, но телефон нагревается сильнее. Android всё равно сам его замедляет. Без чехла он холоднее.
 You can leave the app or turn the screen off. Stop keeps what is done.	Можно выйти из приложения или выключить экран. «Стоп» сохраняет готовое.
-About 300 objects are missing.	Не хватает около 300 объектов.
+Placements the mod keeps in binary map files are not used yet.	Расстановка, которую мод хранит в двоичных файлах карты, пока не используется.
 Streets and buildings show in HD.	Улицы и здания в HD.
-No extra lights at night.	Без дополнительных огней ночью.
-The Interaction Menu works (backslash key or D-pad down). RadarZoom, Reload Mod, Amazing Screenshot and the tram scripts do not.	Interaction Menu работает (клавиша обратной косой черты или крестовина вниз). RadarZoom, Reload Mod, Amazing Screenshot и скрипты трамвая не работают.
+The Interaction Menu opens with the backslash key or D-pad down.	Interaction Menu открывается клавишей обратной косой черты или крестовиной вниз.
+Faster Clothes Change runs. RadarZoom, Reload Mod, Amazing Screenshot and Dynamic Tram Signs need the PC game.	Faster Clothes Change работает. RadarZoom, Reload Mod, Amazing Screenshot и Dynamic Tram Signs требуют PC-версию игры.
+The Sidewalk Weeds part does nothing here: this game cannot add its new weeds to the pavements.	Часть Sidewalk Weeds здесь ничего не делает: эта игра не может добавить её новые сорняки на тротуары.
 Streets and buildings only (2021 version).	Только улицы и здания (версия 2021).
 About 25 to 40% fewer fps.	Примерно на 25–40% меньше кадров в секунду.
 RoSA Project Evolved is by Jéssica Natália (Firefly).	Автор RoSA Project Evolved: Jéssica Natália (Firefly).
@@ -1810,7 +1842,7 @@ Join code	Код входа
 Ask your friend for the join code. It is in the invite too.	Попросите у друга код входа. Он есть и в приглашении.
 Looking for games in your network...	Ищем игры в вашей сети...
 None yet. The host's game has to be running, in the same Wi-Fi. Guest Wi-Fi and firewalls can hide it.	Пока ничего. Игра хоста должна быть запущена, в той же сети Wi-Fi. Гостевой Wi-Fi и брандмауэры могут её скрыть.
-Windows asks whether friends may reach the game. Say yes.	Windows спрашивает, можно ли друзьям подключаться к игре. Ответь «Да».
+Windows asks whether friends may reach the game. Say yes.	Windows спрашивает, можно ли друзьям подключаться к игре. Ответьте «Да».
 Windows, Mac and iPhone ask the host once whether to allow the game. It needs a yes.	Windows, Mac и iPhone один раз спрашивают хоста, разрешить ли игру. Ответ должен быть «да».
 Build now	Собрать сейчас
 Build the game once more?	Собрать игру ещё раз?
@@ -1902,6 +1934,7 @@ Play only with friends you trust	Играйте только с друзьями
 The address can show your town, but not your name or street.	По адресу можно узнать город, но не имя и не улицу.
 The game starts and waits for your friends.	Игра запустится и будет ждать друзей.
 When you close your game, it ends for everybody.	Когда вы закроете свою игру, она закончится для всех.
+When you press Play in RecompLauncher	При нажатии «Играть» в RecompLauncher
 Online play is ready	Игра через интернет доступна
 The server does not answer. Same network and Tailscale still work.	Сервер не отвечает. В одной сети и через Tailscale играть можно.
 The server does not answer	Сервер не отвечает
@@ -1911,8 +1944,20 @@ Catalogue	Каталог
 Remove the mod	Удалить мод
 Update the mod	Обновить мод
 It does not look like this mod. It will be installed like any other mod.	Это не похоже на этот мод. Он будет установлен как любой другой.
-No mod with that name here yet.	Мода с таким названием здесь пока нет.
-Batman total conversion: the suit, the Tumbler and the Batpod. The cars and the script load. Missions have not been played here.	Тотальная конверсия про Бэтмена: костюм, Тумблер и Бэтпод. Машины и скрипт загружаются. Миссии здесь не проходили.
+Works on this device	Работает на этом устройстве
+Not installed	Не установлено
+Update available	Есть обновление
+{0} hidden by filters	Скрыто фильтрами: {0}
+Nothing left with these filters: {0}	С этими фильтрами ничего не осталось: {0}
+Sort by	Сортировка
+Name	Название
+Download size	Размер загрузки
+size not known	размер неизвестен
+Fold all categories	Свернуть все категории
+Open all categories	Развернуть все категории
+Missions	Миссии
+Whole game	Вся игра
+Batman total conversion: the suit, the Tumbler and the Batpod. The cars, the script, the weapons in the Batcave and the mod's lettering load. The mod has no missions.	Тотальная конверсия Batman: костюм, Tumbler и Batpod. Загружаются машины, скрипт, оружие в Бэт-пещере и шрифт мода. В моде нет миссий.
 The cars, models and scripts are by the people named in the mod's read me.	Машины, модели и скрипты сделаны людьми, названными в файле readme мода.
 cleo.asi, gta_sa.exe and the DLL files	cleo.asi, gta_sa.exe и файлы DLL
 Search	Поиск
@@ -1920,14 +1965,18 @@ Recognised from the catalogue: {0}.	Распознано по каталогу: 
 Known problems	Известные проблемы
 Movies do not change.	Ролики не меняются.
 In the Batcave the feet sink a little into the floor.	В Бэт-пещере ноги немного уходят в пол.
-Missions, weapons and suits are not tried.	Миссии, оружие и костюмы не проверялись.
+The car menu (Cross with L3) opens empty: press right on the D-pad for the Tumbler, further for the Batpod, then L1.	Меню машин (Крест с L3) открывается пустым: нажмите вправо на крестовине — Тумблер, дальше — Бэтпод, затем L1.
+In a new game Cesar may phone: answer yes or no with the keys shown, or the text stays, as on the PC.	В новой игре может позвонить Сезар: ответьте «да» или «нет» показанными клавишами, иначе текст останется, как и на ПК.
+Suits are not tried.	Костюмы не проверялись.
+Switching it on or off takes effect at the next start of the game.	Включение и выключение применится при следующем запуске игры.
 From the mod catalogue. The game has not run with it yet.	Из каталога модов. Игра с ним ещё не запускалась.
-The mod's own lettering is left out: it broke the game's text.	Шрифт мода не устанавливается: он ломал текст игры.
 Refresh catalogue	Обновить каталог
 Catalogue updated: {0} new	Каталог обновлён, новых: {0}
 Catalogue updated	Каталог обновлён
-The catalogue is up to date	Каталог уже свежий
+The catalogue is up to date	Каталог актуален
 Couldn't refresh the catalogue	Не удалось обновить каталог
+Nothing here yet. Look again later.	Здесь пока ничего нет. Загляните позже.
+There is no newer list online. This one stays.	В сети нет более нового списка. Остаётся этот.
 Get	Получить
 Needs launcher {0}	Нужен лаунчер {0}
 Update the launcher to use it.	Обновите лаунчер, чтобы использовать.
@@ -1940,8 +1989,7 @@ Keys	Клавиши
 Thousands of extra props on the map: trees, signs, rubbish, street furniture and small scenes.	Тысячи дополнительных объектов на карте: деревья, знаки, мусор, уличная мебель и небольшие сценки.
 More life in the streets: people who sit, talk, work and queue at hundreds of places, and 16,000 extra props.	Больше жизни на улицах: люди сидят, болтают, работают и стоят в очередях в сотнях мест, плюс 16 000 дополнительных объектов.
 Junior_Djjr also thanks Ezekiel, Mixamo, GTA IV, Keri and Crazed.	Junior_Djjr также благодарит Ezekiel, Mixamo, GTA IV, Keri и Crazed.
-Things people hold, such as phones, cigarettes and umbrellas, do not show.	То, что люди держат в руках (телефоны, сигареты, зонты), не видно.
-A few scenes do not appear: gas stations and broken-down cars.	Некоторых сцен нет: заправок и сломанных машин.
+Phones, cigarettes, boxes and bottles show in people's hands, and so do things from the mod's own files, such as watering cans.	Телефоны, сигареты, коробки и бутылки видны в руках у людей, а также вещи из собственных файлов мода, например лейки.
 For fewer or more people, copy Urbanize.ini from a folder in (settings) into CLEO/Urbanize of the installed mod.	Чтобы людей было меньше или больше, скопируйте Urbanize.ini из папки в (settings) в CLEO/Urbanize установленного мода.
 Not tried with the rest of this pack yet, so it is switched off.	Ещё не проверялось вместе с остальными частями этой сборки, поэтому выключено.
 The file is under Releases, on the right of the page or below the files.	Файл находится в разделе Releases: справа на странице или под списком файлов.
@@ -1985,16 +2033,16 @@ Trainer menu	Меню трейнера
 Untested	Не проверено
 Untested add-ons	Непроверенные дополнения
 Use these buttons	Взять эти кнопки
-Vehicle mission	Миссия на машине
+Vehicle mission / landing gear	Миссия транспорта / шасси
 Which one wins?	Чей файл главнее?
 {0} is taken: {1}	{0} занята: {1}
 {0} now also wins over {1}	{0} теперь главнее и {1}
-A mission editor inside the game: make your own missions, save them and play missions made by others. It takes the place of the story script.	Редактор миссий прямо в игре: создавай свои миссии, сохраняй их и играй в чужие. Он заменяет сюжетный скрипт.
+A mission editor inside the game: make your own missions, save them and play missions made by others. It takes the place of the story script.	Редактор миссий прямо в игре: создавайте свои миссии, сохраняйте их и играйте в чужие. Он заменяет сюжетный скрипт.
 Made by PatrickW and Dutchy3010.	Авторы: PatrickW и Dutchy3010.
 The story is replaced while the mod is on. Your story saves are kept apart.	Пока мод включён, сюжет заменён. Сохранения сюжета хранятся отдельно.
 Saved missions (DYOM files) install as a mod of their own.	Сохранённые миссии (файлы DYOM) устанавливаются отдельным модом.
 Objects that only the PC game has are left out of a mission.	Объекты, которые есть только в игре для ПК, в миссии не появляются.
-A set of eight missions for DYOM, with their own voices and characters. Install DYOM too.	Набор из восьми миссий для DYOM со своими голосами и персонажами. Установи и DYOM.
+A set of eight missions for DYOM, with their own voices and characters. Install DYOM too.	Набор из восьми миссий для DYOM со своими голосами и персонажами. Установите и DYOM.
 Made by Dmitry Lisov.	Автор: Дмитрий Лисов.
 Some objects of the PC game are missing from the missions.	В миссиях нет некоторых объектов игры для ПК.
 The missions are in Russian, shown in Latin letters.	Миссии на русском, но показаны латинскими буквами.
@@ -2007,14 +2055,9 @@ ProperFixes.asi	ProperFixes.asi
 Christmas in Los Santos: trees and lights, parties on Grove Street and at OG Loc's, Santa's island and a gift truck mission.	Рождество в Лос-Сантосе: ёлки и огни, вечеринки на Гроув-стрит и у OG Loc, остров Санты и миссия с грузовиком подарков.
 A collection by frank06n. The authors of each part are named in the mod's read me.	Сборник от frank06n. Авторы каждой части указаны в файле readme мода.
 No snow: that is a separate mod.	Снега нет: это отдельный мод.
-The Santa hat may not show.	Шапка Санты может не отображаться.
-Lights with moving pictures stand still.	Огни с движущимися картинками неподвижны.
-The gift truck mission has not been played here.	Миссия с грузовиком подарков здесь не пройдена.
+The Santa hat shows as a red and white cap: the shapes of PC clothes are not used yet.	Шапка Санты выглядит как красно-белая кепка: формы одежды с ПК пока не используются.
 Winter for the whole map: snow on roads, roofs and trees, and people in warm clothes.	Зима на всей карте: снег на дорогах, крышах и деревьях, люди в тёплой одежде.
 Put together by MixMods. The authors of each part are named in the mod's files.	Собрано MixMods. Авторы каждой части указаны в файлах мода.
-Does not run here, so it is switched off at first.	Здесь не работает, поэтому сначала выключено.
-Snow falls only while the part "SA Snow Conversion - Effects" is switched on.	Снег идёт, только пока включена часть "SA Snow Conversion - Effects".
-No breath steam and no icy water (Cold Steam, Cold Water).	Нет пара от дыхания и нет льда на воде (Cold Steam, Cold Water).
 On a computer the launcher asks for the password. A phone cannot open a copy with one.	На компьютере лаунчер спросит пароль. Телефон не может открыть копию с паролем.
 {0} has a password. Type it to install it.	У {0} есть пароль. Введите его, чтобы установить.
 The password does not fit {0}. Try again.	Пароль не подходит к {0}. Попробуйте ещё раз.
@@ -2022,7 +2065,6 @@ The archive's comment names one; it is filled in. Check it.	Комментари
 GAME ORIENTATION	ПОЛОЖЕНИЕ ЭКРАНА В ИГРЕ
 Portrait	Вертикально
 Landscape	Горизонтально
-Auto turns with the phone.	Авто поворачивается вместе с телефоном.
 Auto	Авто
 Building {0}	Сборка {0}
 Couldn't start {0}: {1}	Не удалось запустить {0}: {1}
@@ -2050,6 +2092,7 @@ Reset {0} to defaults	Сбросить: {0}
 Reset {0}: sure?	Точно сбросить: {0}?
 Slot {0}	Слот {0}
 Start the game and load this save	Запустить игру и загрузить это сохранение
+Start the game at once	Сразу запустить игру
 The game has no setting {0}	В игре нет настройки {0}
 The game is running: change its settings there with {0}. Quit it to change them here.	Игра запущена: меняйте настройки в ней клавишей {0}. Закройте её, чтобы менять здесь.
 This is the {0} disc, so {0} is open now.	Это диск {0}, поэтому сейчас открыта {0}.
@@ -2145,7 +2188,6 @@ Checking both cities	Проверка обоих городов
 This PC's processor is too old	Процессор этого ПК слишком старый
 The game needs a processor with AVX2.	Игре нужен процессор с AVX2.
 Choose the {0} disc	Выбрать диск {0}
-You need both discs. You can also drop an .iso on this window.	Нужны оба диска. Файл .iso можно и перетащить в это окно.
 Two games run at once, so a strong computer helps.	Работают сразу две игры, так что мощный компьютер пригодится.
 Build and play	Собрать и играть
 Build only	Только собрать
@@ -2158,8 +2200,6 @@ Normal	Обычная
 The right one for almost everyone.	Подходит почти всем.
 Quick to build	Быстро собирается
 Builds faster, but the game runs a little slower.	Собирается быстрее, но игра идёт чуть медленнее.
-Fastest game	Самая быстрая игра
-Takes about 30 minutes more: Vice City Stories is played once in the background to tune it.	Примерно на 30 минут дольше: Vice City Stories один раз проигрывается в фоне для настройки.
 The next build uses it.	Действует со следующей сборки.
 The packs couldn't be checked, so the game plays without them: {0}	Не удалось проверить наборы, игра идёт без них: {0}
 The game plays without {0}: {1}	Игра идёт без {0}: {1}
@@ -2200,7 +2240,7 @@ Deleting build files	Удаление файлов сборки
 Deleted build files: {0} freed.	Файлы сборки удалены: освобождено {0}.
 Couldn't delete the build files: {0}	Не удалось удалить файлы сборки: {0}
 This only frees disk space ({0}). It does not make the game faster.	Это только освободит место на диске ({0}). Игра не станет быстрее.
-The game keeps working, but the next update has to build everything again. That can take 10 to 30 minutes or more. Only do this if you need the space.	Игра продолжит работать, но следующему обновлению придётся собрать всё заново. Это может занять от 10 до 30 минут или больше. Делай это, только если нужно место.
+The game keeps working, but the next update has to build everything again. That can take 10 to 30 minutes or more. Only do this if you need the space.	Игра продолжит работать, но следующему обновлению придётся собрать всё заново. Это может занять от 10 до 30 минут или больше. Делайте это, только если нужно место.
 Another program is using a file in {0}. Close it and try again. No build files were deleted.	Другая программа использует файл в {0}. Закройте её и попробуйте снова. Файлы сборки не удалены.
 The build files were deleted, so everything is built again. That can take 10 to 30 minutes or more.	Файлы сборки были удалены, поэтому всё собирается заново. Это может занять от 10 до 30 минут или больше.
 Comparing it with your disc image	Сравнение с вашим образом диска
@@ -2208,13 +2248,11 @@ Couldn't write {0}. Is the drive full or read-only?	Не удалось запи
 Drop your .iso or .chd here	Перетащите сюда свой .iso или .chd
 libchdr (compressed disc images)	libchdr (сжатые образы дисков)
 libchdr (compressed disc images, Android source)	libchdr (сжатые образы дисков, исходный код для Android)
-Make the disc image smaller	Уменьшить образ диска
 Make the smaller copy	Создать уменьшенную копию
 Makes a smaller copy (.chd) next to your .iso, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.	Создаёт рядом с вашим .iso уменьшенную копию (.chd), около {0} вместо {1}, и проверяет её. Затем игра использует копию и работает так же. Ваш .iso остаётся.
 Making the disc image smaller	Уменьшение образа диска
 Not a disc image	Это не образ диска
 NOT A DISC IMAGE	НЕ ОБРАЗ ДИСКА
-Not enough free space: this needs {0}, and {1} is free.	Не хватает свободного места: нужно {0}, свободно {1}.
 PS2 disc image (*.iso, *.chd)	Образ диска PS2 (*.iso, *.chd)
 The game now uses the smaller copy. Your .iso is still there: delete it yourself if you want the space.	Теперь игра использует уменьшенную копию. Ваш .iso остался на месте: удалите его сами, если нужно место.
 The image is incomplete. Copy the whole file again.	Образ неполный. Скопируйте файл целиком снова.
@@ -2228,19 +2266,19 @@ This isn't a readable disc image ({0}).	Это не читаемый образ 
 Writing the smaller copy	Запись уменьшенной копии
 {0} can't be read. The copy may be damaged.	{0} не читается. Возможно, копия повреждена.
 {0} is already there. Nothing was changed.	{0} уже есть. Ничего не изменено.
-Make the disc image smaller?	Уменьшить образ диска?
 It takes a few minutes. You get the space once you delete the .iso yourself. You can also do this later in Settings > Your data.	Это займёт несколько минут. Место освободится, когда вы сами удалите .iso. Это можно сделать и позже: Настройки > Ваши данные.
 Make it smaller	Уменьшить
 Skip	Пропустить
 Another program chose this folder, so it can't be changed here.	Эту папку выбрала другая программа, поэтому здесь её изменить нельзя.
 You can keep your saves somewhere else. They are copied there and nothing is deleted.	Сохранения можно держать в другом месте. Они копируются туда, и ничего не удаляется.
-A .psu, .max, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	Файл .psu, .max или .zip, образ карты памяти или папка сохранения. Заменяет ваши текущие сохранения; сначала делается их копия.
+A .psu, .max, .cbs, .psv, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	Файл .psu, .max, .cbs, .psv или .zip, образ карты памяти или папка сохранения. Заменяет ваши текущие сохранения; сначала делается их копия.
+A .psu, .max, .cbs, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	Файл .psu, .max, .cbs или .zip, образ карты памяти или папка сохранения. Заменяет ваши текущие сохранения; сначала делается их копия.
 Import a PS2 save	Импорт сохранения PS2
 The song is added.	Песня добавлена.
 Add a song	Добавить песню
 Copying the song	Копирование песни
 Add .mp3, .ogg, .flac or .wav files to hear them on a radio station. In the game, Settings > Audio > User tracks picks the station.	Добавьте файлы .mp3, .ogg, .flac или .wav, и они зазвучат на радиостанции. Станция выбирается в игре: Настройки > Audio > User tracks.
-This update needs a new game pack. Your saves, settings and disc are still here. Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Этому обновлению нужен новый пакет игры. Ваши сохранения, настройки и диск на месте. Создайте пакет на компьютере (Мобильное > Подготовить пакет игры), скопируйте файл {0} сюда и выберите его.
+This update needs a new game pack. Your saves, settings and disc are still here. Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Этому обновлению нужен новый пакет игры. Ваши сохранения, настройки и диск на месте. Создайте пакет на компьютере (Телефон > Подготовить пакет игры), скопируйте файл {0} сюда и выберите его.
 A mod that changes missions wants a new game. Your old saves stay as they are.	Мод, меняющий задания, требует новой игры. Старые сохранения останутся как есть.
 They turn off until you start the game again when you use the trainer, or play with a mod that changes missions or data.	Они отключаются до следующего запуска игры, если вы пользуетесь трейнером или играете с модом, который меняет миссии или данные.
 Sharper pictures and the PC version's new trees, buildings and ground, for the PS2 game. Most of the town and the school get them.	Более чёткие картинки и новые деревья, здания и земля из версии для ПК, для игры на PS2. Их получает большая часть города и школы.
@@ -2258,21 +2296,407 @@ By tupakka1.	Автор: tupakka1.
 Start a new game for it: an old save keeps the missions as they were.	Начните для него новую игру: старое сохранение оставляет миссии такими, какими они были.
 Only the start and the first mission have been played here.	Здесь сыграны только начало и первая миссия.
 The whole world is mirrored left to right, and so are the controls. The HUD stays readable.	Весь мир отражён слева направо, управление тоже. HUD остаётся читаемым.
-A script for Derpy's Script Loader: drop the .zip here, you do not need the loader.	Скрипт для Derpy's Script Loader: перетащи сюда .zip, сам загрузчик не нужен.
+A script for Derpy's Script Loader: drop the .zip here, you do not need the loader.	Скрипт для Derpy's Script Loader: перетащите сюда .zip, сам загрузчик не нужен.
 By derpy54320.	Автор: derpy54320.
 The upscaler and the CRT filter rest while the picture is mirrored.	Пока картинка отражена, апскейлер и CRT-фильтр отключены.
 Jimmy mixes the fighting moves of the cliques, with new combos and grabs.	Джимми смешивает стили драки банд, с новыми комбо и захватами.
-Made for the PC; its files work here. Drop the .rar here: the main version is on, the other versions are on the Mods page.	Сделан для ПК; его файлы работают здесь. Перетащи сюда .rar: основная версия включена, остальные версии на странице модов.
+Made for the PC; its files work here. Drop the .rar here: the main version is on, the other versions are on the Mods page.	Сделан для ПК; его файлы работают здесь. Перетащите сюда .rar: основная версия включена, остальные версии на странице модов.
 By Devolzre.	Автор: Devolzre.
 Only one difficulty version at a time: each one changes the same file.	Только одна версия сложности за раз: все они меняют один и тот же файл.
-Start the game once with only the main version on.	Запусти игру один раз только с основной версией.
-A mini game in three modes: find the bearded lady who ran away from the carnival. Your best time is kept.	Мини-игра в трёх режимах: найди бородатую женщину, сбежавшую из цирка. Твоё лучшее время сохраняется.
-A script for Derpy's Script Loader: drop the .rar here, you do not need the loader.	Скрипт для Derpy's Script Loader: перетащи сюда .rar, сам загрузчик не нужен.
+Start the game once with only the main version on.	Запустите игру один раз только с основной версией.
+A mini game in three modes: find the bearded lady who ran away from the carnival. Your best time is kept.	Мини-игра в трёх режимах: найдите бородатую женщину, сбежавшую из цирка. Ваше лучшее время сохраняется.
+A script for Derpy's Script Loader: drop the .rar here, you do not need the loader.	Скрипт для Derpy's Script Loader: перетащите сюда .rar, сам загрузчик не нужен.
 By Sycamore Tree.	Автор: Sycamore Tree.
-The game's clock runs slower, so a day lasts longer. Four speeds: Slow is on, switch to another on the Mods page.	Часы в игре идут медленнее, и день длится дольше. Четыре скорости: включена «Медленно», другую выбери на странице модов.
-Called Time Dilation on this page. Drop the .zip here: all four speeds are installed, Slow is on.	На этой странице называется Time Dilation. Перетащи сюда .zip: ставятся все четыре скорости, включена «Медленно».
+The game's clock runs slower, so a day lasts longer. Four speeds: Slow is on, switch to another on the Mods page.	Часы в игре идут медленнее, и день длится дольше. Четыре скорости: включена «Медленно», другую выберите на странице модов.
+Called Time Dilation on this page. Drop the .zip here: all four speeds are installed, Slow is on.	На этой странице называется Time Dilation. Перетащите сюда .zip: ставятся все четыре скорости, включена «Медленно».
 By SterlingC32.	Автор: SterlingC32.
-Keep only one speed on at a time.	Включай только одну скорость за раз.
+Keep only one speed on at a time.	Включайте только одну скорость за раз.
 The radar's map is drawn mirrored on the left of the screen.	Карта радара рисуется отражённой в левой части экрана.
 The clock stands still in the opening; the slower clock has not been seen yet.	Во вступлении часы стоят; более медленные часы ещё не проверены.
 Only the start has been tried: a whole round of the game was not played.	Проверено только начало: целый раунд игры не сыгран.
+Installed: {0}	Установлено: {0}
+and {0} more	и ещё {0}
+Nothing new was installed.	Ничего нового не установлено.
+Checking the file	Проверка файла
+Checking the free space	Проверка свободного места
+Putting the mods in place	Раскладка модов
+Finishing	Завершение
+File {0} of {1}	Файл {0} из {1}
+SCHOLARSHIP EDITION	SCHOLARSHIP EDITION
+Own Bully: Scholarship Edition on PC? Its extra missions can play here. Pick its folder once; after that you can uninstall it.	Есть Bully: Scholarship Edition на ПК? Её дополнительные миссии можно пройти и здесь. Выберите её папку один раз, потом игру можно удалить.
+This version needs the content added again. Pick the same folder.	Этой версии нужно добавить контент ещё раз. Выберите ту же папку.
+Added on {0}: {1} extra missions. Turn it off in the game: F2 > Gameplay.	Добавлено {0}: дополнительных миссий: {1}. Отключить можно в игре: F2 > Gameplay.
+Add it again	Добавить снова
+Add Scholarship Edition content	Добавить контент Scholarship Edition
+The Scholarship Edition folder (with Bully.exe)	Папка Scholarship Edition (с Bully.exe)
+Adding Scholarship Edition content	Добавляем контент Scholarship Edition
+Not enough free space: this needs {0} and {1} is free. Free up {2} more.	Не хватает свободного места: нужно {0}, свободно {1}. Освободите ещё {2}.
+Paused while the app is in the background. It goes on when you come back.	Пауза, пока приложение в фоне. Продолжится, когда вы вернётесь.
+Make the disc image smaller (CHD)?	Уменьшить образ диска (CHD)?
+Delete the .iso?	Удалить .iso?
+The game uses the smaller copy now. Deleting {0} frees {1}. You can't undo it.	Игра теперь использует уменьшенную копию. Удаление {0} освободит {1}. Это нельзя отменить.
+Delete the .iso	Удалить .iso
+Keep it	Оставить
+Makes a smaller copy (.chd) in the app's storage, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.	Делает уменьшенную копию (.chd) в хранилище приложения, примерно {0} вместо {1}, и проверяет её. Затем игра использует копию и работает так же. Ваш .iso остаётся.
+The battery is at {0}%. Plug the phone in first: this takes several minutes.	Заряд батареи {0}%. Сначала подключите телефон к зарядке: это займёт несколько минут.
+Playing	Игра
+When the game starts	При запуске игры
+Minimize	Свернуть
+Stay open	Оставить открытым
+Launcher	Лаунчер
+Graphics	Графика
+Your data	Ваши данные
+It takes a few minutes. Keep the app open: it waits while the app is in the background.	Это займёт несколько минут. Не закрывайте приложение: в фоне оно ждёт.
+Make the disc image smaller (CHD)	Уменьшить образ диска (CHD)
+No disc chosen yet.	Диск ещё не выбран.
+Updates	Обновления
+Once a day, from GitHub. Nothing about you is sent.	Раз в день, с GitHub. Никаких данных о вас не отправляется.
+More update options	Больше настроек обновлений
+Fewer update options	Меньше настроек обновлений
+Advanced	Дополнительно
+Settings profiles	Профили настроек
+Help and about	Справка и о программе
+Auto turns with the phone.	«Авто» поворачивается вместе с телефоном.
+The file cannot be opened.	Не удаётся открыть файл.
+The pack is too big for one file.	Пакет слишком большой для одного файла.
+There is no Scholarship Edition pack in this file.	В этом файле нет пакета Scholarship Edition.
+The file is damaged. Export it again.	Файл повреждён. Экспортируйте его ещё раз.
+This pack was made by another version of Bully PS2 Recompiled. Export it again with the same version you have here.	Этот пакет сделан другой версией Bully PS2 Recompiled. Экспортируйте его ещё раз той же версией, что у вас здесь.
+The game's settings file cannot be changed.	Не удаётся изменить файл настроек игры.
+There is no Scholarship Edition content to export.	Нет контента Scholarship Edition для экспорта.
+The file cannot be written. Is the disk full?	Не удаётся записать файл. Диск заполнен?
+A file of the pack cannot be read.	Не удаётся прочитать файл пакета.
+The file holds more than the pack. Export it again.	В файле есть что-то кроме пакета. Экспортируйте его ещё раз.
+There is not enough free space for the pack.	Недостаточно свободного места для пакета.
+That folder has no Bully.exe. Pick the folder the game is installed in.	В этой папке нет Bully.exe. Выберите папку, в которую установлена игра.
+Exporting the Scholarship Edition content	Экспорт контента Scholarship Edition
+Scholarship Edition content	Контент Scholarship Edition
+Scholarship Edition pack (*.zip)	Пакет Scholarship Edition (*.zip)
+Adding the Scholarship Edition pack	Добавляем пакет Scholarship Edition
+Import a pack file...	Импортировать файл пакета...
+That file is not a Scholarship Edition pack. Export one with the launcher on the computer that has the game.	Этот файл не пакет Scholarship Edition. Экспортируйте его лаунчером на компьютере, где есть игра.
+{0} files, {1}	Файлов: {0}, {1}
+Version: {0}	Версия: {0}
+An update is ready ({0}). Import again from your copy of the game.	Есть обновление ({0}). Импортируйте ещё раз из вашей копии игры.
+Not added	Не добавлено
+Update ready	Есть обновление
+The PC Scholarship Edition's extra missions, classes, people, music and cutscenes, in the PS2 game.	Дополнительные миссии, уроки, персонажи, музыка и ролики из Scholarship Edition для ПК в игре для PS2.
+Needs your own PC copy of Bully: Scholarship Edition or Anniversary Edition. Nothing of it comes with this launcher: the content is made from your files, once.	Нужна ваша собственная ПК-копия Bully: Scholarship Edition или Anniversary Edition. Ничего из неё не входит в лаунчер: контент один раз создаётся из ваших файлов.
+Off: switch it on in My mods.	Выключено: включите в «Мои моды».
+Your copy: {0}	Ваша копия: {0}
+Steam: Library > Bully: Scholarship Edition > Install. Or pick the folder that holds Bully.exe.	Steam: Библиотека > Bully: Scholarship Edition > Установить. Или выберите папку с Bully.exe.
+Make the pack on a computer with your copy of the game, export it there, and import the file here.	Создайте пакет на компьютере с вашей копией игры, экспортируйте его там и импортируйте файл здесь.
+Choose your Bully disc image first: the import needs it.	Сначала выберите образ диска Bully: он нужен для импорта.
+Import	Импортировать
+Import again	Импортировать ещё раз
+Import from its folder...	Импортировать из её папки...
+Another folder...	Другая папка...
+For your own devices. The files come from your copy of the game.	Для ваших собственных устройств. Файлы взяты из вашей копии игры.
+From your copy of the game. Changes apply the next time the game starts.	Из вашей копии игры. Изменения вступят в силу при следующем запуске игры.
+Mods > Catalogue has it too, with Export for your other devices.	Это есть и в «Моды > Каталог», с экспортом для других ваших устройств.
+Wait until the launcher is done, then add the pack again.	Дождитесь, пока лаунчер закончит, и добавьте пакет ещё раз.
+Scholarship Edition pack found: adding it. Mods > Catalogue shows how far it is.	Найден пакет Scholarship Edition: добавляем. В «Моды > Каталог» видно, сколько осталось.
+Stopped. Nothing was changed.	Остановлено. Ничего не изменено.
+Exported. Copy the file to your other device and import it there: Mods > Catalogue > Import a pack file.	Экспортировано. Скопируйте файл на другое устройство и импортируйте там: Моды > Каталог > Импортировать файл пакета.
+Added. It is on the next time the game starts.	Добавлено. Включится при следующем запуске игры.
+It did not work. The launcher's log has the details.	Не получилось. Подробности в журнале лаунчера.
+It did not work: {0}	Не получилось: {0}
+It took too long and was stopped.	Она заняла слишком много времени и была остановлена.
+Add-ons for another mod	Дополнения для другого мода
+Works, only with {0}	Работает, только с {0}
+Only with {0}	Только с {0}
+Licences	Лицензии
+This app	Это приложение
+Parts by others	Чужие компоненты
+The licence files are missing. They come with every download.	Файлов лицензий нет. Они есть в каждой загрузке.
+No mods are listed here yet. Only mods somebody has tried in this game get in. You can add any mod under My mods.	Здесь пока нет модов. Сюда попадают только моды, которые кто-то проверил в этой игре. Любой мод можно добавить в разделе «Мои моды».
+No Liberty City Stories disc image found yet.	Образ диска Liberty City Stories пока не найден.
+No Vice City Stories disc image found yet.	Образ диска Vice City Stories пока не найден.
+Play with up to {0} friends	Игра с друзьями: до {0} человек
+Up to {0} players, each on their own device with their own copy. Everybody needs the same version of the game.	Игроков: до {0}, каждый на своём устройстве и со своей копией. Всем нужна одна и та же версия игры.
+That is an invite for {0}. You are in {1}, and the two cannot meet.	Это приглашение для {0}. У тебя открыта {1}, а вместе они не играют.
+There is no multiplayer in {0}. Open one of the other tabs.	В {0} нет сетевой игры. Открой одну из других вкладок.
+They turn off until you start the game again when you use the trainer or a cheat code, let Toni swim, show both cities, or play with a mod that changes handling, weapons or game data.	Они отключаются до следующего запуска игры, если вы пользуетесь трейнером или чит-кодом, даёте Тони плавать, показываете оба города или играете с модом, который меняет управляемость, оружие или данные игры.
+The load order does not decide this. A single file wins over another mod's whole game archive, unless you choose otherwise here.	Порядок загрузки здесь не важен. Отдельный файл главнее целого архива игры из другого мода, если вы не выберете здесь иначе.
+Files that both have on their own go by the load order.	Для файлов, которые есть у обоих отдельно, важен порядок загрузки.
+The game starts right after.	Игра запустится сразу после этого.
+It was in your mods folder. You can play in a moment.	Он лежал в папке модов. Играть можно будет через минуту.
+The Scholarship Edition pack in the mods inbox is not newer than yours. It was left there.	Пакет Scholarship Edition во входящих модах не новее вашего. Он остался там.
+The content you had is unchanged.	Прежний контент не изменился.
+Walk slowly	Идти медленно
+Gang: join me / follow	Банда: ко мне / за мной
+Gang: wait here	Банда: ждите здесь
+A sign in a folder's name stops the build	Знак в имени папки останавливает сборку
+Use a folder without the signs & ^ and ; in its path.	Выберите папку без знаков & ^ и ; в пути.
+This page plays both cities together, so it needs both discs. With one disc, play that city on its own.	Здесь оба города играются вместе, поэтому нужны оба диска. С одним диском играй в один город.
+Only {0}	Только {0}
+For computers and phones.	Для компьютеров и телефонов.
+Liberty City and Vice City.	Либерти-Сити и Вайс-Сити.
+This isn't a whole backup of the compiled game	Это не полная копия собранной игры
+Choose the file that "Back up" made. Nothing was changed.	Выбери файл, созданный кнопкой "Сохранить копию". Ничего не изменено.
+This backup is of another game	Это копия другой игры
+Choose this game's own backup. Nothing was changed.	Выбери копию этой игры. Ничего не изменено.
+This backup is for another kind of computer	Эта копия для компьютера другого типа
+It only works on the same system and processor. Build the game here instead. Nothing was changed.	Она работает только на такой же системе и процессоре. Собери игру здесь. Ничего не изменено.
+This backup is from another version	Эта копия от другой версии
+This version needs a new build: build the game in Setup. Nothing was changed.	Эту версию нужно собрать заново: собери игру в разделе Установка. Ничего не изменено.
+The game isn't built for this version yet	Игра ещё не собрана для этой версии
+Build it in Setup first, then back it up.	Сначала собери её в разделе Установка, потом сохрани копию.
+The backup can't be saved there	Туда нельзя сохранить копию
+Choose another folder.	Выбери другую папку.
+The game is back in its place. You can play.	Игра снова на месте. Можно играть.
+Saved: {0}	Сохранено: {0}
+Backing up the game	Сохранение копии игры
+Restoring the game	Восстановление игры
+Save the backup in	Куда сохранить копию
+Choose the backup of {0}	Выбери копию {0}
+Choose your backup	Выбери свою копию
+Ready to play	Можно играть
+Not set up yet	Ещё не установлена
+Keep a copy of the game pack for a reinstall or a new phone, so that you don't have to make it again.	Сохрани копию пакета игры на случай переустановки или нового телефона, чтобы не делать его заново.
+Keep a copy of the game that was built, for a reinstall or another computer of the same kind, so that you don't have to build it again.	Сохрани копию собранной игры на случай переустановки или для такого же компьютера, чтобы не собирать её заново.
+Your saves and settings are not in it. It's made from your disc: keep it for yourself and don't share it.	Сохранений и настроек в ней нет. Она сделана с твоего диска: храни её у себя и не распространяй.
+Back up	Сохранить копию
+{0}: {1} of {2} MB	{0}: {1} из {2} МБ
+I have a backup	У меня есть копия
+Not set up yet. Add it with its own disc.	Ещё не установлена. Добавь её с её диска.
+Open it	Открыть
+Go to its page	На страницу игры
+Coming soon	Скоро
+Restore the compiled game?	Восстановить собранную игру?
+{0} takes the place of the game that is here now. Your saves and settings stay as they are.	{0} заменит игру, которая здесь сейчас. Сохранения и настройки останутся как есть.
+It holds a program. Only restore a backup you made yourself.	В ней программа. Восстанавливай только копию, которую сделал сам.
+Both	Обе
+WHAT DO YOU WANT TO SET UP?	ЧТО УСТАНОВИТЬ?
+First {0}, then {1}. Each needs its own disc.	Сначала {0}, потом {1}. Для каждой нужен свой диск.
+One disc is enough to play. You can add the other game later.	Для игры хватит одного диска. Вторую игру можно добавить потом.
+Compiled game	Собранная игра
+Other games	Другие игры
+The release has no verified APK for this app.	В выпуске нет проверенного APK для этого приложения.
+Downloading the update	Загрузка обновления
+This APK cannot update the installed app. Your data was left unchanged.	Этот APK не может обновить установленное приложение. Ваши данные не изменены.
+Allow this app to install updates in Android settings, then return and press Install again.	Разрешите этому приложению устанавливать обновления в настройках Android, затем вернитесь и снова нажмите «Установить».
+Game source	Источник игры
+Choose code pack	Выбрать пакет кода
+Choose your own disc or code packs made from your disc. Nothing is uploaded.	Выберите свой диск или пакеты кода, созданные из него. Ничего не загружается на сервер.
+Code packs	Пакеты кода
+Add code pack	Добавить пакет кода
+Use a disc	Использовать диск
+Choose a disc or code pack first.	Сначала выберите диск или пакет кода.
+Choose game source	Выбрать источник игры
+Choose the file you copied from your PS2 disc. An ISO is the full disc. A CHD is a compressed copy.	Выберите файл, скопированный с вашего диска PS2. ISO содержит весь диск. CHD — его сжатая копия.
+Create a desktop shortcut	Создать ярлык на рабочем столе
+Desktop shortcut created.	Ярлык создан.
+Strict local eligibility	Строгие локальные правила
+Restart the game to apply this choice.	Перезапустите игру, чтобы применить выбор.
+Couldn't save the choice.	Не удалось сохранить выбор.
+Strict eligibility pauses achievements after gameplay changes. Casual eligibility allows them. Changes apply after restarting the game.	Строгие правила приостанавливают достижения после изменений игры. Обычный режим разрешает их. Изменения действуют после перезапуска.
+Reset local progress	Сбросить локальный прогресс
+Close the game first. This backs up and clears the local progress cache and any unsent unlocks. Your account stays unchanged.	Сначала закройте игру. Локальный кэш и неотправленные достижения будут сохранены в копию и удалены. Аккаунт не изменится.
+Back up and clear	Скопировать и очистить
+Local progress backed up to {0}. Restart the launcher to refresh.	Локальный прогресс сохранён в {0}. Перезапустите лаунчер.
+Open RetroAchievements game page	Открыть страницу игры RetroAchievements
+Account unlocks can be reset on the RetroAchievements website. Local clearing does not change your account.	Достижения аккаунта можно сбросить на сайте RetroAchievements. Локальная очистка не меняет аккаунт.
+Horn / hydraulics switch	Гудок / переключатель гидравлики
+Right stick up	Правый стик вверх
+Right stick left	Правый стик влево
+Right stick down	Правый стик вниз
+Right stick right	Правый стик вправо
+Apple's Command Line Tools are needed	Нужны инструменты командной строки Apple
+Apple's installer did not open. If it is already running, finish it and check again.	Установщик Apple не открылся. Если он уже запущен, завершите установку и проверьте снова.
+Finish Apple's installation, then check again.	Завершите установку Apple и проверьте снова.
+Install Apple's tools to build the game, then check again.	Установите инструменты Apple для сборки игры и проверьте снова.
+Included tools are unpacked first. Any missing tools are downloaded for the build.	Сначала распаковываются комплектные инструменты. Недостающие загружаются для сборки.
+Open Software Update	Открыть обновление ПО
+Update Apple's build tools	Обновить инструменты Apple
+Update Xcode in the App Store or Command Line Tools in Software Update, then check again.	Обновите Xcode в App Store или инструменты командной строки в разделе обновления ПО и проверьте снова.
+App installed	Приложение установлено
+Available	Доступно
+Available in this launcher	Доступно в этом лаунчере
+Browse games and releases	Просмотреть игры и релизы
+Catalogue source	Источник каталога
+Check launcher releases	Проверить релизы лаунчера
+Check releases	Проверить релизы
+Checking releases...	Проверка релизов...
+Choose launcher file	Выбрать файл лаунчера
+Choose the folder containing the launcher	Выбрать папку с лаунчером
+Choose the launcher	Выбрать лаунчер
+Copy request draft	Скопировать черновик запроса
+Discovery only. A supported launcher and game adapter are required before Play is available.	Здесь можно узнать об игре. Чтобы сыграть, нужны поддерживаемый лаунчер и адаптер игры.
+Experimental	Экспериментально
+Full package downloads: {0}	Загрузок полного пакета: {0}
+Game details	Об игре
+Game library	Библиотека игр
+Game title	Название игры
+HTTPS catalogue address	HTTPS-адрес каталога
+Inspect package manifest	Просмотреть манифест пакета
+Installed version: {0}	Установленная версия: {0}
+Latest launcher release: {0}	Последний релиз лаунчера: {0}
+Latest release: {0}	Последний релиз: {0}
+Launcher linked	Лаунчер привязан
+Launcher releases	Релизы лаунчера
+Locate launcher folder	Указать папку лаунчера
+No release information available. Try again later.	Сведений о релизах пока нет. Попробуйте позже.
+Off. No usage data is collected or sent.	Выключено. Приложение не собирает и не отправляет данные об использовании.
+Open game	Открыть игру
+Open game library	Открыть библиотеку игр
+Open project discussions	Открыть обсуждения проекта
+Open the project's releases for installation instructions.	Инструкции по установке есть на странице релизов проекта.
+Optional HTTPS address for a curated catalogue. Refreshing contacts only the address you enter.	Необязательный HTTPS-адрес каталога с подборкой игр. При обновлении лаунчер обращается только по указанному адресу.
+Package version {0} · minimum launcher API {1} · minimum runtime API {2}.	Версия пакета {0} · API лаунчера от {1} · API среды выполнения от {2}
+Patch downloads: {0}	Загрузок патчей: {0}
+Platform and disc version	Платформа и версия диска
+Project page	Страница проекта
+Release checks contact GitHub. Asset download counts include repeat downloads and do not count people.	Лаунчер проверяет релизы на GitHub. Счётчик учитывает повторные загрузки файлов. Число людей он не показывает.
+Releases and installation	Релизы и установка
+Request a game	Предложить игру
+Request draft copied.	Черновик запроса скопирован.
+Requests help prioritize research. Support and release dates aren’t guaranteed.	Запросы помогают решить, какие игры изучать в первую очередь. Мы не гарантируем поддержку или сроки выхода.
+Set up this game	Настроить игру
+Setup needed	Нужна настройка
+The title app could not be opened.	Не удалось открыть приложение игры.
+Time played: {0}	Время игры: {0}
+Unsupported platform	Платформа не поддерживается
+Usage reporting	Отчёты об использовании
+Why would you like this game?	Почему вы хотите предложить эту игру?
+Most downloaded	По числу загрузок
+Default order	Порядок по умолчанию
+Refresh downloads	Обновить счётчики загрузок
+{0} downloads	Загрузок: {0}
+{0} downloads · shared	Загрузок: {0} · обе игры
+Ranked by full-package downloads across GitHub releases. Stories totals cover both games.	Игры отсортированы по числу загрузок полных пакетов из всех релизов на GitHub. Итог для Stories включает обе игры.
+Showing saved counts.	Показаны сохранённые данные.
+Download counts unavailable.	Данные о загрузках недоступны.
+Checking downloads...	Проверяем число загрузок...
+The launcher will close, rebuild and reopen automatically. This may take a few minutes.	Лаунчер закроется, пересоберётся и снова запустится автоматически. Это может занять несколько минут.
+The update failed. Recovery is incomplete. Check the update log before trying again.	Не удалось обновить лаунчер. Восстановление не завершено. Перед новой попыткой проверьте журнал обновления.
+Library options	Настройки библиотеки
+Choose cover	Выбрать обложку
+Remove cover	Удалить обложку
+Choose a PNG or JPEG image under 8 MB.	Выберите изображение PNG или JPEG размером менее 8 МБ.
+Cover saved on this device.	Обложка сохранена на этом устройстве.
+Could not remove the cover.	Не удалось удалить обложку.
+All games	Все игры
+Download ranking	Рейтинг по числу загрузок
+Game features	Возможности игры
+Grid view	Сетка
+List view	Список
+No games found	Игры не найдены
+Game updates	Обновления игр
+Launcher updates	Обновления лаунчера
+This build has no official launcher feed. Game updates still come from each game’s project.	У этой сборки нет официального канала обновлений лаунчера. Обновления игр по-прежнему поступают из проекта каждой игры.
+Widescreen and higher resolutions	Широкий экран и повышенные разрешения
+Keyboard, mouse, gamepad and touch controls	Клавиатура, мышь, геймпад и сенсорное управление
+Adjustable frame rate, including unlimited	Настраиваемая частота кадров, в том числе без ограничения
+Frame rates up to 240 fps	До 240 кадров в секунду
+Up to four players online (experimental). Missions and saving are unavailable during shared play.	До четырёх игроков по сети (экспериментально). Миссии и сохранения при совместной игре недоступны.
+Quick saves and autosaves	Быстрые и автоматические сохранения
+PC models and textures, CLEO and Lua mods (.dff, .txd, .cs, .lua). PC .asi and .dll plug-ins do not run.	Модели и текстуры ПК, моды CLEO и Lua (.dff, .txd, .cs, .lua). Плагины ПК .asi и .dll не работают.
+Fixes pulsing rain at high frame rates	Исправлена пульсация дождя при высокой частоте кадров
+Swim in Vice City. The experimental two-city mode needs both games and a Windows desktop.	Плавайте в Вайс-Сити. Экспериментальный режим двух городов требует обе игры и компьютер с Windows.
+In-game settings and trainer (F2 and F5)	Настройки и тренер в игре (F2 и F5)
+Launcher settings	Настройки лаунчера
+Library	Библиотека
+Background	Фон
+Falling symbols	Падающие символы
+Waves	Волны
+Still	Статичный
+Ocean	Океан
+Violet	Фиолетовый
+Emerald	Изумрудный
+Import covers	Импорт обложек
+Choose a folder with PNG or JPEG covers named by disc serial or game ID. Existing covers stay.	Выберите папку с обложками PNG или JPEG, названными по серийному номеру диска или ID игры. Существующие обложки сохранятся.
+Covers imported: {0}	Импортировано обложек: {0}
+After setup, choose Play or Manage game.	После настройки выберите «Играть» или «Управление игрой».
+Manage game	Управление игрой
+GTA III, Vice City and San Andreas PC mods	Моды ПК для GTA III, Vice City и San Andreas
+Timers and rhythm fixed at high fps	Таймеры и ритм исправлены при высоком FPS
+Free roam: up to 8 online (experimental)	Свободная игра: до 8 по сети (эксперимент)
+Local co-op with a second controller	Локальная игра вдвоём с геймпадом
+Fixes bike braking at high frame rates	Исправлено торможение велосипедов при высоком FPS
+Fixes mission object movement at high fps	Исправлено движение объектов миссий при высоком FPS
+Cars, boats and helicopters on three islands	Машины, лодки и вертолёты на трёх островах
+PC models and textures (.dff, .txd)	Модели и текстуры ПК (.dff, .txd)
+Download cover	Скачать обложку
+Could not download the cover.	Не удалось скачать обложку.
+Use the built-in catalogue	Использовать встроенный каталог
+Custom catalogue	Свой каталог
+The included games work offline. Paste a trusted HTTPS address below to add a catalogue.	Карточки из встроенного каталога доступны без интернета. Чтобы добавить каталог, вставьте ниже доверенный HTTPS-адрес.
+Report game interest	Сообщать об интересе к играм
+Once per month per public game card you open. Sends the game ID and month to Cloudflare. No account or device ID.	Раз в месяц для каждой открытой публичной карточки игры. Идентификатор игры и месяц отправляются в Cloudflare. Идентификаторы аккаунта и устройства не передаются.
+The service sees your IP address. Only monthly totals are stored for up to 90 days. Turn this off at any time.	Сервис видит ваш IP-адрес. Только месячные итоги хранятся до 90 дней. Эту функцию можно отключить в любое время.
+Reporting is unavailable in this build.	Отправка отчётов недоступна в этой сборке.
+Rose	Розовый
+Amber	Янтарный
+Slate	Сланцевый
+Midnight	Полночный
+The built-in catalogue is ready offline.	Встроенный каталог доступен офлайн.
+Use default catalogue	Использовать каталог по умолчанию
+Refresh the official catalogue automatically	Автоматически обновлять официальный каталог
+Cover files	Файлы обложек
+Keep all files in one folder. Other names are skipped.	Поместите все файлы в одну папку. Файлы с другими именами будут пропущены.
+Before you start	Перед началом
+This device is unsupported.	Это устройство не поддерживается.
+Mali, Exynos, Kirin and other non-Snapdragon devices are unsupported. The game may not run at all.	Устройства с Mali, Exynos или Kirin и другие устройства без Snapdragon не поддерживаются. Игра может вообще не запуститься.
+Couldn't verify this device. The game may not run at all.	Не удалось проверить это устройство. Игра может вообще не запуститься.
+The device check failed. The game may not run at all.	Проверка устройства не пройдена. Игра может вообще не запуститься.
+Device check passed	Проверка устройства пройдена
+This device needs a workaround.	Для этого устройства нужен обходной способ.
+Use this sign-in across DiscTailor games	Использовать этот вход в играх DiscTailor
+Enabled games will use this account automatically, including games with achievements on by default. Existing accounts stay separate.	Игры с включёнными достижениями автоматически используют этот аккаунт, в том числе игры, в которых достижения включены по умолчанию. Существующие аккаунты останутся отдельными.
+Signing out here signs out all games using this DiscTailor account.	Выход здесь завершит сеанс во всех играх, использующих этот аккаунт DiscTailor.
+Open launcher update	Открыть обновление лаунчера
+Download the launcher for your platform, close DiscTailor, then open the new launcher.	Скачайте лаунчер для своей платформы. Закройте DiscTailor, затем откройте новый лаунчер.
+Automatically download missing covers	Автоматически загружать недостающие обложки
+Uses xlenore covers on GitHub. GitHub receives the disc serial and your IP address.	Обложки берутся из репозитория xlenore на GitHub. GitHub получает серийный номер диска и ваш IP-адрес.
+Could not save cover preference.	Не удалось сохранить настройку обложек.
+New	Новинка
+Total downloads: {0}	Всего скачиваний: {0}
+Update and restart	Обновить и перезапустить
+Sign in for all games	Войти во всех играх
+Open a game's achievements to enable tracking or view its unlocks.	Откройте достижения игры, чтобы включить отслеживание или посмотреть полученные достижения.
+Shared sign-in is unavailable on this device.	Общий вход на этом устройстве недоступен.
+RetroAchievements account	Аккаунт RetroAchievements
+Appearance	Внешний вид
+Theme, background and size	Тема, фон и размер
+Import saves	Импортировать сейвы
+From an older launcher	Из старого лаунчера
+Catalogue and updates	Каталог и обновления
+Sources and release checks	Источники и проверка обновлений
+Download missing covers	Загрузить недостающие обложки
+Check daily	Проверять ежедневно
+Checks the DiscTailor release and game notes on GitHub.	Проверяет версию DiscTailor и заметки об играх на GitHub.
+Update to {0}	Обновить до {0}
+In your old launcher	В прежнем лаунчере
+Open Saves and choose Export my saves (zip). For both Stories games, choose Back up both games. Keep the ZIP intact.	Откройте «Сейвы» и выберите «Экспортировать мои сохранения (zip)». Для обеих игр серии Stories выберите «Сохранить копию обеих игр». Не изменяйте ZIP-архив.
+Only empty memory cards can receive saves. Settings and mods stay as they are. Keep the old app until you load a known save.	Сейвы можно импортировать только на пустые карты памяти. Настройки и моды не изменятся. Не удаляйте старое приложение, пока не загрузите знакомое сохранение.
+Verified saves	Проверенные сейвы
+Imported saves	Импортированные сейвы
+A memory card already contains data. No saves were imported.	На одной из карт памяти уже есть данные. Сейвы не импортированы.
+The file picker is unavailable.	Окно выбора файла недоступно.
+Cannot verify this backup. Choose the original saves ZIP.	Не удалось проверить резервную копию. Выберите исходный ZIP-архив с сейвами.
+Check old saves ZIP	Проверить старый ZIP-архив с сейвами
+Import saves only	Импортировать только сейвы
+Full transfer backups	Резервные копии для полного переноса
+About	О программе
+Already installed? Open Launcher settings > Linked launchers.	Игра уже установлена? Откройте Настройки лаунчера > Привязанные лаунчеры.
+Bring classes and missions from your own PC copy of Scholarship Edition.	Перенесите уроки и миссии из своей копии Scholarship Edition для ПК.
+Bullworth Academy	Bullworth Academy
+Community contributions are welcome. Help test a game, improve a translation or contribute code.	Будем рады вашей помощи. Протестируйте игру, улучшите перевод или напишите код.
+DiscTailor runs supported games from your own discs. For general PS2 emulation, keep using ARMSX2 or PCSX2. We may add other consoles later.	DiscTailor запускает поддерживаемые игры с ваших дисков. Для эмуляции PS2 по-прежнему используйте ARMSX2 или PCSX2. Со временем мы можем добавить поддержку других консолей.
+Explore a modded Bullworth or team up for missions and races in experimental co-op.	Исследуйте Буллворт с модами или проходите миссии и участвуйте в гонках вместе с друзьями в экспериментальном режиме совместной игры.
+Find an existing installation	Найти установленную игру
+Get involved	Как помочь
+Give Bullworth a new look with HD textures and map mods that replace buildings, trees and terrain.	Преобразите Буллворт с помощью HD-текстур и модов карты, которые меняют здания, деревья и рельеф.
+Handpicked games	Игры, отобранные вручную
+If DiscTailor can't find a game you've installed, choose its launcher folder or executable.	Если DiscTailor не видит установленную игру, выберите папку или исполняемый файл её лаунчера.
+Linked launchers	Привязанные лаунчеры
+Mod support	Поддержка модов
+Play missions and race with up to four players in experimental co-op.	Проходите миссии и участвуйте в гонках в экспериментальном режиме совместной игры. Играть могут до четырёх человек.
+Run compatible Lua collections made for Derpy's Script Loader without the PC plug-in.	Запускайте совместимые наборы скриптов Lua для Derpy's Script Loader без плагина для ПК.
+School gate · HD Texture Overhaul	Школьные ворота · HD Texture Overhaul
+School gate · Original	Школьные ворота · Оригинал
+This game still opens in its own launcher.	Эта игра пока открывается в собственном лаунчере.
+This is the first release of our shared launcher. We're bringing the games together in stages, so some still open in a separate app.	Это первая версия нашего общего лаунчера. Мы объединяем игры постепенно, поэтому некоторые из них пока открываются в отдельном приложении.
+We pick PS2 games that benefit from modern controls, widescreen, higher frame rates or mods. Each game gets its own native port.	Мы выбираем игры для PS2, которым пойдут на пользу современное управление, широкий экран, повышенная частота кадров или моды. Для каждой игры мы создаём отдельный нативный порт.
+Widescreen up to 32:9 and an unlocked frame rate	Широкий экран до 32:9 и частота кадров без ограничений

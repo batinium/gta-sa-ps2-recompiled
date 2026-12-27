@@ -2,6 +2,7 @@
 """The launcher's native saves code (launcher/model/saves_native.cpp): import, export, backup, restore and list on scratch
 folders. Standard library and a C++ compiler (with zlib) only; nothing outside the scratch folder is written, no game data
 is used (the saves are made up: 202,752 bytes starting with BLOCK and the game's version word).
+Also a made-up CodeBreaker .cbs (tools/ps2cbs_parse.py) and, when the development repository has them, real .max / .cbs files.
 
     python3 tools/saves_native_check.py [--keep]
 
@@ -9,7 +10,8 @@ Builds tests/saves_native/saves_native_cli.cpp, then checks: a raw save, a PC-na
 save twice (not added twice), a PC save (refused: other version word), a save folder with its icon, gallery and order file, a zip of one, a made-up PS2 memory card
 image (with spare bytes), saves that are refused (wrong size, wrong header, a zip with ../), a full card (8 slots), the backup
 every import makes, export -> import round trip, restore, and that tools/backup.py lists and restores a backup the launcher
-made. Exits non-zero on a difference.
+made. Two more titles of one launcher, as GTA Stories has them (made-up saves of their sizes): each city's own folder, one save
+taken out and brought back, the other city's save refused in every form, damaged and incomplete ones. Exits non-zero on a difference.
 """
 import json
 import os
@@ -23,6 +25,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import headless  # noqa: E402
 import ps2card_parse  # noqa: E402
+import ps2cbs_parse  # noqa: E402
 import ps2max_parse  # noqa: E402
 from sa_paths import ROOT  # noqa: E402
 
@@ -46,7 +49,7 @@ def check(cond, what):
 def build_cli(out_dir):
     zflags, zlibs = headless.zlib_args("saves_native_check")
     return headless.build_test("saves_native_check", SOURCES, "saves_native_cli", out_dir=out_dir, includes=("launcher",),
-                               deps=("launcher/model/saves_native.h", "launcher/model/saves_formats.h","launcher/model/mods_native.h", "src/util/*.h"),
+                               deps=("launcher/core/save_cards.h", "launcher/model/saves_native.h", "launcher/model/saves_formats.h","launcher/model/mods_native.h", "src/util/*.h"),
                                flags=("-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-deprecated-declarations", "-DSA_MODS_ZLIB", *zflags), libs=zlibs,
                                label="saves-native")
 
@@ -61,8 +64,9 @@ def make_save(title, salt=0):
     return bytes(body)
 
 
-def cli(exe, data, *args):
-    p = subprocess.run([exe, data, *args], capture_output=True, text=True)
+def cli(exe, data, *args, card=None, psv=True):
+    env = dict(os.environ, SA_HOME_DEFAULT=os.path.join(data, ".test-home"), SAVES_CLI_PSV="1" if psv else "0", **({"SAVES_CLI_CARD": card} if card else {}))
+    p = subprocess.run([exe, data, *args], capture_output=True, text=True, env=env)
     try:
         return p.returncode, json.loads(p.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
@@ -80,7 +84,7 @@ def order(data):
 
 
 # ---- a made-up PS2 memory card: 16384 pages of 512 bytes + 16 spare, clusters of 2 pages ----
-def make_card(files, ecc=True, extra_folder=True):
+def make_card(files, ecc=True, extra_folder=True, folder=FOLDER):
     page, ppc, clusters = 512, 2, 8192
     cs = page * ppc
     img = bytearray(b"\xff" * (clusters * ppc * page))
@@ -122,7 +126,7 @@ def make_card(files, ecc=True, extra_folder=True):
         return b"".join(entries)
 
     # root: ".", "..", the save folder (and another game's folder that import must ignore)
-    folders = [("BASLUS-20946GTA50000", files)]
+    folders = [(folder, files)]
     if extra_folder:
         folders.append(("BESLES-99999OTHER", [("other.dat", b"x" * 100)]))
     root_clusters = alloc(2)
@@ -154,12 +158,353 @@ def make_card(files, ecc=True, extra_folder=True):
     return bytes(out)
 
 
+# ---- GTA Stories: two titles in one launcher, a memory card folder each (games/stories/launcher/game.h) ----
+CITIES = {  # folder, export name, save size, title, the first save's name on the card and on the host
+    "lcs": ("BASLUS-21423GTA30001", "GTALCS", 102400, "Liberty City Stories", "1: In the beginning...", "1%3A In the beginning%2E%2E%2E"),
+    "vcs": ("BASLUS-21590GTA40001", "GTAVCS", 98304, "Vice City Stories", "1 Soldier", "1 Soldier"),
+}
+STORIES_MARK = {"lcs": "LCS-QUICKSAVE 1", "vcs": "VCS-QUICKSAVE 1"}  # games/stories/common/save_block.h
+
+
+def stories_card(city):
+    parts = [",".join((f[:12], f, n, "#", str(size), "SIMP", CITIES[c][3], STORIES_MARK[c])) for c in (city, "vcs" if city == "lcs" else "lcs") for f, n, size in (CITIES[c][:3],)]
+    return ";".join(parts)
+
+
+def stories_save(city, salt=0):
+    body = bytearray(b"SIMP") + bytearray((i * 7 + salt) & 0xFF for i in range(CITIES[city][2] - 8))
+    return bytes(body) + struct.pack("<I", sum(body) & 0xFFFFFFFF)
+
+
+def run_both(exe, work):
+    """Both cities in one file: out and back, what is there is copied first, the old phone app's file, and files that change nothing."""
+    ids = ("lcs", "vcs")
+    card = stories_card("lcs")
+
+    def tree(data):
+        out = {}
+        for base, _, names in os.walk(os.path.join(data, "mc0")):
+            for n in names:
+                with open(os.path.join(base, n), "rb") as f:
+                    out[os.path.relpath(os.path.join(base, n), data).replace(os.sep, "/")] = f.read()
+        return out
+
+    def new(name, salt):
+        made = []
+        for city in ids:
+            data = os.path.join(work, "both_%s_%s" % (name, city))
+            os.makedirs(os.path.join(data, "mc0", CITIES[city][0]))
+            os.makedirs(os.path.join(data, "mc0", "quicksaves"))
+            for rel, content in ((CITIES[city][0] + "/icon.sys", b"PS2D"), (CITIES[city][0] + "/" + CITIES[city][5], stories_save(city, salt)),
+                                 (CITIES[city][0] + "/.ps2x-order", b"icon.sys\n"), ("quicksaves/q%d.sav" % salt, b"quick %d" % salt)):
+                with open(os.path.join(data, "mc0", rel), "wb") as f:
+                    f.write(content)
+            made.append(data)
+        return made
+
+    def both(cmd, a, b, path):
+        return cli(exe, a, cmd, ids[0], ids[1], b, path, card=card)
+
+    old, now = new("old", 1), new("now", 2)
+    was = [tree(d) for d in old]
+    dest = os.path.join(work, "both_out")
+    os.makedirs(dest)
+    rc, out = both("export-both", *old, dest)
+    path = out.get("path", "")
+    check(rc == 0 and out.get("saves") == 2 and os.path.basename(path).startswith("GTAStories-saves-both-"), "both: one file: %r" % out)
+    rc, out = both("restore-both", *now, path)
+    check(rc == 0 and [tree(d) for d in now] == was and out.get("saves") == 2, "both: every file comes back, quick saves too: %r" % out)
+    for i, d in enumerate(now):  # what was there is in a backup of that city, which restores it
+        rc, listed = cli(exe, d, "list", card=stories_card(ids[i]))
+        check(rc == 0 and [b["name"] for b in listed["backups"]] == [out["backup"]], "both: %s was copied first: %r" % (ids[i], listed))
+        rc, again = cli(exe, d, "restore", out["backup"], card=stories_card(ids[i]))
+        check(rc == 0 and tree(d) == tree(new("ref%d" % i, 2)[i]), "both: and that copy brings it back: %r" % again)
+    # the old app's file: the same folders, made elsewhere; only the city that is in it changes
+    alone = os.path.join(work, "GTA Stories backup 2026-11-01 1200.zip")
+    with zipfile.ZipFile(alone, "w", zipfile.ZIP_DEFLATED) as z:
+        for rel, content in was[1].items():
+            z.writestr("vcs/" + rel, content)
+        z.writestr("README.txt", "Backup of the memory cards")
+    now = new("alone", 4)
+    lcs = tree(now[0])
+    rc, out = both("restore-both", *now, alone)
+    check(rc == 0 and tree(now[0]) == lcs and not os.path.exists(os.path.join(now[0], "backups")), "both: a file with one city leaves the other alone: %r" % out)
+    check(all(tree(now[1]).get(rel) == content for rel, content in was[1].items()), "both: the old app's file is restored")
+    # one folder for both (VCS_DATA_DIR): in the file once, one backup, everything back
+    shared = new("shared", 6)[1]
+    now = tree(shared)
+    rc, out = both("export-both", shared, shared, os.path.join(work, "both_shared.zip"))
+    check(rc == 0, "both: two titles in one folder go out: %r" % out)
+    with open(os.path.join(shared, "mc0", "quicksaves", "q6.sav"), "wb") as f:
+        f.write(b"later")
+    rc, out = both("restore-both", shared, shared, out.get("path", ""))
+    check(rc == 0 and tree(shared) == now, "both: and come back: %r" % out)
+    # an empty device
+    fresh = [os.path.join(work, "both_fresh_" + c) for c in ids]
+    rc, out = both("export-both", *fresh, dest)
+    check(rc != 0 and out.get("error") == "no_card", "both: nothing to back up is said: %r" % out)
+    rc, out = both("restore-both", *fresh, path)
+    check(rc == 0 and [tree(d) for d in fresh] == was and out.get("backup") == "", "both: onto a device without saves: %r" % out)
+    # refused, and nothing changed
+    junk = os.path.join(work, "both_junk.zip")
+    with zipfile.ZipFile(junk, "w") as z:
+        z.writestr("holiday/photo.jpg", b"x" * 100)
+    way_out = os.path.join(work, "both_way_out.zip")
+    with zipfile.ZipFile(way_out, "w") as z:
+        z.writestr("vcs/mc0/../../../evil/x", b"x")
+    cut = os.path.join(work, "both_cut.zip")
+    with open(path, "rb") as f, open(cut, "wb") as g:
+        g.write(f.read()[:-2000])
+    hurt = os.path.join(work, "both_hurt.zip")
+    with open(path, "rb") as f, open(hurt, "wb") as g:
+        blob = bytearray(f.read())
+        with zipfile.ZipFile(path) as z:  # one byte in the middle of the last city's save
+            entry = z.getinfo("vcs/mc0/%s/%s" % (CITIES["vcs"][0], CITIES["vcs"][5]))
+        blob[entry.header_offset + 30 + len(entry.filename) + entry.compress_size // 2] ^= 0xFF
+        g.write(blob)
+    for bad in (junk, way_out, cut, hurt):
+        rc, out = both("restore-both", *fresh, bad)
+        check(rc != 0 and [tree(d) for d in fresh] == was and "Nothing was changed" in out.get("message", ""), "both: %s is refused and changes nothing: %r" % (os.path.basename(bad), out))
+
+
+def run_stories(exe, work):
+    def folder_of(data, city):
+        return os.path.join(data, "mc0", CITIES[city][0])
+
+    def new_card(name, city, slots):
+        """A data folder with that city's card: the folder's own three files, then `slots` {name on the host: bytes}."""
+        data = os.path.join(work, "stories_" + name)
+        folder = folder_of(data, city)
+        os.makedirs(folder)
+        files = [("icon.sys", b"PS2D" + b"i" * 960), ("icon", b"icon" * 500), (CITIES[city][0], b"data" * 20)] + list(slots.items())
+        for n, content in files:
+            with open(os.path.join(folder, n), "wb") as f:
+                f.write(content)
+        with open(os.path.join(folder, ".ps2x-order"), "w") as f:
+            f.write("".join(n + "\n" for n, _ in files))
+        return data
+
+    def files_of(data, city):
+        folder = folder_of(data, city)
+        out = {}
+        for n in os.listdir(folder) if os.path.isdir(folder) else []:
+            with open(os.path.join(folder, n), "rb") as f:
+                out[n] = f.read()
+        return out
+
+    def order_of(data, city):
+        return files_of(data, city)[".ps2x-order"].decode().split("\n")[:-1]
+
+    out_dir = os.path.join(work, "stories_out")
+    os.makedirs(out_dir)
+    packed = {}
+    for city, (folder, export, size, title, name, host) in CITIES.items():
+        card, second = stories_card(city), host.replace("1", "2", 1)
+        own = new_card(city, city, {host: stories_save(city), second: stories_save(city, 3)})
+        rc, out = cli(exe, own, "list", card=card)
+        check(rc == 0 and [s["slot"] for s in out.get("saves", [])] == [1, 2], "%s: its two slots are listed: %r" % (city, out))
+        # one save, asked for by the name on the card (the launcher's own list) and by the one on the host (backup.py's)
+        for form, asked in (("zip", name), ("psu", host)):
+            path = os.path.join(out_dir, "%s-one.%s" % (city, form))
+            rc, out = cli(exe, own, "export-save", asked, path, form, card=card)
+            check(rc == 0 and os.path.isfile(path), "%s: one save as .%s: %r" % (city, form, out))
+            packed[city, form] = path
+            back = os.path.join(work, "stories_back_%s_%s" % (city, form))
+            os.makedirs(back)
+            rc, out = cli(exe, back, "import", path, card=card)
+            got = files_of(back, city)
+            check(rc == 0 and out.get("saves") == 1 and got.get(host) == stories_save(city) and second not in got, "%s: it comes back from the .%s alone and unchanged: %r" % (city, form, out))
+            check(order_of(back, city) == ["icon.sys", "icon", folder, host], "%s: the folder's own files are first on the card: %r" % (city, order_of(back, city)))
+        rc, out = cli(exe, own, "export-save", name, out_dir, "zip", card=card)
+        check(os.path.basename(out.get("path", "")).startswith(export + "-save-1_"), "%s: the file is called after the game: %r" % (city, out))
+        # everything
+        for what, cmd in (("zip", "export"), ("ps2", "export-card")):
+            packed[city, what + "all"] = path = os.path.join(out_dir, "%s-all.%s" % (city, what))
+            rc, out = cli(exe, own, cmd, path, card=card)
+            back = os.path.join(work, "stories_all_%s_%s" % (city, what))
+            os.makedirs(back)
+            rc2, out2 = cli(exe, back, "import", path, card=card)
+            check(rc == 0 and rc2 == 0 and files_of(back, city) == files_of(own, city), "%s: all saves out and in (%s): %r" % (city, what, out2))
+        # the folder itself, and the card folder above it
+        for what, path in (("folder", folder_of(own, city)), ("card", os.path.dirname(folder_of(own, city)))):
+            packed[city, what] = path
+            back = os.path.join(work, "stories_dir_%s_%s" % (city, what))
+            os.makedirs(back)
+            rc, out = cli(exe, back, "import", path, card=card)
+            check(rc == 0 and files_of(back, city) == files_of(own, city), "%s: its %s: %r" % (city, what, out))
+        # a zip somebody made of the folder's files, without an order file: the own files still come first
+        loose = os.path.join(out_dir, city + "-loose.zip")
+        with zipfile.ZipFile(loose, "w") as z:
+            for n, content in sorted(files_of(own, city).items()):
+                if n != ".ps2x-order":
+                    z.writestr(n, content)
+        packed[city, "loose"] = loose
+        back = os.path.join(work, "stories_loose_" + city)
+        os.makedirs(back)
+        rc, out = cli(exe, back, "import", loose, card=card)
+        check(rc == 0 and out.get("saves") == 2 and order_of(back, city)[3:] == [host, second], "%s: a zip of loose files: %r" % (city, out))
+        # a damaged save is left out and named, a damaged one alone changes nothing
+        broken = bytearray(stories_save(city))
+        broken[500] ^= 1
+        bad = new_card(city + "_bad", city, {host: stories_save(city), second: bytes(broken)})
+        rc, out = cli(exe, back, "import", folder_of(bad, city), card=card)
+        check(rc == 0 and out.get("saves") == 1 and "Left out" in out.get("message", "") and second not in files_of(back, city) and out.get("backup"), "%s: a damaged save is left out: %r" % (city, out))
+        rc, out = cli(exe, bad, "export-save", fromhost(second), out_dir, "zip", card=card)
+        check(rc != 0, "%s: and is not exported: %r" % (city, out))
+        before = files_of(back, city)
+        alone = new_card(city + "_alone", city, {host: bytes(broken)})
+        rc, out = cli(exe, back, "import", folder_of(alone, city), card=card)
+        check(rc != 0 and out.get("error") == "no_save" and files_of(back, city) == before, "%s: a damaged one alone: %r" % (city, out))
+        # save files without icon.sys and the two others: from the card there is, refused when there is none
+        bare = os.path.join(out_dir, city + "-bare.zip")
+        with zipfile.ZipFile(bare, "w") as z:
+            z.writestr(folder + "/" + host, stories_save(city, 9))
+        rc, out = cli(exe, back, "import", bare, card=card)
+        check(rc == 0 and files_of(back, city)[host] == stories_save(city, 9) and order_of(back, city) == ["icon.sys", "icon", folder, host], "%s: a save without the folder's files takes the card's: %r" % (city, out))
+        empty = os.path.join(work, "stories_empty_" + city)
+        os.makedirs(empty)
+        rc, out = cli(exe, empty, "import", bare, card=card)
+        check(rc != 0 and out.get("error") == "no_folder" and not os.path.exists(folder_of(empty, city)), "%s: and is refused on an empty card: %r" % (city, out))
+        # quick saves: files beside the folder, in and out as they are
+        quick_dir = os.path.join(own, "mc0", "quicksaves")
+        os.makedirs(quick_dir)
+        quick = stories_save(city, 5) + b"\n%s\n" % STORIES_MARK[city].encode() + b"kind=quick\ntime=1790000000\ntitle=Soldier\nplace=Here\n"
+        with open(os.path.join(quick_dir, "quick-1.sav"), "wb") as f:
+            f.write(quick)
+        rc, out = cli(exe, own, "export-quick", "quick-1.sav", out_dir, card=card)
+        path = out.get("path", "")
+        check(rc == 0 and os.path.basename(path).startswith(export + "-quick-save-") and path.endswith(".sav"), "%s: a quick save goes out: %r" % (city, out))
+        packed[city, "quick"] = path
+        before = files_of(back, city)
+        rc, out = cli(exe, back, "import", path, card=card)
+        there = os.listdir(os.path.join(back, "mc0", "quicksaves")) if rc == 0 else []
+        check(rc == 0 and out.get("quick") == 1 and len(there) == 1 and files_of(back, city) == before, "%s: and in, beside the saves: %r" % (city, out))
+        rc, out = cli(exe, own, "export", os.path.join(out_dir, city + "-q.zip"), card=card)
+        fresh = os.path.join(work, "stories_quick_" + city)
+        os.makedirs(fresh)
+        rc2, out2 = cli(exe, fresh, "import", os.path.join(out_dir, city + "-q.zip"), card=card)
+        check(rc == 0 and rc2 == 0 and out2.get("saves") == 2 and out2.get("quick") == 1, "%s: a zip of everything has them too: %r" % (city, out2))
+    # the other city's saves: refused in every form, named, and nothing is touched
+    for city, other in (("lcs", "vcs"), ("vcs", "lcs")):
+        data = new_card(city + "_other", city, {CITIES[city][5]: stories_save(city)})
+        before = files_of(data, city)
+        for (whose, form), path in sorted(packed.items()):
+            if whose != other:
+                continue
+            rc, out = cli(exe, data, "import", path, card=stories_card(city))
+            check(rc != 0 and out.get("error") == "other_title" and CITIES[other][3] in out.get("message", ""), "%s refuses %s's %s: %r" % (city, other, form, out))
+        check(files_of(data, city) == before and os.listdir(os.path.join(data, "mc0")) == [CITIES[city][0]] and not os.path.exists(os.path.join(data, "backups")),
+              "%s: nothing changed, no backup was needed" % city)
+
+
+def fromhost(name):
+    return name.replace("%3A", ":").replace("%2E", ".")
+
+
+def run_transfer(exe, work):
+    """A native phone export must reach the correct empty card without importing anything else."""
+    from pathlib import Path
+    base = Path(work) / "transfer"
+    base.mkdir()
+    projects = base / "projects"
+    sa = projects / "sa/userdata/mc0"
+    lcs = projects / "stories/userdata-lcs/mc0"
+    vcs = projects / "stories/userdata/mc0"
+    lf, vf = (CITIES[k][0] for k in ("lcs", "vcs"))
+    ln, vn = (CITIES[k][5] for k in ("lcs", "vcs"))
+    sn = "1  Into the Country.b"
+    body = make_save("Into the Country")
+    slot = body[:-4] + struct.pack("<I", sum(body[:-4]))
+    first, second = stories_save("lcs"), stories_save("vcs")
+    quick = slot + b"\nSA-QUICKSAVE 1\nkind=quick\ntime=100\n"
+    check_only, install = "verify-saves-only", "import-saves-only"
+
+    def put(path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def fixture(name, entries):
+        path = base / (name + ".zip")
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for key, data in entries:
+                z.writestr(key, data, compress_type=zipfile.ZIP_STORED if len(data) < 64 else zipfile.ZIP_DEFLATED)
+        return path
+
+    # Generate both formats with the same native writer the Android launchers use.
+    data = base / "old-sa"
+    put(data / "mc0" / FOLDER / sn, slot)
+    put(data / "mc0" / FOLDER / "icon.sys", b"PS2D")
+    put(data / "mc0/quicksaves/quick-20261226-090000.sav", quick)
+    put(data / "playtime.json", b'{"seconds":100}')
+    original = base / "original.zip"
+    check(cli(exe, data, "export", original)[0] == 0, "transfer: native SA export")
+    put(base / "lcs/mc0" / lf / ln, first)
+    put(base / "vcs/mc0" / vf / vn, second)
+    put(base / "vcs/mc0/quicksaves/q1.sav", second + b"\nVCS-QUICKSAVE 1\nkind=quick\ntime=100\n")
+    both = base / "both.zip"
+    check(cli(exe, base / "lcs", "export-both", "lcs", "vcs", base / "vcs", both, card=stories_card("lcs"))[0] == 0,
+          "transfer: native Stories export")
+    before = original.read_bytes()
+    for path in (original, both):
+        check(cli(exe, projects, check_only, path)[0] == 0, "transfer: verify " + path.name)
+    check(not projects.exists(), "transfer: verify creates no destination")
+
+    ordinary = (FOLDER + "/" + sn, slot)
+    bad = [
+        [(lf + "/" + ln, first[:-1] + bytes([first[-1] ^ 1]))],
+        [("lcs/mc0/" + vf + "/" + vn, second)], [(lf + "/" + ln, second)],
+        [ordinary, ("quicksaves/q.sav", second + b"\nVCS-QUICKSAVE 1\n")],
+        [ordinary, ("../unsafe", b"x")], [ordinary, ("sa.ini", b"x")],
+        [ordinary, (FOLDER + "/1  Other.b", slot)], [ordinary, (FOLDER + "/.ps2x-order", b"../sa.ini")],
+        [ordinary, (FOLDER + "/loader.so", b"x")], [("playtime.json", b"{}")],
+        [(ordinary[0], slot[:5] + struct.pack("<I", 0x35DA8175) + slot[9:])],
+        [ordinary, ("vcs/mc0/" + vf + "/" + vn, second)], [ordinary, (FOLDER + "/./x", b"x")],
+        [ordinary, (FOLDER + "/icon.sys", b"x"), (FOLDER + "/ICON.SYS", b"x")],
+    ]
+    for n, entries in enumerate(bad):
+        check(cli(exe, projects, install, fixture("bad", entries))[0] != 0, "transfer: refuse invalid input %d" % n)
+    truncated = base / "truncated.zip"
+    truncated.write_bytes(both.read_bytes()[:-30])
+    check(cli(exe, projects, install, truncated)[0] != 0 and not projects.exists(), "transfer: reject truncated ZIP")
+    check(cli(exe, projects, check_only, fixture("quick", [(FOLDER + "/.ps2x-order", b""), ("quicksaves/q.sav", quick)]))[0] == 0,
+          "transfer: quick saves only")
+    check(cli(exe, projects, check_only, fixture("backup", [("mc0/" + ordinary[0], slot), ("backup.json", b"{}")]))[0] == 0,
+          "transfer: local backup layout")
+    sa.mkdir(parents=True)
+    put(projects / "sa/sa.ini", b"keep=1")
+    put(sa.parent / "playtime.json", b"keep")
+    check(cli(exe, projects, install, original)[0] == 0, "transfer: existing empty SA card")
+    check((sa / FOLDER / sn).read_bytes() == slot and (sa / FOLDER / ".ps2x-order").is_file(), "transfer: SA slot and order")
+    check((sa / "quicksaves/quick-20261226-090000.sav").read_bytes() == quick, "transfer: SA quick save")
+    check((projects / "sa/sa.ini").read_bytes() == b"keep=1" and (sa.parent / "playtime.json").read_bytes() == b"keep"
+          and original.read_bytes() == before, "transfer: settings, playtime and archive unchanged")
+    check(cli(exe, projects, install, original)[1].get("error") == "occupied", "transfer: no repeat overwrite")
+    put(vcs / "existing", b"old slot")
+    check(cli(exe, projects, install, both)[1].get("error") == "occupied" and not lcs.exists(),
+          "transfer: preflight both cities before writing either")
+    one = fixture("one", [(lf + "/" + ln, first)])
+    check(cli(exe, projects, install, one)[0] == 0 and (lcs / lf / ln).read_bytes() == first
+          and (vcs / "existing").read_bytes() == b"old slot", "transfer: independent LCS import")
+    fresh = base / "fresh"
+    check(cli(exe, fresh, install, both)[0] == 0 and (fresh / lcs.relative_to(projects) / lf / ln).read_bytes() == first
+          and (fresh / vcs.relative_to(projects) / vf / vn).read_bytes() == second, "transfer: both city folders")
+    old = fixture("old", [("vcs/mc0/" + vf + "/" + vn, second), ("README.txt", b"Backup of the memory cards")])
+    check(cli(exe, base / "old", install, old)[0] == 0 and not (base / "old/stories/userdata-lcs").exists(),
+          "transfer: old Android single-city backup")
+    if os.name != "nt":
+        (base / "linked").symlink_to(fresh, target_is_directory=True)
+        check(cli(exe, base / "linked", install, original)[0] != 0 and not (fresh / "sa").exists(), "transfer: no symlink writes")
+
+
 def main():
     keep = "--keep" in sys.argv
     exe = build_cli(os.path.join(ROOT, "build", "saves_native_check"))
     work = tempfile.mkdtemp(prefix="saves_check_")
     try:
         run(exe, work)
+        run_stories(exe, work)
+        run_both(exe, work)
+        run_transfer(exe, work)
     finally:
         if not keep:
             shutil.rmtree(work, ignore_errors=True)
@@ -310,14 +655,16 @@ def run(exe, work):
     zp = os.path.join(work, "export-played.zip")
     cli(exe, d, "export", zp)
     os.remove(played)
-    d7 = os.path.join(work, "played")
     for mine, want in ((None, 7300), (100, 7300), (9000, 9000)):
+        d7 = os.path.join(work, "played-" + str(mine))
         os.makedirs(d7, exist_ok=True)
+        legacy = os.path.join(d7, "playtime.json")
         if mine is not None:
-            with open(os.path.join(d7, "playtime.json"), "w") as f:
+            with open(legacy, "w") as f:
                 f.write('{"version": 1, "seconds": %d}' % mine)
         rc, out = cli(exe, d7, "import", zp)
-        with open(os.path.join(d7, "playtime.json")) as f:
+        adopted = os.path.join(d7, ".test-home", "metadata", "playtime", "sa", "legacy.json")
+        with open(adopted if os.path.exists(adopted) else legacy) as f:
             got = json.load(f)["seconds"]
         check(rc == 0 and got == want, "time played: %r here, 7300 in the zip -> %r" % (mine, got))
     # export into a folder names the file itself
@@ -411,6 +758,173 @@ def run_max(exe, work, new_data):
         open(scratch + ".other.max", "wb").write(bytes(other))
         rc, out = cli(exe, new_data("max_other_" + n), "import", scratch + ".other.max")
         check(rc != 0 and "another game" in out.get("message", ""), "%s of another game is refused: %r" % (n, out))
+
+
+CBS_SAMPLES = os.environ.get("SA_CBS_SAMPLES") or os.path.join(ROOT, "internal", "local-data", "save-samples", "ps2-cbs")  # real CodeBreaker files (private, optional)
+
+
+def make_cbs(folder, files, packed_size=True):
+    """a CodeBreaker .cbs as its writers make it (ps2cbs_parse.py has the layout): the files, zlib, RC4 with the fixed table"""
+    import zlib
+    body = b"".join(b"\0" * 16 + struct.pack("<II", len(data), 0x8497) + b"\0" * 8 + name.encode().ljust(32, b"\0") + data for name, data in files)
+    packed = ps2cbs_parse.rc4(zlib.compress(body))
+    head = bytearray(ps2cbs_parse.HEADER)
+    head[0:4] = b"CFU\0"
+    struct.pack_into("<4I", head, 4, 0x1F40, ps2cbs_parse.HEADER, len(body), len(packed) if packed_size else 0)
+    head[0x14:0x34] = folder.encode().ljust(32, b"\0")
+    head[0x5C:0x5C + 8] = b"Made up\0"
+    return bytes(head) + packed
+
+
+def make_psv(folder, files, kind=2):
+    """a PS2 save as a PlayStation 3 exports it (saves_formats.cpp has the layout; the signature is zeros here)"""
+    entry = lambda name, size, mode: struct.pack("<8s8sII32s", b"", b"", size, mode, name.encode())
+    at = 0x40 + 40 + 56 + 60 * len(files)
+    head = struct.pack("<4sI40s8xII", b"\0VSP", 0, b"", 0x2C, kind) + struct.pack("<10I", *([0] * 9), len(files)) + entry(folder, len(files) + 2, 0x8427)
+    body = b""
+    for name, data in files:
+        head += entry(name, len(data), 0x8497) + struct.pack("<I", at + len(body))
+        body += data
+    return head + body
+
+
+def run_psv(exe, work, new_data):
+    """.psv import (read only): a made-up PlayStation 3 export and its refusals."""
+    files = [("icon.sys", b"PS2D" + b"i" * 960), ("2  Made Up.b", make_save("Made Up", 5)), ("notes.txt", b"x")]
+    path = os.path.join(work, "BASLUS-20946474.PSV")
+
+    def go(name, blob):
+        with open(path, "wb") as f:
+            f.write(blob)
+        d = new_data(name)
+        return (d,) + cli(exe, d, "import", path)
+
+    d, rc, out = go("psv", make_psv(FOLDER, files))
+    check(rc == 0 and out.get("kind") == "psv file" and out.get("imported") == ["2  Made Up.b"], "psv imports: %r" % out)
+    check(card_bytes(d, "2  Made Up.b") == files[1][1] and "notes.txt" not in card_files(d), "psv: the save is byte for byte, the stray file left out")
+    whole = make_psv(FOLDER, files)
+    for name, blob, word in (("psv_ps1", make_psv(FOLDER, files, kind=1), "PS1"), ("psv_other", make_psv("BESLES-00000OTHER", files), "another game"),
+                             ("psv_cut", whole[:len(whole) // 2], "damaged"), ("psv_short", whole[:200], "damaged"), ("psv_tiny", whole[:20], "not a")):
+        d, rc, out = go(name, blob)
+        check(rc != 0 and word in out.get("message", "") and not card_files(d), "%s is refused: %r" % (name, out))
+    run_bad_psv(exe, work, new_data, whole, files)
+    # a city's save goes to that city
+    folder, _, _, _, _, host = CITIES["vcs"]
+    with open(path, "wb") as f:
+        f.write(make_psv(folder, [("icon.sys", b"PS2D"), ("icon", b"i"), (folder, b"d"), ("1 Soldier", stories_save("vcs"))]))
+    d = new_data("psv_vcs")
+    rc, out = cli(exe, d, "import", path, card=stories_card("vcs"))
+    check(rc == 0 and out.get("saves") == 1 and os.path.isfile(os.path.join(d, "mc0", folder, host)), "psv: a Vice City Stories save: %r" % out)
+    rc, out = cli(exe, new_data("psv_lcs"), "import", path, card=stories_card("lcs"))
+    check(rc != 0 and out.get("error") == "other_title", "psv: refused in the other city: %r" % out)
+    # a game that does not take .psv files (core/game.h psvSaves off): a file like any other, no save in it, nothing written
+    for name, blob, card in (("sa", whole, None), ("city", open(path, "rb").read(), stories_card("vcs"))):
+        d = new_data("psv_off_" + name)
+        write_psv(path, blob)
+        before = everything(work)
+        rc, out = cli(exe, d, "import", path, card=card, psv=False)
+        check(rc == 1 and "no_save" in str(out) and ".psv" not in str(out) and everything(work) == before, "psv off, %s: refused as main did: %r" % (name, out))
+
+
+def everything(folder):
+    """every file and folder below, with its bytes"""
+    out = {}
+    for at, dirs, names in os.walk(folder):
+        out.update((os.path.relpath(os.path.join(at, n), folder), None) for n in dirs)
+        for n in names:
+            with open(os.path.join(at, n), "rb") as f:
+                out[os.path.relpath(os.path.join(at, n), folder)] = f.read()
+    return out
+
+
+def run_bad_psv(exe, work, new_data, whole, files):
+    """.psv files made to do harm: each refused with a sentence, and nothing written or changed anywhere in the test's folder."""
+    first = 0x40 + 40 + 56 # the first file's entry: size at +16, mode +20, name +24 (32 bytes), place +56
+    count = first - 60
+
+    def put(at, data, blob=whole):
+        return blob[:at] + data + blob[at + len(data):]
+
+    def named(raw):
+        return put(first + 24, raw[:32].ljust(32, b"\0"))
+    u32 = lambda v: struct.pack("<I", v)
+    top = 0xFFFFFFFF
+    size, place = first + 16, first + 56
+    same = put(first + 60 + 24, b"icon.sys".ljust(32, b"\0"))
+    bad = [("count 0", put(count, u32(0))), ("count too high", put(count, u32(601))), ("count wraps", put(count, u32(top))), ("count past the end", put(count, u32(500))),
+           ("size past the end", put(size, u32(len(whole)))), ("size wraps", put(size, u32(top))), ("place past the end", put(place, u32(len(whole) + 1))),
+           ("place wraps", put(place, u32(top))), ("size and place wrap to a good sum", put(place, u32(top - 99), put(size, u32(100)))),
+           ("place in the header", put(place, u32(0))), ("a folder in it", put(first + 20, u32(0x8427))), ("two files of one name", same),
+           ("sizes that share bytes", put(first + 60 + 56, u32(first + 60 * len(files)), put(first + 60 + 16, u32(len(whole) - first - 60 * len(files))))),
+           ("no name", named(b"")), ("NUL first", named(b"\0../../evil")), ("up", named(b"..")), ("here", named(b".")), ("../", named(b"../../evil")),
+           ("root /", named(b"/tmp/evil")), ("back slash", named(b"..\\..\\evil")), ("drive and back slash", named(b"C:\\evil")), ("control character", named(b"a\nb")),
+           ("32 characters", named(b"x" * 32)), ("folder ../", put(0x40 + 40 + 24, b"../../evil".ljust(32, b"\0"))), ("folder C:", put(0x40 + 40 + 24, b"C:\\evil".ljust(32, b"\0"))),
+           ("folder without a name", put(0x40 + 40 + 24, bytes(32)))]
+    bad += [("cut to %d bytes" % n, whole[:n]) for n in (0, 4, 63, first - 1, first, first + 59, len(whole) - 1)]
+    path = os.path.join(work, "bad.psv")
+    d = new_data("psv_bad")
+    check(cli(exe, d, "import", write_psv(path, whole))[0] == 0, "psv: a card with a save first")
+    for name, blob in bad:
+        write_psv(path, blob)
+        before = everything(work)
+        rc, out = cli(exe, d, "import", path)
+        check(rc not in (0, None) and rc > 0 and out.get("message"), "psv, %s: refused with a sentence: %s %r" % (name, rc, out))
+        check(everything(work) == before, "psv, %s: nothing written, nothing changed" % name)
+    # what stays allowed: a colon (real names have it, "1: In the beginning"), and what stands behind the name's end is never looked at
+    folder, _, _, _, _, _ = CITIES["vcs"]
+    own = [("icon.sys", b"PS2D"), ("icon", b"i"), (folder, b"d"), ("1:evil", stories_save("vcs"))]
+    d = new_data("psv_colon")
+    blob = make_psv(folder, own)
+    blob = put(first + 24, b"icon.sys\0../../evil", blob)
+    before = everything(work)
+    rc, out = cli(exe, d, "import", write_psv(path, blob), card=stories_card("vcs"))
+    names = sorted(n for n in os.listdir(os.path.join(d, "mc0", folder)) if n[0] != ".") if rc == 0 else []
+    check(names == sorted(["1%3Aevil", "icon.sys", "icon", folder]), "psv: a colon is written as %%3A inside the card's folder, the rest of a name field is ignored: %r %r" % (names, out))
+    others = [n for n in everything(work) if n not in before and "evil" in os.path.basename(n) and os.path.basename(n) != "1%3Aevil"]
+    check(not others, "psv: no file of such a name anywhere else: %r" % others)
+
+
+def write_psv(path, blob):
+    with open(path, "wb") as f:
+        f.write(blob)
+    return path
+
+
+def run_cbs(exe, work, new_data):
+    """13. .cbs import (read only): a made-up CodeBreaker file, its refusals, and real files when they are there."""
+    files = [("icon.sys", b"PS2D" + b"\0" * 960), ("2  Made Up.b", make_save("Made Up", 7)), ("5  Also Made Up.b", make_save("Also Made Up", 9)),
+             ("notes.txt", b"not the game's")]
+    blob = make_cbs(FOLDER, files)
+    check(ps2cbs_parse.parse_cbs(blob)[2] == files, "cbs: the Python reader reads the made-up file back")
+    path = os.path.join(work, "made.cbs")
+    open(path, "wb").write(blob)
+    d = new_data("cbs")
+    rc, out = cli(exe, d, "import", path)
+    check(rc == 0 and out.get("kind") == "cbs file" and sorted(out.get("imported", [])) == ["2  Made Up.b", "5  Also Made Up.b"], "cbs imports: %r" % out)
+    check(all(card_bytes(d, n) == b for n, b in files[1:3]) and "notes.txt" not in card_files(d), "cbs: the saves are byte for byte, the stray file left out")
+    rc, out = cli(exe, d, "import", path)
+    check(rc == 0 and out.get("imported") == [], "cbs again: nothing added twice: %r" % out)
+    # a packed size of 0 (the rest of the file), under another name: the content decides
+    other_name = os.path.join(work, "made.bin")
+    open(other_name, "wb").write(make_cbs(FOLDER, files, packed_size=False))
+    rc, out = cli(exe, new_data("cbs_nosize"), "import", other_name)
+    check(rc == 0 and out.get("kind") == "cbs file" and len(out.get("imported", [])) == 2, "cbs without its packed size, named .bin: %r" % out)
+    # refusals: cut off, damaged, another game's folder, nothing of this game in it
+    for label, bad in (("cut off", blob[:len(blob) // 2]), ("damaged", blob[:0x140] + bytes(b ^ 0x55 for b in blob[0x140:])),
+                       ("another game", make_cbs("BESLES-52541GTA50000", files)), ("bad size", blob[:12] + struct.pack("<I", 1 << 30) + blob[16:])):
+        bp = os.path.join(work, "bad_%s.cbs" % label.replace(" ", "_"))
+        open(bp, "wb").write(bad)
+        rc, out = cli(exe, new_data("cbs_" + label.replace(" ", "_")), "import", bp)
+        check(rc != 0 and (label != "another game" or "another game" in out.get("message", "")), "cbs %s is refused: %r" % (label, out))
+    if not os.path.isdir(CBS_SAMPLES):
+        print("[saves-native] no real .cbs samples in %s: only the made-up one was checked" % CBS_SAMPLES)
+        return
+    for n in sorted(os.listdir(CBS_SAMPLES)):
+        if n.endswith(".cbs"):
+            folder, _, real = ps2cbs_parse.parse_cbs(open(os.path.join(CBS_SAMPLES, n), "rb").read())
+            if folder == FOLDER:
+                rc, out = cli(exe, new_data("cbs_real_" + n), "import", os.path.join(CBS_SAMPLES, n))
+                check(rc == 0 and sorted(out.get("imported", [])) == sorted(fn for fn, _ in real if fn.endswith(".b")), "%s imports: %r" % (n, out))
 
 
 def card_bytes(data, name):
@@ -576,6 +1090,8 @@ def run_formats(exe, work, src, d, d2, d5, new_data):
     check(rc == 0 and os.path.basename(out.get("path", "")).startswith("GTASA-memory-card-") and out["path"].endswith(".ps2"), "card image into a folder: %r" % out)
 
     run_max(exe, work, new_data)
+    run_cbs(exe, work, new_data)
+    run_psv(exe, work, new_data)
 
     # a name that does not fit a PS2 card (31 characters) is said plainly, for a card and a .psu
     dl = new_data("e_long")

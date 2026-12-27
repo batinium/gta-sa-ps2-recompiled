@@ -20,6 +20,12 @@
 //   call is skipped (no collision this step) instead of hanging.
 // - once per game frame (the trainer's frame callback) every ped, vehicle and object is checked the same way and the last sane
 //   position of each is kept; a bad one found there is moved back with CWorld::Remove / matrix / CWorld::Add on the game thread.
+// - before an entity's bounding rectangle is taken (0x24BA80, SA_PHYS_BOUNDS=0 off): CPhysical::Add (0x24BB00) and RemoveAndAdd (0x24BEC0)
+//   walk the sectors of that rectangle like CheckCollision and take an entry info node in each. A rectangle that is not a number took all
+//   30000 nodes and never ended (Project Props 4: a bottle whose matrix is made and filed within one call, between two frame checks). An
+//   entity whose position, matrix or collision sphere is absurd gets a small rectangle where it is, or was last, and one place in the
+//   lists; the frame check then puts its matrix right. Buildings and dummies the same (0x231900, CEntity::Add with a rectangle): the game
+//   clamps their sectors to the map, but one absurd rectangle still took a node in all 14400.
 // Logged a few times, counted in `physguard`.
 #include "game/sa_ramview.h"
 #include "game/sa_physguard.h"
@@ -27,6 +33,7 @@
 
 #include "game/sa_trainer.h"
 #include "game/sa_guest.h" // guest RAM view (inRam)
+#include "game/sa_wideids.h" // the model info table
 #include "core/guest/hook.h" // core::hook::replace
 #include "game/sa_addr.h" // game addresses (SLUS_209.46)
 #include "ps2_runtime.h"
@@ -52,6 +59,7 @@ namespace gtasa::physguard
         using ::gtasa::addr::kPedPoolPtr, ::gtasa::addr::kVehPoolPtr, ::gtasa::addr::kObjPoolPtr; // CPools::ms_p*Pool
         constexpr uint32_t kPedSize = 0x810u, kVehSize = 0xA80u, kObjSize = 0x19Cu;
         using ::gtasa::addr::kPlayersPed;
+        using ::gtasa::addr::kEntModelIndex, ::gtasa::addr::eenative::kModelCol, ::gtasa::addr::eenative::kColCentre, ::gtasa::addr::eenative::kColRadius; // the model's collision sphere
         using ::gtasa::addr::kFnWorldRemove, ::gtasa::addr::kFnWorldAdd;
         constexpr uint32_t kMove = 0x44u, kTurn = 0x50u;
         // limits: only what no game state reaches (the map is +-3000; the game parks objects at z -2000 and lower): sector numbers
@@ -60,8 +68,9 @@ namespace gtasa::physguard
         constexpr float kMaxMove = 10.0f, kClampMove = 2.0f, kMaxTurn = 20.0f; // the game itself reaches ~5 rad per step in crashes
 
         gtasa::RamPtr g_ram; // game/sa_ramview.h
-        PS2Runtime::RecompiledFunction g_origCheck = nullptr;
+        PS2Runtime::RecompiledFunction g_origCheck = nullptr, g_origBounds = nullptr, g_origAddRect = nullptr;
         int g_mode = 1; // 0 off, 1 fix, 2 log only
+        std::atomic<uint32_t> g_boundsFixed{0}; // rectangles replaced
         std::atomic<uint32_t> g_speedFixed{0}, g_posFixed{0}, g_skipped{0}, g_frames{0}, g_checks{0};
         std::atomic<int> g_log{16};
 
@@ -211,6 +220,72 @@ namespace gtasa::physguard
                 g_moving.erase(e);
         }
 
+        // ---- the bounding rectangle: never one that the sector loops cannot walk ----
+        constexpr float kMaxSphere = 1000.0f; // no body that moves comes near it; the loops take (2 x 1000 / 50)^2 = 1600 steps then
+        struct Sphere
+        {
+            float radius;
+            bool ok;
+        };
+        Sphere collisionSphere(uint32_t e)
+        {
+            const uint32_t col = r32(r32(::gtasa::wideids::kModelInfoPtrs + 4u * (r32(e + kEntModelIndex) & 0xFFFFu)) + kModelCol);
+            const float centre[3] = {rf(col + kColCentre), rf(col + kColCentre + 4u), rf(col + kColCentre + 8u)}, radius = std::fabs(rf(col + kColRadius));
+            const bool ok = finite3(centre) && len3(centre) <= kMaxSphere && radius <= kMaxSphere; // false for a radius that is not a number
+            return {ok ? radius : 5.0f, ok};
+        }
+
+        // Logs the entity; true: `out` (left, top, right, bottom) now is a rectangle of its size where it is, or was last.
+        bool smallRect(uint32_t e, uint32_t out, const State &s, const Sphere &sphere, const char *where)
+        {
+            const uint32_t frame = r32(kFrameCounter);
+            const auto it = g_good.find(e);
+            const bool known = it != g_good.end() && frame - it->second.frame <= 2u;
+            g_boundsFixed.fetch_add(1);
+            if (logOne())
+                std::fprintf(stderr, "[sa-physguard] frame %u (%s): %s 0x%x of model %u at (%g, %g, %g)%s%s: %s\n", frame, where, kindOf(e), e,
+                             r32(e + kEntModelIndex) & 0xFFFFu, s.pos[0], s.pos[1], s.pos[2], s.rotOk ? "" : ", matrix not a number",
+                             sphere.ok ? "" : ", collision sphere absurd", !fix() ? "log only" : "given a small rectangle");
+            if (!fix())
+                return false;
+            const float x = s.posOk ? s.pos[0] : known ? it->second.pos[0] : 0.0f, y = s.posOk ? s.pos[1] : known ? it->second.pos[1] : 0.0f;
+            wf(out, x - sphere.radius), wf(out + 4u, y + sphere.radius), wf(out + 8u, x + sphere.radius), wf(out + 12u, y - sphere.radius);
+            return true;
+        }
+
+        // vehicles, peds, objects: GetBoundRect(out, entity)
+        PS2_GUEST_CC void boundRectHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            const uint32_t out = GPR_U32(ctx, 4) & PS2_RAM_MASK, e = GPR_U32(ctx, 5);
+            if (inRam(e, 0x60) && inRam(out, 16))
+            {
+                const State s = read(e);
+                const Sphere sphere = collisionSphere(e);
+                if (!(sphere.ok && s.posOk && s.rotOk) && smallRect(e, out, s, sphere, "bounds"))
+                {
+                    ctx->pc = GPR_U32(ctx, 31);
+                    return;
+                }
+            }
+            g_origBounds(rdram, ctx, runtime);
+        }
+
+        // buildings, dummies and what stands still: Add(entity, rectangle). The game clamps the sectors to the map, so an absurd rectangle
+        // ends, but it is in all 14400 sectors and takes a node in each.
+        PS2_GUEST_CC void addRectHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            const uint32_t e = GPR_U32(ctx, 4), rect = GPR_U32(ctx, 5) & PS2_RAM_MASK;
+            if (inRam(e, 0x38) && inRam(rect, 16))
+            {
+                bool sane = true;
+                for (uint32_t k = 0; k < 4; ++k)
+                    sane = sane && std::fabs(rf(rect + 4u * k)) < kMaxXY; // false for one that is not a number
+                if (!sane)
+                    smallRect(e, rect, read(e), collisionSphere(e), "add");
+            }
+            g_origAddRect(rdram, ctx, runtime);
+        }
+
         // ---- before CheckCollision: the entity must have a position the sector loop can use ----
         PS2_GUEST_CC void checkCollisionHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
@@ -226,7 +301,7 @@ namespace gtasa::physguard
                     if (!(s.posOk && s.rotOk))
                     {
                         const auto it = g_good.find(e);
-                        const bool known = it != g_good.end() && frame - it->second.frame <= 2u;
+                        const bool known = s.posOk || (it != g_good.end() && frame - it->second.frame <= 2u); // a good place needs no other
                         if (logOne())
                             std::fprintf(stderr, "[sa-physguard] frame %u (collision): %s 0x%x position (%g, %g, %g)%s: %s\n", frame, kindOf(e), e,
                                          s.pos[0], s.pos[1], s.pos[2], s.rotOk ? "" : ", matrix not a number",
@@ -243,7 +318,7 @@ namespace gtasa::physguard
                                 return;
                             }
                             g_posFixed.fetch_add(1);
-                            writeMatrix(e, s.m, it->second.pos);
+                            writeMatrix(e, s.m, s.posOk ? s.pos : it->second.pos);
                         }
                     }
                 }
@@ -277,7 +352,7 @@ namespace gtasa::physguard
                     continue;
                 }
                 const auto it = g_good.find(e);
-                const bool known = it != g_good.end() && frame - it->second.frame <= 2u;
+                const bool known = s.posOk || (it != g_good.end() && frame - it->second.frame <= 2u); // a good place needs no other
                 if (logOne())
                     std::fprintf(stderr, "[sa-physguard] frame %u (frame): %s 0x%x position (%g, %g, %g)%s: %s\n", frame, kindOf(e), e, s.pos[0],
                                  s.pos[1], s.pos[2], s.rotOk ? "" : ", matrix not a number",
@@ -287,7 +362,7 @@ namespace gtasa::physguard
                 g_posFixed.fetch_add(1);
                 for (uint32_t k = 0; k < 6; ++k)
                     wf(e + kMove + 4 * k, 0.0f);
-                postRepair(e, it->second.pos);
+                postRepair(e, s.posOk ? s.pos : it->second.pos);
             }
         }
 
@@ -359,6 +434,9 @@ namespace gtasa::physguard
         if (g_mode != 0)
         {
             hooked = core::hook::replace(runtime, kFnCheckCollision, &checkCollisionHook, g_origCheck, "physguard", nullptr); // "[sa-physguard] cannot hook 0x..."
+            if (sa_env::defaultOn("SA_PHYS_BOUNDS"))
+                hooked = core::hook::replace(runtime, kFnBoundRect, &boundRectHook, g_origBounds, "physguard", nullptr) &&
+                         core::hook::replace(runtime, kFnEntityAddRect, &addRectHook, g_origAddRect, "physguard", nullptr) && hooked;
         }
         trainer::addFrameCallback(frameTick); // also carries the test requests when the guard is off
         std::fprintf(stderr, "[sa-physguard] speed / position guard %s%s\n",
@@ -379,8 +457,8 @@ namespace gtasa::physguard
             if (args.rfind("nan", 0) == 0)
                 return g_testReq = 2, reply("ok");
             char buf[240];
-            std::snprintf(buf, sizeof buf, "ok mode=%d frames=%u checks=%u speed_fixed=%u pos_fixed=%u collision_skipped=%u", g_mode,
-                          g_frames.load(), g_checks.load(), g_speedFixed.load(), g_posFixed.load(), g_skipped.load());
+            std::snprintf(buf, sizeof buf, "ok mode=%d frames=%u checks=%u speed_fixed=%u pos_fixed=%u collision_skipped=%u bounds_fixed=%u", g_mode,
+                          g_frames.load(), g_checks.load(), g_speedFixed.load(), g_posFixed.load(), g_skipped.load(), g_boundsFixed.load());
             reply(buf);
         });
     }

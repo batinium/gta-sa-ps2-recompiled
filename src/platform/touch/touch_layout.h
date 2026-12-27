@@ -76,7 +76,40 @@ namespace touch
         Pill,
         Stick,
         Dpad,
+        Pedal, // [stories] a tall plate; only as a control's "pedals" place (Extra::Pedals)
     };
+
+    // [stories] What a game may offer on its buttons besides plain presses. A layout file names the ones its game has ("extras", with
+    // each one's default); without that key there are none, and nothing about the buttons is different.
+    enum class Extra : int
+    {
+        SprintToggle,    // "sprint_toggle": its control ("extra") stays held after a tap until the next one
+        AcceleratorLock, // "accelerator_lock": its control is there only while this is on
+        LookLatch,       // "look_latch": a quick tap on its control holds it; another tap on it, or on the other one, lets go
+        DoubleTapFire,   // "double_tap_fire": a tap and then a finger held on the camera's half: Circle (touch_gestures.h)
+        TwoFingerAim,    // "two_finger_aim": a tap with two fingers there on foot: as a tap on the AIM button
+        WeaponSwipe,     // "weapon_swipe": a swipe on the weapon in the game's HUD on foot: R2 to the right, L2 to the left
+        Remap,           // "remap": the player may choose what each button presses (Settings::remap)
+        QuickButtons,    // "quick_buttons": the small buttons with this "extra" (quick save, quick load) are there, in a second row at the top
+        FastButton,      // "fast_button": the same for fast forward
+        Pedals,          // "pedals": the controls with "pedals" in the file are where and what that says (gas and brake as pedals)
+        ButtonOpacity,   // "button_opacity": the layout editor sets the opacity of one button or group too (Adjust::opacity)
+        LookStick,       // "look_stick": the camera's half is a stick under the thumb (the pad's right stick), not a drag
+        VehicleStunts,   // "vehicle_stunts": momentary gas/brake and bike lean combinations
+        Count,
+    };
+    // What the file offers without a switch of its own: the player's choice is kept elsewhere
+    constexpr uint32_t kExtraOffers = 1u << static_cast<int>(Extra::Remap) | 1u << static_cast<int>(Extra::ButtonOpacity);
+    const char *extraId(Extra e);
+    constexpr uint32_t extraBit(Extra e) { return 1u << static_cast<int>(e); }
+
+    // The buttons that can press another one: every one but the D-pad's. An index is a VirtualPad bit, 14 for L2, 15 for R2.
+    constexpr int kRemapButtons[] = {0, 1, 2, 3, 8, 9, 14, 15, 6, 7, 4, 5};
+    constexpr uint64_t kRemapNone = 0xFEDCBA9876543210ull; // four bits per index: the index it presses
+    inline int remapped(uint64_t map, int index) { return static_cast<int>(map >> (4 * index) & 15u); }
+    uint64_t withRemap(uint64_t map, int index, int to);
+    uint64_t cleanRemap(uint64_t map);                // what is no button of kRemapButtons, or presses none, presses itself
+    uint32_t remapBits(uint64_t map, uint32_t bits);  // PadBits through the map
 
     enum class TopAction
     {
@@ -87,6 +120,9 @@ namespace touch
         EditLayout, // [sa] opens the layout editor (touch.h openEditor)
         Multiplayer, // [sa] the Multiplayer page; only while the player plays with others (Screen::noMultiplayer)
         Debug, // the corner Debug button (touch.h setDebugButton); not a top-row button of the layout file
+        QuickSave, // [stories] the game's quick save and quick load (input::Request)
+        QuickLoad,
+        FastForward, // [stories] on, and off again; lit while it is on (GameState::fast)
     };
 
     struct Pos
@@ -120,6 +156,9 @@ namespace touch
         bool stick = false;   // a free touch on the stick's half starts the stick
         bool look = false;    // a free touch on the other half turns the camera
         bool symbols = false; // face buttons show their PS2 symbol only (menus)
+        bool flick = false;   // [sa] a free touch anywhere is a drag, whatever the player's Look settings say: the game takes it as a push
+        bool always = false;  // [sa] a scene that a button skips: its controls are there for a touch player whatever hides the others (Off, the hide
+                              // button), and with a pad or keyboard in use from the first touch on; a free touch does nothing
     };
 
     struct ControlSpec
@@ -132,11 +171,17 @@ namespace touch
         Shape shape = Shape::Disc;
         float size = 20.0f;   // units: a disc's radius, a pill's half width
         uint32_t bits = 0;    // PadBit
+        int stickY = 0;       // [sa] held left-stick Y: -1 forward, +1 back; 0 leaves the analog stick alone
+        bool remap = true;    // false: a named composite keeps its advertised PS2 inputs despite button remapping
         uint32_t when = 0;    // bit per context index
         int side = 0;         // 0 left, 1 right (before the left-handed mirror)
         int group = -1;
         bool latch = false;   // a tap holds it until the next tap
+        int extra = -1;       // the Extra it belongs to (-1: none)
+        uint32_t until = 0;   // PadBit: a press of a control with one of these lets go of what a tap holds here
         bool symbol = false;  // a face button: its PS2 symbol is drawn
+        bool word = false;    // its label is drawn, not the button's mark
+        bool clearAbove = false; // stock cluster moves upward past overlapping controls; saved adjustments take precedence
         bool half = false;    // kept on its side's half
         int arrow = 0;        // -1 / +1: an arrow towards that side (the weapon buttons)
         int accent = -1;      // -1: by side; 0 green; 1 orange
@@ -146,6 +191,12 @@ namespace touch
         bool hasModern = false;
         Pos modernX, modernY;
         float modernSize = 0.0f;
+
+        // [stories] the place and shape while Extra::Pedals is on ("pedals" in the file); it comes before the classic and the modern one
+        bool hasPedals = false;
+        Pos pedalsX, pedalsY;
+        float pedalsSize = 0.0f;
+        Shape pedalsShape = Shape::Disc;
 
         const std::string &labelIn(int context) const;
         const std::string &iconIn(int context) const; // a picture's name, or a label to make it from
@@ -161,6 +212,8 @@ namespace touch
         std::string id;
         TopAction action = TopAction::None;
         uint32_t hold = 0; // PadBit held while touched (none in our own layout)
+        uint32_t notIn = 0; // contexts it is not shown in ("not_in"; the game has a text there)
+        int extra = -1;     // [stories] the Extra it belongs to: there only while that is on, under the row (-1: always there, in the row)
     };
 
     struct Defaults
@@ -180,6 +233,7 @@ namespace touch
         float edgeMargin = 20.0f, cornerRadius = 30.0f;
         std::vector<ScreenClassSpec> classes;
         Defaults defaults;
+        uint32_t extras = 0, extrasOn = 0; // extraBit: what the game offers, what is on until the player changes it
         std::vector<ContextSpec> contexts;
         std::vector<GroupSpec> groups;
         std::vector<ControlSpec> controls;
@@ -198,17 +252,20 @@ namespace touch
     };
 
     // The player's change to a group or a control: moved by (dx, dy) units, sized by `size` (1 = as laid out), switched off.
+    constexpr float kOpacityMin = 0.2f, kOpacityMax = 1.5f; // of one button or group, times the Opacity setting
     struct Adjust
     {
         float dx = 0.0f, dy = 0.0f, size = 1.0f;
         bool off = false; // a control the player does not want: not drawn, takes no touch (the editor shows it faint)
-        bool isDefault() const { return dx == 0.0f && dy == 0.0f && size == 1.0f && !off; }
-        bool operator==(const Adjust &o) const { return dx == o.dx && dy == o.dy && size == o.size && off == o.off; }
+        float opacity = 1.0f; // [stories] of the Opacity setting (Extra::ButtonOpacity); a group's and its control's multiply
+        bool isDefault() const { return dx == 0.0f && dy == 0.0f && size == 1.0f && !off && opacity == 1.0f; }
+        bool operator==(const Adjust &o) const { return dx == o.dx && dy == o.dy && size == o.size && off == o.off && opacity == o.opacity; }
     };
     // The layout editor's changes on one screen class: one Adjust per group, control and top button (as the schema's lists).
     struct Edits
     {
         std::vector<Adjust> groups, controls, tops;
+        float opacityOf(const Schema &s, size_t control) const; // 1: as the Opacity setting says
         void fit(const Schema &s); // sized for `s` (missing ones as laid out)
         bool empty() const;
         bool operator==(const Edits &o) const { return groups == o.groups && controls == o.controls && tops == o.tops; }
@@ -229,6 +286,7 @@ namespace touch
         float picL = 0.0f, picT = 0.0f, picR = 0.0f, picB = 0.0f;
         // a fold to keep clear (a foldable's hinge): the band from (foldL, foldT) to (foldR, foldB); none when empty
         float foldL = 0.0f, foldT = 0.0f, foldR = 0.0f, foldB = 0.0f;
+        bool foldFlat = false; // it lies open flat: only a crease in the picture, the top row stays together over it
         int screenClass = -1; // forced (the editor, tests); -1: from the screen's shape
         bool touch = false;   // [sa] a phone or tablet: Schema::edgeMargin and the rounded corners apply
         float cornerR = 0.0f; // [sa] the display's corner radius (UI coordinates; 0: Schema::cornerRadius)
@@ -237,13 +295,14 @@ namespace touch
         bool oldInsets = false;
         bool modern = false; // [sa] TOUCHICONS: the controls' "modern" places
         bool noTrainer = false; // [sa] ui.trainer_menu off: the top row has no trainer button, the others close up
+        uint32_t extras = 0;        // [stories] the extras that are on (extraBit)
         bool noMultiplayer = false; // [sa] nobody to play with: no multiplayer button. It stands behind the others, which never move for it
         bool operator==(const Screen &o) const
         {
             return w == o.w && h == o.h && u == o.u && scale == o.scale && topScale == o.topScale && insetL == o.insetL && insetT == o.insetT && insetR == o.insetR &&
                    insetB == o.insetB && leftHanded == o.leftHanded && picL == o.picL && picT == o.picT && picR == o.picR &&
-                   picB == o.picB && foldL == o.foldL && foldT == o.foldT && foldR == o.foldR && foldB == o.foldB &&
-                   screenClass == o.screenClass && touch == o.touch && cornerR == o.cornerR && oldInsets == o.oldInsets && noTrainer == o.noTrainer && noMultiplayer == o.noMultiplayer && modern == o.modern;
+                   picB == o.picB && foldL == o.foldL && foldT == o.foldT && foldR == o.foldR && foldB == o.foldB && foldFlat == o.foldFlat &&
+                   screenClass == o.screenClass && touch == o.touch && cornerR == o.cornerR && oldInsets == o.oldInsets && noTrainer == o.noTrainer && noMultiplayer == o.noMultiplayer && modern == o.modern && extras == o.extras;
         }
         bool hasFold() const { return foldR > foldL && foldB > foldT; }
     };
@@ -256,7 +315,7 @@ namespace touch
         int side = 0;                         // after the mirror
         Shape shape = Shape::Disc;
         float halfW() const { return r; }
-        float halfH() const { return shape == Shape::Pill ? r * 0.65f : r; }
+        float halfH() const { return shape == Shape::Pill ? r * 0.65f : shape == Shape::Pedal ? r * 1.55f : r; }
         bool round() const { return shape == Shape::Disc || shape == Shape::Stick || shape == Shape::Dpad; }
     };
 

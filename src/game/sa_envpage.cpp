@@ -11,16 +11,13 @@ namespace gtasa::envpage
         const std::vector<Row> &rows()
         {
             static const std::vector<Row> r = {
-                {"SA_RAM_MB", "Memory", "Game memory override",
-                 "Overrides System > Memory and limits > Game memory.",
-                 Kind::Number, {32, 64, 128, 256}},
                 {"SA_STREAM_CAP", "Memory", "Stream cap",
                  "Limit model streaming by free memory.", Kind::OnOff, {}},
                 {"SA_HOST_TEX_DROP", "Memory", "Drop texture pixels",
                  "Free mod texture memory once the graphics card has it.",
                  Kind::OnOff, {}},
                 {"SA_TEX_ARENA", "Memory", "Texture arena",
-                 "Separate memory for textures, with 256 MB of game memory.", Kind::OnOff, {}},
+                 "Separate memory for textures.", Kind::OnOff, {}},
                 {"SA_TEX_ARENA_STREAM", "Memory", "Arena streaming",
                  "Count texture memory against model streaming.", Kind::OnOff, {}},
                 {"SA_MEMPROBE", "Memory", "Memory probe",

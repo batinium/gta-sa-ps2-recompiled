@@ -48,7 +48,7 @@ namespace launcher
         std::string otherRelease(const std::string &boot)
         {
             if (!core::kGame.namesOtherDiscs)
-                return "";
+                return boot.rfind("SLES", 0) == 0 || boot.rfind("SCES", 0) == 0 ? tr("a European (PAL) release") : "";
             if (boot.rfind("SLES_525", 0) == 0)
                 return tr("a European (PAL) release");
             if (boot == "SLUS_214.23")

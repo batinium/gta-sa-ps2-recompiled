@@ -20,6 +20,7 @@
 #include "game/sa_net_watch.h" // [sa] 0.7: multiplayer.ghost, multiplayer.watch
 #include "util/bytes.h"
 #include "util/crc32.h"
+#include "util/seldom.h"
 #include "core/input/prompt_device.h" // 0.7: pad.label
 #include "game/sa_lua_hud.h" // [sa] 0.3: what scripts draw (hud.text / hud.rect / ui.menu / free text)
 
@@ -93,6 +94,13 @@ namespace gtasa::lua
             static const Clock::time_point t0 = Clock::now();
             return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count());
         }
+        // For scripts, while they are given a player's message: when it came. A race's "go" may have been said while this game stood in its pause menu
+        uint64_t g_heardAgo = 0;
+        uint64_t scriptMs()
+        {
+            const uint64_t now = nowMs();
+            return now - std::min(now, g_heardAgo);
+        }
 
         // ---- per mod state ----
         struct Co
@@ -104,7 +112,9 @@ namespace gtasa::lua
             uint64_t wakeMs = 0;
             uint32_t wakeFrame = 0;
             int startArgs = -1;  // >= 0: not started yet, the function + this many arguments are on th's stack
+            uint64_t heard = 0;  // started by a player's late message: when that came. The clock of its first step (scriptMs)
             std::string label;
+            int8_t from = -1; // the player whose message started it (0..7), or the thread that did; -1: nobody's
             // the native call it waits for
             bool pending = false; // queued (or to be queued again when the job queue was full)
             uint16_t op = 0;
@@ -140,6 +150,8 @@ namespace gtasa::lua
             bool fresh = false, askedFor = false; // askedFor: its menu
             uint32_t born = 0;
             std::vector<net::News> early;
+            int8_t hears = -1;                                    // whose message is being handed over (dispatchNews)
+            std::unordered_map<std::string, sa_util::Seldom> said; // errors that were written: by player, or by their text
         };
 
         std::vector<std::shared_ptr<Mod>> g_mods; // game thread only
@@ -181,6 +193,18 @@ namespace gtasa::lua
             q.push_back(text);
             while (q.size() > 60)
                 q.pop_front();
+        }
+
+        // An error of a script. Another player's messages can cause one as often as they like, and one in a frame handler comes back with every
+        // picture: one line a minute for each player, and for each text that is nobody's. True: it was written, a toast may say it too
+        bool errorLine(Mod &m, int from, const std::string &text)
+        {
+            if (m.said.size() > 200)
+                m.said.clear();
+            std::string more;
+            if (!m.said[from >= 0 ? "player " + std::to_string(from) : text].say(sa_clock::nowMsF(), more))
+                return false;
+            return logLine(m.name, text + more), true;
         }
 
         // control commands are run on the game thread (drained by the frame tick)
@@ -233,7 +257,7 @@ namespace gtasa::lua
             static const std::vector<int> codes = [] {
                 std::vector<int> v;
                 for (int k = 1; k < platform::KEY_MOUSE_LEFT; ++k)
-                    if (std::string(platform::keyName(k)) != "?")
+                    if (std::string(platform::keyId(k)) != "?")
                         v.push_back(k);
                 return v;
             }();
@@ -244,7 +268,7 @@ namespace gtasa::lua
             static const std::unordered_map<std::string, int> byName = [] {
                 std::unordered_map<std::string, int> m;
                 for (int k : keyCodes())
-                    m[lower(platform::keyName(k))] = k;
+                    m[lower(platform::keyId(k))] = k; // the fixed names: a mod's "a" is the same key on every keyboard
                 m["shift"] = platform::KEY_LEFT_SHIFT;
                 m["ctrl"] = platform::KEY_LEFT_CONTROL;
                 m["alt"] = platform::KEY_LEFT_ALT;
@@ -333,6 +357,7 @@ namespace gtasa::lua
 
         void resume(Mod &m, Co &c);
         void issue(const std::shared_ptr<Mod> &m, Co &c);
+        // dup-ok: a Lua mod's shared pointer; core/net/play's shared() is the multiplayer state
         std::shared_ptr<Mod> shared(Mod *m)
         {
             for (auto &p : g_mods)
@@ -464,7 +489,9 @@ namespace gtasa::lua
             }
             co->startArgs = nargs;
             co->label = std::move(label);
+            co->from = m.current ? m.current->from : m.hears;
             co->st = Co::Ready;
+            co->heard = g_heardAgo ? scriptMs() : 0; // multiplayer.on's functions are threads of their own, and run later in this frame
             Co &ref = *co;
             m.cos[co->id] = std::move(co);
             return ref;
@@ -895,8 +922,8 @@ namespace gtasa::lua
         }
 
         int l_frame(lua_State *L) { return lua_pushinteger(L, g_frame), 1; }
-        int l_ms(lua_State *L) { return lua_pushinteger(L, static_cast<lua_Integer>(nowMs())), 1; }
-        int l_clock(lua_State *L) { return lua_pushnumber(L, static_cast<lua_Number>(nowMs()) / 1000.0), 1; }
+        int l_ms(lua_State *L) { return lua_pushinteger(L, static_cast<lua_Integer>(scriptMs())), 1; }
+        int l_clock(lua_State *L) { return lua_pushnumber(L, static_cast<lua_Number>(scriptMs()) / 1000.0), 1; }
         int l_time(lua_State *L)
         {
             lua_pushinteger(L, static_cast<lua_Integer>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()));
@@ -1341,8 +1368,8 @@ namespace gtasa::lua
             if (!ok)
             {
                 ++m.errors;
-                logLine(m.name, "error in " + c.label + ": " + text);
-                trainer::showToast("Mod " + m.name + ": " + text.substr(0, text.find('\n')).substr(0, 100));
+                if (errorLine(m, c.from, "error in " + c.label + ": " + text))
+                    trainer::showToast("Mod " + m.name + ": " + text.substr(0, text.find('\n')).substr(0, 100));
                 if (m.killed)
                     stopMod(m, "watchdog (a script ran too long without wait())");
             }
@@ -1402,7 +1429,10 @@ namespace gtasa::lua
                 m.running = true;
                 m.runStart = Clock::now();
                 int nres = 0;
+                const uint64_t heardAgo = std::exchange(g_heardAgo, c.heard ? nowMs() - c.heard : 0);
+                c.heard = 0;
                 const int st = lua_resume(c.th, m.L, nargs, &nres);
+                g_heardAgo = heardAgo;
                 m.current = prevCur;
                 m.running = prevRun;
                 if (st == LUA_YIELD)
@@ -1766,7 +1796,7 @@ namespace gtasa::lua
             }
             if (lua_pcall(L, n, 0, 0) != LUA_OK)
             {
-                logLine(m.name, std::string("dispatch ") + event + ": " + lua_tostring(L, -1));
+                errorLine(m, -1, std::string("dispatch ") + event + ": " + lua_tostring(L, -1));
                 lua_pop(L, 1);
                 if (m.killed)
                     stopMod(m, "watchdog");
@@ -1821,9 +1851,16 @@ namespace gtasa::lua
                 for (int i = 0; i < n.event.count; ++i, ++args)
                     n.event.whole >> i & 1 ? lua_pushinteger(L, static_cast<int32_t>(n.event.value[i])) : lua_pushnumber(L, n.event.real(i));
             }
-            if (lua_pcall(L, args, 0, 0) != LUA_OK)
+            if (n.kind == net::News::Event)
+                if (const double at = sa_clock::nowMsF(), ago = at - n.event.cameOr(at); ago > 250.0) // less is an ordinary frame
+                    g_heardAgo = static_cast<uint64_t>(ago);
+            m.hears = n.kind == net::News::Event ? static_cast<int8_t>(n.event.from) : int8_t{-1};
+            const int bad = lua_pcall(L, args, 0, 0);
+            const int from = std::exchange(m.hears, int8_t{-1});
+            g_heardAgo = 0;
+            if (bad != LUA_OK)
             {
-                logLine(m.name, std::string("dispatch multiplayer: ") + lua_tostring(L, -1));
+                errorLine(m, from, std::string("dispatch multiplayer: ") + lua_tostring(L, -1));
                 lua_pop(L, 1);
                 if (m.killed)
                     stopMod(m, "watchdog");
@@ -1953,9 +1990,9 @@ namespace gtasa::lua
                     pk = &mine, rk = &mineUp;
                 }
                 for (int k : *pk)
-                    dispatch(*m, "key", platform::keyName(k));
+                    dispatch(*m, "key", platform::keyId(k));
                 for (int k : *rk)
-                    dispatch(*m, "key_up", platform::keyName(k));
+                    dispatch(*m, "key_up", platform::keyId(k));
                 for (const std::string &button : luahud::scriptButtons().take(m->name))
                     dispatch(*m, "hud_button", button.c_str());
                 dispatch(*m, "frame", nullptr);

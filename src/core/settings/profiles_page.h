@@ -22,6 +22,9 @@ namespace core::profiles
         // Not empty: the game does not fill its settings from the default profile at start (start() with migrate false): the "Make selected the
         // default" row is locked and shows this text.
         std::string noDefaultNote;
+        // A line of the settings file that says which version wrote it: loading a profile without it takes it out of the file, so that
+        // reloadSettings can see that the profile is older. Empty: the file keeps such a line, like every other that is no setting.
+        std::string versionLine;
     };
     // Main thread, before settings::load(): the Profiles page.
     void registerSettings(Hooks hooks);

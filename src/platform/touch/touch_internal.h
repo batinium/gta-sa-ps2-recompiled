@@ -37,6 +37,7 @@ namespace touch::detail
         EditorPanel panel;
         PanelModel panelModel;
         PanelPage panelPage = PanelPage::None;
+        bool fading = false;           // [stories] the editor's minus and plus set the picked button's opacity
         int panelShown = -1;           // the named layout Save, Rename and Delete are for (-1: none)
         EditHistory history;           // the editor's undo
         std::string (*tr)(const std::string &) = [](const std::string &s) { return s; }; // setTranslator
@@ -62,6 +63,11 @@ namespace touch::detail
         bool published = false;
         bool syntheticFingers = false;
         std::function<void(float, int)> haptic;
+        // [shared] the note about hidden buttons (takeHiddenNote): touches on the game since they went, and whether it was given
+        int hiddenTouches = 0;
+        bool playing = false; // the game is played: no menu, no panel (updateContext)
+        bool hiddenNoted = false;
+        HiddenNote hiddenNote = HiddenNote::None;
     };
     State &state();
     extern int iconVersion; // [sa] TOUCHICONS: goes up when a pack was written again

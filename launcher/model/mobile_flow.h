@@ -140,8 +140,8 @@ namespace launcher::mobile
     };
     IosFlow iosEvaluate(const IosInputs &in);
     Wizard iosWizard(const IosFlow &flow);
-    // the way without Xcode (App::startIosFile): the disc, the app without a game, the player's own file, the device
-    Wizard iosFileWizard(bool discOk, const std::string &shell, const std::string &made);
+    // The way without Xcode: a disc or code packs, the shell, the player's app, and the device.
+    Wizard iosFileWizard(bool sourceOk, const std::string &shell, const std::string &made);
 
     // the signing key (the maintainer section): present, fingerprint
     struct Key

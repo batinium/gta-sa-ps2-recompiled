@@ -26,6 +26,9 @@ import games  # noqa: E402
 import progress  # noqa: E402  the launcher's @sa progress lines (event / stage / die)
 import sa_paths  # noqa: E402
 
+if __name__ == "__main__":
+    games.hand_to_own_script("prepare.py")  # a game with one of its own (GTA Stories): RecompLauncher's older settings name this one
+
 GAME = games.use_tools()  # `import toolchain` gives the game's own (Bully)
 PY = [sys.executable, "-I", "-X", "utf8"]  # UTF-8 whatever the code page: tools/toolchain.py PY
 

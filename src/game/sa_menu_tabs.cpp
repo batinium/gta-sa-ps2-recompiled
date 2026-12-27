@@ -1,6 +1,5 @@
 // See sa_menu_tabs.h.
 #include "game/sa_menu_tabs.h"
-#include "util/env.h" // sa_env::rawValue
 #include "util/str.h" // sa_util::lower
 
 #include "game/sa_cleo.h"
@@ -12,6 +11,7 @@
 #include "game/sa_modmgr_detail.h"
 #include "game/sa_modmgr_group.h"
 #include "core/mods/mod_meta.h"
+#include "core/mods/menu/mod_text.h" // aboutHead, typedPath: shared with the other games' Mods tab
 #include "game/sa_modmgr_view.h"
 #include "game/sa_modprofiles.h"
 #include "game/sa_modsettings_host.h"
@@ -177,11 +177,7 @@ namespace gtasa::menu
         // the description of one mod: who made it, what it is, what the loader did, what it replaces and who it fights with
         std::string modHelp(const modmgr::Card &c)
         {
-            std::string h = c.name + (c.name != c.folder ? "  " + tagged("(folder {0})", {c.folder}) : "") + "\n\n"; // the whole name: rows cut long ones with "..."
-            if (!c.author.empty() || !c.version.empty())
-                h += (c.author.empty() ? "" : tagged("By {0}", {c.author})) + (c.version.empty() ? "" : (c.author.empty() ? "" : ", ") + tagged("version {0}", {c.version})) + "\n";
-            if (!c.description.empty())
-                h += c.description + "\n";
+            std::string h = core::modsmenu::aboutHead(c.name, c.folder, c.author, c.version, c.description); // [shared] core/mods/menu/mod_text.h
             if (!c.summary.empty() && c.summary != c.description)
                 h += "\n" + tagged("What it changes: {0}", {c.summary}) + "\n";
             h += "\n" + tagged(c.planned ? "Type: {0} (not usable yet)" : "Type: {0}", {modmgr::categoryName(c.category)}) + "\n";
@@ -477,14 +473,7 @@ namespace gtasa::menu
             f.fields.push_back({"Path", "", 400, false});
             f.saveLabel = "Install";
             f.onSave = [](const std::vector<std::string> &v) {
-                std::string path = v[0];
-                while (!path.empty() && std::isspace(static_cast<unsigned char>(path.back())))
-                    path.pop_back();
-                if (path.size() >= 2 && (path.front() == '\'' || path.front() == '"') && path.back() == path.front())
-                    path = path.substr(1, path.size() - 2);
-                if (!path.empty() && path[0] == '~')
-                    if (const char *home = sa_env::rawValue("HOME"))
-                        path = std::string(home) + path.substr(1);
+                const std::string path = core::modsmenu::typedPath(v[0]); // [shared] quotes, spaces and ~ (core/mods/menu/mod_text.h)
                 if (!path.empty())
                     modmgr::queueDrop(path, false, std::string());
             };
@@ -741,7 +730,7 @@ namespace gtasa::menu
                     g_cap = {};
                     return;
                 }
-                const std::string name = mset::host::canonKey(platform::keyName(k));
+                const std::string name = mset::host::canonKey(platform::keyId(k)); // saved: the fixed name
                 if (name.empty())
                     continue;
                 std::string why;
@@ -1105,6 +1094,15 @@ namespace gtasa::menu
             if (rows.empty())
                 rows.push_back(info("Nothing here", "", "This mod has no things of this kind."));
         }
+        // [sa] why one mod's file wins; `order`: the text when the load order decided
+        std::string whyItWins(Disc::Conflict::By by, const std::string &order)
+        {
+            if (by == Disc::Conflict::By::Choice)
+                return tagged("You chose this winner on the launcher's Mods page (Which one wins?).", {});
+            if (by == Disc::Conflict::By::Single)
+                return tagged("A single file wins over the same file in another mod's whole game archive, as in the PC game. The load order does not count here. To turn it round, use the launcher's Mods page (Which one wins?).", {});
+            return order;
+        }
         void myConflictsPage(std::vector<Row> &rows)
         {
             for (const detail::ConflictLine &cl : detailOf(g_detailMod).conflicts)
@@ -1119,7 +1117,7 @@ namespace gtasa::menu
                 r.value = cl.merged ? TR_NOOP("merged") : cl.wins ? TR_NOOP("wins") : TR_NOOP("loses");
                 r.sub = cl.merged ? tagged("merged with {0}", {others}) : cl.wins ? tagged("wins over {0}", {others}) : tagged("loses to {0}", {others});
                 r.stripe = cl.merged ? 1 : cl.wins ? 2 : 3;
-                r.help = cl.target + "\n" + r.sub + (cl.note.empty() ? "" : "\n" + cl.note) + "\n\n" + tagged("The mod loaded last wins. Change the order on the mod's page (Load order).", {});
+                r.help = cl.target + "\n" + r.sub + (cl.note.empty() || cl.by != Disc::Conflict::By::Order ? "" : "\n" + cl.note) + "\n\n" + whyItWins(cl.by, tagged("The mod loaded last wins. Change the order on the mod's page (Load order).", {}));
                 rows.push_back(std::move(r));
             }
             if (rows.empty())
@@ -1208,8 +1206,8 @@ namespace gtasa::menu
                 for (const std::string &l : cf.losers)
                     losers += (losers.empty() ? "" : ", ") + l;
                 Row r = info(cf.target.c_str(), cf.merged ? "merged" : "",
-                             tagged("{0} wins over {1}", {cf.winner, losers}) + (cf.note.empty() ? "" : "\n" + cf.note) +
-                                 "\n\n" + tagged("The mod loaded last wins. Change the order on the Load order page.", {}));
+                             tagged("{0} wins over {1}", {cf.winner, losers}) + (cf.note.empty() || cf.by != Disc::Conflict::By::Order ? "" : "\n" + cf.note) +
+                                 "\n\n" + whyItWins(cf.by, tagged("The mod loaded last wins. Change the order on the Load order page.", {})));
                 r.longName = true;
                 if (!cf.merged)
                 {

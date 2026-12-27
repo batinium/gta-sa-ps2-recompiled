@@ -9,6 +9,8 @@
 #include "util/u8path.h"
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <set>
@@ -84,16 +86,32 @@ namespace core::discfiles
         size_t mod = 0;
         mutable std::ifstream file;
         mutable std::mutex mutex; // the game's threads read at the same time
+        mutable uint32_t failed = 0;
 
         bool read(uint64_t at, size_t n, void *dst) const
         {
             const std::lock_guard<std::mutex> lock(mutex);
+            errno = 0;
             if (!file.is_open())
                 file = sa_util::openRead(path);
+            const bool open = file.is_open();
             file.clear();
             file.seekg(static_cast<std::streamoff>(at));
             file.read(static_cast<char *>(dst), static_cast<std::streamsize>(n));
-            return static_cast<size_t>(file.gcount()) == n;
+            const size_t got = open ? static_cast<size_t>(file.gcount()) : 0;
+            if (got == n)
+                return true;
+            const int why = errno;
+            // the game may ask again without end: say why, the first times and then now and then
+            if (++failed <= 5 || failed % 300 == 0)
+            {
+                std::error_code ec;
+                const uint64_t now = std::filesystem::file_size(path, ec);
+                std::fprintf(stderr, "[mods] read %u of %s failed: %s, wanted %zu bytes at %llu, got %zu; the file has %lld bytes (%llu at the start; %s; errno %d)\n",
+                             failed, rel.c_str(), open ? "it is open" : "it cannot be opened", n, static_cast<unsigned long long>(at), got,
+                             ec ? -1ll : static_cast<long long>(now), static_cast<unsigned long long>(size), ec ? ec.message().c_str() : "it is there", why);
+            }
+            return false;
         }
         std::vector<uint8_t> bytes(uint64_t at, uint64_t n) const // short when the file ends earlier
         {
@@ -123,6 +141,7 @@ namespace core::discfiles
             std::map<std::string, Pick> picks; // lower case
         };
         std::vector<Pack> packs;
+        std::vector<std::map<uint32_t, Pick>> indexed; // [core] per Rules::indexed: key -> the mod's entry
         std::map<std::string, const Source *> whole; // normalised path
     };
 
@@ -172,10 +191,16 @@ namespace core::discfiles
 
     Overlay::~Overlay() = default;
 
-    Overlay::Overlay(const gtasa::IsoImage &iso, const Rules &rules, const fs::path &modsRoot) : m_iso(iso)
+    Overlay::Overlay(const gtasa::IsoImage &iso, const Rules &rules, const fs::path &modsRoot, const std::vector<Layer> &under) : m_iso(iso)
     {
         m_next = (std::max(iso.totalSectors(), iso.declaredSectors()) + 31u) & ~15u;
-        const std::vector<std::string> order = modsInOrder(modsRoot);
+        std::vector<Layer> order = under; // [core] the layers, then the mods
+        for (const std::string &folder : modsInOrder(modsRoot))
+        {
+            const fs::path root = modsRoot / sa_util::pathOf(folder);
+            order.push_back({folder, lastIniWord(root / "mod.ini", "name"), root});
+        }
+        const size_t layers = under.size();
         Work work;
         std::map<std::string, size_t> imageOf, dirOf; // normalised path -> the archive
         for (const Archive &a : rules.archives)
@@ -205,6 +230,7 @@ namespace core::discfiles
                     imageOf[normal(copy)] = work.packs.size();
             work.packs.push_back(std::move(pack));
         }
+        work.indexed.resize(rules.indexed.size());
         if (order.empty())
             return;
 
@@ -259,14 +285,15 @@ namespace core::discfiles
             return out;
         };
 
-        for (const std::string &folder : order)
+        for (const Layer &each : order)
         {
             const size_t mod = m_mods.size();
-            const fs::path root = modsRoot / sa_util::pathOf(folder);
-            const std::string title = lastIniWord(root / "mod.ini", "name");
+            const std::string &folder = each.name, &title = each.title;
+            const fs::path &root = each.root;
             m_mods.emplace_back();
             m_mods.back().folder = folder;
             m_mods.back().title = title.empty() ? folder : title;
+            m_mods.back().layer = mod < layers;
             std::vector<fs::path> files;
             std::error_code ec;
             for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
@@ -304,7 +331,10 @@ namespace core::discfiles
                     }
                 }
                 const Source &s = *source;
-                const std::string leaf = sa_util::leafName(s.rel), low = sa_util::lower(leaf), path = discPath(s.rel);
+                const std::string leaf = sa_util::leafName(s.rel), low = sa_util::lower(leaf);
+                const std::string own = each.newFiles.empty() ? std::string() : sa_util::lower(each.newFiles) + "/"; // [core] Layer::newFiles
+                const bool atItsPath = !own.empty() && sa_util::startsWith(sa_util::lower(s.rel), own);
+                const std::string path = atItsPath ? normal(s.rel.substr(own.size())) : discPath(s.rel);
                 ModUse &use = m_mods[mod];
                 const auto keep = [&] { m_sources.push_back(std::move(source)); };
                 const bool backup = inBackupFolder(s.rel);
@@ -347,6 +377,16 @@ namespace core::discfiles
                             if (const std::string takes = pack.archive->takes; !used && leaf.size() < kNameRoom && takes.find(" " + leafType(low) + " ") != std::string::npos &&
                                                                                (!byFolder || parent == pack.stem || parent == pack.group))
                                 takeEntry(pack, s, leaf, 0, s.size), used = true;
+                    for (size_t i = 0; i < rules.indexed.size() && !used; ++i) // [core] an entry of a file with its own index
+                    {
+                        const IndexedFile &x = rules.indexed[i];
+                        if (!x.key || parent != x.folder || std::string_view(x.takes).find(" " + leafType(low) + " ") == std::string_view::npos)
+                            continue;
+                        Work::Pick &p = work.indexed[i][x.key(leaf)];
+                        taken(p.source, s, leaf);
+                        p = {&s, 0, s.size, leaf};
+                        used = true;
+                    }
                     if (used)
                         keep();
                     else if (sa_util::isOneOf(leafType(low), {".png", ".dds", ".tga"}) || isOther(low))
@@ -416,11 +456,13 @@ namespace core::discfiles
             for (const std::vector<std::string> &same : rules.copies)
                 if (std::any_of(same.begin(), same.end(), [&](const std::string &c) { return normal(c) == path; }))
                     for (const std::string &c : same)
-                        if (!work.whole.count(normal(c)))
-                            m_files[normal(c)] = m_files[path];
+                        if (!work.whole.count(normal(c)) && !m_files.count(normal(c)))
+                            placeWhole(normal(c), *file.second); // [core] DISTINCTCOPIES: its own sectors, the same bytes
         }
         for (size_t i = 0; i < work.packs.size(); ++i)
             placeArchive(work, i);
+        for (size_t i = 0; i < rules.indexed.size(); ++i)
+            placeIndexed(work, rules.indexed[i], i);
         // As on a pressed disc, nothing useful at the very end: a game reads its files in whole buffers, so past the last one's end, and
         // tries for ever when the drive says no (Bully's text archive: 8 sectors at a time).
         if (!m_spans.empty())
@@ -434,6 +476,24 @@ namespace core::discfiles
         m_next += span.sectors;
         m_spans.push_back(std::move(span));
         return m_spans.back().first;
+    }
+
+    // [core] DISTINCTCOPIES: a disc may keep a file several times under other names (Rules::copies, Archive::copies). Each has its
+    // own first sector there, and a game may check that (one that finds two copies at the same sector takes the disc as broken and
+    // changes how it runs). So a copy gets sectors of its own here too, laid out as the first: the same spans again, nothing read twice.
+    Overlay::Placed Overlay::mirror(size_t firstSpan, uint32_t start, uint32_t size)
+    {
+        const size_t end = m_spans.size();
+        const uint32_t at = m_next;
+        for (size_t i = firstSpan; i < end; ++i)
+        {
+            Span s = m_spans[i];
+            if (s.first - start != m_next - at) // a hole between them stays a hole
+                m_next = at + (s.first - start);
+            const uint32_t sectors = s.sectors;
+            place(std::move(s), uint64_t{sectors} * kSector);
+        }
+        return {at, size};
     }
 
     void Overlay::placeWhole(const std::string &path, const Source &source)
@@ -451,6 +511,7 @@ namespace core::discfiles
             return;
         const Archive &a = *pack.archive;
         const uint32_t start = m_next;
+        const size_t firstSpan = m_spans.size();
         const auto discPart = [&](uint32_t sector, uint32_t sectors) {
             Span s;
             s.at = (uint64_t{pack.image.lba} + sector) * kSector;
@@ -474,7 +535,9 @@ namespace core::discfiles
             sa_util::putLe32(dir, sectors);
             const size_t room = dir.size();
             dir.resize(room + kNameRoom);
-            std::memcpy(dir.data() + room, name.data(), std::min(name.size(), kNameRoom - 1));
+            // [core] FULLNAMES: a disc's own name may fill the field with no zero behind it, and the game reads all 24 letters. Cut to 23
+            // it was another name, and the game went on without that file (Bully: PrefectsSchoolGround.dat, so mission 1_05 never started).
+            std::memcpy(dir.data() + room, name.data(), std::min(name.size(), kNameRoom));
             ++size.entries;
             size.largest = std::max<uint64_t>(size.largest, uint64_t{sectors} * kSector);
         };
@@ -514,12 +577,84 @@ namespace core::discfiles
         m_files[normal(a.img)] = image;
         for (const std::string &copy : sa_util::splitParts(a.copies, '|'))
             if (!copy.empty())
-                m_files[normal(copy)] = image;
+                m_files[normal(copy)] = mirror(firstSpan, start, image.size); // [core] DISTINCTCOPIES
         Span list;
         list.length = dir.size();
         list.bytes = std::make_shared<const std::vector<uint8_t>>(std::move(dir));
         const uint32_t length = static_cast<uint32_t>(list.length);
         m_files[normal(a.dir)] = {place(std::move(list), length), length};
+    }
+
+    // [core] the disc's index with the mods' entries in it: the new index first (as long as the disc's or longer), the disc's data as it
+    // is, then the mods' entries
+    void Overlay::placeIndexed(Work &work, const IndexedFile &x, size_t index)
+    {
+        const std::map<uint32_t, Work::Pick> &picks = work.indexed[index];
+        gtasa::IsoEntry e;
+        uint8_t head[8];
+        if (picks.empty() || !m_iso.find(x.file, e) || e.isDirectory || e.size < sizeof head || !m_iso.readBytes(uint64_t{e.lba} * kSector, sizeof head, head))
+            return;
+        const uint32_t count = sa_util::le32(head + 4);
+        if (uint64_t{count} * 12u + 8u > e.size)
+            return;
+        std::vector<uint8_t> raw(size_t{count} * 12u);
+        if (!m_iso.readBytes(uint64_t{e.lba} * kSector + 8u, raw.size(), raw.data()))
+            return;
+        struct Entry
+        {
+            uint32_t at = 0, bytes = 0;
+            const Work::Pick *pick = nullptr;
+        };
+        std::map<uint32_t, Entry> entries;
+        uint32_t dataStart = e.size;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const uint8_t *r = raw.data() + size_t{i} * 12u;
+            entries[sa_util::le32(r)] = {sa_util::le32(r + 4), sa_util::le32(r + 8), nullptr};
+            dataStart = std::min(dataStart, sa_util::le32(r + 4));
+        }
+        dataStart = dataStart / kSector * kSector;
+        for (const auto &[key, pick] : picks)
+            entries[key].pick = &pick;
+        const uint64_t indexBytes = 8u + uint64_t{entries.size()} * 12u;
+        const uint32_t headSectors = std::max(sectorsFor(indexBytes), dataStart / kSector);
+        auto list = std::make_shared<std::vector<uint8_t>>();
+        const uint32_t start = m_next;
+        const size_t firstSpan = m_spans.size();
+        Span top;
+        top.bytes = list;
+        top.length = indexBytes;
+        place(std::move(top), uint64_t{headSectors} * kSector);
+        const uint64_t shift = uint64_t{headSectors} * kSector - dataStart; // what the disc's offsets move by
+        Span disc;
+        disc.at = uint64_t{e.lba} * kSector + dataStart;
+        const uint64_t discBytes = e.size - dataStart;
+        disc.length = discBytes;
+        place(std::move(disc), discBytes);
+        list->insert(list->end(), head, head + 4);
+        sa_util::putLe32(*list, static_cast<uint32_t>(entries.size()));
+        for (const auto &[key, entry] : entries)
+        {
+            sa_util::putLe32(*list, key);
+            if (entry.pick)
+            {
+                Span s;
+                s.source = entry.pick->source;
+                s.length = entry.pick->length;
+                sa_util::putLe32(*list, (place(std::move(s), entry.pick->length) - start) * kSector);
+                sa_util::putLe32(*list, static_cast<uint32_t>(entry.pick->length));
+            }
+            else
+            {
+                sa_util::putLe32(*list, static_cast<uint32_t>(entry.at + shift));
+                sa_util::putLe32(*list, entry.bytes);
+            }
+        }
+        const Placed file{start, static_cast<uint32_t>(std::min<uint64_t>(uint64_t{m_next - start} * kSector, kLargestFile))};
+        m_files[normal(x.file)] = file;
+        for (const std::string &copy : sa_util::splitParts(x.copies, '|'))
+            if (!copy.empty())
+                m_files[normal(copy)] = mirror(firstSpan, start, file.size); // [core] DISTINCTCOPIES
     }
 
     bool Overlay::findFile(std::string_view path, uint32_t &lsn, uint32_t &size, bool &isDirectory) const
@@ -645,6 +780,8 @@ namespace core::discfiles
         std::string text = "; written by the game: what each mod did at its last start (the launcher shows it). Deleting this file is safe.\n";
         for (const ModUse &m : overlay.mods())
         {
+            if (m.layer) // [core] not a mod of this folder
+                continue;
             ms::Record r;
             r.print = ms::printOf(modsRoot / sa_util::pathOf(m.folder));
             r.access = true;

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace ui::menufit
 {
@@ -13,8 +14,9 @@ namespace ui::menufit
     // ui.menu_fit / SA_MENU_FIT: 2 Compact (default: short rows), 1 Roomy (tall rows). Both fit the width to the page.
     enum class Style { Roomy = 1, Compact = 2 };
     Style style();
-    // ui.menu_sheet / SA_MENU_SHEET (default on): on an upright touch screen the menus are a bottom sheet under the picture.
+    // ui.menu_sheet / SA_MENU_SHEET (default on): touch menus use the safe area, with a bottom sheet upright.
     bool sheetOn();
+    bool responsiveOn(); // PS2X_UI_RESPONSIVE=0 restores the previous touch menu sizing and placement
     // ui.help_panel / SA_UI_HELP_PANEL (default off since 2026-11-29): the long help card beside F2 and the trainer's ABOUT panel.
     bool helpPanelOn();
     // [sa] ui.tune_chips / SA_TUNE_CHIPS (default on, 2026-11-29): the tuning garage's page is split by category chips (Body,
@@ -43,6 +45,8 @@ namespace ui::menufit
         int helpLines = 3;
     };
     Sizes sizes(Style s);
+    // Fit finger targets to the safe viewport on short screens, retaining a usable minimum.
+    float touchTarget(float unit, float safeW, float safeH);
 
     // ---- width ----
     // The page width for content that needs `need` (UI coordinates; 0 = not measured yet) in `availW` of safe area at body
@@ -86,12 +90,16 @@ namespace ui::menufit
     // The help block gives way until min(minRows, rows) rows fit, never below helpMin; then as many rows as fit (never more than
     // maxRows or rows, never fewer than 1).
     Stack stackRows(const StackIn &in);
+    // The same allocation for lists with wrapped or two-line rows.
+    Stack stackRows(const StackIn &in, const std::vector<float> &heights);
 
     // ---- placement ----
     enum class Place
     {
         Left,   // a panel at the left edge (desktop, a touch screen held sideways): the old place
         Bottom, // a bottom sheet under the game picture, the full safe width (a touch screen held upright)
+        Full,   // the second screen: the whole safe area
+        Wide,   // an expanded touch panel inside the safe area below the touch controls
     };
     struct Screen
     {
@@ -99,6 +107,8 @@ namespace ui::menufit
         float picX0 = 0, picX1 = 0, picY1 = 0; // the game picture (present::fitRect), UI coordinates
         float topInset = 0;                    // the touch controls' top row (touchmenu::topInset), from the viewport top
         float vpY0 = 0;                        // the viewport's top
+        float target = 0;                       // minimum touch target in UI coordinates
+        bool responsive = true;
         bool touch = false;
     };
     struct Box
@@ -106,10 +116,10 @@ namespace ui::menufit
         Place place = Place::Left;
         float x0 = 0, y0 = 0, x1 = 0, y1 = 0; // Bottom: the sheet; Left: x0 and the lowest y1 (the caller keeps its own top)
     };
-    // Where a menu goes. Bottom when `sheet` (sheetOn()), the screen is touch and taller than wide; the sheet starts under the
-    // picture, takes at least 40 % and at most 72 % of the safe height, and keeps a small margin to the safe area's sides.
+    // Where a menu goes. On touch screens, `sheet` enables a bottom sheet upright. Other touch layouts use a wide panel.
+    // A constrained sheet may overlap the picture to make room for rows.
     Box placeFor(const Screen &s, float fs, bool sheet);
-    const char *placeName(Place p); // "left" / "bottom"
+    const char *placeName(Place p); // "left" / "bottom" / "full" / "wide"
 
     // ---- the tuning camera ----
     // How far right of the middle the car goes (NDC, -1..1) for a panel whose right edge is at `panelX1` in a picture from
@@ -120,5 +130,5 @@ namespace ui::menufit
     // The unit the width limits count in: the text size, or more where finger targets are big beside small text.
     float widthUnit(float fs);
     Screen screenNow();       // this frame's safe area, picture, touch mode
-    Box placeNow(float fs);   // placeFor(screenNow(), fs, sheetOn())
+    Box placeNow(float fs);   // placeFor(screenNow(), fs, sheetOn()); on the second screen Full
 }

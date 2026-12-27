@@ -25,6 +25,7 @@ import glob
 import hashlib
 import importlib
 import json
+import local_codepack
 import os
 import pack_content  # the content and layout ids of a pack (the kit carries it; HERE is on the path)
 import re
@@ -32,6 +33,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import zipfile
@@ -593,12 +595,26 @@ def compile_all(units, base, pch, work, jobs, memory_mb, objects=None, make_pch=
 
 # ---- what stays for the next build ---------------------------------------------------------------------------------------
 
+def kept_codepack_member(name):
+    """Only flat converter output and its stamps may travel in a local kept archive."""
+    parts = name.split("/")
+    if any(not p or p in (".", "..") or "\\" in p or ":" in p for p in parts) or parts[0] != "generated":
+        return False
+    if len(parts) == 2:
+        return parts[1] in local_codepack.MANAGED[3:]
+    return len(parts) == 3 and parts[1] in local_codepack.PARTS[:3]
+
+
 def generated_parts(generated):
     """The converted code as (path in the kept file, path here), its stamp last."""
     out = []
     for d, _, names in os.walk(generated):
         rel = os.path.relpath(d, generated).replace(os.sep, "/")
-        out += [("generated/" + (rel + "/" if rel != "." else "") + n, os.path.join(d, n)) for n in sorted(names)]
+        for name in names:
+            member = "generated/" + (rel + "/" if rel != "." else "") + name
+            path = os.path.join(d, name)
+            if kept_codepack_member(member) and not os.path.islink(path):
+                out.append((member, path))
     return sorted(out, key=lambda p: (p[0] == "generated/recompile_stamp.json", p[0]))
 
 
@@ -629,23 +645,43 @@ def keep(path, work, units, reserve):
         return 0
 
 
-def restore_generated(kept, generated, inputs, revision):
-    """The converted code out of the kept file, its stamp last (tools/recompile.py then says whether it is current). Only when
-    this version's converter made it (`inputs`, `revision`): else the disc is converted anyway."""
+def restore_generated(kept, generated, inputs, revision, *, disc=None, title=None, validate=None):
+    """Restore a matching local archive into a new output folder after validation."""
+    if os.path.lexists(generated):
+        return
     try:
         with zipfile.ZipFile(kept) as z:
             stamp = json.loads(z.read("generated/recompile_stamp.json"))
             if stamp.get("inputs") != inputs or int(stamp.get("revision") or 0) < revision:
                 return
-            shutil.rmtree(generated, ignore_errors=True)
-            for name in (n for n in z.namelist() if n.startswith("generated/") and ".." not in n.split("/")):
-                to = os.path.join(generated, *name.split("/")[1:])
-                os.makedirs(os.path.dirname(to), exist_ok=True)
-                with z.open(name) as source, open(to, "wb") as f:
-                    shutil.copyfileobj(source, f, 1 << 20)
-    except (OSError, ValueError, KeyError, AttributeError, zipfile.BadZipFile, zlib.error) as e:
+            if disc:
+                metadata = json.loads(z.read("generated/" + local_codepack.NAME))
+                if metadata.get("title") != title or metadata.get("converter") != inputs:
+                    return
+                recorded = metadata.get("disc")
+                if not isinstance(recorded, dict):
+                    return
+                actual = local_codepack.digest_record(disc, recorded)
+                if actual["sha256"] != recorded.get("sha256"):
+                    return
+                metadata["disc"] = actual
+            parent = os.path.dirname(os.path.abspath(generated))
+            os.makedirs(parent, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".kept-codepack-", dir=parent) as tmp:
+                candidate = os.path.join(tmp, "generated")
+                for name in (n for n in z.namelist() if kept_codepack_member(n)):
+                    to = os.path.join(candidate, *name.split("/")[1:])
+                    os.makedirs(os.path.dirname(to), exist_ok=True)
+                    with z.open(name) as source, open(to, "xb") as f:
+                        shutil.copyfileobj(source, f, 1 << 20)
+                if disc:
+                    local_codepack.write_codepack_sidecar(candidate, metadata)
+                if validate and validate(candidate):
+                    return
+                if not os.path.lexists(generated):
+                    os.rename(candidate, generated)
+    except (OSError, ValueError, KeyError, AttributeError, TypeError, OverflowError, zipfile.BadZipFile, zlib.error) as e:
         print("device_pack: the kept converted code is not used: %s" % e, flush=True)
-        shutil.rmtree(generated, ignore_errors=True)
 
 
 def link_args(driver_output):
@@ -702,9 +738,15 @@ def build_pack(a):
     if not disc.get("ok"):
         raise SystemExit("device_pack: " + str(disc.get("message")))
     generated = os.path.join(work, "generated")
-    if a.kept and os.path.isfile(a.kept) and recompile.why_recompile(pack, generated):
-        restore_generated(a.kept, generated, inputs_of(recompile, title), revision_of(game, recompile))
-    if recompile.why_recompile(pack, generated):
+    if local_codepack.codepack_interrupted(generated):
+        with local_codepack.codepack_lock(generated):
+            pass  # allow reuse of the recovered set
+    why = recompile.why_recompile(pack, generated, disc=a.iso)
+    if why and a.kept and os.path.isfile(a.kept) and not os.path.lexists(generated):
+        restore_generated(a.kept, generated, inputs_of(recompile, title), revision_of(game, recompile),
+                          disc=a.iso, title=pack, validate=lambda root: recompile.why_recompile(pack, root, disc=a.iso))
+        why = recompile.why_recompile(pack, generated, disc=a.iso)
+    if why:
         say(stage="recompile")
         # the recompiler and analyzer are the app's own programs, where the tools look for built ones
         for given, rel in ((a.recomp, "ps2xRecomp/ps2_recomp"), (a.analyzer, "ps2xAnalyzer/ps2_analyzer")):
@@ -716,6 +758,9 @@ def build_pack(a):
         tc.configure = lambda *args, **kw: None
         tc.cmake_build = lambda *args, **kw: True
         disc_to_code(game, recompile, tc, a.iso, dict(os.environ), pack, generated)
+        why = recompile.why_recompile(pack, generated, disc=a.iso)
+        if why:
+            raise SystemExit("device_pack: could not verify converted code: " + why)
 
     layout = pack_content.layout_from_json(os.path.join(generated, "relocate_tables.json"))
     if kit.get("layout") and layout != kit["layout"]:  # before an hour of compiling: this app would read other memory

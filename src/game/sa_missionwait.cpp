@@ -16,6 +16,7 @@
 #include "game/sa_addr.h"
 #include "game/sa_diag.h"
 #include "game/sa_guest.h"
+#include "game/sa_sceneskip.h"
 #include "core/guest/hook.h"
 #include "util/clock.h"
 #include "util/env.h"
@@ -43,7 +44,7 @@ namespace gtasa::missionwait
 
         bool g_on = false;
         PS2Runtime::RecompiledFunction g_preload = nullptr, g_status = nullptr, g_play = nullptr, g_ended = nullptr, g_clear = nullptr;
-        std::atomic<uint32_t> g_loads{0}, g_ends{0}, g_scenes{0}; // given up / named
+        std::atomic<uint32_t> g_fastEnds{0}, g_loads{0}, g_ends{0}, g_scenes{0}; // given up / named
 
         // time spent asking; a gap counts as one step
         struct Asked
@@ -62,6 +63,9 @@ namespace gtasa::missionwait
             Asked load, end;
             double still = 0.0; // how long the play time has stood
             int time = -2;
+            double extra = 0.0; // a fast scene (sa_sceneskip.h): how much further the game's clock has come than the real one
+            uint32_t gameMs = 0;
+            double realMs = 0.0;
             bool loadGivenUp = false;
         } g_slot[kSlots]; // game thread
         uint32_t g_entity = 0; // CAEScriptAudioEntity, from the last of its functions called
@@ -147,9 +151,18 @@ namespace gtasa::missionwait
             s.time = time;
             const float speed = sa_guest::rdf(sound + kSoundSpeed);
             const bool over = length > 0 && speed > 0.1f && s.end.ms > length / speed + kStillMs;
-            if (s.still < kStillMs && !over)
+            const uint32_t gameMs = rd32(addr::kTimerMs);
+            const double realMs = sa_clock::nowMsF();
+            if (sceneskip::fast() && s.gameMs)
+                s.extra += std::max(0.0, static_cast<double>(gameMs - s.gameMs) - (realMs - s.realMs));
+            s.gameMs = gameMs, s.realMs = realMs;
+            const bool fastOver = sceneskip::fast() && sceneskip::lineOver(time, s.extra, length, speed);
+            if (s.still < kStillMs && !over && !fastOver)
                 return;
-            nameWait(g_ends, missionText() + " waited for the end of a line that does not end, it goes on without it. " + slotText(entity, slot));
+            if (fastOver)
+                g_fastEnds.fetch_add(1, std::memory_order_relaxed);
+            else
+                nameWait(g_ends, missionText() + " waited for the end of a line that does not end, it goes on without it. " + slotText(entity, slot));
             const R5900Context kept = *ctx;
             const core::hook::CheckpointDefer defer(&runtime->eeScheduler());
             SET_GPR_U32(ctx, 4, engine);
@@ -194,7 +207,7 @@ namespace gtasa::missionwait
                    core::hook::replace(runtime, kFnEnded, &endedHook, g_ended, "missionwait", "missionwait");
         // missionwait -> counters
         ps2control::addCommand("missionwait", [](const std::string &, ps2control::Reply reply) {
-            reply(sa_str::fmt<96>("ok on=%d loads=%u ends=%u scenes=%u", g_on ? 1 : 0, g_loads.load(), g_ends.load(), g_scenes.load()));
+            reply(sa_str::fmt<96>("ok on=%d loads=%u ends=%u scenes=%u fast=%u", g_on ? 1 : 0, g_loads.load(), g_ends.load(), g_scenes.load(), g_fastEnds.load()));
         });
     }
 }

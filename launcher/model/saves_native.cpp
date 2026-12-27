@@ -100,6 +100,9 @@ namespace launcher::savesnative
             return out;
         }
 
+        // the card's name `guest` in a zip: [stories] as on the host when it can have a ':', which no zip path may have here
+        std::string zipName(const std::string &guest) { return g_card.saveSize ? toHostName(guest) : guest; }
+
         using sa_util::leafName; // the part of a path after its last slash
 
         std::string parentOf(const std::string &rel)
@@ -214,6 +217,20 @@ namespace launcher::savesnative
             return 0;
         }
 
+        // [stories] a save file of a game with saveSize: its size, its tag, and the sum of its bytes in the last four
+        const char *slotProblem(const uint8_t *d, size_t size, const CardGame &card = g_card)
+        {
+            const size_t tag = std::strlen(card.saveTag);
+            if (size < card.saveSize || card.saveSize < tag + 4 || std::memcmp(d, card.saveTag, tag) != 0)
+                return "The file is not a save.";
+            uint32_t sum = 0;
+            for (size_t i = 0; i < card.saveSize - 4; ++i)
+                sum += d[i];
+            return sum == sa_util::le32(d + card.saveSize - 4) ? "" : "The save is damaged.";
+        }
+        const char *quickProblem(const std::string &bytes) { return slotProblem(reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size()); }
+        bool gameTakes(const std::vector<uint8_t> &d) { return d.size() == g_card.saveSize && !*slotProblem(d.data(), d.size()); }
+
         // what the folder's own files are (never anything else is copied from a source)
         bool isSupportFile(const std::string &name)
         {
@@ -244,6 +261,7 @@ namespace launcher::savesnative
             std::vector<File> files;
             std::vector<std::string> order; // guest names, the source folder's card order when it knows it
             uint64_t total = 0;
+            std::string chosen;  // the name of the folder that was chosen itself
             uint64_t played = 0; // seconds: a zip of ours carries the time played (util/playtime.h)
         };
 
@@ -277,6 +295,7 @@ namespace launcher::savesnative
         bool loadFolder(const fs::path &dir, Source &s, std::string &why)
         {
             s.kind = "save folder";
+            s.chosen = fromHostName(u8((dir.has_filename() ? dir : dir.parent_path()).filename()));
             std::error_code ec;
             for (fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end;
                  it.increment(ec))
@@ -320,7 +339,20 @@ namespace launcher::savesnative
             return true;
         }
 
-        bool loadZip(const fs::path &path, Source &s, std::string &why, bool verbatim = false)
+        bool safeTransferPath(const std::string &path)
+        {
+            if (!isSafeRelPath(path) || path.size() > 768 || path.find("//") != std::string::npos)
+                return false;
+            for (unsigned char c : path)
+                if (c < 32 || c == 127)
+                    return false;
+            for (const std::string &part : sa_util::splitParts(path, '/'))
+                if (part.empty() || part.size() > 255 || part.back() == '.' || part.back() == ' ')
+                    return false;
+            return true;
+        }
+
+        bool loadZip(const fs::path &path, Source &s, std::string &why, bool verbatim = false, bool strict = false)
         {
 #ifdef SA_MODS_ZLIB
             s.kind = "zip";
@@ -331,6 +363,9 @@ namespace launcher::savesnative
             why = sa_util::zip::openArchive(in, fileSize, end, dir, kMaxFiles * 2, 4u << 20, "zip64 files are not supported");
             if (!why.empty())
                 return false;
+            if (strict && (fileSize > kMaxInput || end.entries > kMaxFiles))
+                return false;
+            std::set<std::string> names;
             size_t pos = 0;
             for (uint64_t i = 0; i < end.entries; ++i)
             {
@@ -341,6 +376,15 @@ namespace launcher::savesnative
                     return false;
                 }
                 std::string name = e.name;
+                if (strict)
+                {
+                    const bool dir = !name.empty() && name.back() == '/';
+                    const std::string key = dir ? name.substr(0, name.size() - 1) : name;
+                    const unsigned kind = (e.externalAttributes >> 16) & 0170000u;
+                    if (!safeTransferPath(key) || !names.insert(sa_util::lower(key)).second || (e.flags & 1) ||
+                        (kind && kind != (dir ? 0040000u : 0100000u)) || (dir && e.size) || e.size > kMaxEntry || e.zip64 || e.bad64)
+                        return false;
+                }
                 std::replace(name.begin(), name.end(), '\\', '/');
                 if (name.empty() || name.back() == '/' || (!verbatim && name.rfind("__MACOSX/", 0) == 0) || name.find("/__MACOSX/") != std::string::npos ||
                     leafName(name).rfind("._", 0) == 0 || leafName(name) == ".DS_Store")
@@ -383,6 +427,8 @@ namespace launcher::savesnative
                     }
                     continue;
                 }
+                if (!verbatim && g_card.saveSize) // its names can have a ':' ("1: In the beginning"), which are kept as on the host
+                    name = name.substr(0, name.size() - leafName(name).size()) + fromHostName(leafName(name));
                 if (!addSourceFile(s, name, std::move(data), why))
                     return false;
             }
@@ -589,17 +635,22 @@ namespace launcher::savesnative
             return true;
         }
 
-        // a .psu or a .max: one save folder in one file (saves_formats.h); only the game's folder is taken
-        bool loadFolderFile(const std::vector<uint8_t> &data, bool max, Source &s, std::string &why)
+        // a .psu, .max, .cbs or .psv: one save folder in one file (saves_formats.h); only the game's folder is taken
+        enum class FolderFile { Psu, Max, Cbs, Psv };
+        bool loadFolderFile(const std::vector<uint8_t> &data, FolderFile kind, Source &s, std::string &why)
         {
-            s.kind = max ? "max file" : "psu file";
+            const char *ext = kind == FolderFile::Max ? ".max" : kind == FolderFile::Cbs ? ".cbs" : kind == FolderFile::Psv ? ".psv" : ".psu";
+            s.kind = kind == FolderFile::Max ? "max file" : kind == FolderFile::Cbs ? "cbs file" : kind == FolderFile::Psv ? "psv file" : "psu file";
             std::string folder;
             std::vector<formats::Item> items;
-            if (!(max ? formats::parseMax(data, folder, items, why) : formats::parsePsu(data, folder, items, why)))
+            if (!(kind == FolderFile::Max   ? formats::parseMax(data, folder, items, why)
+                  : kind == FolderFile::Cbs ? formats::parseCbs(data, folder, items, why)
+                  : kind == FolderFile::Psv ? formats::parsePsv(data, folder, items, why)
+                                            : formats::parsePsu(data, folder, items, why)))
                 return false;
             if (!isSaveFolderName(folder))
             {
-                why = std::string("that ") + (max ? ".max" : ".psu") + " file is a save of another game (its folder is " + folder + ")";
+                why = std::string("that ") + ext + " file is a save of another game (its folder is " + folder + ")";
                 return false;
             }
             for (formats::Item &i : items)
@@ -629,9 +680,13 @@ namespace launcher::savesnative
             if (data.size() >= 28 && std::memcmp(data.data(), "Sony PS2 Memory Card Format ", 28) == 0)
                 return loadCard(data, s, why);
             if (formats::looksLikeMax(data) || sa_util::endsWith(sa_util::lower(u8(path.filename())), ".max"))
-                return loadFolderFile(data, true, s, why);
+                return loadFolderFile(data, FolderFile::Max, s, why);
+            if (formats::looksLikeCbs(data) || sa_util::endsWith(sa_util::lower(u8(path.filename())), ".cbs"))
+                return loadFolderFile(data, FolderFile::Cbs, s, why);
+            if (g_card.psv && (formats::looksLikePsv(data) || sa_util::endsWith(sa_util::lower(u8(path.filename())), ".psv")))
+                return loadFolderFile(data, FolderFile::Psv, s, why);
             if (sa_util::endsWith(sa_util::lower(u8(path.filename())), ".psu") || (!isSave(data) && formats::looksLikePsu(data)))
-                return loadFolderFile(data, false, s, why);
+                return loadFolderFile(data, FolderFile::Psu, s, why);
             if (data.size() >= 8 && std::all_of(data.begin(), data.begin() + 8, [](uint8_t b) { return b == 0xFF; }))
             {
                 why = "that memory card image is empty (nothing was saved to it)";
@@ -986,15 +1041,16 @@ namespace launcher::savesnative
         // one of ours: the game's bytes with our lines behind them (without those it is an ordinary save for a slot)
         bool asQuickSave(const File &f, QuickFile &q)
         {
+            const quick::Format form = quickFormat();
             q.bytes.assign(f.data.begin(), f.data.end());
-            return q.bytes.size() > quick::kSaveSize && q.bytes.compare(quick::kSaveSize, std::strlen(quick::kMark), quick::kMark) == 0 && quick::readSaveInfo(q.bytes, q.info);
+            return q.bytes.size() > form.size && q.bytes.compare(form.size, std::strlen(form.mark), form.mark) == 0 && quick::readSaveInfo(q.bytes, q.info, form);
         }
         // Adds the newest of each kind beside those that are there; nothing is overwritten or taken away. The number added, -1: one could not be written.
         int addQuickSaves(const fs::path &folder, std::vector<QuickFile> &found, int &there)
         {
             std::stable_sort(found.begin(), found.end(), [](const QuickFile &a, const QuickFile &b) { return a.info.time > b.info.time; });
             std::set<std::string> have;
-            for (const quick::Info &i : quick::listSaves(folder))
+            for (const quick::Info &i : quick::listSaves(folder, quickFormat()))
                 if (std::string b; sa_util::readFile(i.path, b))
                     have.insert(std::move(b));
             std::map<quick::Kind, int> taken;
@@ -1020,7 +1076,7 @@ namespace launcher::savesnative
         {
             const fs::path dir = cardFolder(dataDir);
             std::error_code ec;
-            const std::vector<quick::Info> quicks = quick::listSaves(storyQuickSaves(dataDir));
+            const std::vector<quick::Info> quicks = quick::listSaves(storyQuickSaves(dataDir), quickFormat());
             if (quicks.empty() && (!fs::is_directory(dir, ec) || cardFileNames(dir).empty()))
                 return savesFailure("no_card", "there are no saves to export yet: save in the game first");
             fs::path dest = destIn;
@@ -1033,7 +1089,7 @@ namespace launcher::savesnative
             for (const std::string &n : cardFileNames(dir))
             {
                 sa_debug::Entry e;
-                e.name = std::string(g_card.folder) + "/" + n;
+                e.name = std::string(g_card.folder) + "/" + zipName(n);
                 std::string why;
                 if (!readLimited(dir / pathOf(toHostName(n)), kMaxInput, e.data, why))
                     return savesFailure("export_failed", why);
@@ -1057,7 +1113,7 @@ namespace launcher::savesnative
                     return savesFailure("export_failed", why);
                 zip.push_back(std::move(e));
             }
-            if (const uint64_t played = sa_util::playtime::storedSeconds(dataDir))
+            if (const uint64_t played = sa_util::playtime::totalSeconds(dataDir, g_card.gameId))
             {
                 const std::string t = sa_util::playtime::fileText(played);
                 sa_debug::Entry e;
@@ -1127,11 +1183,13 @@ namespace launcher::savesnative
 
         // One save (the file called `name` on the card) with the folder's icon files and data file, as a folder zip ("zip") or a
         // .psu ("psu"). The gallery and the other saves are not part of it.
-        Outcome exportOneSave(const fs::path &dataDir, const std::string &name, const fs::path &destIn, const std::string &format)
+        Outcome exportOneSave(const fs::path &dataDir, std::string name, const fs::path &destIn, const std::string &format)
         {
             const fs::path dir = cardFolder(dataDir);
             std::error_code ec;
             const std::vector<std::string> all = fs::is_directory(dir, ec) ? cardFileNames(dir) : std::vector<std::string>();
+            if (g_card.saveSize && std::find(all.begin(), all.end(), name) == all.end())
+                name = fromHostName(name); // backup.py lists the names as they are on the host ("1%3A In the beginning")
             if (std::find(all.begin(), all.end(), name) == all.end() || isSupportFile(name) || name[0] == '.')
                 return savesFailure("no_save", "that save is not on the card (any more)");
             if (format != "zip" && format != "psu")
@@ -1144,9 +1202,10 @@ namespace launcher::savesnative
             std::string why;
             if (!readCardItems(dir, names, items, why))
                 return savesFailure("export_failed", why);
-            if (!isSave(items[std::find(names.begin(), names.end(), name) - names.begin()].data))
+            const std::vector<uint8_t> &saved = items[size_t(std::find(names.begin(), names.end(), name) - names.begin())].data;
+            if (g_card.saveSize ? !gameTakes(saved) : !isSave(saved))
                 return savesFailure("export_failed", name + " is not a PS2 save (it does not have the save header)");
-            const fs::path dest = exportTarget(destIn, "GTASA-save-" + fileSafe(name) + "-" + sa_clock::localStamp("%Y%m%d"), "." + format);
+            const fs::path dest = exportTarget(destIn, std::string(g_card.exportName) + "-save-" + fileSafe(name) + "-" + sa_clock::localStamp("%Y%m%d"), "." + format);
             std::vector<uint8_t> bytes;
             if (format == "psu")
             {
@@ -1163,7 +1222,7 @@ namespace launcher::savesnative
                 for (formats::Item &i : items)
                 {
                     orderText += toHostName(i.name) + "\n";
-                    zip.push_back({std::string(g_card.folder) + "/" + i.name, std::move(i.data), false});
+                    zip.push_back({std::string(g_card.folder) + "/" + zipName(i.name), std::move(i.data), false});
                 }
                 sa_debug::Entry order;
                 order.name = std::string(g_card.folder) + "/" + kOrderFile;
@@ -1184,12 +1243,15 @@ namespace launcher::savesnative
             quick::Info info;
             if (!isSafeRelPath(name) || name.find('/') != std::string::npos || !sa_util::readFile(storyQuickSaves(dataDir) / pathOf(name), bytes))
                 return savesFailure("no_save", "that save is gone");
-            if (!quick::readSaveInfo(bytes, info))
-                return savesFailure("export_failed", quick::saveProblem(bytes));
-            const fs::path dest = exportTarget(destIn, std::string("GTASA-") + (info.kind == quick::Kind::Auto ? "autosave" : "quick-save") + sa_clock::localStamp("-%Y%m%d-%H%M%S", info.time), ".b");
+            const quick::Format form = quickFormat();
+            if (!quick::readSaveInfo(bytes, info, form))
+                return savesFailure("export_failed", (form.problem ? form.problem : &quick::saveProblem)(bytes));
+            // [stories] a save file on its own cannot go back into a folder, so theirs stays the quick save it is, which import takes
+            const bool whole = g_card.saveSize != 0;
+            const fs::path dest = exportTarget(destIn, std::string(g_card.exportName) + "-" + (info.kind == quick::Kind::Auto ? "autosave" : "quick-save") + sa_clock::localStamp("-%Y%m%d-%H%M%S", info.time), whole ? quick::kEnding : ".b");
             std::error_code ec;
             fs::create_directories(dest.parent_path(), ec);
-            if (!writeWhole(dest, std::vector<uint8_t>(bytes.begin(), bytes.begin() + quick::kSaveSize)))
+            if (!writeWhole(dest, std::vector<uint8_t>(bytes.begin(), whole ? bytes.end() : bytes.begin() + quick::kSaveSize)))
                 return savesFailure("export_failed", "can't write " + u8(dest));
             return exportDone(dest, 1, "the save " + info.title);
         }
@@ -1264,22 +1326,94 @@ namespace launcher::savesnative
             return true;
         }
 
-        // a game whose save files belong together: the folder in the source takes the place of the one on the card
-        Outcome importFolder(const fs::path &dataDir, const Source &src)
+        // the files of the game's folder in a source, by the card's name
+        struct FolderPick
         {
-            std::map<std::string, const File *> files; // by the card's name; a file on its own is no save of such a game
+            std::map<std::string, const File *> files;
             size_t saves = 0;
-            for (const File &f : src.files)
+            std::vector<std::string> damaged; // [stories] save files the game would not take: left out
+        };
+        FolderPick gameFolderIn(const Source &src)
+        {
+            FolderPick p;
+            // [stories] the chosen folder itself is another game's on a memory card ("BASLUS-..."): its loose files are not ours
+            const std::string chosen = sa_util::upper(src.chosen);
+            const bool foreign = g_card.saveSize && chosen.size() > 6 && chosen[0] == 'B' && chosen[6] == '-' && chosen != sa_util::upper(g_card.folder);
+            for (const File &f : src.files) // a file on its own is no save of such a game
             {
                 const std::string folder = leafName(parentOf(f.rel));
                 // the game's folder, or the chosen folder is it
-                if (sa_util::upper(folder) != sa_util::upper(g_card.folder) && !(folder.empty() && src.kind != "save file"))
+                if (sa_util::upper(folder) != sa_util::upper(g_card.folder) && !(folder.empty() && src.kind != "save file" && !foreign))
                     continue;
                 const std::string name = leafName(f.rel);
-                if (files.emplace(name, &f).second && !isSupportFile(name))
-                    ++saves;
+                if (g_card.saveSize && !isSupportFile(name) && !gameTakes(f.data))
+                    p.damaged.push_back(name);
+                else if (p.files.emplace(name, &f).second && !isSupportFile(name))
+                    ++p.saves;
             }
-            if (!saves)
+            return p;
+        }
+
+        // [stories] the title of this launcher the save belongs to instead; null: none of them
+        const char *otherTitleOf(const fs::path &path)
+        {
+            const CardGame mine = g_card;
+            const char *found = nullptr;
+            for (int i = 0; i < mine.otherCount && !found; ++i)
+            {
+                g_card = mine.others[i];
+                Source src;
+                std::string why;
+                if (!loadSource(path, src, why))
+                    continue;
+                QuickFile q;
+                if (gameFolderIn(src).saves || std::any_of(src.files.begin(), src.files.end(), [&](const File &f) { return gameTakes(f.data) || asQuickSave(f, q); }))
+                    found = mine.others[i].title;
+            }
+            g_card = mine;
+            return found;
+        }
+
+        // a game whose save files belong together: the folder in the source takes the place of the one on the card
+        Outcome importFolder(const fs::path &dataDir, const Source &src, const fs::path &path)
+        {
+            FolderPick pick = gameFolderIn(src);
+            std::map<std::string, const File *> &files = pick.files;
+            const size_t saves = pick.saves;
+            std::vector<QuickFile> quicks;
+            if (g_card.saveSize)
+                for (const File &f : src.files)
+                    if (QuickFile q; asQuickSave(f, q))
+                        quicks.push_back(std::move(q));
+            if (!saves && quicks.empty())
+            {
+                if (const char *other = otherTitleOf(path))
+                    return savesFailure("other_title", std::string("That is a save of ") + other + ". Open the " + other + " tab and import it there. Nothing was changed.");
+                if (!pick.damaged.empty())
+                    return savesFailure("no_save", pick.damaged.front() + " is damaged or not a save of this game. Nothing was changed.");
+            }
+            // [stories] the game lists the saves behind the folder's own three files: what the source lacks of them stays as it is on the card
+            std::vector<File> kept;
+            if (g_card.saveSize && saves)
+            {
+                std::vector<std::string> names;
+                for (const std::string &n : cardFileNames(cardFolder(dataDir)))
+                    if (isSupportFile(n) && !files.count(n))
+                        names.push_back(n);
+                kept.reserve(names.size());
+                for (const std::string &n : names)
+                {
+                    File f{n, {}};
+                    std::string why;
+                    if (!readLimited(cardFolder(dataDir) / pathOf(toHostName(n)), kMaxEntry, f.data, why))
+                        return savesFailure("import_failed", why + "; nothing was imported");
+                    kept.push_back(std::move(f));
+                    files.emplace(n, &kept.back());
+                }
+                if (files.size() < saves + 3)
+                    return savesFailure("no_folder", std::string("The save's folder is not complete: icon.sys and the files beside it are missing, and the game would not list the save. Choose the whole folder ") + g_card.folder + ", or save in the game once first.");
+            }
+            if (!saves && quicks.empty())
                 return savesFailure("no_save", std::string("No PS2 save of this game found in that ") + src.kind + ". Its folder on a memory card is " + g_card.folder + ".");
             std::string backupName;
             if (!cardEntries(dataDir).empty())
@@ -1287,6 +1421,20 @@ namespace launcher::savesnative
                 backupName = "before-import-" + sa_clock::localStamp(kStamp);
                 if (const Outcome b = backup(dataDir, backupName, true); !b.ok)
                     return savesFailure("backup_failed", "can't back up your saves first (" + b.errorMessage + "); nothing was imported");
+            }
+            int quickThere = 0;
+            const int quickAdded = quicks.empty() ? 0 : addQuickSaves(storyQuickSaves(dataDir), quicks, quickThere);
+            if (quickAdded < 0)
+                return savesFailure("import_failed", "can't write a quick save into the memory card's folder");
+            const std::string backedUp = backupName.empty() ? "" : " Your saves were backed up first (" + backupName + ").";
+            std::string quickText = quickAdded ? counted(size_t(quickAdded), " quick save or autosave.", " quick saves and autosaves.") : std::string();
+            if (!saves)
+            {
+                Outcome o;
+                o.ok = true;
+                o.json = "{\"result\": \"ok\", \"message\": " + jsonQuote(quickAdded ? "Imported " + quickText + backedUp : std::string("Nothing new to import.")) +
+                         ", \"saves\": 0, \"quick\": " + std::to_string(quickAdded) + ", \"backup\": " + jsonQuote(backupName) + ", \"kind\": " + jsonQuote(src.kind) + "}";
+                return o;
             }
             // whole beside it first, so a full disk changes nothing on the card
             const fs::path dir = cardFolder(dataDir), fresh = dataDir / "mc0" / ".import";
@@ -1296,6 +1444,8 @@ namespace launcher::savesnative
             for (const std::string &n : src.order)
                 if (files.count(n) && std::find(order.begin(), order.end(), n) == order.end())
                     order.push_back(n);
+            for (const File &f : kept) // as they stood on the card
+                order.push_back(f.rel);
             for (const auto &[name, file] : files)
             {
                 if (std::find(order.begin(), order.end(), name) == order.end())
@@ -1306,18 +1456,24 @@ namespace launcher::savesnative
                     return savesFailure("import_failed", "can't write " + name + " into the memory card");
                 }
             }
+            if (g_card.saveSize) // the folder's own files are the first on the card, whatever the source says
+                std::stable_partition(order.begin(), order.end(), [](const std::string &n) { return isSupportFile(n); });
             writeOrder(fresh, order);
             fs::remove_all(dir, ec);
             fs::rename(fresh, dir, ec);
             if (ec)
                 return savesFailure("import_failed", "can't put the saves on the memory card" + (backupName.empty() ? std::string() : " (restore " + backupName + ")"));
-            if (src.played > sa_util::playtime::storedSeconds(dataDir))
-                sa_util::playtime::storeSeconds(dataDir, src.played);
+            if (src.played > sa_util::playtime::totalSeconds(dataDir, g_card.gameId))
+                sa_util::playtime::adoptSeconds(dataDir, g_card.gameId, src.played);
+            if (quickAdded)
+                quickText = " Also " + quickText;
+            if (!pick.damaged.empty())
+                quickText += " Left out, damaged or not a save: " + sa_util::join(pick.damaged, ", ") + ".";
             Outcome o;
             o.ok = true;
             o.json = "{\"result\": \"ok\", \"message\": " +
-                     jsonQuote("Imported " + counted(saves, " save", " saves") + "." + (backupName.empty() ? "" : " Your saves were backed up first (" + backupName + ").")) +
-                     ", \"saves\": " + std::to_string(saves) + ", \"backup\": " + jsonQuote(backupName) + ", \"kind\": " + jsonQuote(src.kind) + "}";
+                     jsonQuote("Imported " + counted(saves, " save", " saves") + "." + quickText + backedUp) +
+                     ", \"saves\": " + std::to_string(saves) + (g_card.saveSize ? ", \"quick\": " + std::to_string(quickAdded) : "") + ", \"backup\": " + jsonQuote(backupName) + ", \"kind\": " + jsonQuote(src.kind) + "}";
             return o;
         }
 
@@ -1326,9 +1482,13 @@ namespace launcher::savesnative
             Source src;
             std::string why;
             if (!loadSource(path, src, why))
+            {
+                if (const char *other = otherTitleOf(path)) // a .psu or a card image of the other city
+                    return savesFailure("other_title", std::string("That is a save of ") + other + ". Open the " + other + " tab and import it there. Nothing was changed.");
                 return savesFailure("import_failed", why);
+            }
             if (g_card.saveFile)
-                return importFolder(dataDir, src);
+                return importFolder(dataDir, src, path);
 
             std::vector<Candidate> saves;
             std::vector<std::string> rejected;
@@ -1475,8 +1635,8 @@ namespace launcher::savesnative
             if (!added.empty() || !newSupport.empty())
                 writeOrder(dir, order);
 
-            if (src.played > sa_util::playtime::storedSeconds(dataDir)) // the same player's other device: the larger, never the sum
-                sa_util::playtime::storeSeconds(dataDir, src.played);
+            if (src.played > sa_util::playtime::totalSeconds(dataDir, g_card.gameId)) // the same player's other device: the larger, never the sum
+                sa_util::playtime::adoptSeconds(dataDir, g_card.gameId, src.played);
 
             std::string message;
             if (added.empty())
@@ -1509,6 +1669,395 @@ namespace launcher::savesnative
     }
 
     void setCard(const CardGame &game) { g_card = game; }
+
+    sa_util::quicksave::Format quickFormat()
+    {
+        if (!g_card.saveSize)
+            return {}; // San Andreas'
+        sa_util::quicksave::Format f;
+        f.size = g_card.saveSize;
+        f.problem = &quickProblem;
+        f.header = [](const std::string &, sa_util::quicksave::Info &) {}; // the page shows our own lines only
+        if (g_card.quickMark)
+            f.mark = g_card.quickMark;
+        return f;
+    }
+
+    namespace
+    {
+        // [stories] what of a card goes into the file of all titles: everything on mc0, quick saves too
+        bool readTitleCard(const TitleCard &t, std::vector<sa_debug::Entry> &zip, int &saves, std::string &why)
+        {
+            std::vector<std::string> names;
+            for (const CardEntry &e : cardEntries(t.data))
+            {
+                if (e.dir || !onCard(e.rel, "mc0") || e.rel.rfind("mc0/.", 0) == 0 || sa_util::endsWith(e.rel, ".part"))
+                    continue;
+                sa_debug::Entry z;
+                z.name = t.id + "/" + e.rel;
+                if (!readLimited(e.full, kMaxEntry, z.data, why))
+                    return false;
+                names.push_back(e.rel);
+                zip.push_back(std::move(z));
+            }
+            saves = countSaves(names);
+            return true;
+        }
+
+        std::string titleSaves(const TitleCard &t, int saves) { return std::string(t.card.title ? t.card.title : t.id.c_str()) + " (" + counted(size_t(saves), " save", " saves") + ")"; }
+
+        // a title before this one has the same data folder (VCS_DATA_DIR gives all titles one)
+        bool sharesFolder(const std::vector<TitleCard> &titles, size_t i)
+        {
+            return std::any_of(titles.begin(), titles.begin() + static_cast<long>(i), [&](const TitleCard &o) { return o.data == titles[i].data; });
+        }
+
+        Outcome exportTitlesTo(const std::vector<TitleCard> &titles, const fs::path &to)
+        {
+            std::vector<sa_debug::Entry> zip;
+            std::vector<std::string> what;
+            std::string why;
+            int all = 0;
+            for (size_t i = 0; i < titles.size(); ++i)
+            {
+                const TitleCard &t = titles[i];
+                if (sharesFolder(titles, i))
+                    continue; // it is in the file already
+                setCard(t.card);
+                int saves = 0;
+                const size_t before = zip.size();
+                if (!readTitleCard(t, zip, saves, why))
+                    return savesFailure("export_failed", why);
+                if (zip.size() > before)
+                    what.push_back(titleSaves(t, saves));
+                all += saves;
+            }
+            if (zip.empty())
+                return savesFailure("no_card", "there are no saves to back up yet: save in the game first");
+            const std::string note = "The saves of each game as they are on its memory card. Put them back in the launcher: Saves > Restore both games.\n";
+            zip.push_back({"README.txt", std::vector<uint8_t>(note.begin(), note.end()), false});
+            const fs::path dest = exportTarget(to, "GTAStories-saves-both-" + sa_clock::localStamp(kStamp), ".zip");
+            std::error_code ec;
+            fs::create_directories(dest.parent_path(), ec);
+            if (!sa_debug::writeZip(u8(dest), zip, deflateEntry, why))
+                return savesFailure("export_failed", why);
+            Source back; // what was written has to read back
+            if (!loadZip(dest, back, why, true) || back.files.size() != zip.size())
+                return savesFailure("export_failed", "the backup file could not be read back" + (why.empty() ? "" : " (" + why + ")"));
+            return exportDone(dest, all, sa_util::join(what, " and "));
+        }
+
+        Outcome restoreTitlesFrom(const std::vector<TitleCard> &titles, const fs::path &file)
+        {
+            Source src;
+            std::string why;
+            if (!loadZip(file, src, why, true))
+                return savesFailure("bad_backup", why + ". Nothing was changed.");
+            // which file goes where: <id>/mc0/<folder>/<file>
+            std::vector<std::vector<const File *>> parts(titles.size());
+            for (const File &f : src.files)
+                for (size_t i = 0; i < titles.size(); ++i)
+                    if (sa_util::startsWith(f.rel, titles[i].id + "/mc0/") && std::count(f.rel.begin(), f.rel.end(), '/') >= 3)
+                        parts[i].push_back(&f);
+            const auto inCard = [&](size_t i, const File *f) { return pathOf(f->rel.substr(titles[i].id.size() + 5)); };
+            if (std::all_of(parts.begin(), parts.end(), [](const auto &p) { return p.empty(); }))
+                return savesFailure("bad_backup", "That file is not a backup of both games. For a save of one game use Import. Nothing was changed.");
+            const auto staging = [&](size_t i) { return titles[i].data / "mc0" / ".restore"; };
+            std::error_code ec;
+            const auto dropStaging = [&] {
+                for (size_t i = 0; i < titles.size(); ++i)
+                    fs::remove_all(staging(i), ec);
+            };
+            dropStaging();
+            // a copy of what is there first, of every title, and the new files whole beside the cards: until here nothing has changed
+            const std::string name = "before-restore-" + sa_clock::localStamp(kStamp);
+            std::vector<fs::path> copied;
+            for (size_t i = 0; i < titles.size(); ++i)
+                if (!parts[i].empty() && !cardEntries(titles[i].data).empty() && std::find(copied.begin(), copied.end(), titles[i].data) == copied.end())
+                {
+                    setCard(titles[i].card);
+                    if (const Outcome b = backup(titles[i].data, name, true); !b.ok)
+                        return savesFailure("backup_failed", "Your saves could not be backed up first (" + b.errorMessage + "). Nothing was changed.");
+                    copied.push_back(titles[i].data);
+                }
+            for (size_t i = 0; i < titles.size(); ++i)
+                for (const File *f : parts[i])
+                    if (!writeWhole(staging(i) / inCard(i, f), f->data))
+                    {
+                        dropStaging();
+                        return savesFailure("restore_failed", "can't write " + f->rel + ". Nothing was changed.");
+                    }
+            std::vector<std::string> what;
+            int all = 0;
+            for (size_t i = 0; i < titles.size(); ++i)
+            {
+                if (parts[i].empty())
+                    continue;
+                std::vector<fs::path> folders;
+                for (const auto &e : fs::directory_iterator(staging(i), ec))
+                    folders.push_back(e.path());
+                for (const fs::path &from : folders)
+                {
+                    const fs::path to = titles[i].data / "mc0" / from.filename();
+                    fs::remove_all(to, ec);
+                    fs::rename(from, to, ec);
+                    if (ec)
+                        return savesFailure("restore_failed", "can't put " + u8(from.filename()) + " on the memory card" + (!copied.empty() ? " (your saves from before are in the backup " + name + ")" : ""));
+                }
+                setCard(titles[i].card);
+                std::vector<std::string> names;
+                for (const File *f : parts[i])
+                    names.push_back(f->rel.substr(titles[i].id.size() + 1));
+                const int saves = countSaves(names);
+                all += saves;
+                what.push_back(titleSaves(titles[i], saves));
+            }
+            dropStaging();
+            Outcome o;
+            o.ok = true;
+            o.json = "{\"result\": \"ok\", \"saves\": " + std::to_string(all) + ", \"backup\": " + jsonQuote(!copied.empty() ? name : "") + ", \"message\": " +
+                     jsonQuote("Restored " + sa_util::join(what, " and ") + "." + (!copied.empty() ? " Your saves from before are in the backup " + name + "." : "")) + "}";
+            return o;
+        }
+    }
+
+    namespace
+    {
+        Outcome titlesJob(Outcome (*job)(const std::vector<TitleCard> &, const fs::path &), const std::vector<TitleCard> &titles, const fs::path &file)
+        {
+            try
+            {
+                return job(titles, file);
+            }
+            catch (const std::exception &e)
+            {
+                return savesFailure("error", e.what());
+            }
+        }
+    }
+
+    Outcome exportTitles(const std::vector<TitleCard> &titles, const fs::path &dest) { return titlesJob(exportTitlesTo, titles, dest); }
+    Outcome restoreTitles(const std::vector<TitleCard> &titles, const fs::path &file) { return titlesJob(restoreTitlesFrom, titles, file); }
+
+    namespace
+    {
+        // DiscTailor's library can be open on another thread. Never change its
+        // selected g_card while checking a transfer for a different title.
+        using TransferTitle = core::cards::Title;
+        struct CardPlan
+        {
+            int saves = 0;
+            std::set<char> slots;
+            std::map<fs::path, const File *> files;
+        };
+
+        bool transferSave(const TransferTitle &t, const File &file, bool quickSave)
+        {
+            const auto &data = file.data;
+            const size_t size = t.size ? t.size : quick::kSaveSize;
+            if (data.size() < size || (!quickSave && data.size() != size))
+                return false;
+            if (quickSave)
+            {
+                const char *mark = t.quickMark ? t.quickMark : quick::kMark;
+                if (data.size() - size < std::strlen(mark) || std::memcmp(data.data() + size, mark, std::strlen(mark)))
+                    return false;
+            }
+            if (!t.size)
+                return !*quick::saveProblem(std::string(data.begin(), data.begin() + size));
+            CardGame card;
+            card.saveSize = t.size;
+            card.saveTag = t.tag;
+            return !*slotProblem(data.data(), data.size(), card);
+        }
+
+        bool planEntry(CardPlan &plan, const TransferTitle &t, const File &file, bool quickSave)
+        {
+            std::string name = leafName(file.rel);
+            const std::string lower = sa_util::lower(name);
+            if (quickSave)
+            {
+                if (!sa_util::endsWith(name, quick::kEnding) || name.front() == '.' ||
+                    name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != std::string::npos)
+                    return false;
+                ++plan.saves; // the embedded title marker and checksum already matched
+            }
+            else if (name == kOrderFile)
+            {
+                if (file.data.size() > 65536)
+                    return false;
+                for (const auto &line : sa_util::splitParts(std::string(file.data.begin(), file.data.end()), '\n'))
+                {
+                    const std::string n = sa_util::trimChars(line, "\r");
+                    if (!n.empty() && (!safeTransferPath(n) || n.find('/') != std::string::npos))
+                        return false;
+                }
+            }
+            else if (name.front() >= '1' && name.front() <= '8')
+            {
+                if (name.size() < 2 || (name[1] != ' ' && lower.compare(1, 3, "%3a") != 0) ||
+                    !plan.slots.insert(name.front()).second || (!t.size && !endsB(name)) || !transferSave(t, file, false))
+                    return false;
+                if (!t.size)
+                    name = toHostName(name); // Stories already uses host names in the ZIP
+                ++plan.saves;
+            }
+            else if (name != t.folder && lower != "icon.sys" && lower != "icon" && lower != "gallery.dat" &&
+                     !sa_util::endsWith(lower, ".icn") && !sa_util::endsWith(lower, ".ico"))
+                return false;
+            return plan.files.emplace(pathOf(quickSave ? quick::kFolder : t.folder) / pathOf(name), &file).second;
+        }
+
+        bool emptyCard(const fs::path &projects, const fs::path &rel)
+        {
+            fs::path path = projects.parent_path();
+            for (const auto &part : projects.filename() / rel)
+            {
+                path /= part;
+                const auto status = fs::symlink_status(path);
+                if (!fs::exists(status))
+                    return true;
+                if (!fs::is_directory(status))
+                    return false;
+            }
+            for (const auto &child : fs::directory_iterator(path))
+                if (!fs::is_directory(child.symlink_status()) || !fs::is_empty(child.path()))
+                    return false;
+            return true;
+        }
+
+        // Stage and verify the entire batch before claiming any destination.
+        // Never replace an existing file, even if it arrived after preflight.
+        struct TransferWrites
+        {
+            fs::path stage;
+            std::vector<fs::path> created;
+            bool committed = false;
+
+            ~TransferWrites()
+            {
+                std::error_code ec;
+                if (!committed)
+                    for (auto it = created.rbegin(); it != created.rend(); ++it)
+                        fs::remove(*it, ec); // only our files and empty directories
+                if (!stage.empty())
+                    fs::remove_all(stage, ec);
+            }
+
+            bool publish(const fs::path &projects, const std::map<fs::path, const File *> &entries)
+            {
+                const auto tmp = projects.parent_path() / (".transfer-cards-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+                if (!fs::create_directory(tmp))
+                    return false;
+                stage = tmp;
+                for (const auto &[rel, file] : entries)
+                {
+                    const fs::path target = stage / rel;
+                    fs::create_directories(target.parent_path());
+                    std::vector<uint8_t> back;
+                    std::string why;
+                    if (!sa_util::writeFile(target, file->data) || !readLimited(target, kMaxEntry, back, why) || back != file->data)
+                        return false;
+                }
+                for (const auto &[rel, file] : entries)
+                {
+                    fs::path path = projects.parent_path();
+                    for (const auto &part : projects.filename() / rel.parent_path())
+                    {
+                        path /= part;
+                        if (!fs::is_directory(fs::symlink_status(path)))
+                        {
+                            if (!fs::create_directory(path))
+                                return false;
+                            created.push_back(path);
+                        }
+                    }
+                    fs::path target = projects / rel;
+                    created.reserve(created.size() + 1);
+#if defined(__ANDROID__) || defined(SA_TEST_EXCLUSIVE_SAVES)
+                    // Android can deny links even within private storage. C11 x
+                    // reserves a new file exclusively. Track it before writing
+                    // so any short write, close or readback error rolls it back.
+                    auto *out = std::fopen(target.c_str(), "wbx");
+                    if (!out)
+                        return false;
+                    created.push_back(std::move(target));
+                    const auto &bytes = file->data;
+                    const size_t n = bytes.empty() ? 0 : std::fwrite(bytes.data(), 1, bytes.size(), out);
+                    std::vector<uint8_t> back;
+                    std::string why;
+                    if (std::fclose(out) != 0 || n != bytes.size() || !readLimited(created.back(), kMaxEntry, back, why) || back != bytes)
+                        return false;
+#else
+                    fs::create_hard_link(stage / rel, target);
+                    created.push_back(std::move(target));
+#endif
+                }
+                committed = true;
+                return true;
+            }
+        };
+    }
+
+    Outcome importSavesOnly(const fs::path &projects, const fs::path &archive, bool install)
+    {
+        const auto invalid = [] { return savesFailure("bad_backup", "Invalid or unsupported saves ZIP."); };
+        try
+        {
+            Source src;
+            std::string why;
+            if (!projects.is_absolute() || !projects.has_filename() || !loadZip(archive, src, why, true, true))
+                return invalid();
+            bool combined = false;
+            std::map<const TransferTitle *, CardPlan> plans;
+            for (const File &f : src.files)
+            {
+                if (f.rel == "README.txt" || f.rel == kManifest || f.rel == sa_util::playtime::kFile)
+                    continue;
+                const auto parts = sa_util::splitParts(f.rel, '/');
+                const bool prefixed = parts.size() == 4;
+                if (!(parts.size() == 2 || ((prefixed || parts.size() == 3) && parts[parts.size() - 3] == "mc0")) ||
+                    (!plans.empty() && combined != prefixed))
+                    return invalid();
+                combined = prefixed;
+                const std::string &folder = parts[parts.size() - 2];
+                const bool isQuick = folder == quick::kFolder;
+                const TransferTitle *found = nullptr;
+                for (const auto *t : core::cards::all)
+                    if ((!combined || (parts.front() == t->id && t->size)) && (isQuick ? transferSave(*t, f, true) : folder == t->folder))
+                        found = t;
+                if (!found || (!combined && !plans.empty() && !plans.count(found)) || !planEntry(plans[found], *found, f, isQuick))
+                    return invalid();
+            }
+            std::map<fs::path, const File *> entries;
+            std::string summary = install ? "Imported saves" : "Verified saves";
+            for (const auto *t : core::cards::all)
+            {
+                const auto &plan = plans[t];
+                if (!plan.saves)
+                    continue;
+                const fs::path card = pathOf(t->project) / t->data / "mc0";
+                if (install && !emptyCard(projects, card))
+                    return savesFailure("occupied", "A destination card already contains data.");
+                for (const auto &[rel, file] : plan.files)
+                    if (!entries.emplace(card / rel, file).second)
+                        return invalid();
+                summary += "\n" + std::string(t->title) + ": " + std::to_string(plan.saves);
+            }
+            if (entries.empty())
+                return invalid();
+            Outcome result;
+            result.json = "{\"result\":\"ok\",\"message\":" + jsonQuote(summary) + "}";
+            if (install && !TransferWrites{}.publish(projects, entries))
+                return invalid();
+            result.ok = true;
+            return result;
+        }
+        catch (const std::exception &)
+        {
+            return invalid();
+        }
+    }
 
     Outcome run(const fs::path &dataDir, const std::vector<std::string> &args)
     {

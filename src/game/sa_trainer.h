@@ -28,6 +28,8 @@ namespace gtasa::trainer
     // frozen clock: they come back afterwards), no-clip, the free camera and the game's own cheat codes do nothing then. Mods are not touched.
     void setForbidden(bool on); // game thread
     bool forbidden();           // any thread
+    void starsBeforeSave();     // game thread, before the game writes a save: the story's maximum wanted level is in it, never the trainer's
+    void starsAfterLoad();      // game thread, a save has been read: its maximum is the game's
     void setShield(bool on);    // a fight of players (sa_net_fight.h): the two kills that ignore the proofs are skipped, as with god mode
     void registerSettings(); // [sa] audio.trainer_beep (F2 Sound page); call with the other add()s
     // The panel is on screen: the touch controls show the menu buttons and leave the screen to it.
@@ -61,6 +63,14 @@ namespace gtasa::trainer
         bool done = true;
         std::string msg = "ok";
         uint32_t addr = 0, a[4] = {};
+        int wait = 0; // not done, no call: the job rests this many game frames, then its next step runs (no change to v0)
+        // [sa] a call with more than four arguments (CWorld::ProcessLineOfSight has 12): the fifth to eighth go in t0-t3, the rest on the
+        // stack in 8-byte places from `sp` up (the game's own calls do the same, disassembly 0x12D250). sp 0: the default stack, no stack arguments
+        uint32_t t[4] = {};
+        uint64_t stack[4] = {};
+        uint32_t sp = 0;
+        bool hasF = false; // f[0..2] go in f12 to f14
+        float f[3] = {};
     };
     using GuestStepFn = std::function<GuestStep(uint32_t scratch, uint32_t v0, int stage)>;
     bool guestAvailable();                 // the trainer hook is installed (SA_TRAINER=0 turns it off)

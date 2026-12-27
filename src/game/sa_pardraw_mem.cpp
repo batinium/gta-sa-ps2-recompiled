@@ -1,6 +1,9 @@
 // SA_PARDRAW: see sa_pardraw_mem.h
 #include "game/sa_pardraw_mem.h"
 
+#include "runtime/ps2_guest_read.h"
+#include "util/env.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -30,6 +33,21 @@ namespace gtasa::pardraw
             for (int i = 0; i < n; ++i)
                 if (g_trackers[i]->onFault(address))
                     return true;
+            return false;
+        }
+
+        bool readIsGuarded(const void *at, size_t bytes)
+        {
+            const int n = g_trackerCount.load(std::memory_order_acquire);
+            for (int i = 0; i < n; ++i)
+                if (g_trackers[i]->holds(at, bytes))
+                {
+                    static const bool on = sa_env::defaultOn("SA_READ_GUARD");
+                    g_fileReads.all.fetch_add(1u, std::memory_order_relaxed);
+                    if (g_trackers[i]->closedIn(at, bytes))
+                        g_fileReads.met.fetch_add(1u, std::memory_order_relaxed);
+                    return on;
+                }
             return false;
         }
 
@@ -122,6 +140,8 @@ namespace gtasa::pardraw
     }
 #endif
 
+    FileReads g_fileReads;
+
     bool PageTracker::start(uint8_t *base, size_t bytes)
     {
         m_base = base;
@@ -140,8 +160,26 @@ namespace gtasa::pardraw
         g_trackers[at] = this;
         g_trackerCount.store(at + 1, std::memory_order_release);
         if (at == 0)
+        {
             catchFaults();
+            ps2_guest_read::g_guarded.store(&readIsGuarded, std::memory_order_release);
+        }
         return true;
+    }
+
+    bool PageTracker::holds(const void *at, size_t bytes) const
+    {
+        const uintptr_t base = reinterpret_cast<uintptr_t>(m_base), a = reinterpret_cast<uintptr_t>(at);
+        return a >= base && bytes <= m_bytes && a - base <= m_bytes - bytes;
+    }
+
+    uint32_t PageTracker::closedIn(const void *at, size_t bytes) const
+    {
+        const size_t from = static_cast<size_t>(static_cast<const uint8_t *>(at) - m_base);
+        uint32_t n = 0;
+        for (size_t page = from / m_hostPage; page * m_hostPage < from + bytes; ++page)
+            n += m_state[page].load(std::memory_order_relaxed) == Closed;
+        return n;
     }
 
     bool PageTracker::onFault(uintptr_t address)

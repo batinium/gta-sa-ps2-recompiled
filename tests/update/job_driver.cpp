@@ -28,14 +28,24 @@ int main(int argc, char **argv)
 {
     namespace u = launcher::updatejob;
     u::Request req;
+    req.projectId = "sa";
+    req.projectRepo = std::string(update::kRepoOwner) + "/" + update::kRepoName;
     std::string releaseFile, method = "auto", tag;
-    bool factsOnly = false;
+    bool factsOnly = false, restoreInterrupted = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
         auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
+        if (a == "--root-only-check")
+        {
+            const auto rootOnly = std::filesystem::current_path().root_path();
+            return update::stagingDir(rootOnly).empty() && update::prevDir(rootOnly).empty() &&
+                   update::updateCacheDir(rootOnly).empty() ? 0 : 1;
+        }
         if (a == "--root")
             req.root = next();
+        else if (a == "--player-path")
+            req.playerPaths.emplace_back(next());
         else if (a == "--tag")
             tag = next();
         else if (a == "--release-json")
@@ -48,8 +58,38 @@ int main(int argc, char **argv)
             req.channel = update::channelFromText(next());
         else if (a == "--method")
             method = next();
+        else if (a == "--approved-full")
+        {
+            req.approvedSource.emplace();
+            auto &full = req.approvedSource->full;
+            full.url = next();
+            full.sha256 = next();
+            full.bytes = std::stoull(next());
+        }
+        else if (a == "--approved-delta" && req.approvedSource)
+        {
+            req.approvedSource->delta.emplace();
+            auto &delta = *req.approvedSource->delta;
+            delta.patch.url = next();
+            delta.patch.sha256 = next();
+            delta.patch.bytes = std::stoull(next());
+            delta.baseArchive = next();
+            delta.baseSha256 = next();
+            delta.baseBytes = std::stoull(next());
+        }
+        else if (a == "--restore-interrupted")
+            restoreInterrupted = true;
         else if (a == "--facts")
             factsOnly = true;
+    }
+    if (restoreInterrupted)
+    {
+        std::string error;
+        const auto prev = update::prevDir(req.root);
+        if (update::journalState(prev) == "swapping" && update::rollbackSwap(req.root, prev, error))
+            return 0;
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
     }
     if (req.installedVersion.empty())
         req.installedVersion = "0.1.0";
@@ -72,6 +112,8 @@ int main(int argc, char **argv)
     std::ifstream in(releaseFile, std::ios::binary);
     const std::string body((std::istreambuf_iterator<char>(in)), {});
     update::Result r = req.channel == update::Channel::Main ? update::evaluateMain(200, body, "") : update::evaluate(200, body, update::parseVersion(req.installedVersion), false);
+    if (std::getenv("JOB_TRANSITION"))
+        r = update::transitionResult(200, body, update::parseVersion(req.installedVersion), false, "macos-arm64");
     if (r.outcome != update::Outcome::Available)
     {
         std::printf("OUTCOME {\"ok\":false,\"code\":\"test_not_available\",\"message\":\"%s\"}\n", r.message.c_str());

@@ -26,8 +26,13 @@ import subprocess
 import sys
 import time
 import zipfile
+import tempfile
 
-from ios_ipa import PACK_FORMAT, PackError, library_name, pack_stamp, read_ios_pack, write_ios_pack
+# The launcher invokes Python in isolated mode.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from ios_ipa import (PACK_CONTAINER, PACK_FORMAT, PackError, framework_install_name, framework_name, framework_info,
+                     library_name, pack_stamp, publish_staged, read_ios_pack, unused_output, write_ios_pack)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -185,7 +190,7 @@ def light_vu1_flags(clang, work):
     return light, fast
 
 
-def build_ios_pack(game, generated=None, out=None, jobs=None, simulator=False, on_progress=None):
+def build_ios_pack(game, generated=None, out=None, jobs=None, simulator=False, on_progress=None, overwrite=False):
     started = time.time()
     spec = game_spec(game)
     generated = os.path.abspath(generated or os.path.join(ROOT, spec["generated"]))
@@ -279,36 +284,73 @@ def build_ios_pack(game, generated=None, out=None, jobs=None, simulator=False, o
     name = library_name(game)
     library = os.path.join(work, name)
     response = os.path.join(work, "objects.txt")
-    with open(response, "w", encoding="utf-8") as f:
-        f.write("\n".join(objects) + "\n")
-    run([lld, "-flavor", "ld64", "-dylib", "-arch", "arm64", "-platform_version", "ios" + kind, MIN_IOS, MIN_IOS,
-         "-install_name", "@rpath/" + name, "-undefined", "dynamic_lookup", "-dead_strip", "-x",
-         "-adhoc_codesign",  # leaves the place for the player's signature
-         "-filelist", response, os.path.join(SDK, "lib", "libSystem.tbd"), os.path.join(SDK, "lib", "libc++.tbd"), "-o", library])
-    out = os.path.abspath(out or os.path.join(ROOT, "build", "iospack", "%s%s.iospack" % (game, kind)))
-    write_ios_pack(library, out, MIN_IOS)
+    link_state = os.path.join(work, "link-state.json")
+    linker = os.stat(lld)
+    link_hash = hashlib.sha256(json.dumps([objects, MIN_IOS, kind, framework_install_name(game), lld,
+                                           linker.st_size, linker.st_mtime_ns]).encode())
+    for stub in ("libSystem.tbd", "libc++.tbd"):
+        with open(os.path.join(SDK, "lib", stub), "rb") as f:
+            link_hash.update(f.read())
+    link_key = link_hash.hexdigest()
+    try:
+        with open(link_state, encoding="utf-8") as f:
+            saved = json.load(f)
+        with open(library, "rb") as f:
+            linked = saved.get("key") == link_key and saved.get("sha256") == hashlib.sha256(f.read()).hexdigest()
+    except (OSError, ValueError):
+        linked = False
+    if not linked:
+        with open(response, "w", encoding="utf-8") as f:
+            f.write("\n".join(objects) + "\n")
+        run([lld, "-flavor", "ld64", "-dylib", "-arch", "arm64", "-platform_version", "ios" + kind, MIN_IOS, MIN_IOS,
+             "-install_name", framework_install_name(game), "-undefined", "dynamic_lookup", "-dead_strip", "-x",
+             "-adhoc_codesign",  # leaves the place for the player's signature
+             "-filelist", response, os.path.join(SDK, "lib", "libSystem.tbd"), os.path.join(SDK, "lib", "libc++.tbd"),
+             "-o", library + ".new"])
+        os.replace(library + ".new", library)
+        with open(library, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        with open(link_state, "w", encoding="utf-8") as f:
+            json.dump({"key": link_key, "sha256": digest}, f)
+    else:
+        print("[ios-pack] The linked library is current.", flush=True)
+    out = os.path.abspath(out or unused_output(os.path.join(ROOT, "build", "iospack", "%s%s.iospack" % (game, kind))))
+    write_ios_pack(library, out, MIN_IOS, overwrite)
     print("[ios-pack] %s: %.0f MB, %.0f s\n[ios-pack] It holds code from your disc: keep it for yourself."
           % (out, os.path.getsize(out) / 1e6, time.time() - started))
     return out
 
 
 # ---- the library file (Mach-O) ------------------------------------------------------------------------------------
+def ios_version_tuple(version):
+    """Compare iOS versions with omitted trailing zeros treated as zero."""
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", version):
+        raise PackError("The app or pack has an invalid minimum iOS version.")
+    parts = tuple(map(int, version.split(".")))
+    return parts + (0,) * (3 - len(parts))
+
+
 def read_library(data):
     """{arch, platform, min_os, kind, name, libraries} of a Mach-O library; PackError when it is none for an iPhone"""
     if len(data) < 32 or data[:4] == b"\xca\xfe\xba\xbe" or struct.unpack_from("<I", data)[0] != 0xFEEDFACF:
         raise PackError("The library in the pack is not one for an iPhone.")
     _, cpu, _, kind, count = struct.unpack_from("<5I", data)
-    info = {"arch": "arm64" if cpu == 0x0100000C else "cpu 0x%x" % cpu, "kind": kind, "platform": None, "min_os": None, "name": None,
-            "libraries": []}
+    subtype = struct.unpack_from("<I", data, 8)[0] & 0x00FFFFFF
+    info = {"arch": "arm64" if cpu == 0x0100000C and subtype == 0 else "cpu 0x%x subtype %d" % (cpu, subtype),
+            "kind": kind, "platform": None, "min_os": None, "name": None, "libraries": []}
     at = 32
     for _ in range(count):
+        if at + 8 > len(data):
+            raise PackError("The library in the pack is damaged.")
         cmd, size = struct.unpack_from("<2I", data, at)
-        if size < 8 or at + size > len(data):
+        if size < 8 or at + size > len(data) or (cmd == 0x32 and size < 24) or (cmd in (0xD, 0xC, 0x80000018) and size < 24):
             raise PackError("The library in the pack is damaged.")
         if cmd == 0x32:  # LC_BUILD_VERSION
             platform, minos = struct.unpack_from("<2I", data, at + 8)
             info["platform"] = {2: "ios", 7: "ios-simulator", 1: "macos"}.get(platform, str(platform))
             info["min_os"] = "%d.%d" % (minos >> 16, (minos >> 8) & 255)
+            if minos & 255:
+                info["min_os"] += ".%d" % (minos & 255)
         elif cmd in (0xD, 0xC, 0x80000018):  # LC_ID_DYLIB, LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB
             start = at + struct.unpack_from("<I", data, at + 8)[0]
             text = data[start:at + size].split(b"\0")[0].decode("utf-8", "replace")
@@ -324,8 +366,12 @@ def checked_pack(path):
     """(pack.json, the library's bytes); PackError when the pack is damaged or its library is not one an iPhone loads"""
     meta, data = read_ios_pack(path)
     info = read_library(data)
-    if info["arch"] != "arm64" or info["platform"] != "ios" or info["kind"] != 6 or info["name"] != "@rpath/" + library_name(meta["game"]):
+    if info["arch"] != "arm64" or info["platform"] != "ios" or info["kind"] != 6:
         raise PackError("%s is made for %s %s, not for an iPhone or iPad." % (path, info["platform"], info["arch"]))
+    if info["name"] != framework_install_name(meta["game"]):
+        raise PackError("%s uses an older or invalid framework install name. Rebuild the pack with this version." % path)
+    if not info["min_os"] or ios_version_tuple(meta.get("min_os")) != ios_version_tuple(info["min_os"]):
+        raise PackError("%s has an incorrect minimum iOS version. Rebuild the pack." % path)
     return meta, data
 
 
@@ -345,16 +391,20 @@ def shell_takes(shell):
             want = shell_info(z)[1].get("RecompGamePack")
     except (OSError, zipfile.BadZipFile) as e:
         raise PackError("%s can't be read (%s)." % (shell, e))
-    if not want:
-        raise PackError("The app in %s does not take game packs." % shell)
+    if not isinstance(want, dict) or want.get("container") != PACK_CONTAINER:
+        raise PackError("This app does not support framework game packs. Choose a shell from this version.")
     return want
 
 
-def insert(shell, packs, out=None):
+def insert(shell, packs, out=None, overwrite=False, on_stage=None, on_progress=None):
     out = os.path.abspath(out or os.path.splitext(shell)[0] + "-with-game.ipa")
-    if os.path.exists(out) and os.path.samefile(shell, out):
-        raise PackError("Choose another name for the new .ipa: the shell app stays as it is.")
-    new = {}
+    if not packs:
+        raise PackError("Choose at least one game pack.")
+    for source in [shell] + list(packs):
+        if os.path.exists(out) and os.path.samefile(source, out):
+            raise PackError("Choose another name for the new .ipa: the inputs stay as they are.")
+    if os.path.exists(out) and not overwrite:
+        raise PackError("The output already exists. Choose another name or explicitly allow replacement.")
     try:
         z = zipfile.ZipFile(shell)
     except (OSError, zipfile.BadZipFile) as e:
@@ -362,45 +412,95 @@ def insert(shell, packs, out=None):
     with z:
         app, info = shell_info(z)
         want = info.get("RecompGamePack")
-        if not want:
-            raise PackError("The app in %s does not take game packs." % shell)
+        if not isinstance(want, dict) or want.get("container") != PACK_CONTAINER:
+            raise PackError("This app does not support framework game packs. Choose a shell from this version.")
+        if not all(k in want for k in ("format", "abi", "headers", "games")) or not isinstance(want["games"], list):
+            raise PackError("The app's game pack settings are incomplete. Choose another shell.")
+        executable = info.get("CFBundleExecutable")
+        if not isinstance(executable, str) or not executable or "/" in executable or "\\" in executable:
+            raise PackError("The app has no valid executable name.")
+        try:
+            main = read_library(z.read(app + executable))
+        except KeyError:
+            raise PackError("The app's executable is missing.")
+        if main["arch"] != "arm64" or main["platform"] != "ios" or main["kind"] != 2:
+            raise PackError("Choose an iPhone / iPad device app for arm64.")
+        app_min = ios_version_tuple(info.get("MinimumOSVersion"))
+        composed_min = app_min
+        new, replaced = {}, set()
         for path in packs:
             meta, data = checked_pack(path)
             if meta["format"] != want["format"] or meta["abi"] != want["abi"]:
-                raise PackError("%s is for another version of the app (interface %s, this app has %s). Build the pack again with the version "
-                                "the app came from." % (path, meta["abi"], want["abi"]))
+                raise PackError("%s is for another version of the app. Use a pack and shell from the same version." % path)
             if meta["game"] not in want["games"]:
                 raise PackError("%s: this app does not run %s, only %s." % (path, meta["game"], ", ".join(want["games"])))
-            if tuple(map(int, meta["min_os"].split("."))) > tuple(map(int, info["MinimumOSVersion"].split(".")[:2])):
-                print("[ios-pack] note: this pack needs iOS %s" % meta["min_os"])
             if meta.get("layout", "") != want.get("layout", ""):
-                raise PackError("%s: the game's tables are in other places than this app expects. Convert the disc again with the version the "
-                                "app came from, then build the pack again." % path)
+                raise PackError("%s: the game's tables are in other places than this app expects. Rebuild the pack." % path)
             if meta["headers"] != want["headers"]:
                 print("[ios-pack] note: %s was made with other sources than this app; the interface is the same." % path)
-            target = app + "Frameworks/" + library_name(meta["game"])
+            pack_min = ios_version_tuple(meta.get("min_os"))
+            if pack_min > composed_min:
+                composed_min = pack_min
+                info["MinimumOSVersion"] = meta["min_os"]
+            name = framework_name(meta["game"])
+            target = app + "Frameworks/" + name + ".framework/"
             if target in new:
                 raise PackError("Two packs for the same game (%s)." % meta["game"])
-            new[target] = data
-        signature = app + "_CodeSignature/"  # it would no longer be right; the sideload tool makes a new one
-        tmp = out + ".new"
+            new[target] = (name, data, framework_info(meta["game"], meta["min_os"]))
+            replaced.add(app + "Frameworks/" + library_name(meta["game"]))
+        if on_stage:
+            on_stage()
+        signature = app + "_CodeSignature/"
+        changed_plist = None
+        if composed_min > app_min:
+            original = z.read(app + "Info.plist")
+            fmt = plistlib.FMT_BINARY if original.startswith(b"bplist00") else plistlib.FMT_XML
+            changed_plist = plistlib.dumps(info, fmt=fmt)
+        tmp = None
         try:
-            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as w:
-                for item in z.infolist():
-                    if item.filename in new or item.filename.startswith(signature) or item.filename == app + "embedded.mobileprovision":
-                        continue
-                    with z.open(item) as src, w.open(item, "w", force_zip64=item.file_size > 1 << 31) as dst:  # name, date, rights, links
-                        shutil.copyfileobj(src, dst, 1 << 20)
-                for name, data in sorted(new.items()):
-                    item = zipfile.ZipInfo(name, time.localtime()[:6])
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix=".iospack-", suffix=".part", dir=os.path.dirname(out))
+            os.close(fd)
+            items = [i for i in z.infolist() if not any(i.filename.startswith(t) for t in new)
+                     and i.filename not in replaced and not i.filename.startswith(signature)
+                     and i.filename != app + "embedded.mobileprovision"
+                     and not (changed_plist is not None and i.filename == app + "Info.plist")]
+            total = sum(i.file_size for i in items) + sum(len(v[1]) for v in new.values()) + len(changed_plist or b"")
+            copied = 0
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as w:
+                for item in items:
+                    with z.open(item) as src, w.open(item, "w", force_zip64=item.file_size > 1 << 31) as dst:
+                        while True:
+                            block = src.read(1 << 20)
+                            if not block:
+                                break
+                            dst.write(block)
+                            copied += len(block)
+                            if on_progress:
+                                on_progress(copied, total)
+                if changed_plist is not None:
+                    item = zipfile.ZipInfo(app + "Info.plist", time.localtime()[:6])
+                    item.create_system, item.external_attr, item.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
+                    w.writestr(item, changed_plist)
+                    copied += len(changed_plist)
+                for target, (name, data, plist) in sorted(new.items()):
+                    item = zipfile.ZipInfo(target + name, time.localtime()[:6])
                     item.create_system, item.external_attr, item.compress_type = 3, 0o100755 << 16, zipfile.ZIP_DEFLATED
                     w.writestr(item, data)
-            os.replace(tmp, out)
+                    info_item = zipfile.ZipInfo(target + "Info.plist", time.localtime()[:6])
+                    info_item.create_system, info_item.external_attr, info_item.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
+                    w.writestr(info_item, plistlib.dumps(plist))
+                    copied += len(data)
+                    if on_progress:
+                        on_progress(copied, total)
+            publish_staged(tmp, out, overwrite)
+            tmp = None
+        except OSError as e:
+            raise PackError("Couldn't write the new .ipa: %s" % e)
         finally:
-            if os.path.exists(tmp):
+            if tmp and os.path.exists(tmp):
                 os.remove(tmp)
-    print("[ios-pack] %s: %s\n[ios-pack] Not signed yet: sign and install it with your sideload tool. It holds code from your disc: "
-          "never share it." % (out, ", ".join(sorted(os.path.basename(n) for n in new))))
+    print("[ios-pack] %s: unsigned. Sign and install it with your sideload tool. Keep it for yourself." % out)
     return out
 
 
@@ -416,7 +516,7 @@ def file_contents(path):
             meta, data = checked_pack(path)
             return dict(meta, libraries=read_library(data)["libraries"])
         app, info = shell_info(z)
-        packs = [n for n in z.namelist() if re.fullmatch(re.escape(app) + r"Frameworks/librecomp_game_\w+\.dylib", n)]
+        packs = [n for n in z.namelist() if re.fullmatch(re.escape(app) + r"Frameworks/RecompGame_([a-z0-9]+)\.framework/RecompGame_\1", n)]
         return {"app": info.get("CFBundleDisplayName"), "takes": info.get("RecompGamePack"), "packs": [pack_stamp(z.read(n)) for n in packs]}
 
 
@@ -428,19 +528,21 @@ def main():
     b.add_argument("--generated")
     b.add_argument("--out")
     b.add_argument("--jobs", type=int)
+    b.add_argument("--overwrite", action="store_true")
     b.add_argument("--simulator", action="store_true", help="development: for the iOS Simulator, not a phone")
     i = sub.add_parser("insert")
     i.add_argument("shell")
     i.add_argument("packs", nargs="+")
     i.add_argument("--out")
+    i.add_argument("--overwrite", action="store_true")
     s = sub.add_parser("info")
     s.add_argument("file")
     a = p.parse_args()
     try:
         if a.command == "build":
-            build_ios_pack(a.game, a.generated, a.out, a.jobs, a.simulator)
+            build_ios_pack(a.game, a.generated, a.out, a.jobs, a.simulator, overwrite=a.overwrite)
         elif a.command == "insert":
-            insert(a.shell, a.packs, a.out)
+            insert(a.shell, a.packs, a.out, overwrite=a.overwrite)
         else:
             print(json.dumps(file_contents(a.file), indent=1))
     except PackError as e:

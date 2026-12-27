@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <tuple>
 
 namespace fs = std::filesystem;
 namespace P = settings::profiles;
@@ -67,6 +68,34 @@ static void testSetKeys()
     size_t n = 0, pos = 0;
     while ((pos = t.find("theme=", pos)) != std::string::npos) ++n, ++pos;
     CHECK(n == 1); // a repeated key is written once
+}
+
+static void testSetupDefaultsFile()
+{
+    const std::string marked = "defaults.version=6\niso.vcs=/disc.iso\ngame.language=2\ndisplay.renderer=1\ndisplay.upscaler=10\n";
+    const auto files = {
+        std::make_tuple(std::string{}, true, true, -1),
+        std::make_tuple(std::string{"# setup\niso=/disc.iso\n"}, true, true, -1),
+        std::make_tuple(marked, true, false, -1),
+        std::make_tuple(std::string{"defaults.version=6\niso.lcs=/disc.iso\n"}, true, false, -1),
+        std::make_tuple(std::string{"iso.vcs=/disc.iso\n"}, false, false, 0),
+        std::make_tuple(std::string{"display.renderer=1\n"}, false, false, 0),
+        std::make_tuple(std::string{"defaults.version=6\niso.=/disc.iso\n"}, false, false, 6),
+        std::make_tuple(std::string{"defaults.version=2\niso=/disc.iso\n"}, false, false, 2),
+        std::make_tuple(marked + "defaults.first_pick=computer\n", false, false, 6),
+        std::make_tuple(marked + "defaults.stories=1\n", false, false, 6),
+        std::make_tuple(marked + "look.card=0\n", false, false, 6),
+        std::make_tuple(marked + "controls.pad_layout=0\ncontrols.jump=44\n", false, false, 6),
+        std::make_tuple(marked + "custom.future_setting=0\n", false, false, 6),
+        std::make_tuple(marked + "controls.jump=44\ndefaults.version=7\n", false, false, -1),
+    };
+    for (const auto &[ini, fresh, mark, legacy] : files)
+    {
+        const auto file = P::classifyDefaults(P::parseIni(ini));
+        CHECK(file.firstInstall() == fresh);
+        CHECK(P::needsDefaultsMark(ini) == mark);
+        CHECK(file.legacyVersion() == legacy);
+    }
 }
 
 static void testMigration()
@@ -270,7 +299,7 @@ static void testDefaultOnReinstall()
 static void testRegistryReload()
 {
     P::Roots r = fresh("registry");
-    sa_test::writeFile(r.settings / "sa.ini", "# keep me\nfuture.key=9\ndisplay.aspect=2\naudio.vol=7\n");
+    sa_test::writeFile(r.settings / "sa.ini", "# keep me\ndefaults.version=6\nfuture.key=9\ndisplay.aspect=2\naudio.vol=7\nfps.old_name=0\n");
     int liveCalls = 0, lastAspect = -1;
     settings::Spec a;
     a.key = "display.aspect", a.page = "Display", a.type = settings::Type::Integer, a.min = 0, a.max = 5, a.defaultValue = 1;
@@ -282,7 +311,21 @@ static void testRegistryReload()
     settings::Spec t;
     t.key = "profiles.selected", t.page = "Profiles", t.type = settings::Type::Choice, t.choices = {{"(none)", 0}}, t.transient = true;
     settings::add(t);
+    settings::Spec renamed;
+    renamed.key = "fps.new_name", renamed.page = "Display", renamed.type = settings::Type::Toggle, renamed.defaultValue = 1, renamed.alias = "fps.old_name";
+    settings::add(renamed);
+    settings::Spec pad;
+    pad.key = "controls.pad_layout", pad.page = "Controls", pad.type = settings::Type::Choice;
+    pad.choices = {{"Classic", 0}, {"Modern", 1}}, pad.defaultValue = 1, pad.legacyDefault = 0, pad.changedIn = 7;
+    settings::add(pad);
     settings::load(r.settings / "sa.ini");
+    CHECK(settings::value("controls.pad_layout") == 0); // an older file omitted the old default
+    CHECK(settings::set("controls.pad_layout", 1));
+    CHECK(settings::set("controls.pad_layout", 0));
+    CHECK(contains(sa_util::readFile(r.settings / "sa.ini"), "controls.pad_layout=0")); // explicit Classic survives the new default
+    CHECK(settings::value("fps.new_name") == 0); // read under its older key
+    CHECK(settings::set("fps.new_name", 1)); // the default, which needs no line: the old line must not decide the next start
+    CHECK(!contains(sa_util::readFile(r.settings / "sa.ini"), "fps.old_name"));
     CHECK(settings::value("display.aspect") == 2 && settings::value("audio.vol") == 7);
     settings::setChoices("profiles.selected", {{"(none)", 0}, {"A", 1}});
     CHECK(settings::set("profiles.selected", 1));
@@ -314,6 +357,7 @@ static void testRegistryReload()
 int main()
 {
     testRegistryReload();
+    testSetupDefaultsFile();
     testFilter();
     testMerge();
     testSetKeys();

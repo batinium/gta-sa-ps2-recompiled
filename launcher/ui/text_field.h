@@ -47,5 +47,8 @@ namespace ui
     // the field takes the focus (a sheet that opens on it); clearFieldFocus(): none has it
     void focusField(std::string_view idLabel);
     void clearFieldFocus();
+    // Controller-only character grid. Consume navigation before focus traversal and draw after the page.
+    void routePadTyping();
+    void drawPadTyping();
     bool fieldFocused(std::string_view idLabel);
 }

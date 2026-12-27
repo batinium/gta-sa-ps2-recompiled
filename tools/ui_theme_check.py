@@ -20,7 +20,7 @@ SOURCES = [
 
 
 def main():
-    headless.run_check(__doc__, "ui_theme_check", SOURCES, deps=["src/ui/theme_size.h"], label="ui-theme-check")
+    headless.run_check(__doc__, "ui_theme_check", SOURCES, deps=["src/ui/theme_size.h", "src/ui/theme_colors.h"], label="ui-theme-check")
 
 
 if __name__ == "__main__":

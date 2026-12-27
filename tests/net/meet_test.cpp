@@ -3,6 +3,7 @@
 // server. All on 127.0.0.1, with a clock that runs faster than the real one. Run by tools/net_meet_check.py.
 #include "net/meet.h"
 #include "net/meet_address.h"
+#include "net/meet_games.h"
 #include "util/bytes.h"
 
 #include <cstdio>
@@ -127,6 +128,8 @@ struct Town
     double now = 100000;
     StunServer stun;
     std::vector<std::unique_ptr<Player>> all;
+    std::function<void()> wire; // a network of the test's own
+    std::atomic<int> asking{0}; // requests on their way (setupFor)
     Meet::Setup setup()
     {
         Meet::Setup p;
@@ -146,8 +149,9 @@ struct Town
     }
     void step(double ms = 16.0)
     {
-        // Made-up time runs sixteen times too fast for the making of the keys: on a busy computer the minute was over before they were there. So it goes slower then
-        now += std::any_of(all.begin(), all.end(), [](const auto &p) { return p->meet.makesKeys(); }) ? std::min(ms, 1.0) : ms;
+        // Made-up time runs sixteen times too fast for the making of the keys: on a busy computer the minute was over before they were there. So it goes slower then,
+        // and while the server answers (else a busy computer's slow answers count as a slow server, and fewer requests fit into two minutes)
+        now += asking || std::any_of(all.begin(), all.end(), [](const auto &p) { return p->meet.makesKeys(); }) ? std::min(ms, 1.0) : ms;
         for (auto &p : all)
         {
             PlayerState me;
@@ -161,6 +165,8 @@ struct Town
                 p->router->poll();
         }
         stun.poll();
+        if (wire)
+            wire();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     template <class F> bool until(F ready, double ms)
@@ -255,27 +261,96 @@ static void switchedOff()
     check(noAddress && shortCode && m.state() == Meeting::Off && requests == 0, "no address, or a code of eight: nothing starts and nobody is asked");
 }
 
-static void routers()
+static void routers(Nat h)
 {
     std::printf("routers\n");
-    for (Nat h : {Nat::None, Nat::Cone, Nat::Restricted, Nat::Symmetric})
-        for (Nat g : {Nat::None, Nat::Cone, Nat::Restricted, Nat::Symmetric})
+    for (Nat g : {Nat::None, Nat::Cone, Nat::Restricted, Nat::Symmetric})
+    {
+        if (h == Nat::None && g == Nat::Cone) // like two others
+            continue;
+        Town t;
+        Player &a = t.add(h), &b = t.add(g);
+        const bool hard = (h == Nat::Symmetric && (g == Nat::Symmetric || g == Nat::Restricted)) || (g == Nat::Symmetric && h == Nat::Restricted);
+        bool ok = hosts(t, a, t.setup()) && looks(t, b, t.setup());
+        if (ok)
         {
-            if (h == Nat::None && g == Nat::Cone) // like two others
-                continue;
-            Town t;
-            Player &a = t.add(h), &b = t.add(g);
-            const bool hard = (h == Nat::Symmetric && (g == Nat::Symmetric || g == Nat::Restricted)) || (g == Nat::Symmetric && h == Nat::Restricted);
-            bool ok = hosts(t, a, t.setup()) && looks(t, b, t.setup());
-            if (ok)
-            {
-                saysYes(b);
-                ok = hard ? t.until([&] { return b.meet.state() == Meeting::NoWay; }, 60000) && b.s.phase() == Phase::Joining
-                          : t.until([&] { return b.s.phase() == Phase::Joined; }, 40000) && a.s.players() == 3;
-            }
-            std::string what = std::string("host ") + kNatName[static_cast<int>(h)] + ", guest " + kNatName[static_cast<int>(g)] + (hard ? ": the guest reads that it cannot work" : ": they meet");
-            check(ok, what + " (" + std::to_string(a.meet.requests()) + " + " + std::to_string(b.meet.requests()) + " requests, " + std::to_string(a.meet.punches()) + " knocks)");
+            saysYes(b);
+            ok = hard ? t.until([&] { return b.meet.state() == Meeting::NoWay; }, 60000) && b.s.phase() == Phase::Joining
+                      : t.until([&] { return b.s.phase() == Phase::Joined; }, 40000) && a.s.players() == 3;
         }
+        std::string what = std::string("host ") + kNatName[static_cast<int>(h)] + ", guest " + kNatName[static_cast<int>(g)] + (hard ? ": the guest reads that it cannot work" : ": they meet");
+        check(ok, what + " (" + std::to_string(a.meet.requests()) + " + " + std::to_string(b.meet.requests()) + " requests, " + std::to_string(a.meet.punches()) + " knocks)");
+    }
+}
+
+// One home, two routers in a row: the inner one's computer reaches the outer one's phone, never the other way round, and the outer router
+// does not lead back what is sent to its own internet address. Real-looking addresses, so what the games try is chosen as in a home.
+struct TwoRouters
+{
+    static constexpr uint32_t kInner = 0xC0A81FD1u, kOuter = 0xC0A80166u, kInnerRouter = 0xC0A80102u, kInternet = 0x5DB8D822u, kStunAt = 0x01010101u;
+    static constexpr uint16_t kInnerPort = 41000, kPublic = 50000;
+    Udp in[2]; // the gates: 0 the inner device, 1 the outer
+    Address client[2];
+    std::set<std::pair<uint32_t, uint16_t>> written; // by the inner device
+    int through = 0;
+    TwoRouters()
+    {
+        std::string why;
+        for (Udp &u : in)
+            u.listen({0x7F000001u, 0}, why);
+    }
+    void give(int who, const Address &from, const uint8_t *b, size_t n)
+    {
+        std::vector<uint8_t> d;
+        sa_util::putLe32(d, from.ip), sa_util::putLe16(d, from.port);
+        d.insert(d.end(), b, b + n);
+        in[who].send(client[who], d, 0);
+    }
+    void poll(uint16_t outerPort)
+    {
+        uint8_t b[2000];
+        for (int who = 0; who < 2; ++who)
+            for (int n; (n = in[who].receive(b, sizeof b, client[who])) >= 6;)
+            {
+                const Address to{sa_util::le32(b), sa_util::le16(b + 4)};
+                if (who == 0)
+                    written.insert({to.ip, to.port});
+                if (to.ip == kStunAt && n == 26)
+                {
+                    std::vector<uint8_t> a = {1, 1, 0, 12};
+                    a.insert(a.end(), b + 10, b + 26);
+                    a.insert(a.end(), {0, 0x20, 0, 8, 0, 1});
+                    const uint16_t port = static_cast<uint16_t>((kPublic + who) ^ (kStunCookie >> 16));
+                    a.push_back(static_cast<uint8_t>(port >> 8)), a.push_back(static_cast<uint8_t>(port));
+                    sa_util::putBe32(a, kInternet ^ kStunCookie);
+                    give(who, to, a.data(), a.size());
+                }
+                else if (who == 0 && to == Address{kOuter, outerPort})
+                    ++through, give(1, {kInnerRouter, kInnerPort}, b + 6, static_cast<size_t>(n - 6));
+                else if (who == 1 && to == Address{kInnerRouter, kInnerPort} && written.count({kOuter, outerPort}))
+                    ++through, give(0, {kOuter, outerPort}, b + 6, static_cast<size_t>(n - 6));
+            }
+    }
+};
+static void twoRouters(int host)
+{
+    std::printf("one home, a router behind a router\n");
+    Town t;
+    TwoRouters net;
+    Player *p[2] = {&t.add(Nat::None), &t.add(Nat::None)};
+    Meet::Setup setup[2] = {t.setup(), t.setup()};
+    for (int i = 0; i < 2; ++i)
+    {
+        p[i]->s.setTestGate({0x7F000001u, net.in[i].port()});
+        setup[i].loopback = false, setup[i].stun = {{TwoRouters::kStunAt, 3478}};
+    }
+    setup[0].networks = [] { return std::vector<Network>{{TwoRouters::kInner, 0xFFFFFF00u}}; };
+    setup[1].networks = [] { return std::vector<Network>{{TwoRouters::kOuter, 0xFFFFFF00u}}; };
+    t.wire = [&] { net.poll(p[1]->s.port()); };
+    bool ok = hosts(t, *p[host], setup[host]) && looks(t, *p[1 - host], setup[1 - host]);
+    if (ok)
+        saysYes(*p[1 - host]), ok = t.until([&] { return p[1 - host]->s.phase() == Phase::Joined; }, 40000) && p[host]->s.players() == 3;
+    check(ok, host ? "the outer device hosts: they meet" : "the inner device hosts, whom the outer one cannot reach by itself: they meet");
 }
 
 static void courses()
@@ -313,7 +388,7 @@ static void courses()
 
 static void serverDown()
 {
-    std::printf("no server, and a hostile one\n");
+    std::printf("no server\n");
     Town t;
     Player &h = t.add(Nat::None), &lan = t.add(Nat::None);
     Meet::Setup dead = t.setup();
@@ -326,8 +401,12 @@ static void serverDown()
     check(t.until([&] { return lan.s.phase() == Phase::Joined; }, 5000), "and a friend joins by address as always");
     t.until([] { return false; }, 300000);
     check(h.meet.requests() <= 10, "it is asked less and less: " + std::to_string(h.meet.requests()) + " times in five minutes");
+}
 
-    // slow: an answer that never comes holds up nothing
+static void serverSlow()
+{
+    std::printf("a server that never answers\n");
+    Town t;
     Player &slow = t.add(Nat::None);
     Meet::Setup stuck = t.setup();
     stuck.transport = [](const sa_https::Request &, const std::atomic<bool> *stop) {
@@ -343,7 +422,13 @@ static void serverDown()
     t.until([] { return false; }, 1600);
     slow.meet.stop(), slow.meet.waitGone(1000);
     check(std::chrono::steady_clock::now() - began < std::chrono::seconds(2), "a server that never answers holds up nothing");
+}
 
+static void serverHostile()
+{
+    std::printf("a hostile server\n");
+    Town t;
+    std::string why;
     // It knows the room and all boxes it was ever given. It hands the host a guest's box again and again, and an old one of another session.
     const MeetKeys k = meetKeys(kCode);
     Player &victim = t.add(Nat::None);
@@ -374,6 +459,175 @@ static void serverDown()
     t.until([] { return false; }, 120000);
     check(victim.s.phase() == Phase::Hosting && victim.meet.punches() == 0, "noise for answers: nothing happens");
     victim.meet.stop(), victim.meet.waitGone(5000); // its thread uses what ends here
+}
+
+// ---- a section for each game (server/meeting/README.md) ----
+struct Line // one player's way to the server: what was asked, and what goes wrong with it
+{
+    std::atomic<bool> oldServer{false}; // it knows no sections
+    std::atomic<int> v1{0}, v2{0}, fault{0}; // fault: for one request; 1 no answer, 2 a 503, 3 somebody's web page
+};
+static Meet::Setup setupFor(Town &t, const char *game, const char *version, Line &line)
+{
+    Meet::Setup p = t.setup();
+    p.game = game, p.version = version;
+    p.transport = [&line, &t](const sa_https::Request &q, const std::atomic<bool> *stop) {
+        struct OnItsWay
+        {
+            std::atomic<int> &n;
+            OnItsWay(std::atomic<int> &count) : n(count) { ++n; }
+            ~OnItsWay() { --n; }
+        } onItsWay(t.asking);
+        sa_https::Response r;
+        const bool sections = q.url.find("/v2/") != std::string::npos;
+        ++(sections ? line.v2 : line.v1);
+        switch (line.fault.exchange(0))
+        {
+        case 1: return r.error = sa_https::Error::Failed, r;
+        case 2: return r.status = 503, r.body = "busy\n", r;
+        case 3: return r.status = 400, r.body = "<html>400 Bad Request</html>", r;
+        default: break;
+        }
+        if (sections && line.oldServer)
+            return r.status = 400, r.body = "bad\n", r;
+        return sa_https::perform(q, stop);
+    };
+    return p;
+}
+static bool begins(Player &p, bool host, const std::string &code, const Meet::Setup &setup, const char *game, const char *version)
+{
+    std::string why;
+    return (!host || p.s.host({0x7F000001u, 0}, 4, code, why)) && p.meet.start(host, code, versionNumber(version, game), setup);
+}
+static std::string anotherCode() { return freshCode(12); } // the server looks for one room only once a minute
+
+static void cards()
+{
+    std::printf("whose code it is\n");
+    const Key k{};
+    MeetCard c{"Carl", 1, 4, versionNumber("0.1.3", "Bully"), false, "Bully", "0.1.3"}, r;
+    uint64_t session = 0;
+    const std::string box = sealCard(k, c, 7);
+    check(box.size() == kCardDigits && openCard(k, box, r, session) && r.game == "Bully" && r.version == "0.1.3" && r.name == "Carl" && session == 7, "a card says its game and version");
+    const auto read = [&](MeetCard x) { return openCard(k, sealCard(k, x, 7), r, session); };
+    check(read({"Carl", 1, 4, versionNumber("0.1.2"), false, "", ""}) && r.game == "San Andreas" && r.version == "0.1.2", "the card of 0.1.2 does not, but its number gives it away");
+    check(read({"Carl", 1, 4, versionNumber("0.1.3"), false, "Bully", "0.1.3"}) && r.game == "San Andreas", "a card that lies about its game: the number counts");
+    check(read({"Carl", 1, 4, 12345, false, "Bully", "0.1.3"}) && r.game.empty() && r.version.empty(), "a number nobody knows: no game is named");
+    check(read({"Carl", 1, 4, versionNumber("<b>\n1", "Bully"), false, "Bully", "<b>\n1"}) && r.game.empty(), "a version with other characters in it is not shown");
+    std::set<uint32_t> numbers;
+    for (const MeetGame &g : kMeetGames)
+        for (int minor = 0; minor <= 9; ++minor)
+            for (int patch = 0; patch <= 30; ++patch)
+                numbers.insert(versionNumber("0." + std::to_string(minor) + "." + std::to_string(patch), g.name));
+    check(numbers.size() == std::size(kMeetGames) * 310, "no two games and versions have the same number");
+    MeetAnswer a;
+    check(readAnswer("ok 5 old\n" + box + "\n", kCardDigits, a) && a.word == "old" && readAnswer("ok 5 bully\n" + box + "\n", kCardDigits, a) && !readAnswer("ok 5 chess\n" + box + "\n", kCardDigits, a), "only the sections that exist");
+}
+
+static const char *const kSa = "San Andreas";
+// host and guest of one release: 0 both servers know the sections, 1 the host's did not, 2 the guest's does not until it has seen the card, 3 neither does
+static void sectionsOf(int way)
+{
+    std::printf("a section for each game\n");
+    Town t;
+    Line a, b;
+    Player &h = t.add(Nat::Restricted), &g = t.add(Nat::Restricted);
+    const std::string code = anotherCode();
+    a.oldServer = way & 1, b.oldServer = way & 2;
+    bool ok = begins(h, true, code, setupFor(t, kSa, "0.1.3", a), kSa, "0.1.3") && t.until([&] { return h.meet.state() == Meeting::Open; }, 60000);
+    ok = ok && begins(g, false, code, setupFor(t, kSa, "0.1.3", b), kSa, "0.1.3") && t.until([&] { return g.meet.state() == Meeting::Found; }, 60000);
+    if (way == 2)
+        b.oldServer = false;
+    if (ok)
+        saysYes(g, code.c_str()), ok = t.until([&] { return g.s.phase() == Phase::Joined; }, 60000);
+    static const char *const kWay[] = {"they meet in their game's section", "the host's server was the old one: the guest finds it", "the guest's was: it changes over when the room is not there", "the old server: they meet as before"};
+    check(ok && (way != 0 || (a.v1 == 0 && b.v1 == 0)) && (way != 3 || (a.v2 == 1 && b.v2 == 1)), std::string(kWay[way]) + " (host " + std::to_string(a.v1) + " + " + std::to_string(a.v2) + ", guest " + std::to_string(b.v1) + " + " + std::to_string(b.v2) + " requests, old + new)");
+    h.meet.stop(), g.meet.stop(), h.meet.waitGone(3000), g.meet.waitGone(3000); // `a` and `b` end here
+}
+
+static void sectionsGone()
+{
+    std::printf("a section for each game: the old server again\n");
+    Town t;
+    Line a, b;
+    Player &h = t.add(Nat::None), &g = t.add(Nat::None);
+    const std::string code = anotherCode();
+    begins(h, true, code, setupFor(t, kSa, "0.1.3", a), kSa, "0.1.3");
+    bool ok = t.until([&] { return h.meet.state() == Meeting::Open; }, 60000);
+    a.oldServer = true; // put back to the old one in the middle of a game
+    ok = ok && t.until([&] { return a.v1 > 0; }, 60000) && t.until([&] { return h.meet.state() == Meeting::Open; }, 60000);
+    b.oldServer = true, begins(g, false, code, setupFor(t, kSa, "0.1.3", b), kSa, "0.1.3");
+    check(ok && t.until([&] { return g.meet.state() == Meeting::Found; }, 60000), "the server goes back to the old one while somebody hosts: friends still find the game");
+    h.meet.stop(), g.meet.stop(), h.meet.waitGone(3000), g.meet.waitGone(3000);
+}
+
+static void sectionsFault(int fault)
+{
+    std::printf("a section for each game: one request goes wrong\n");
+    Town t;
+    Line a, b;
+    Player &h = t.add(Nat::None), &g = t.add(Nat::None);
+    const std::string code = anotherCode();
+    a.fault = b.fault = fault;
+    begins(h, true, code, setupFor(t, kSa, "0.1.3", a), kSa, "0.1.3");
+    const bool ok = t.until([&] { return h.meet.state() == Meeting::Open; }, 60000) && begins(g, false, code, setupFor(t, kSa, "0.1.3", b), kSa, "0.1.3") && t.until([&] { return g.meet.state() == Meeting::Found; }, 60000);
+    check(ok && a.v1 == 0 && b.v1 == 0, std::string(fault == 1 ? "a lost request" : fault == 2 ? "a server that is busy" : "a web page of somebody in between") + " is no old server: both stay in the section");
+    h.meet.stop(), g.meet.stop(), h.meet.waitGone(3000), g.meet.waitGone(3000);
+}
+
+// whose code it is; game "": as 0.1.2, which knows nothing of this
+static constexpr int kPairsMany = 8;
+static void sectionsPair(int pair)
+{
+    std::printf("a section for each game: whose code it is\n");
+    static const struct
+    {
+        const char *host, *hostVersion, *guest, *guestVersion;
+        bool hostOld, guestOld;
+        Meeting says;
+        const char *game, *version;
+    } kPairs[] = {{"Bully", "0.1.0", "San Andreas", "0.1.3", false, false, Meeting::OtherGame, "Bully", "0.1.0"},
+                  {"San Andreas", "0.1.3", "Bully", "0.1.0", false, false, Meeting::OtherGame, "San Andreas", "0.1.3"},
+                  {"GTA Vice City Stories", "0.3.4", "GTA Liberty City Stories", "0.3.4", false, false, Meeting::OtherGame, "GTA Vice City Stories", "0.3.4"},
+                  {"San Andreas", "0.1.4", "San Andreas", "0.1.3", false, false, Meeting::OtherVersion, "San Andreas", "0.1.4"},
+                  {"San Andreas", "0.1.2", "San Andreas", "0.1.3", true, false, Meeting::OtherVersion, "San Andreas", "0.1.2"},
+                  {"San Andreas", "0.1.2", "Bully", "0.1.0", true, false, Meeting::OtherGame, "San Andreas", "0.1.2"},
+                  {"San Andreas", "0.1.3", "San Andreas", "0.1.2", false, true, Meeting::OtherVersion, "San Andreas", "0.1.3"},
+                  {"Bully", "0.1.0", "San Andreas", "0.1.2", false, true, Meeting::OtherVersion, "Bully", "0.1.0"}};
+    static_assert(std::size(kPairs) == kPairsMany);
+    const auto &x = kPairs[pair];
+    Town t;
+    Line a, b;
+    Player &h = t.add(Nat::None), &g = t.add(Nat::None);
+    const std::string code = anotherCode();
+    begins(h, true, code, setupFor(t, x.hostOld ? "" : x.host, x.hostOld ? "" : x.hostVersion, a), x.host, x.hostVersion);
+    bool ok = t.until([&] { return h.meet.state() == Meeting::Open; }, 60000);
+    begins(g, false, code, setupFor(t, x.guestOld ? "" : x.guest, x.guestOld ? "" : x.guestVersion, b), x.guest, x.guestVersion);
+    ok = ok && t.until([&] { return g.meet.state() == x.says; }, 60000) && g.meet.card().game == x.game && g.meet.card().version == x.version;
+    const int asked = b.v1 + b.v2;
+    t.until([] { return false; }, 30000);
+    check(ok && asked == 1 && b.v1 + b.v2 == asked, std::string(x.guest) + " " + x.guestVersion + " with a code of " + x.host + " " + x.hostVersion + ": " + (x.says == Meeting::OtherGame ? "told which game" : "told that the versions differ") + ", one request");
+    h.meet.stop(), g.meet.stop(), h.meet.waitGone(3000), g.meet.waitGone(3000);
+}
+
+static void sectionsAsked()
+{
+    std::printf("a section for each game: how often a host asks\n");
+    int asked[3] = {};
+    for (int way = 0; way < 3; ++way) // as 0.1.2, with sections, with sections at an old server
+    {
+        Town t;
+        Line a;
+        Player &h = t.add(Nat::None);
+        a.oldServer = way == 2;
+        begins(h, true, anotherCode(), setupFor(t, way ? kSa : "", way ? "0.1.3" : "", a), kSa, "0.1.3");
+        t.until([&] { return h.meet.state() == Meeting::Open; }, 60000);
+        t.until([] { return false; }, 120000);
+        asked[way] = a.v1 + a.v2;
+        check(h.meet.requests() == asked[way], "the game counts its requests: " + std::to_string(asked[way]));
+        h.meet.stop(), h.meet.waitGone(3000);
+    }
+    check(std::abs(asked[1] - asked[0]) <= 1 && std::abs(asked[2] - asked[0]) <= 2, "two minutes of hosting: " + std::to_string(asked[0]) + " requests as 0.1.2, " + std::to_string(asked[1]) + " with sections, " + std::to_string(asked[2]) + " at an old server");
 }
 
 // friends with the code who are not friendly: the most a host sends
@@ -408,13 +662,39 @@ static void limits()
     h.meet.stop(), h.meet.waitGone(5000);
 }
 
+// The cases, each with a town of its own: they may run side by side, each in a process and with a meeting point of its own (tools/net_meet_check.py)
+static std::vector<std::pair<std::string, std::function<void()>>> cases()
+{
+    std::vector<std::pair<std::string, std::function<void()>>> all = {{"serverDown", serverDown}, {"serverHostile", serverHostile}, {"courses", courses}, {"asked", sectionsAsked}};
+    for (int k = 0; k < 4; ++k)
+        all.push_back({"routers" + std::to_string(k), [k] { routers(static_cast<Nat>(k)); }});
+    for (int k = 0; k < 4; ++k)
+        all.push_back({"sections" + std::to_string(k), [k] { sectionsOf(k); }});
+    for (int k = 0; k < kPairsMany; ++k)
+        all.push_back({"pair" + std::to_string(k), [k] { sectionsPair(k); }});
+    for (int k = 1; k <= 3; ++k)
+        all.push_back({"fault" + std::to_string(k), [k] { sectionsFault(k); }});
+    for (int k = 0; k < 2; ++k)
+        all.push_back({"twoRouters" + std::to_string(k), [k] { twoRouters(k); }});
+    all.insert(all.end(), {{"limits", limits}, {"gone", sectionsGone}, {"serverSlow", serverSlow}, {"boxes", boxes}, {"cards", cards}, {"switchedOff", switchedOff}});
+    return all;
+}
+
+// meet_test list | meet_test URL [case]
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
     timeBeginPeriod(1); // a 1 ms sleep takes 15.6 ms by default
 #endif
     g_url = argc > 1 ? argv[1] : "";
-    boxes(), switchedOff(), routers(), courses(), serverDown(), limits();
+    bool known = false;
+    for (const auto &[name, run] : cases())
+        if (g_url == "list")
+            known = true, std::printf("%s\n", name.c_str());
+        else if (argc < 3 || name == argv[2])
+            known = true, run();
+    if (g_url == "list")
+        return 0;
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
-    return g_failed ? 1 : 0;
+    return g_failed || !known || !g_checks ? 1 : 0;
 }

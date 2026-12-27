@@ -314,6 +314,85 @@ namespace sa::carlogic
         return -1;
     }
 
+    PartKind partKind(const std::string &n)
+    {
+        static const std::pair<const char *, PartKind> kinds[] = {
+            {"door", PartKind::Door},       {"bonnet", PartKind::Bonnet},     {"bonet", PartKind::Bonnet}, {"hood", PartKind::Bonnet},
+            {"boot", PartKind::Boot},       {"trunk", PartKind::Boot},        {"bump", PartKind::Bumper},  {"windscreen", PartKind::Windscreen},
+            {"exhaust", PartKind::Exhaust}, {"wing", PartKind::Wing},         {"wheel", PartKind::Wheel},  {"misc", PartKind::Misc}};
+        for (const auto &k : kinds)
+            if (n.rfind(k.first, 0) == 0)
+                return k.second;
+        return PartKind::Other;
+    }
+
+    int pcPartAlias(const core::rw::pc::Clump &pc, const std::string &n)
+    {
+        auto ends = [](const std::string &s, const char *e) {
+            const size_t k = std::strlen(e);
+            return s.size() >= k && s.compare(s.size() - k, k, e) == 0;
+        };
+        auto starts = [](const std::string &s, const char *p) { return s.rfind(p, 0) == 0; };
+        auto nameOf = [&](size_t j) -> const std::string & { return pc.frames[size_t(pc.atomics[j].frame)].name; };
+        auto tris = [&](size_t j) { return pc.geometries[size_t(pc.atomics[j].geometry)].numTriangles; };
+        auto byName = [&](const std::string &want) {
+            for (size_t j = 0; j < pc.atomics.size(); ++j)
+                if (nameOf(j) == want)
+                    return int(j);
+            return -1;
+        };
+        const bool state = ends(n, "_ok") || ends(n, "_dam");
+        if (!state && !n.empty())
+        {
+            int j = byName(n + "_ok");
+            if (j < 0)
+                j = byName(n + "_hi_ok");
+            if (j >= 0)
+                return j;
+        }
+        if (n == "chassis")
+        {
+            int best = -1;
+            for (size_t j = 0; j < pc.atomics.size(); ++j)
+            {
+                const std::string &f = nameOf(j);
+                if ((starts(f, "chassis") || starts(f, "body")) && !ends(f, "_dam") && !ends(f, "_vlo") && f.find("dummy") == std::string::npos &&
+                    (best < 0 || tris(j) > tris(size_t(best))))
+                    best = int(j);
+            }
+            if (best >= 0)
+                return best;
+            const int cd = pc.findFrame("chassis_dummy");
+            static const char *parts[] = {"door", "bonnet", "bonet", "boot", "bump", "windscreen", "wheel", "extra", "exhaust", "misc", "wing", "ug_"};
+            for (size_t j = 0; j < pc.atomics.size() && cd >= 0; ++j)
+            {
+                const auto &fr = pc.frames[size_t(pc.atomics[j].frame)];
+                if (fr.parent != cd || ends(fr.name, "_dam") || ends(fr.name, "_vlo"))
+                    continue;
+                bool known = false;
+                for (const char *p : parts)
+                    known |= starts(fr.name, p);
+                if (!known && (best < 0 || tris(j) > tris(size_t(best))))
+                    best = int(j);
+            }
+            return best;
+        }
+        if (n == "wheel")
+        {
+            for (size_t j = 0; j < pc.atomics.size(); ++j)
+                if (starts(nameOf(j), "wheel") && nameOf(j).find("_dummy") == std::string::npos)
+                    return -1; // a wheel by name: the caller's own rules
+            for (const char *d : {"wheel_rf_dummy", "wheel_lf_dummy", "wheel_rb_dummy", "wheel_lb_dummy"})
+            {
+                const int df = pc.findFrame(d);
+                for (size_t j = 0; j < pc.atomics.size() && df >= 0; ++j)
+                    if (pc.frames[size_t(pc.atomics[j].frame)].parent == df && !ends(nameOf(j), "_dam") && !ends(nameOf(j), "_vlo"))
+                        return int(j);
+            }
+        }
+        return -1;
+    }
+
     int damagedAtOk(core::rw::pc::Clump &c)
     {
         int changed = 0;

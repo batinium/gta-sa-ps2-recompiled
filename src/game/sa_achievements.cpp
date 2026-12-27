@@ -1,4 +1,5 @@
 // [sa] See sa_achievements.h and docs/ACHIEVEMENTS.md.
+#include "ps2_runtime.h" // Parse the runtime before Windows headers define EXCEPTION_BREAKPOINT.
 #include "game/sa_achievements.h"
 
 #include "core/achievements/card.h"
@@ -11,7 +12,6 @@
 #include "game/sa_hudplace.h" // cardZones: the HUD the cards keep clear of
 #include "game/sa_mods.h"
 #include "game/sa_trainer.h"
-#include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "util/strfmt.h"
 

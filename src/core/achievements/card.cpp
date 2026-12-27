@@ -2,10 +2,10 @@
 #include "core/achievements/card.h"
 
 #include "platform/touch/touch.h"
-#include "render/presenter.h"
 #include "runtime/ps2_control.h"
 #include "settings/settings.h"
 #include "ui/gametext.h"
+#include "ui/picture_rect.h"
 #include "ui/theme.h"
 #include "ui/toast.h" // the cards keep clear of the toasts
 #include "util/settings_rows.h"
@@ -162,22 +162,11 @@ namespace ui::achcard
             e.screen = {vp->Pos.x, vp->Pos.y, vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y};
             e.safe = {m.x0, m.y0, m.x1, m.y1};
             e.fs = fs;
-            // the game's picture: the touch layout's when the controls are up (it knows a phone's picture at the top), else as the
-            // presenter fits it
+            e.pic = ui::pictureRect();
             touch::KeepOut ko;
-            if (touch::hudKeepOut(ko) && ko.picR > ko.picL + 1.0f && ko.picB > ko.picT + 1.0f)
-            {
-                e.pic = {ko.picL + vp->Pos.x, ko.picT + vp->Pos.y, ko.picR + vp->Pos.x, ko.picB + vp->Pos.y};
+            if (touch::hudKeepOut(ko))
                 for (const touch::KeepOut::Rect &b : ko.boxes)
                     e.blockers.push_back({b.l + vp->Pos.x, b.t + vp->Pos.y, b.r + vp->Pos.x, b.b + vp->Pos.y});
-            }
-            else
-            {
-                float x0 = 0, y0 = 0, w = 0, h = 0;
-                const float aspect = present::displayAspect(true);
-                present::fitRect(aspect, aspect, vp->Size.x, vp->Size.y, x0, y0, w, h);
-                e.pic = {vp->Pos.x + x0, vp->Pos.y + y0, vp->Pos.x + x0 + w, vp->Pos.y + y0 + h};
-            }
             e.topRowBottom = touch::topRowReserve() + (vp->Pos.y > 0 ? vp->Pos.y : 0.0f);
             g_lastRowBottom = e.topRowBottom;
             if (g_host.hudZones)
@@ -201,7 +190,7 @@ namespace ui::achcard
             if (c.kind == Kind::SignedIn && c.unlocked >= 0)
                 c.description = gametext::trf("{0} of {1} unlocked", {std::to_string(c.unlocked), std::to_string(c.total)});
             else if (c.kind == Kind::Locked)
-                c.description = gametext::tr("Cheats used: achievements are off until you restart the game"); // = lockedText()
+                c.description = gametext::tr("Strict eligibility paused achievements for this session"); // = lockedText()
             else if (c.kind == Kind::Connection)
                 c.title = gametext::tr(c.ok ? "Back online" : "Connection lost");
             return c;
@@ -281,7 +270,11 @@ namespace ui::achcard
         const float key[6] = {m.x1 - m.x0, m.y1 - m.y0, m.x0, m.y0, fs, static_cast<float>(hudLayout())};
         // a Progress card replaced on show: its numbers changed; another menu language: other words
         const std::string signature = v.card->title + "\x1f" + v.card->progress + "\x1f" + gametext::codeInUse();
-        if (g_shownSerial != g_queue.started() || std::memcmp(key, g_placedFor, sizeof key) != 0 || g_lastTitle != signature)
+        // the touch controls' top row came up while the card stands there: it moves under it
+        const ImGuiViewport *vp = ImGui::GetMainViewport();
+        const float row = touch::topRowReserve() + (vp->Pos.y > 0 ? vp->Pos.y : 0.0f);
+        const bool rowOnCard = row > g_lastRowBottom && g_placed.rect.t < row;
+        if (g_shownSerial != g_queue.started() || rowOnCard || std::memcmp(key, g_placedFor, sizeof key) != 0 || g_lastTitle != signature)
         {
             const bool newCard = g_shownSerial != g_queue.started();
             g_placed = arrange(cardEnv(fs), inMenuLanguage(*v.card), measure);

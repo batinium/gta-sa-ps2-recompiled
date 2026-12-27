@@ -50,6 +50,9 @@ namespace core::rw::flip
         bool (*flipMuted)(PS2Runtime *runtime) = nullptr;
         bool (*flipElsewhere)(uint8_t *rdram, PS2Runtime *runtime) = nullptr;
         bool (*ownFlush)(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) = nullptr;
+        // optional, for the test `heldflush <n>` (a hook's call that ends a raster the last packet uses; see flip_pacing.cpp): the word in
+        // which RenderWare counts the packets that use one raster, of a raster where it is not 0 now; nullptr: none
+        const uint32_t *(*usedRaster)(const uint8_t *rdram) = nullptr;
     };
 
     // Main thread, after the ELF is loaded: replaces the three functions. mayRaise, csrNoFence, flipped and showAtFlip are required.
@@ -61,4 +64,23 @@ namespace core::rw::flip
     void frameStarted(const uint8_t *rdram);
     // handler runs raise() got (any thread)
     uint64_t raisedCount();
+
+    // The packet flush sends a full packet and waits until the graphics chip is done with the other one. The chip says so by an interrupt, and
+    // interrupts are taken at checkpoints, which a hook may hold back while a game function runs (callWhole, CheckpointDefer): the flush then
+    // waited for ever. Called before it (beforeFlush), this runs the handlers it waits for in place, one after the other, only while the
+    // checkpoints are held; nothing else of the game runs in between and the hook's own work after the call is still done.
+    struct PacketWait
+    {
+        uint32_t next = 0, end = 0; // the DMA queue's two places (words): it waits while they differ
+        uint32_t busy = 0;          // and while this byte is not 0
+    };
+    void runHeldHandlers(uint8_t *rdram, PS2Runtime *runtime, const PacketWait &at);
+    // how often it ran, and how often the flush still had to wait after it (any thread)
+    struct HeldWaits
+    {
+        uint64_t ran = 0, left = 0;
+    };
+    HeldWaits heldWaits();
+    // the chain walk in flight is finished and its DMAC handler runs at the next checkpoint. False: none in flight
+    bool finishChainWalk(uint8_t *rdram, PS2Runtime *runtime);
 }

@@ -70,6 +70,19 @@ namespace settings::look
     // What a look sets. A setting of lookTable() without a rule keeps the player's own value. kOwn: none.
     std::vector<Rule> rules(Look look, const Machine &m);
 
+    // [bully] A game with looks of its own: its table, its rules and the row's words, in place of San Andreas' (the default). Once,
+    // before the game's rows and registerRow; the launcher's sa.ini side (fromIni, writeIni) stays San Andreas'. The rules are asked
+    // whenever the row is shown or chosen, so they may depend on the machine as it is then (the render scale picked for the screen).
+    struct GameLooks
+    {
+        std::vector<Setting> table;
+        std::function<std::vector<Rule>(Look, const Machine &)> rules;
+        std::string own = "My own", ps2 = "PS2", pcLike = "PC-like"; // the row's choices
+        std::string help;                                              // the row's help; empty: San Andreas'
+    };
+    void useGameLooks(GameLooks looks);
+    const GameLooks *gameLooks(); // nullptr: San Andreas' table
+
     using Values = std::map<std::string, int>; // key -> value
     using Locked = std::function<bool(const std::string &)>; // set by its environment variable: not judged, not changed
 

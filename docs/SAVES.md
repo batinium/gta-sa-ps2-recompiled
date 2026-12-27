@@ -28,7 +28,7 @@ player never reads it, and free roam never reads `mc0/`. A backup holds both; th
 (Bully has the same, with the same keys and page: [Bully's SAVES.md](https://github.com/batinium/bully-ps2-recompiled/blob/main/games/bully/docs/SAVES.md).)
 
 Beside your eight saves the game keeps files of its own in `mc0/quicksaves/`: the three newest **quick saves** (F6, Select + L3 on a pad, or
-F2 > Saves) and the three newest **autosaves** (every 10 minutes of play and after a mission you finish; Gameplay > Saving). They never use or
+F2 > Saves) and the three newest **autosaves** (every 10 minutes of play and after a mission you finish; Gameplay > Missions and saves). They never use or
 replace one of the eight, and the game's own load screen does not show them. They are in F2 > Saves (also F5 > Saves), newest first, with the place, the date,
 the last mission and the time played; press one twice to load it. F7 twice loads the newest quick save. The launcher's Saves page lists them too:
 **Export** gives a plain save file that the import takes, **Delete** asks first. A backup and *Export my saves (zip)* hold them all; importing that
@@ -40,8 +40,8 @@ use asks for a second press and is then replaced; the file has the name the game
 It saves where you stand, at the same moments as a quick save.
 
 **Try a mission again.** When you come within 30 m of a mission letter on the map, the game quietly keeps one more save, *Before the mission*
-(Gameplay > Saving > Save before a mission; on). If the mission then fails, a small card asks once CJ is free again: tap or click *Try again*, press D-pad
-right, or F7. It goes by itself after 10 seconds; the save stays in F2 > Saves, and F7 twice still loads it. You are back near the letter with the weapons, health and money you had, without the car you came in. The next letter you come near
+(Gameplay > Missions and saves > Save before a mission; on). If the mission then fails, a small card asks once CJ is free again: tap or click *Try again*, press **Y** (or Enter, or F7), or D-pad
+right on a pad; **N** or Backspace (D-pad left) says no. While the card is up those keys are the card's, not the game's. It goes by itself after 10 seconds; the save stays in F2 > Saves, and F7 twice still loads it. You are back near the letter with the weapons, health and money you had, and in the car you sat in when that save was made (see "What comes back" below). The next letter you come near
 replaces it, so load it before you drive back. At the icon of a driving, flying, bike or boat school it does the same (*Before the flying school*), and the
 card comes when CJ dies in a test. Missions without a letter or icon (phone calls, side jobs) have no such save, and after some
 long drives the game offers to skip them the second time: that offer is not in the save from before.
@@ -53,8 +53,12 @@ plane, boat or train, inside a building, or while CJ is dying or arrested: the q
 none of this saves or loads (free roam's save disks work as always). A mod's game script and multiplayer's free roam have cards of their own, and so quick saves of their own.
 
 **What comes back** is what the game's own save holds: place, health, armour, weapons and ammunition, money, clothes, stars, clock, weather,
-garages, map markers, territories, statistics and every script; and the way CJ faces, which we add. **What does not**: the car you
-sit in (CJ stands where it was), other cars and people, and what mod scripts of CLEO and Lua keep for themselves. Saving in a house also lets six hours
+garages, map markers, territories, statistics and every script; and what we add: the way CJ faces, and the car you sit in when you
+drive it (not as a passenger): the same model, where and how it stood, colours, paintjob, mod shop parts, nitro, health and dirt. After the load a moment
+passes while the world around CJ comes in, then the car is created there and CJ sits in it, not stopped by a police officer's eye (it is
+yours). The car is kept next to the save (in the quick save's own file; for one of your eight slots in `quicksaves/slotN.car`, which a save the game later
+writes over that slot does not get), and a car that cannot be put back (a model that does not load) leaves CJ on foot where it was, as before.
+It stands still: its speed is not kept. `SA_QUICKSAVE_CAR=0` turns it off. **What does not**: other cars and people, and what mod scripts of CLEO and Lua keep for themselves. Saving in a house also lets six hours
 pass and heals CJ; a quick save does neither.
 
 **How.** The game's save function (0x88D900) runs on its own, without the save screen: about a millisecond between two frames. What it would
@@ -80,6 +84,13 @@ the launcher looks at what the file is, not at its name.
   folder of this game is taken; a .psu of another game is refused;
 - a **.max** file (PS2 Max Drive / Action Replay Max, "Ps2PowerSave", LZARI-compressed): read, never written. Same rule as
   .psu: only this game's folder. Tried on two real community files;
+- a **.cbs** file (CodeBreaker's save format: the folder's files packed with zlib and scrambled with CodeBreaker's fixed RC4
+  table): read, never written. Same rule: only this game's folder. Tried on one real community file (Bully's);
+- a **.psv** file (a PS2 save exported from a PlayStation 3's virtual memory card), **in GTA Stories only**: San Andreas and Bully do
+  not take it until a real one was read (`psvSaves` in `launcher/core/game.h`). Read, never written; its signature is not checked.
+  Same rule: only this game's folder; a PS1 save is refused. So is a damaged or cut file, one with two files of the same name,
+  and one with a name no card can have (`../`, `/`, `\`, longer than 31 letters):
+  nothing is written then. Tried on made-up files only;
 - a **.zip** of any of those (macOS `__MACOSX` junk and unsafe paths are skipped / refused);
 - a **PS2 memory card image** (PCSX2's `Mcd001.ps2`, with or without the spare bytes): the game's folder is read out of
   the card's file system. Other games' folders on the card are left alone. A card that was never formatted (all `FF`) is
@@ -89,6 +100,13 @@ Only the game's own files are copied (the saves, `icon.sys`, icons, `GALLERY.DAT
 source that is none of those is ignored, and a file in a folder of the card that already exists is kept as it is.
 
 A single save comes without the icons. The game makes them when you save the next time, and your imported save stays.
+
+## Both games in one file (GTA Stories)
+
+A launcher with several games (GTA Stories) has two more buttons, **Back up both games** and **Restore both games**. The file is a
+.zip with `lcs/mc0/...` and `vcs/mc0/...` as on the disk, quick saves too: the form the old GTA Stories phone app (up to 0.3.4) wrote, so its
+files can be restored. A restore replaces the folders that are in the file and leaves all others. It backs up each game's saves first
+(`before-restore-<date>`, on that game's Saves page) and changes nothing when the file is damaged or a backup fails.
 
 ## PC saves
 
@@ -128,10 +146,19 @@ game runs (it keeps the card open).
 
 ## Time played
 
-The game adds the time it runs (a phone's game in the background does not count) to `playtime.json` beside the memory cards, about twice a
-minute (`src/core/session/play_time.cpp`, `src/util/playtime.h`). The launcher shows it on Home and on the Saves page. *Export my saves (zip)*
-takes it along; an import keeps the larger of the two times. Hidden test runs do not count (`SA_PLAYTIME=1`: they do). Each save
-still has the game's own playing time in its statistics.
+Time played is cumulative for each game, with Liberty City Stories and Vice City Stories tracked separately. The game
+uses a monotonic clock from game initialization until shutdown. Pauses and time in the background count while the game
+process is alive. Launcher, setup and hidden test runs do not count. The game saves a checkpoint about every 30 seconds,
+so an abrupt stop can lose the last interval. The launcher shows the total on Home and the Saves page.
+
+On desktop the checkpoints live under `metadata/playtime/<title-id>` in the standard user-data folder. That folder is
+`%LOCALAPPDATA%/GTASARecompiled` on Windows, `~/Library/Application Support/GTASARecompiled` on macOS, and
+`$XDG_DATA_HOME/gta-sa-recompiled` (or `~/.local/share/gta-sa-recompiled`) on Linux. This location is independent of
+the installation, build and selected game-data folders. On phones they live under `metadata/playtime/<title-id>` in the
+app's private game-data folder. An older
+`playtime.json` beside the memory cards is adopted once. Save exports carry the total, and imports keep the larger
+time without adding it twice. This is local time and does not sync with Steam or RetroAchievements. Each save also
+keeps the game's own playing-time statistics.
 
 ## Export
 
@@ -154,12 +181,18 @@ file that is not (put there by hand) stops a .psu or card image export, with the
 - **Writing `.max`**: reading works (the LZARI decoder was compared with an independent Python one on real files), but writing
   needs a compressor and the header's CRC, neither of which could be checked against a second implementation here. Export a
   .psu instead.
-- `.cbs`, `.xps`, `.sps`, `.npo` and other cheat-device containers; PS1 / PS3 saves.
+- **Writing `.cbs`**: export a .psu instead.
+- `.xps`, `.sps`, `.npo` and other cheat-device containers; PS1 saves, saves of PS3 games.
 - A memory card image **with the spare bytes** (the 8.65 MB form with error-correction bytes after each page) is read, never
   written: PCSX2 takes the raw 8 MB form.
 - PC saves (see above).
-- The card image and the .psu were checked with a second, independent reader (`tools/ps2card_parse.py`; `tools/ps2max_parse.py` for .max) and by importing
+- The card image and the .psu were checked with a second, independent reader (`tools/ps2card_parse.py`; `tools/ps2max_parse.py` for .max, `tools/ps2cbs_parse.py` for .cbs) and by importing
   them again, not by opening them in PCSX2 or on a console.
+
+### Another game's card
+
+A launcher for another game uses the same code with its own folder (`savesnative::CardGame`, filled from `launcher/core/game.h`). Bully's save files belong together, so
+an import replaces the folder and there is no export of one. GTA Stories: [LAUNCHER.md](https://github.com/batinium/gta-stories-recompiled/blob/main/games/stories/docs/LAUNCHER.md) "Saves in and out".
 
 ## Checks
 

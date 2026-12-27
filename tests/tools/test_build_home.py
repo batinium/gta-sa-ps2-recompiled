@@ -52,7 +52,8 @@ class BuildHome(unittest.TestCase):
         other = os.path.join(self.root, "other")
         os.makedirs(other)
         for given, expected in ((link, link), (other, os.path.join(data, "h"))):
-            with mock.patch.dict(os.environ, {"SA_HOME": given}), mock.patch.object(recomplauncher, "play", return_value=0) as play:
+            with mock.patch.dict(os.environ, {"SA_HOME": given}), mock.patch.object(recomplauncher, "note_data"), \
+                    mock.patch.object(recomplauncher, "play", return_value=0) as play:
                 recomplauncher.main(["play", "--data=" + data])
             self.assertEqual(play.call_args[0][1], expected)
 

@@ -25,6 +25,8 @@ namespace sa::moddraw
     void registerFormats();
     // after gtasa::mods::install: loads the PC models the mods folder holds and, when there are any, installs the chain hooks
     void install(PS2Runtime &runtime);
+    // [sa] PCLOOK: Graphics > Advanced > Car mods look (graphics.car_mods_look: PC / Console)
+    void registerSettings();
     // game thread: the game has drawn a frame and is about to move on (CTimer::Update)
     void frameDrawn();
     // game thread: a chain entered the game's DMA queue (its first tag). What the drawer needs to know of the game is noted now

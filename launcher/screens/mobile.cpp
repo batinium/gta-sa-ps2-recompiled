@@ -618,10 +618,41 @@ namespace screens
                 std::filesystem::path picked;
                 if (platform::openFileDialog(picked, tr("Choose the iPhone app (.ipa)").c_str(), {{tr("iPhone app (*.ipa)").c_str(), "*.ipa"}}))
                 {
-                    app.iosShellFile = picked;
-                    app.iosOwnFile.clear();
+                    if (app.iosShellFile != picked)
+                    {
+                        app.iosShellFile = picked;
+                        app.iosOwnFile.clear();
+                        app.saveSettings();
+                    }
                 }
             };
+        }
+
+        void chooseIosPack(launcher::App &app)
+        {
+            shell.pending = [&app] {
+                std::filesystem::path picked;
+                if (!platform::openFileDialog(picked, tr("Choose code pack").c_str(),
+                                              {{trf("Game pack (*{0})", {".iospack"}).c_str(), "*.iospack"}}))
+                    return;
+                const bool added = std::find(app.iosPackFiles.begin(), app.iosPackFiles.end(), picked) == app.iosPackFiles.end();
+                if (!added && app.iosUsePacks)
+                    return;
+                if (added)
+                    app.iosPackFiles.push_back(picked);
+                app.iosUsePacks = true;
+                app.iosOwnFile.clear();
+                app.saveSettings();
+            };
+        }
+
+        void useIosDisc(launcher::App &app)
+        {
+            app.iosUsePacks = false;
+            app.iosOwnFile.clear();
+            app.saveSettings();
+            if (!app.disc.ok)
+                chooseIso();
         }
 
         void iosFileStep(Ctx &c)
@@ -629,13 +660,38 @@ namespace screens
             launcher::App &app = c.app;
             const bool free = c.free;
             const auto showFile = [&app] { launcher::revealFile(app.iosOwnFile); };
-            std::vector<std::string> commands = {"python3 tools/ios.py insert --shell <the app>.ipa <your .iso>"};
+            std::vector<std::string> commands = {"python3 tools/ios.py insert --shell <the app>.ipa <your .iso>",
+                                                 "python3 tools/ios.py insert --shell <the app>.ipa --pack <your .iospack>"};
             switch (c.step)
             {
-            case 0: // your disc
-                stepHeader(c, tr("Made from your own disc. Nothing is uploaded."));
-                statusRow(c.r(), c.y, app.disc.ok, tr("Your disc"), app.disc.ok ? launcher::pathText(app.iso.filename()) : tr("Not chosen yet."));
-                offer(tr("Choose your disc"), tr("Choose another"), theme::icon::kOpenFile, free, [] { chooseIso(); });
+            case 0: // the game can be compiled from a disc or supplied as a prebuilt code pack
+                stepHeader(c, tr("Choose your own disc or code packs made from your disc. Nothing is uploaded."));
+                if (app.iosUsePacks)
+                {
+                    statusRow(c.r(), c.y, app.iosSourceReady(), tr("Code packs"),
+                              app.iosPackFiles.empty() ? tr("Not chosen yet.") : std::to_string(app.iosPackFiles.size()));
+                    for (size_t i = 0; i < app.iosPackFiles.size(); ++i)
+                    {
+                        const std::string name = launcher::pathText(app.iosPackFiles[i].filename());
+                        std::error_code ec;
+                        cardText(c, std::filesystem::is_regular_file(app.iosPackFiles[i], ec) ? name : trf("Missing: {0}", {name}));
+                        if (inlineButton(c.r(), c.y, tr("Remove"), ButtonStyle::Ghost, theme::icon::kCancel, free, std::to_string(i)))
+                        {
+                            app.iosPackFiles.erase(app.iosPackFiles.begin() + i);
+                            app.iosOwnFile.clear();
+                            app.saveSettings();
+                            break;
+                        }
+                    }
+                    offer(tr("Add code pack"), tr("Add code pack"), theme::icon::kOpenFile, free, [&app] { chooseIosPack(app); });
+                    offerSide(tr("Use a disc"), theme::icon::kDisc, free, [&app] { useIosDisc(app); });
+                }
+                else
+                {
+                    statusRow(c.r(), c.y, app.disc.ok, tr("Your disc"), app.disc.ok ? launcher::pathText(app.iso.filename()) : tr("Not chosen yet."));
+                    offer(tr("Choose your disc"), tr("Choose another"), theme::icon::kOpenFile, free, [] { chooseIso(); });
+                    offerSide(tr("Choose code pack"), theme::icon::kOpenFile, free, [&app] { chooseIosPack(app); });
+                }
                 if (launcher::os::kMac)
                     offerSide(tr("Use Xcode instead"), theme::icon::kChip, free, [] { switchIosWay(false); });
                 break;
@@ -649,13 +705,13 @@ namespace screens
                 stepHeader(c, tr("Puts your game into the app and saves it as a new file. You don't need a Mac for this."));
                 statusRow(c.r(), c.y, c.done(), tr("Your own app"), c.ws().detail);
                 bool blocked = false;
-                if (!app.disc.ok)
+                if (!app.iosSourceReady())
                 {
                     blocked = true;
-                    if (blockedBy(c.r(), c.y, tr("Choose your disc first."), tr("Choose your disc"), theme::icon::kOpenFile, free, "disc"))
-                        chooseIso();
+                    if (blockedBy(c.r(), c.y, tr("Choose a disc or code pack first."), tr("Choose game source"), theme::icon::kOpenFile, free, "disc"))
+                        go(c, 0);
                 }
-                else if (app.iosShellFile.empty())
+                else if (std::error_code ec; !std::filesystem::is_regular_file(app.iosShellFile, ec))
                 {
                     blocked = true;
                     if (blockedBy(c.r(), c.y, tr("Choose the iPhone app first."), tr("Choose the app (.ipa)"), theme::icon::kOpenFile, free, "shell"))
@@ -1032,7 +1088,10 @@ namespace screens
         }
         else if (iosFileWay())
         {
-            wiz = mob::iosFileWizard(app.disc.ok, launcher::pathText(app.iosShellFile.filename()), launcher::pathText(app.iosOwnFile.filename()));
+            std::error_code ec;
+            const std::string shellName = std::filesystem::is_regular_file(app.iosShellFile, ec) ? launcher::pathText(app.iosShellFile.filename()) : "";
+            const std::string ownName = std::filesystem::is_regular_file(app.iosOwnFile, ec) ? launcher::pathText(app.iosOwnFile.filename()) : "";
+            wiz = mob::iosFileWizard(app.iosSourceReady(), shellName, ownName);
             ready = true;
         }
         else if (!launcher::os::kMac)

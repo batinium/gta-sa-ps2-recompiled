@@ -126,51 +126,43 @@ namespace core::ach
             return g_sealer.unseal && g_sealer.unseal(sealed, plain);
 #endif
         }
-        bool sealingAvailable()
-        {
-#if defined(_WIN32)
-            return true;
-#else
-            return hasSealer();
-#endif
-        }
 
         // ---- the Secret Service (Linux): `secret-tool`, the secret on its standard input / output only ---------------------------------
-        std::vector<std::string> secretTool(std::vector<std::string> a)
+        std::vector<std::string> secretTool(std::vector<std::string> a, const std::string &service)
         {
-            a.insert(a.end(), {"service", product(), "account", "retroachievements"});
+            a.insert(a.end(), {"service", service, "account", "retroachievements"});
             return a;
         }
-        [[maybe_unused]] bool secretToolAnswers()
+        [[maybe_unused]] bool secretToolAnswers([[maybe_unused]] const std::string &service)
         {
 #if defined(__linux__)
-            const std::vector<std::string> a = secretTool({"secret-tool", "lookup"});
+            const std::vector<std::string> a = secretTool({"secret-tool", "lookup"}, service);
             const sa_spawn::Output o = sa_spawn::run(a, "", 4096, 5);
             return o.spawned && !o.timedOut; // exit 1 with no output = "not found", which is an answer; no D-Bus shows as an exit 1 too, a save then fails and the file is used
 #else
             return false;
 #endif
         }
-        bool secretStore(const std::string &text)
+        bool secretStore(const std::string &text, const std::string &service)
         {
-            const std::vector<std::string> a = secretTool({"secret-tool", "store", "--label=" + product() + " RetroAchievements"});
+            const std::vector<std::string> a = secretTool({"secret-tool", "store", "--label=" + service + " RetroAchievements"}, service);
             std::string in = text;
             const sa_spawn::Output o = sa_spawn::run(a, in, 4096, 10);
             sa_https::wipe(in);
             return o.spawned && !o.timedOut && o.exitCode == 0;
         }
-        bool secretLoad(std::string &text)
+        bool secretLoad(std::string &text, const std::string &service)
         {
-            const std::vector<std::string> a = secretTool({"secret-tool", "lookup"});
+            const std::vector<std::string> a = secretTool({"secret-tool", "lookup"}, service);
             const sa_spawn::Output o = sa_spawn::run(a, "", 4096, 10);
             if (!o.spawned || o.timedOut || o.exitCode != 0 || o.bytes.empty())
                 return false;
             text = o.bytes;
             return true;
         }
-        void secretClear()
+        void secretClear(const std::string &service)
         {
-            const std::vector<std::string> a = secretTool({"secret-tool", "clear"});
+            const std::vector<std::string> a = secretTool({"secret-tool", "clear"}, service);
             sa_spawn::run(a, "", 4096, 10);
         }
 
@@ -226,6 +218,15 @@ namespace core::ach
 #endif
     } // namespace
 
+    bool tokenSealingAvailable()
+    {
+#if defined(_WIN32)
+        return true;
+#else
+        return hasSealer();
+#endif
+    }
+
     void wipeCredentials(Credentials &c)
     {
         sa_https::wipe(c.token);
@@ -245,8 +246,14 @@ namespace core::ach
         return i < sizeof kNames / sizeof kNames[0] ? kNames[i] : kNames[1];
     }
 
-    TokenStore::TokenStore(fs::path dir, StoreKind kind) : dir_(std::move(dir)), kind_(kind)
+    TokenStore::TokenStore(fs::path dir, StoreKind kind, std::string service, SealPolicy policy) :
+        dir_(std::move(dir)), kind_(kind), service_(service.empty() ? product() : std::move(service)), policy_(policy)
     {
+        if (policy_ == SealPolicy::Required)
+        {
+            kind_ = StoreKind::SealedFile;
+            return;
+        }
         if (kind_ == StoreKind::Auto)
         {
 #if defined(_WIN32) || defined(__ANDROID__)
@@ -254,12 +261,12 @@ namespace core::ach
 #elif defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
             kind_ = StoreKind::Keychain;
 #elif defined(__linux__)
-            kind_ = secretToolAnswers() ? StoreKind::SecretService : StoreKind::PlainFile;
+            kind_ = secretToolAnswers(service_) ? StoreKind::SecretService : StoreKind::PlainFile;
 #else
             kind_ = StoreKind::PlainFile;
 #endif
         }
-        if (kind_ == StoreKind::SealedFile && !sealingAvailable())
+        if (kind_ == StoreKind::SealedFile && !tokenSealingAvailable())
             kind_ = StoreKind::PlainFile; // no sealer registered (yet): the 0600 file in the app's private folder
 #if !defined(__APPLE__)
         if (kind_ == StoreKind::Keychain)
@@ -276,19 +283,27 @@ namespace core::ach
         switch (kind_)
         {
         case StoreKind::SecretService:
-            ok = secretStore(text);
+            ok = secretStore(text, service_);
             if (ok)
             {
                 std::error_code ec;
                 fs::remove(file(), ec); // the file of an earlier fallback is gone
             }
-            else
+            else if (service_ == product())
                 ok = writeSecretFile(file(), "P" + text); // no keychain service after all: the 0600 file
             break;
         case StoreKind::SealedFile:
         {
             std::string sealed;
-            ok = seal(text, sealed) && writeSecretFile(file(), "S" + sealed);
+            ok = seal(text, sealed);
+            if (ok && policy_ == SealPolicy::Required)
+            {
+                // A shared key is published only after the platform can open its own sealed value.
+                std::string check;
+                ok = !sealed.empty() && unseal(sealed, check) && check == text;
+                sa_https::wipe(check);
+            }
+            ok = ok && writeSecretFile(file(), "S" + sealed);
             sa_https::wipe(sealed);
             break;
         }
@@ -309,7 +324,7 @@ namespace core::ach
     {
         std::string text, raw;
         bool ok = false;
-        if (kind_ == StoreKind::SecretService && secretLoad(text))
+        if (kind_ == StoreKind::SecretService && secretLoad(text, service_))
             ok = true;
         else if (kind_ == StoreKind::Keychain)
         {
@@ -319,12 +334,12 @@ namespace core::ach
         }
         if (!ok && kind_ != StoreKind::Keychain && sa_util::readFile(file(), raw) && raw.size() > 2)
         {
-            if (raw[0] == 'P')
+            if (raw[0] == 'P' && policy_ == SealPolicy::PlatformDefault)
             {
                 text = raw.substr(1);
                 ok = true;
             }
-            else if (raw[0] == 'S' && sealingAvailable())
+            else if (raw[0] == 'S' && tokenSealingAvailable())
                 ok = unseal(raw.substr(1), text);
         }
         sa_https::wipe(raw);
@@ -339,6 +354,8 @@ namespace core::ach
 
     bool TokenStore::exists() const
     {
+        if (policy_ == SealPolicy::Required)
+            return tokenSealingAvailable() && sa_util::openRead(file()).get() == 'S';
         std::error_code ec;
         if (kind_ == StoreKind::Keychain || kind_ == StoreKind::SecretService)
         {
@@ -361,7 +378,7 @@ namespace core::ach
             keychainClear();
 #endif
         if (kind_ == StoreKind::SecretService)
-            secretClear();
+            secretClear(service_);
         return !fs::exists(file(), ec);
     }
 }

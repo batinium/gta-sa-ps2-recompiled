@@ -89,6 +89,12 @@ namespace gtasa::keymap
     // One line per key for the `keymap` command / the tests: "F9;tool;chord;Bug capture".
     std::string keyLine(const KeyInfo &k, const NameFn &name);
 
+    // A zero aircraft override inherits the normal action and a free stock keyboard alias.
+    constexpr bool aircraftWeapon(bool aircraft, bool overrideSet, bool overrideHeld, bool inheritedHeld, bool freeAliasHeld)
+    {
+        return aircraft && overrideSet ? overrideHeld : inheritedHeld || (aircraft && freeAliasHeld);
+    }
+
     // ---- the picture ----
     struct Cell
     {

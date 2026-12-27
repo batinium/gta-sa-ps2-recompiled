@@ -162,7 +162,7 @@ namespace gtasa::modsettings::host
         if (t.empty())
             return "";
         const int k = modkeys::keyOfName(t);
-        return k ? std::string(platform::keyName(k)) : std::string();
+        return k ? std::string(platform::keyId(k)) : std::string(); // saved in the mod's ini: the fixed name
     }
 
     const std::vector<std::string> &keyChoices()
@@ -170,11 +170,11 @@ namespace gtasa::modsettings::host
         static const std::vector<std::string> v = [] {
             std::vector<std::string> out = {""};
             for (int k = platform::KEY_F1; k <= platform::KEY_F12; ++k)
-                out.push_back(platform::keyName(k));
+                out.push_back(platform::keyId(k));
             for (int k : {platform::KEY_INSERT, platform::KEY_HOME, platform::KEY_END, platform::KEY_PAGE_UP, platform::KEY_PAGE_DOWN, platform::KEY_DELETE})
-                out.push_back(platform::keyName(k));
+                out.push_back(platform::keyId(k));
             for (int d = 0; d <= 9; ++d)
-                out.push_back(platform::keyName(platform::KEY_KP_0 + d));
+                out.push_back(platform::keyId(platform::KEY_KP_0 + d));
             return out;
         }();
         return v;

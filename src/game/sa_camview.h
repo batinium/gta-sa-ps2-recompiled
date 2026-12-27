@@ -8,19 +8,14 @@
 #include "game/sa_display.h"
 #include "core/rw/widescreen.h" // [sa] viewScale: the view widened to the picture
 #include "game/sa_guest.h"
+#include "util/picture_view.h"
 
 #include <cmath>
 #include <cstdint>
 
 namespace gtasa::camview
 {
-    struct View
-    {
-        float right[3], fwd[3], up[3], pos[3];
-        float tanH = 0.7f, tanV = 0.5f;
-        int mode = 0;
-        bool ok = false;
-    };
+    using sa_view::View, sa_view::toCamera, sa_view::project; // util/picture_view.h: shared with Bully
 
     // the view of the cam in use now (ok = false when its vectors are not finite)
     inline View readView()
@@ -54,29 +49,6 @@ namespace gtasa::camview
         v.tanH *= sx;
         v.ok = std::isfinite(v.pos[0]) && std::isfinite(v.fwd[0]) && std::isfinite(v.right[0]) && std::isfinite(v.up[0]);
         return v;
-    }
-
-    // world point p in the camera frame of `v` (any view with float right / fwd / up / pos [3]: View, sa_popspawn's):
-    // r = p - pos, x along right, y along fwd (the depth), z along up
-    template <class V>
-    inline void toCamera(const V &v, const float p[3], float r[3], float &x, float &y, float &z)
-    {
-        r[0] = p[0] - v.pos[0], r[1] = p[1] - v.pos[1], r[2] = p[2] - v.pos[2];
-        x = r[0] * v.right[0] + r[1] * v.right[1] + r[2] * v.right[2];
-        y = r[0] * v.fwd[0] + r[1] * v.fwd[1] + r[2] * v.fwd[2];
-        z = r[0] * v.up[0] + r[1] * v.up[1] + r[2] * v.up[2];
-    }
-
-    // a world point on the picture (0..1, y down); false when it is behind (or within 0.2 of) the camera
-    inline bool project(const View &v, const float p[3], float &sx, float &sy)
-    {
-        float r[3], x, y, z;
-        toCamera(v, p, r, x, y, z);
-        if (y < 0.2f)
-            return false;
-        sx = 0.5f + 0.5f * (x / y) / v.tanH;
-        sy = 0.5f - 0.5f * (z / y) / v.tanV;
-        return true;
     }
 
     // the crosshair on the picture (0..1): the third-person aim camera (mode 53) puts it right of and above the middle (the

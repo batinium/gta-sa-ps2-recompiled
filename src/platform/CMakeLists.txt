@@ -1,6 +1,7 @@
 # Host platform layer (docs/NATIVE_RENDERER.md): SDL3 window / input / audio and the Dear ImGui context with its
 # input backend. The runtime links it (with src/render) through ps2_host_backend (PS2X_HOST_PLATFORM_TARGET).
 include(FetchContent)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../tools/quoted_commands.cmake")
 
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
@@ -11,14 +12,21 @@ set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 # Linux: XTest only serves SDL's global mouse warp (the game captures the mouse through XInput2's relative motion);
 # off, so the build needs one package less (SDL stops at a missing one it was asked for)
 set(SDL_X11_XTEST OFF CACHE BOOL "" FORCE)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(SA_FETCH_ONLY)  # only Linux' Wayland code is written by such a command
+endif()
 FetchContent_Declare(
     SDL3
     GIT_REPOSITORY "https://github.com/libsdl-org/SDL.git"
     GIT_TAG "release-3.4.18"
     GIT_SHALLOW TRUE
     GIT_PROGRESS TRUE
+    ${SA_FETCH_ONLY}
 )
 FetchContent_MakeAvailable(SDL3)
+set(sdl3_places [[ARGS client-header "${_XML}" "${_WAYLAND_PROT_H_CODE}"]]
+                [[ARGS "${_CODE_MODE}" "${_XML}" "${_WAYLAND_PROT_C_CODE}"]])
+sa_add_quoted(sdl3 cmake/sdlchecks.cmake sdl3_places)
 
 # Same version the runtime's debug panel was written against; the runtime reuses this target.
 FetchContent_Declare(
@@ -89,10 +97,12 @@ add_custom_command(OUTPUT "${_sa_ui_font_inc}"
 add_library(sa_platform STATIC
     platform_sdl3.cpp
     exit_game.cpp
+    launcher_link.cpp
     second_screen.cpp
     ui_font.cpp
     "${_sa_ui_font_inc}"
     input_router.cpp
+    input_devices.cpp
     pad_assign.cpp
     share.cpp
     cpu.cpp
@@ -103,6 +113,7 @@ add_library(sa_platform STATIC
     touch/touch_controller.cpp
     touch/touch_editor.cpp
     touch/touch_slots.cpp
+    touch/touch_gestures.cpp
     touch/touch_json.cpp
     touch/touch_layout.cpp
     touch/touch_overlay.cpp
@@ -129,7 +140,7 @@ if(IOS)
 endif()
 # [android] The on-screen controls' JNI bridge (docs/ANDROID.md "Touch controls"): in the platform library, so the
 # graphics test and the game both have it (platform_sdl3.cpp's references pull it, and its JNI entry points, out of the
-# archive). The stats overlay's numbers (platform::beginFrame counts the frames), the controller chooser and power and
+# archive). The frame rate strip's GPU time and the log's frame line (platform::beginFrame counts the frames), the controller chooser and power and
 # heat (ADPF hints, thermal readings from platform::waitNextFrame) likewise.
 if(ANDROID AND NOT SA_PLATFORM_HOSTED)
     target_sources(sa_platform PRIVATE "${CMAKE_SOURCE_DIR}/src/android/touch_controls.cpp"

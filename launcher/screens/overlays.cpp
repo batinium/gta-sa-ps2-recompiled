@@ -1,8 +1,12 @@
 // On top of everything: dialogs (they scale up and fade in over a dim, and block the rest of the window) and toasts
 // (short messages that rise at the bottom and leave on their own).
 #include "shell.h"
+#include "model/phone_hooks.h"
+
+#include "model/documents.h"
 
 #include "core/i18n.h"
+#include "model/disc_check.h" // sizeLabel
 #include "model/fixes.h"
 #include "model/os.h"
 #include "model/system.h"
@@ -29,6 +33,7 @@ namespace screens
             std::string label;
             ButtonStyle style;
             int result;
+            bool onEnter = false;
         };
 
         // a dialog's frame and buttons; returns the result of the button pressed, or -1
@@ -88,9 +93,12 @@ namespace screens
                         result = b.result;
                     core::cutRight(row, px(10));
                 }
-            // Enter: the first button (the one on the right, the dialog's own action)
+            // Enter: the first button (the one on the right, the dialog's own action), or the one that says so
             if (result < 0 && !buttons.empty() && platform::input.key(platform::kKeyEnter) && !ui::state.focusVisible && t > 0.5f)
-                result = buttons.front().result;
+            {
+                const auto own = std::find_if(buttons.begin(), buttons.end(), [](const DialogButton &b) { return b.onEnter; });
+                result = own == buttons.end() ? buttons.front().result : own->result;
+            }
             render::popOpacity();
             return result;
         }
@@ -279,13 +287,19 @@ namespace screens
     // "Make the disc image smaller?": once, when the first setup is done and nothing else is going on. Being shown counts as asked.
     static void offerShrink(App &app)
     {
+        // the copy is made: the .iso the app holds is asked about (never deleted without the yes)
+        if (!app.shrunkIso.empty() && shell.dialog == Dialog::None && shell.dialogT <= 0.001f && !app.busy() && shell.mode != Mode::Task)
+        {
+            openDialog(Dialog::DeleteIso);
+            return;
+        }
         if (shell.shrinkWanted && !app.busy() && !app.gameRunning)
         {
             shell.shrinkWanted = false;
             app.startShrinkDisc();
             return;
         }
-        if (app.settings.discOffer != "due")
+        if (!app.shrinkOfferWaits())
             return;
         const bool calm = shell.dialog == Dialog::None && shell.dialogT <= 0.001f && shell.sheet == Sheet::None && shell.mode != Mode::Task &&
                           !app.busy() && !app.updatePanelOpen && app.abnormalReason.empty() && !platform::window.minimized && canPlay(app);
@@ -355,6 +369,31 @@ namespace screens
             }
             if (r >= 0)
                 shell.dialog = Dialog::None;
+            break;
+        }
+        case Dialog::RestoreAll:
+        {
+            const int r = dialogBox(window, t, tr("Restore both games?"),
+                                    {{trf("The saves in {0} take the place of the ones you have now. Those are backed up first.", {launcher::pathText(shell.restoreFile.filename())}), 0}},
+                                    {{tr("Restore"), ButtonStyle::Primary, 1}, {tr("Cancel"), ButtonStyle::Ghost, 0}});
+            if (r == 1)
+                app.startSavesRestoreAll(shell.restoreFile);
+            if (r >= 0)
+                shell.dialog = Dialog::None;
+            break;
+        }
+        case Dialog::RestoreGame:
+        {
+            const int r = dialogBox(window, t, tr("Restore the compiled game?"),
+                                    {{trf("{0} takes the place of the game that is here now. Your saves and settings stay as they are.",
+                                          {launcher::documents::isUri(shell.restoreFile) ? launcher::documents::displayName(shell.restoreFile) : launcher::pathText(shell.restoreFile.filename())}),
+                                      0},
+                                     {tr("It holds a program. Only restore a backup you made yourself."), theme::kAmber}},
+                                    {{tr("Restore"), ButtonStyle::Ghost, 1}, {tr("Cancel"), ButtonStyle::Primary, 0, true}});
+            if (r >= 0)
+                shell.dialog = Dialog::None;
+            if (r == 1)
+                restoreGameNow(app);
             break;
         }
         case Dialog::DeleteSave:
@@ -436,11 +475,28 @@ namespace screens
         }
         case Dialog::ShrinkDisc:
         {
-            const int r = dialogBox(window, t, tr("Make the disc image smaller?"),
+            const int r = dialogBox(window, t, tr("Make the disc image smaller (CHD)?"),
                                     {{shrinkText(app), theme::kText},
                                      {tr("It takes a few minutes. You get the space once you delete the .iso yourself. You can also do this later in Settings > Your data."), 0}},
                                     {{tr("Make it smaller"), ButtonStyle::Primary, 1}, {tr("Skip"), ButtonStyle::Ghost, 0}});
             shell.shrinkWanted = shell.shrinkWanted || r == 1;
+            if (r >= 0)
+                shell.dialog = Dialog::None;
+            break;
+        }
+        case Dialog::DeleteIso:
+        {
+            std::error_code ec;
+            const uint64_t size = app.shrunkIso.empty() ? 0 : std::filesystem::file_size(app.shrunkIso, ec);
+            const int r = dialogBox(window, t, tr("Delete the .iso?"),
+                                    {{trf("The game uses the smaller copy now. Deleting {0} frees {1}. You can't undo it.",
+                                          {launcher::pathText(app.shrunkIso.filename()), launcher::sizeLabel(ec ? 0 : size)}),
+                                      theme::kText}},
+                                    {{tr("Delete the .iso"), ButtonStyle::Danger, 1}, {tr("Keep it"), ButtonStyle::Ghost, 0}});
+            if (r == 1)
+                app.deleteShrunkIso();
+            else if (r == 0)
+                app.shrunkIso.clear();
             if (r >= 0)
                 shell.dialog = Dialog::None;
             break;
@@ -459,12 +515,37 @@ namespace screens
             if (r >= 0)
                 shell.dialog = Dialog::None;
             if (r == 1)
+            {
+                shell.chipWarned = false; // this start ends here: the next Play asks again
                 makeAgain(app);
+            }
             else if (r == 0)
             {
                 app.settings.playedWithoutFix = want;
                 app.saveSettings();
-                play(app, shell.playNet ? &*shell.playNet : nullptr);
+                play(app, shell.playNet ? &*shell.playNet : nullptr, shell.playSlot, shell.playAutomatic);
+            }
+            break;
+        }
+        case Dialog::ChipNotTested:
+        {
+            const auto &device = launcher::phone::deviceState();
+            std::vector<DialogButton> actions{{tr("Cancel"), ButtonStyle::Primary, 0, true},
+                                              {tr("Play anyway"), ButtonStyle::Secondary, 1}};
+            if (device.untested && device.level != 3)
+                actions.push_back({tr("Don't show this again"), ButtonStyle::Ghost, 2});
+            const int r = dialogBox(window, t, tr("Before you start"), {{deviceWarningText(), theme::kText}}, actions);
+            if (r >= 0)
+                shell.dialog = Dialog::None;
+            if (r == 2)
+            {
+                app.settings.chipWarning = false;
+                app.saveSettings();
+            }
+            if (r > 0)
+            {
+                shell.chipWarned = true;
+                play(app, shell.playNet ? &*shell.playNet : nullptr, shell.playSlot, shell.playAutomatic);
             }
             break;
         }

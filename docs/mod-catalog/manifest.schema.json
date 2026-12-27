@@ -12,7 +12,7 @@
     "author": { "type": "string", "minLength": 1, "maxLength": 80 },
     "license": { "type": "string", "description": "An SPDX identifier (MIT, CC-BY-4.0 ...) or 'custom' with a license file in the download." },
     "version": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+){0,2}([-+][0-9A-Za-z.-]+)?$" },
-    "category": { "enum": ["Vehicles", "Weapons", "Peds / Skins", "Maps / World", "Audio", "Scripts / CLEO", "UI / Textures", "Other"] },
+    "category": { "enum": ["Vehicles", "Weapons", "Peds / Skins", "Maps / World", "Audio", "Scripts / CLEO", "UI / Textures", "Missions", "Whole game", "Other"] },
     "summary": { "type": "string", "maxLength": 200 },
     "download": {
       "type": "object",

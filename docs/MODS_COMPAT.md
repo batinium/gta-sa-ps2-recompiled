@@ -20,7 +20,7 @@ Results: **WORKS** = installs and shows / sounds / runs as intended. **PARTIAL**
 | SRT8 Police | car (copcarsf) | INSTALLS (not driven yet) | the `.rar` uses a compression filter libarchive cannot read; the built-in reader opens it (2026-12-13). Its files are an ordinary PC car pair, so it should behave like the other police cars | - |
 | Real Weapon Sounds (Sekiro) | sounds (GENRL banks 46, 137) | WORKS | 85 wav files replace the weapon sounds, 80 key-ons replaced in the first minute. **Before the fix the installer split the `Bank_N` folders into separate mods and 0 files were active** (fixed here). Rechecked 2026-11-25 with the guns: every shot of the pistols, shotguns, SMGs, rifles, M4, AK, sniper and the grenade's explosion started a replaced file (key-on log; not listened to by ear). 4 files (`Bank_137` sounds 86-89) match no disc sound; the pistol and Desert Eagle share a sound, so they sound alike | - |
 | Nissan Skyline R34 engine sound | sounds (GENRL bank 1, 2) | WORKS (loaded, not heard) | `bank_1/bank_2` folders were split by the installer the same way (fixed here); 5 files active | - |
-| Fulmicotone's Weapon Pack I | weapons (14 models: AK-47, M4, Desert Eagle, chromegun, sawn-off, spaz, silenced pistol, Uzi, MP5, Tec-9, country rifle, sniper, knife, grenade) | WORKS (models) | 28 PC `.dff` / `.txd` pairs, all loaded by the host drawer in place of the disc's weapon of that file name (`ak47`, `m4`, `cuntgun` ...); seen in the hand (aimed and firing M4, AK, MP5 and others) and as pickups, A/B against the disc model differs. The pack has no `weapon.dat`, so stats stay the disc's. The HUD icon (`ak47icon` and the like inside each `.txd`) is not applied: the disc's icon is drawn. Muzzle flash is the disc's | HUD icons from the weapon `.txd` |
+| Fulmicotone's Weapon Pack I | weapons (14 models: AK-47, M4, Desert Eagle, chromegun, sawn-off, spaz, silenced pistol, Uzi, MP5, Tec-9, country rifle, sniper, knife, grenade) | WORKS (models) | 28 PC `.dff` / `.txd` pairs, all loaded by the host drawer in place of the disc's weapon of that file name (`ak47`, `m4`, `cuntgun` ...); seen in the hand (aimed and firing M4, AK, MP5 and others) and as pickups, A/B against the disc model differs. The pack has no `weapon.dat`, so stats stay the disc's. The HUD icon (`ak47icon` and the like inside each `.txd`) is taken from the weapon `.txd` since 2026-11-26 (seen 2026-12-23 with another pack's weapon dictionaries and a synthetic one; this pack not run again). Muzzle flash is the disc's | - |
 | Calico M950 | weapon (MP5 slot) | WORKS | `mp5lng.dff` / `.txd` drawn in place of the MP5 (2.4 k triangles). It shares the file name with the Fulmicotone MP5; the later in load order wins (M950 by name), and (new, compiled but not yet run) the Mod Bay should list the other one as OVERRIDDEN | - |
 | yk22 animation pack | animations | WORKS (loaded, not seen) | `anim/ped.ifp` merged by name (294 animations, 98 differ), 25 more `.ifp` replace the disc's blocks; a "simplified falling animation" variant is overridden by the main one | - |
 | SkatePark Remastered | map objects (Glen Park) | PARTIAL (not seen) | PC `.dff/.txd` of existing map objects, `lae_5.col` converted from COL3; loaded without errors, the park itself was not looked at (test scene too dark) | a screenshot pass |
@@ -37,7 +37,7 @@ Results: **WORKS** = installs and shows / sounds / runs as intended. **PARTIAL**
 | Franklin House Vinewood | interior / house + CLEO | not run (predicted NOT SUPPORTED) | new object ids 12498+ and ~40 new models (`Parts/Frank_*.dff`) without an id map; 2 CLEO scripts; the archive also carries ASI loader, limit adjuster, CLEO installer (all skipped) | new objects + remap |
 | LS Property Pack | map + CLEO | not run (predicted NOT SUPPORTED) | 83 files; 259 of 5766 IPL instances use ids the PS2 game does not have (guard drops text ones, binary stream IPLs are not guarded); PC ids again; `.fxt` text | id remap + binary IPL guard |
 | The lost island | map (IPL + gta.dat) | NOT SUPPORTED (not run) | 6 IPLs with 292 of 1519 instances on ids above 15079; its `gta.dat` names IPL files in `DATA\` that are not shipped as loose disc files; `images.rar` inside is only screenshots | read new IPL / IDE files named by `gta.dat` lines; id remap |
-| Urbanize 12-25 (added 2026-12-20, not one of the 24) | map objects + CLEO (180 scripts) | PARTIAL | props, people and most scenes appear, alone and with Project Props; carried things are not drawn, street chats and a few scenes do not start (docs/MOD_INDEX.md, docs/CLEO.md "Urbanize") | a command to draw a model on a person's bone (`0E2E` and others) |
+| Urbanize 12-25 (added 2026-12-20, not one of the 24) | map objects + CLEO (180 scripts) | PARTIAL | props, people and most scenes appear, alone and with Project Props; carried phones, cigarettes and boxes are drawn since 2026-12-22, and after 0.1.3 the mod's own loose props load and the gang meeting runs; the gas station and repair scripts run, a few scenes do not start (docs/MOD_INDEX.md, docs/CLEO.md "Urbanize") | basketball (`0E6F`), Area 69 (`0E33`), beach scenes that call PC code |
 | Misterix 3 | - | not in this survey | tried separately | - |
 
 Count (23 rows): WORKS 7 (two of them loaded but not heard / seen), PARTIAL 4, NOT SUPPORTED 8, CRASH 1, not run 3 (predicted not supported).
@@ -54,14 +54,15 @@ Checked in a hidden run in each of the four languages; the accents of the consol
 **Update 2026-11-24: map mods work.** The PC to PS2 id remap by model name (`sa_mapmods`, `sa_newids`) is in: text IDE / IPL files are
 rewritten by model name (the log says "ids rewritten by model name ... left out"), new objects get free slots. Verified in the game:
 the stunt map, The Lost Island, Project Props and LS Property Pack. The NOT SUPPORTED / not run verdicts for those rows in the table
-above are from before this and are stale. Binary stream IPLs (`bnry`) carry PC ids and no names: they cannot be remapped and stay
-out (the disc's streams stay); the Mod Bay shows that as a note, not as a skip. Two copies of one file inside the same mod
+above are from before this and are stale. Binary stream IPLs (`bnry`) carry PC ids and no names: a mod that ships a whole area of
+them with the IDE files that name its ids gets them translated (docs/MODS_MAPS.md, "Binary stream IPLs"); one that ships a few files
+of an area keeps the disc's streams for that area, and the Mod Bay shows that as a note, not as a skip. Two copies of one file inside the same mod
 (for example Misterix's `loading_screens_backup/...` next to `models/...`) are a "duplicate, last copy kept" note, not a conflict.
 
 **Update 2026-11-25: weapon mods.** Fulmicotone's Weapon Pack I, the Calico M950 and the Sekiro sounds were tried together in one hidden
 run (save loaded, weapon given with the trainer, aimed and fired). Models: the PC weapon `.dff` / `.txd` named like the disc's weapon files
 are drawn by the host drawer; holding, firing, pickups all use them. Sounds: the shots started replaced files. Not done by these mods:
-no `weapon.dat`, `.ifp` or effects file inside them, so nothing there to load. Only the HUD icon (inside the weapon `.txd`) is not used.
+no `weapon.dat`, `.ifp` or effects file inside them, so nothing there to load. Only the HUD icon (inside the weapon `.txd`) was not used then (now it is, see the row above).
 Not checked: how the textures compare with the PC game (the test scene is dim), knife and grenade models in the hand, reload sounds.
 
 ## PC data files of popular mod types (2026-11-25)
@@ -85,7 +86,7 @@ A PC mod that ships its whole PC file re-applies the PC game's own vanilla value
 
 ## What is missing, ranked by mods unlocked
 
-1. **PC to PS2 model id remap by model name, in IDE and IPL (text and binary).** DONE for text files (see the update above); binary IPLs still open. Blocks the stunt map, Jefferson, Franklin,
+1. **PC to PS2 model id remap by model name, in IDE and IPL (text and binary).** DONE for text files (see the update above) and for binary stream IPLs of mods that ship whole areas (MODS_MAPS.md). Blocks the stunt map, Jefferson, Franklin,
    LS Property, the lost island, DBTransform's map parts and part of Project Props: 6-7 mods. Discovered here: the
    PS2 and PC games number the same model differently (`laeskateparkla` PC 5390, PS2 5310; LAn2 is shifted by 2), so a
    PC IDE merged into the PS2 one gives a model two ids and the streamer stops with "Error reading the disc". The

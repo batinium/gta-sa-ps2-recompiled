@@ -14,6 +14,7 @@
 #include "game/sa_mod_formats.h"
 #include "game/sa_mods.h"
 #include "game/sa_imgtxd.h" // [sa] dictionaries inside a mod's .img archive
+#include "game/sa_texmod.h" // [sa] TXDFILL: discTextures
 #include "game/sa_paintjobs.h"
 #include "game/sa_pardraw.h"
 #include "game/sa_pedpose.h" // [sa] PC peds posed with their own skeleton
@@ -21,6 +22,7 @@
 #include "core/rw/teximage.h" // fitSide
 #include "rhi/rhi.h" // maxTextureSide
 #include "game/sa_vehfeat.h"
+#include "game/sa_hle_vehicles.h" // [sa] CARSHINE: the car program's pass flags (ce54PassFlags)
 #include "game/sa_gsreg.h" // one GS register through A+D (shared with sa_hle_vehicles)
 #include "core/vu1/vu1_window.h" // [sa] the VU1 setup fold + VcsWorld constants (shared with sa_hle_world / sa_hle_vehicles)
 #include "platform/memory.h"
@@ -33,6 +35,7 @@
 #include "runtime/ps2_control.h"
 #include "runtime/ps2_hle_survey.h"
 #include "util/u8path.h" // u8 / pathOf: a path as UTF-8 text and back
+#include "util/settings_rows.h" // [sa] PCLOOK: settings::Rows
 
 #include <algorithm>
 #include <array>
@@ -51,6 +54,7 @@
 #include <mutex>
 #include <set>
 #include <shared_mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -373,6 +377,159 @@ namespace sa::moddraw
             return r;
         }
 
+        // [sa] PLATETEX: a PC car's "carplate" material drew the drawer's made-up plate (no text), or a mod vehicle.txd's blank one.
+        // The game writes each car's plate (its text, a script's plate too) into a 64 x 16 texture of its own (CVehicle +0x5C4:
+        // the RwTexture; its raster's upload packet holds the pixels, RGBA 5551). That picture is now made a host texture (one per
+        // plate text, shared by the cars with the same) and drawn on the PC material, on the city's plate back of the PC vehicle.txd
+        // when one is installed (plateback1..3, the back the console car has: its model's plate type, else the map region's).
+        // The console game gives the cars of a model one plate (CVehicle 0x168D60: its own texture only for a script's text), so
+        // these do too. A car without one: as before.
+        // SA_MODDRAW_PLATETEX=0 / `moddraw platetex off`: the made-up plate
+        std::atomic<bool> g_plateTex{sa_env::defaultOn("SA_MODDRAW_PLATETEX")};
+        std::atomic<uint64_t> g_plateDraws{0}, g_plateMade{0}, g_plateBad{0};
+        // [sa] PLATETEX: the PC vehicle.txd's plate backs (plateback1..3: San Fierro, Las Venturas, Los Santos), kPlateW x kPlateH,
+        // set by sharedDict (empty: no PC vehicle.txd); g_plateBackGen changes with them
+        constexpr uint32_t kPlateW = 128, kPlateH = 64;
+        std::array<std::vector<uint32_t>, 3> g_plateBacks; // (g_plateMutex)
+        uint64_t g_plateBackGen = 0;
+        // [sa] PLATETEX: the host texture of the plate the game wrote for the car at guest address `car` (0: none / not a plate
+        // picture this reads). The raster (RwTexture +0) is 64 x 16, 16 bits; its upload packet (raster +0x24) carries the
+        // pixels behind the image GIF tag, in rows, RGBA 5551. Keyed by the pixels: a plate seen before costs one hash.
+        struct PlateTex
+        {
+            uint64_t key = 0;
+            bool alpha = false;
+            uint64_t used = 0;
+        };
+        std::mutex g_plateMutex;
+        std::unordered_map<uint64_t, PlateTex> g_plates; // pixel hash -> texture (g_plateMutex)
+        uint64_t g_plateClock = 0;
+        constexpr size_t kMaxPlates = 128; // 4 KB (plain) or 32 KB (on a plate back) each on the GPU
+        uint64_t plateTexture(uint32_t car, int model, bool &alpha)
+        {
+            auto rd = [](uint32_t a) {
+                uint32_t v = 0;
+                if (g_ram && uint64_t(a) + 4u <= PS2_RAM_SIZE)
+                    std::memcpy(&v, g_ram + a, 4);
+                return v;
+            };
+            const uint32_t tex = car ? rd(car + ::gtasa::addr::kVehPlateTexture) : 0u, ras = tex ? rd(tex) : 0u;
+            if (!ras)
+                return 0;
+            constexpr uint32_t kW = 64, kH = 16, kBytes = kW * kH * 2;
+            constexpr uint32_t kSearch = 0x200u; // the picture's GIF tag: inline (+0xB0) or after a DMA REF to +0xC0 and its registers (+0x110)
+            const uint32_t pkt = rd(ras + 0x24u);
+            if (rd(ras + 12u) != kW || rd(ras + 16u) != kH || rd(ras + 20u) != 16u || !pkt || uint64_t(pkt) + kSearch + 16u + kBytes > PS2_RAM_SIZE)
+            {
+                g_plateBad.fetch_add(1, std::memory_order_relaxed);
+                return 0;
+            }
+            const uint8_t *data = nullptr;
+            for (uint32_t q = 0; q < kSearch && !data; q += 16u)
+            {
+                uint64_t lo;
+                std::memcpy(&lo, g_ram + pkt + q, 8);
+                if (((lo >> 58) & 3u) == 2u && (lo & 0x7FFFu) * 16u == kBytes) // FLG IMAGE, NLOOP = the picture
+                    data = g_ram + pkt + q + 16u;
+            }
+            if (!data)
+            {
+                g_plateBad.fetch_add(1, std::memory_order_relaxed);
+                return 0;
+            }
+            uint8_t copy[kBytes];
+            std::memcpy(copy, data, kBytes);
+            // the plate back the console car has: its model's plate type, or the one of the map region (as the game picks it)
+            int design = -1;
+            if (model >= 0 && uint32_t(model) < ::gtasa::wideids::kModelSlots)
+                if (const uint32_t mi = rd(::gtasa::wideids::kModelInfoPtrs + 4u * uint32_t(model)); mi && uint64_t(mi) + 0x40u <= PS2_RAM_SIZE)
+                {
+                    design = g_ram[mi + ::gtasa::addr::kMiPlateType];
+                    if (design == 255)
+                    {
+                        int16_t region;
+                        std::memcpy(&region, g_ram + ::gtasa::addr::kPlateRegion, 2);
+                        design = region == 1 ? 2 : (region == 3 || region == 4) ? 1 : 0;
+                    }
+                    if (design > 2)
+                        design = -1;
+                }
+            std::lock_guard<std::mutex> lock(g_plateMutex);
+            const bool back = design >= 0 && !g_plateBacks[size_t(design)].empty();
+            const uint64_t h = fnv(copy, kBytes, back ? (g_plateBackGen * 4u + uint64_t(design) + 1u) * 0x9E3779B97F4A7C15ull : 1469598103934665603ull);
+            if (auto it = g_plates.find(h); it != g_plates.end())
+            {
+                it->second.used = ++g_plateClock;
+                alpha = it->second.alpha;
+                return it->second.key;
+            }
+            std::vector<uint32_t> px(kW * kH);
+            bool see = false;
+            for (uint32_t i = 0; i < kW * kH; ++i)
+            {
+                const uint32_t v = uint32_t(copy[i * 2]) | (uint32_t(copy[i * 2 + 1]) << 8);
+                const auto c8 = [](uint32_t c) { return (c << 3) | (c >> 2); };
+                const bool a = (v & 0x8000u) != 0;
+                see |= !a;
+                px[i] = c8(v & 31u) | (c8((v >> 5) & 31u) << 8) | (c8((v >> 10) & 31u) << 16) | (a ? 0xFF000000u : 0u);
+            }
+            uint32_t outW = kW, outH = kH;
+            if (back)
+            {
+                // as the PC game's plate: the city's plate back with the text below its heading. The console picture is the
+                // text on a plain plate colour (its most common colour): each texel darker than that lays the text colour (its
+                // darkest texel) over the back by how much darker it is
+                const auto lum = [](uint32_t c) { return 0.299f * float(c & 0xFFu) + 0.587f * float((c >> 8) & 0xFFu) + 0.114f * float((c >> 16) & 0xFFu); };
+                std::unordered_map<uint32_t, int> count;
+                uint32_t plain = px[0], ink = px[0];
+                int best = 0;
+                for (uint32_t c : px)
+                {
+                    if (++count[c] > best)
+                        best = count[c], plain = c;
+                    if (lum(c) < lum(ink))
+                        ink = c;
+                }
+                const float lp = lum(plain), li = lum(ink);
+                std::vector<uint32_t> out = g_plateBacks[size_t(design)];
+                constexpr uint32_t x0 = 8, x1 = kPlateW - 8, y0 = 24, y1 = kPlateH - 6; // the text box on the back
+                for (uint32_t y = y0; y < y1; ++y)
+                    for (uint32_t x = x0; x < x1; ++x)
+                    {
+                        const uint32_t sx = std::min(kW - 1, (x - x0) * kW / (x1 - x0)), sy = std::min(kH - 1, (y - y0) * kH / (y1 - y0));
+                        const float w = lp > li + 1.0f ? std::clamp((lp - lum(px[sy * kW + sx])) / (lp - li), 0.0f, 1.0f) : 0.0f;
+                        uint32_t &o = out[size_t(y) * kPlateW + x];
+                        uint32_t r = 0;
+                        for (int c = 0; c < 3; ++c)
+                        {
+                            const float bv = float((o >> (8 * c)) & 0xFFu), iv = float((ink >> (8 * c)) & 0xFFu);
+                            r |= uint32_t(std::lround(bv + (iv - bv) * w)) << (8 * c);
+                        }
+                        o = r | (o & 0xFF000000u);
+                    }
+                px = std::move(out);
+                outW = kPlateW;
+                outH = kPlateH;
+                see = false;
+                for (uint32_t c : px)
+                    see |= (c >> 24) < 255u;
+            }
+            if (g_plates.size() >= kMaxPlates)
+            {
+                auto old = g_plates.begin();
+                for (auto it = g_plates.begin(); it != g_plates.end(); ++it)
+                    if (it->second.used < old->second.used)
+                        old = it;
+                gsHwReleaseHost({old->second.key}, {});
+                g_plates.erase(old);
+            }
+            const TexRef r = registerTexture(outW, outH, std::move(px), see);
+            g_plates[h] = PlateTex{r.key, see, ++g_plateClock};
+            g_plateMade.fetch_add(1, std::memory_order_relaxed);
+            alpha = see;
+            return r.key;
+        }
+
         // a set of host textures owned together (released from the renderer with the last user)
         struct TexDict
         {
@@ -552,6 +709,29 @@ namespace sa::moddraw
                 return g_shared;
             auto d = std::make_shared<TexDict>();
             g_sharedNote = "fallback textures only";
+            const auto keepPlateBacks = [](const std::vector<Texture> &ts) // [sa] PLATETEX: the plate backs, for the plates the drawer makes
+            {
+                std::array<std::vector<uint32_t>, 3> backs;
+                for (const auto &t : ts)
+                    for (int i = 0; i < 3; ++i)
+                        if (t.name == "plateback" + std::to_string(i + 1) && t.width && t.height && t.rgba.size() == size_t(t.width) * t.height)
+                        {
+                            core::rw::teximage::Image in, out;
+                            in.width = t.width;
+                            in.height = t.height;
+                            in.rgba = t.rgba;
+                            core::rw::teximage::resample(in, kPlateW, kPlateH, out);
+                            backs[size_t(i)] = std::move(out.rgba);
+                        }
+                std::lock_guard<std::mutex> pl(g_plateMutex);
+                g_plateBacks = std::move(backs);
+                ++g_plateBackGen;
+            };
+            {
+                std::lock_guard<std::mutex> pl(g_plateMutex); // [sa] PLATETEX: no plate backs unless this dictionary has them
+                g_plateBacks = {};
+                ++g_plateBackGen;
+            }
             if (src)
             {
                 std::vector<Texture> ts;
@@ -559,6 +739,7 @@ namespace sa::moddraw
                 const auto bytes = fileBytes(*src);
                 if (bytes && parseTxd(bytes->data(), bytes->size(), ts, err))
                 {
+                    keepPlateBacks(ts);
                     for (auto &t : ts)
                         d->add(t.name, t, src);
                     g_sharedNote = "vehicle.txd of " + src->mod + " (" + std::to_string(ts.size()) + " textures) + fallbacks";
@@ -578,6 +759,24 @@ namespace sa::moddraw
                     g_sharedNote += " + vehshare.txd of " + share->mod + " (" + std::to_string(ts.size()) + " textures)";
                 }
             }
+            // [sa] DISCVEH: the player's disc has the shared dictionary too (MODELS/GENERIC/VEHICLE.TXD, the same names and layouts): its
+            // pictures stand in for what the mods do not bring, the made-up ones only for what is left. Not its env map: the env pass is
+            // tuned to the PC's or the drawer's own sky. SA_MODDRAW_DISCVEH=0: made-up pictures, as before
+            if (static const bool discVeh = sa_env::defaultOn("SA_MODDRAW_DISCVEH"); discVeh)
+                if (const ModDisc *mods = gtasa::mods::current())
+                {
+                    std::vector<Texture> ts;
+                    if (sa::texmod::discTextures(*mods, "MODELS/GENERIC/VEHICLE.TXD", {}, ts))
+                    {
+                        if (!src)
+                            keepPlateBacks(ts);
+                        size_t n = 0;
+                        for (auto &t : ts)
+                            if (const std::string name = t.name; name != "vehicleenvmap128" && !d->map.count(name))
+                                d->add(name, t), ++n;
+                        g_sharedNote += " + " + std::to_string(n) + " of the disc's vehicle.txd";
+                    }
+                }
             addFallbackTextures(*d);
             g_texBytes += d->bytes;
             g_shared = d;
@@ -701,15 +900,19 @@ namespace sa::moddraw
             };
             std::vector<PedVert> pedVerts;
             std::vector<std::vector<uint32_t>> pedOrder;
-            // [sa] world objects with day / night colours: their meshes as sent for a day / night balance (processing thread)
-            std::unordered_map<uint64_t, std::vector<uint8_t>> worldVerts; // key (with the balance) -> 32-byte vertices
-            std::vector<uint64_t> worldKeys;
+            // [sa] world objects with day / night colours: the key each mesh was sent under, per day / night balance (processing thread)
+            std::map<std::pair<uint64_t, uint32_t>, uint64_t> worldKeys; // mesh key, balance steps -> key at the renderer
             ~Loaded()
             {
                 if (!meshKeys.empty())
                     gsHwReleaseHost({}, meshKeys);
                 if (!worldKeys.empty())
-                    gsHwReleaseHost({}, worldKeys);
+                {
+                    std::vector<uint64_t> keys;
+                    for (const auto &kv : worldKeys)
+                        keys.push_back(kv.second);
+                    gsHwReleaseHost({}, keys);
+                }
             }
         };
 
@@ -729,10 +932,14 @@ namespace sa::moddraw
             ModDisc::PcFile file;
             bool hasTxd = false;
             ModDisc::PcFile txd;
+            std::vector<std::string> dicts; // [sa] IDETXD: a map model's dictionaries, the nearest first (ModDisc::dictionariesOf)
+            std::string dictsId;            // which files the mods have for them
+            std::shared_ptr<const std::vector<ModDisc::PcFile>> below; // [sa] TXDFILL: the dictionaries of its name that lost to another mod's
             Clump pc, ps2; // frames / atomics / materials only (vertex data dropped after the mapping)
             std::vector<GeomMap> geoms; // per console geometry
             int chassisGeom = -1;       // the console chassis' geometry (mapped): the reference every other part is placed by
             int chassisVloGeom = -1;    // [sa] the low-detail chassis geometry (drawn directly at its own placement)
+            bool consoleCar = false;    // [sa] CARLIT: the console model has a "chassis" frame (a vehicle), whether or not a PC part matched it
             Mat ps2Chassis;             // its rest pose
             float radius = 3.0f;        // the console chassis' bounding radius
             std::vector<WheelDummy> wheels;
@@ -760,6 +967,8 @@ namespace sa::moddraw
             // [sa] HOTSWAP: mapped onto the disc's model (not the stand-in) because the game still has the disc's model in memory
             // after the mod was turned on at runtime; replaced by the stand-in mapping when the game loads the car again
             bool discRef = false;
+            // [sa] CUTCAR: a cutscene car of CUTSCENE.IMG (`name` = csgreenwood) drawn with this PC vehicle's file (greenwoo); empty: none
+            std::string aliasOf;
             std::atomic<uint64_t> worldDraws{0}, otherDraws{0};
             std::atomic<int> lastProg{-1};
             std::atomic<int> state{0}; // 0 not loaded, 1 queued / loading, 2 ready, 3 failed
@@ -770,7 +979,13 @@ namespace sa::moddraw
             std::atomic<uint32_t> demand{0}; // [sa] not-ready marks since it was queued (load order: most wanted per triangle first)
             std::atomic<int64_t> reqMs{0};   // [sa] when it was queued (ready latency)
             const uint32_t made = g_reloadGen.load(); // [sa] the `moddraw reload` count it was made under
-            std::string identity() const { return mod + "|" + file.id() + "|" + std::to_string(file.stamp) + "|" + (hasTxd ? txd.id() + "|" + std::to_string(txd.stamp) : "") + "|" + std::to_string(made); }
+            std::string identity() const { return (aliasOf.empty() ? std::string() : name + "<") + mod + "|" + file.id() + "|" + std::to_string(file.stamp) + "|" + (hasTxd ? txd.id() + "|" + std::to_string(txd.stamp) : "") + "|" + belowId() + dictsId + std::to_string(made); }
+            std::string belowId() const // which dictionaries are in line behind its own
+            {
+                ModDisc::PcFile f;
+                f.below = below;
+                return f.belowId();
+            }
         };
 
         bool isWheel(const std::string &n) { return n == "wheel" || n.rfind("wheel_", 0) == 0; }
@@ -792,6 +1007,19 @@ namespace sa::moddraw
         // (a bonnet hanging open in front of the car). SA_MODDRAW_HINGE=0 / `moddraw hinge off`: as before
         // (2: only the hinge-position match, the bonet spelling not tried: a test mode)
         int g_hinge = 1;
+        // [sa] HINGEKIND: the hinge match takes only a PC part of the same kind (door, bonnet, boot, bumper, windscreen ...) or of no
+        // known kind (another spelling). SA_MODDRAW_HINGEKIND=0 / `moddraw hingekind off` (at model load: a reload follows): any part
+        bool g_hingeKind = true;
+        // [sa] DAMOK (mapModel): a damaged console part takes the PC part's intact variant when the PC model has no damaged one
+        std::atomic<bool> g_damOk{sa_env::defaultOn("SA_MODDRAW_DAMOK")};
+        // [sa] CARPARTS: the PC car drawn the way the PC game draws its clump, for console parts whose name the PC file lacks
+        // (sa::carlogic::pcPartAlias): the body atomic chassis_ok (Audi R8 over cheetah: before, no PC body matched, the console
+        // cheetah body was drawn with the R8's doors, bumpers and wheels on it, the R8 body and its 15 parts below it not at all), a
+        // wheel of any name below wheel_rf_dummy (wh: before, the console wheels were kept). With the body matched, every other PC
+        // atomic rides on its nearest matched parent (else the body) and the console parts the PC file lacks are hidden, as before
+        // for files with a plain "chassis". Lamp glows come only from lamp frames without a mesh (the R8's "headlights" mesh at the
+        // car's centre is no lamp dummy). SA_MODDRAW_CARPARTS=0 / `moddraw carparts off` (at model load: a reload follows): as before
+        std::atomic<bool> g_carParts{true};
         // [sa] light on a PC vehicle model: the game's car light (ambient, no sun by day in the vehicle packet) was written for
         // the console's textures and drew HD cars far darker than the console car. litK scales the packet's ambient / sun colours of
         // PC vehicle models only (night stays darker by the same ratio). SA_MODDRAW_LITK=1 / `moddraw litk 1` = as before (default 3: about the console car / the PC game's bright paint)
@@ -812,6 +1040,87 @@ namespace sa::moddraw
         // [sa] the vehicle found for a chassis must be of its model (`moddraw modelcheck off`: any, as before)
         bool g_carModelCheck = true;
         std::atomic<uint64_t> g_kneeDraws{0};
+        // [sa] CARSHINE: a PC vehicle part over a CVCarPipe car (ce54) gets the console car's own shine passes, as the native car path
+        // draws them (sa_hle_vehicles.cpp): the environment map (pass A / C: the game's env texture from the state at data 960, its
+        // mapping of the normal by data 972..975, strength 192 x d973.w x d974.w) and the sun's specular highlight (pass B: state
+        // 957, highlight from data 968..971, 96 x d973.w x d968.w), when the console mesh's flags (data 969.w) ask for them.
+        // Before, the PC car had a made-up sky gradient at about 5 % (min(coef, 0.35) x 0.15) and no highlight at all: matte paint
+        // next to the shining console cars, whatever the time of day. Materials with a MatFX env map (the env pass) or with San
+        // Andreas' specular plugin / an env map (the highlight; level < 1 dims it). The highlight's vertices are made on the CPU, so
+        // only parts nearer than g_specFar metres get it. Default OFF for now (0.1.3): no visible gain was shown at noon and one
+        // 12 MB car cost about 420 k CPU vertices a frame; SA_MODDRAW_CARSHINE=1 / `moddraw carshine on` turns it on;
+        // SA_MODDRAW_SPEC_FAR / `moddraw specfar M`
+        std::atomic<bool> g_carShine{false};
+        std::atomic<float> g_specFar{sa_env::isSet("SA_MODDRAW_SPEC_FAR") ? float(sa_env::doubleOr("SA_MODDRAW_SPEC_FAR", 40.0)) : 40.0f};
+        std::atomic<uint64_t> g_shineEnvDraws{0}, g_shineSpecDraws{0}, g_shineSpecVerts{0}, g_shineParts{0};
+        // [sa] CARLIGHTS: a vehicle's light list holds up to 8 directional lights (night: the street lamps the game turns into
+        // directional lights for the car, 5 or more; the native car path takes 8), the drawer's shader 4: the first four were kept,
+        // the rest dropped (PC cars darker than the console cars next to them under the lamps). Now the four strongest are kept and
+        // the others added to the ambient at a quarter of their colour (a directional light's mean over a closed body).
+        // SA_MODDRAW_LIGHTFOLD=0 / `moddraw lightfold off`: the first four, as before
+        std::atomic<bool> g_lightFold{true};
+        // [sa] CARLIT: a PC car whose body frame matches no console part (the "chassis_ok" of some mods: no PC atomic called
+        // chassis / body / bodyshell) had no chassis geometry and was lit as a weapon or object: none of the PC car light (litk x3,
+        // the knee, one material weight for all parts, the light of the last vehicle part), its env map unlimited with its own
+        // texture, no CARSHINE - a dark, flat grey Audi R8 beside the bright console Infernus. Now every model whose console clump
+        // has a chassis frame is lit as a car. SA_MODDRAW_CARLIT=0 / `moddraw carlit off`: only models with a mapped chassis
+        std::atomic<bool> g_carLit{true};
+        // [sa] CARSHINE: a console pass whose colour is under this (of 128 = the texture as it is) adds nothing to see and is not
+        // drawn (night: the highlight's 96 x d973.w x d968.w is about 1.4, the CPU work of every vertex for nothing)
+        constexpr float kShineMin = 2.0f;
+        // [sa] PCLOOK: "Car mods look" (graphics.car_mods_look, SA_MODDRAW_PCLOOK): 1 PC, 0 Console. PC: a PC vehicle part's shine as
+        // the PC game gives it - an env map on every material with a MatFX env effect at the material's coefficient (the
+        // reflection plugin's intensity scales it, 0.5 = as is), brighter at grazing angles (Fresnel), and the sun's highlight
+        // (the strongest directional light of the car's light list) on materials with San Andreas' specular plugin or an env map.
+        // Both are extra additive passes of the cached meshes, made per vertex in the shader (gs_draw.hlsl nativeLit, constants
+        // 25-28); no vertex is touched on the CPU. They replace CARSHINE and the old capped env pass on those parts. Console: as
+        // before (the matte look of the console cars). Texture: the game's own env texture (state 960 of a CVCarPipe part
+        // whose console mesh has an env pass), else the drawer's sky gradient. `moddraw pclook ...` tunes it for tests
+        std::atomic<int> g_carLook{1};
+        std::atomic<float> g_pcEnvK{0.6f}, g_pcSpecK{3.0f}, g_pcSpecPow{40.0f}, g_pcFresBase{0.55f}, g_pcFresK{0.45f};
+        // [sa] PCENVHOST: the game's env texture is gone by then: state 960 names it by its address in the GS, and the game puts it
+        // in another place every frame (texture cache); the drawer replays that state when the part is drawn, often after other
+        // uploads (parts that wait for their chassis), so a car could reflect another texture (dark, with bright stripes) while
+        // its neighbours of the same model looked even. Now the drawer's own env texture (the PC vehicle.txd's vehicleenvmap128,
+        // else its sky gradient), as `gametex off` did. SA_MODDRAW_PCGAMETEX=1 / `moddraw pclook gametex on`: the game's, as before
+        std::atomic<bool> g_pcGameTex{sa_env::is1("SA_MODDRAW_PCGAMETEX")};
+        // [sa] ENVOWN: a PC material's own env texture weakens the env pass by its mean luminance against this one (the PC
+        // vehicle.txd's vehicleenvmap128, about 0.27)
+        std::atomic<bool> g_envOwn{sa_env::defaultOn("SA_MODDRAW_ENVOWN")};
+        constexpr float kEnvRefLum = 0.27f;
+        // [sa] PASSALPHA (the PCLOOK passes of a see-through material at its alpha)
+        std::atomic<bool> g_passAlpha{sa_env::defaultOn("SA_MODDRAW_PASSALPHA")};
+        // [sa] SPECFAR: the sun highlight with the eye far away along the camera's axis (one view direction for the whole car),
+        // as the PC game's fixed-function lighting has it (no local viewer). With the eye at its place, a flat glass close to the
+        // camera (the R8's rear window) had a bright patch where the reflected sun met the eye; PC shows none there.
+        // SA_MODDRAW_SPECFAR=0 / `moddraw pclook viewer local`: the eye at its place, as before
+        std::atomic<bool> g_specFarEye{sa_env::defaultOn("SA_MODDRAW_SPECFAR")};
+        std::atomic<uint64_t> g_pcParts{0}, g_pcEnvDraws{0}, g_pcSpecDraws{0}, g_pcGameTexDraws{0};
+        // the eye in a draw's mesh space: the point the window matrix sends to x = y = w = 0 (Mt[input][output]). false: none
+        bool eyeOf(const float Mt[4][4], float eye[3])
+        {
+            const int rows[3] = {0, 1, 3};
+            double a[3][3], b[3];
+            for (int r = 0; r < 3; ++r)
+            {
+                for (int i = 0; i < 3; ++i)
+                    a[r][i] = Mt[i][rows[r]];
+                b[r] = -Mt[3][rows[r]];
+            }
+            const double det = core::vu1win::det3d(a); // Cramer's rule
+            if (!(std::fabs(det) > 1e-12))
+                return false;
+            for (int c = 0; c < 3; ++c)
+            {
+                double m[3][3];
+                for (int r = 0; r < 3; ++r)
+                    for (int i = 0; i < 3; ++i)
+                        m[r][i] = i == c ? b[r] : a[r][i];
+                eye[c] = float(core::vu1win::det3d(m) / det);
+            }
+            return std::isfinite(eye[0]) && std::isfinite(eye[1]) && std::isfinite(eye[2]);
+        }
+        std::atomic<uint64_t> g_lightsFolded{0};
         int g_lightLogLeft = 0;
         std::vector<std::string> g_lightLog;
         // the middle of a round wheel mesh across its axle (local x): y and z of its box, when that is off the mesh's origin.
@@ -848,6 +1157,32 @@ namespace sa::moddraw
         // [sa] omit TME from env/glow prim so buildState does not bind stale TEX0_1 (prog 2 sets TEX0_1=0 -> FBP 0 -> texIsRt=1)
         // before hostTextureState sets the host texture. SA_MODDRAW_ENV_TME=0 / `moddraw envtme off`: old behaviour
         std::atomic<bool> g_envTmeFix{true};
+        // [sa] UVANIM: moving textures of PC models. A PC model file may start with UV animation dictionaries (fairy lights,
+        // signs, fireworks, scrolling screens); a material with the MatFX UV transform effect and the UV animation plugin moves
+        // its texture coordinates by the animation's matrix (rwpc.h UvAnim), looped on the time since the game started. The
+        // matrix is the draw's texture matrix (constants 16..27: u, v, 1 columns), so the cached meshes stay as they are.
+        // SA_MODDRAW_UVANIM=0 / `moddraw uvanim off`: they stand still, as before. `moddraw uvanim` counts the moved draws.
+        std::atomic<bool> g_uvAnim{sa_env::defaultOn("SA_MODDRAW_UVANIM")};
+        std::atomic<uint64_t> g_uvAnimDraws{0};
+        double uvAnimClock()
+        {
+            static const int64_t t0 = sa_clock::nowNs();
+            return double(sa_clock::nowNs() - t0) * 1e-9;
+        }
+        // the material's animated texture matrix into the draw's constants (kk[16..27], set by windowTex): false = none
+        bool uvAnimConstants(const Clump &pc, const Material &mat, float *kk)
+        {
+            if (mat.uvAnim < 0 || !mat.uvTransform || size_t(mat.uvAnim) >= pc.uvAnims.size() || !g_uvAnim.load(std::memory_order_relaxed))
+                return false;
+            float m[6];
+            if (!uvAnimMatrix(pc.uvAnims[size_t(mat.uvAnim)], uvAnimClock(), m))
+                return false;
+            kk[16] = m[0]; kk[17] = m[1];
+            kk[20] = m[2]; kk[21] = m[3];
+            kk[24] = m[4]; kk[25] = m[5];
+            g_uvAnimDraws.fetch_add(1, std::memory_order_relaxed);
+            return true;
+        }
         // [sa] the game's ALPHA_1 / ZBUF_1 put back after the env / glow passes as the GS held them when it reached the
         // passes (GS::keepContext1, in order on the GS stage), not as getContextAlpha / Zbuf read them on the render worker -
         // the GS stage's state some packets earlier: an older blend restored over the game's newer one (additive foliage,
@@ -1309,6 +1644,37 @@ namespace sa::moddraw
             }
         }
 
+        // [sa] IDETXD: a map model's textures come from the dictionary its IDE line names and that one's parents, as in the game. They were
+        // looked for by their own name in every dictionary of the mods, and the first one that had it was taken: with Proper Fixes 9590 of 13733
+        // models use a name that stands for different pictures (the Gant Bridge's girders closed, its cables full of holes).
+        // SA_MODDRAW_IDETXD=0: by name in any dictionary, as before
+        void findDicts(const ModDisc &mods, const std::unordered_map<std::string, ModDisc::PcFile> &pcs, const std::string &base, Model &m)
+        {
+            static const bool on = sa_env::defaultOn("SA_MODDRAW_IDETXD");
+            m.dicts.clear();
+            m.dictsId.clear();
+            if (on)
+                m.dicts = mods.dictionariesOf(base, m.mod);
+            for (const std::string &d : m.dicts)
+                if (const auto it = pcs.find(d + ".txd"); it != pcs.end())
+                    m.dictsId += it->second.id() + "|" + std::to_string(it->second.stamp) + "|" + it->second.belowId();
+        }
+
+        // [sa] TXDFILL: the dictionaries that lost their name to another mod's (PcFile::below): the ones of the model's own .txd, or, for a
+        // model that has none, of the dictionary the IDE files give it (para_collision uses parachute.txd). `any`: some mod lost one
+        std::shared_ptr<const std::vector<ModDisc::PcFile>> dictsBelow(const ModDisc &mods, const std::unordered_map<std::string, ModDisc::PcFile> &pcs,
+                                                                      const std::string &base, const Model &m, bool any)
+        {
+            if (!any)
+                return nullptr;
+            auto it = pcs.find(base + ".txd");
+            for (size_t i = 0; it == pcs.end() && i < m.dicts.size(); ++i)
+                it = pcs.find(m.dicts[i] + ".txd");
+            if (it == pcs.end())
+                it = pcs.find(mods.discDictionaryOf(base) + ".txd");
+            return it == pcs.end() ? nullptr : it->second.below;
+        }
+
         // the mapping of a PC model onto the disc's model (the worker, at a scan): which console parts it replaces, hides or keeps
         std::shared_ptr<Model> mapModel(ModDisc &mods, const std::string &base, const ModDisc::PcFile &dff,
                                         const std::unordered_map<std::string, ModDisc::PcFile> &pcs, std::string &log, bool discRef = false)
@@ -1444,6 +1810,8 @@ namespace sa::moddraw
                         }
                     }
                 }
+                if (j < 0 && g_carParts.load(std::memory_order_relaxed)) // [sa] CARPARTS
+                    j = sa::carlogic::pcPartAlias(m->pc, n);
                 return j;
             };
             bool ps2Chassis = false;
@@ -1501,6 +1869,11 @@ namespace sa::moddraw
                         const std::string &pn = m->pc.frames[size_t(m->pc.atomics[j].frame)].name;
                         if (claimed[j] || stateOf(pn) != st || pn.rfind("wheel", 0) == 0)
                             continue;
+                        // [sa] HINGEKIND: never a PC part of another kind (the RSQ's exhaust_ok sat 0.71 m from the hotring's
+                        // bonnet hinge and was drawn as its bonnet)
+                        if (g_hingeKind && sa::carlogic::partKind(pn) != sa::carlogic::partKind(f2.name) &&
+                            sa::carlogic::partKind(pn) != sa::carlogic::PartKind::Other)
+                            continue;
                         float pp[3];
                         hingePos(m->pc, m->pc.atomics[j].frame, pp);
                         const float d = sa_util::dist3(cp, pp);
@@ -1545,6 +1918,17 @@ namespace sa::moddraw
                 if (pj < 0)
                     if (auto hm = hingeMatch.find(i); hm != hingeMatch.end())
                         pj = hm->second;
+                // [sa] DAMOK: a damaged console part (door_lf_dam) of a PC model with no damaged variant of it (the Audi R8 has
+                // only _ok parts): the PC part's intact variant, as the PC game keeps showing it, instead of no part at all (a
+                // bonnet, door or bumper vanished at the first knock). SA_MODDRAW_DAMOK=0 / `moddraw damok off` (at the next registry)
+                if (pj < 0 && ps2Chassis && g_damOk.load(std::memory_order_relaxed) && f2name.size() > 4 &&
+                    f2name.compare(f2name.size() - 4, 4, "_dam") == 0)
+                {
+                    pj = alias(f2name.substr(0, f2name.size() - 4) + "_ok");
+                    if (pj >= 0)
+                        m->notes.push_back("console part " + f2.name + " drawn with the PC part " +
+                                           m->pc.frames[size_t(m->pc.atomics[size_t(pj)].frame)].name + " (the PC model has no damaged one)");
+                }
                 if (pj < 0 && singleConsole && m->pc.atomics.size() > 1)
                 {
                     uint32_t most = 0;
@@ -1622,6 +2006,9 @@ namespace sa::moddraw
                 if (f2.name == "chassis_vlo")
                     m->chassisVloGeom = a.geometry;
             }
+            for (const auto &f : m->ps2.frames) // [sa] CARLIT
+                if (f.name == "chassis")
+                    m->consoleCar = true;
             // [sa] WHEELZ bogies: the bogie_front geometry also at the bogie_rear frame (see g_bogies)
             if (g_bogies.load(std::memory_order_relaxed) && ps2Chassis)
                 for (const auto &a : m->ps2.atomics)
@@ -1848,6 +2235,29 @@ namespace sa::moddraw
                 }
                 m->geoms[size_t(host)].parts.push_back(Part{static_cast<int>(j), mul(inverse(m->geoms[size_t(host)].pcRef), m->pc.frames[size_t(fj)].ltm)});
                 m->notes.push_back("PC part " + m->pc.frames[size_t(fj)].name + " drawn with the console part " + hostName);
+                // [sa] DAMOK: the console part's twin (bump_rear_ok beside bump_rear_dam) draws the same PC part, so it takes the
+                // hanging parts too; only the first of the two had them (the Audi R8's plate, rear window and door glass showed
+                // with a damaged console part only)
+                const auto base = [](const std::string &n) {
+                    for (const char *suf : {"_ok", "_dam"})
+                        if (const size_t l = std::strlen(suf); n.size() > l && n.compare(n.size() - l, l, suf) == 0)
+                            return n.substr(0, n.size() - l);
+                    return std::string();
+                };
+                if (const std::string hb = base(hostName); !hb.empty())
+                    for (const auto &a : m->ps2.atomics)
+                    {
+                        const std::string &fn = m->ps2.frames[size_t(a.frame)].name;
+                        if (a.geometry != host && fn != hostName && base(fn) == hb && m->geoms[size_t(a.geometry)].pcAtomic == m->geoms[size_t(host)].pcAtomic)
+                        {
+                            GeomMap &tw = m->geoms[size_t(a.geometry)];
+                            if (std::none_of(tw.parts.begin(), tw.parts.end(), [&](const Part &pt) { return pt.pcAtomic == static_cast<int>(j); }))
+                            {
+                                tw.parts.push_back(Part{static_cast<int>(j), mul(inverse(tw.pcRef), m->pc.frames[size_t(fj)].ltm)});
+                                m->notes.push_back("PC part " + m->pc.frames[size_t(fj)].name + " drawn with the console part " + fn + " too");
+                            }
+                        }
+                    }
             }
             // the console meshes the drawer recognises at draw time
             for (size_t g = 0; g < m->ps2.geometries.size(); ++g)
@@ -1948,6 +2358,34 @@ namespace sa::moddraw
         // (no old_pc hold). On while the game has the disc's model: the new PC model is mapped onto the disc's model and drawn,
         // and mapped onto the stand-in when the game loads the car again. SA_MODDRAW_HOTSWAP=0 / `moddraw hotswap off`: CARS8 hold
         std::atomic<bool> g_hotSwap{sa_env::defaultOn("SA_MODDRAW_HOTSWAP")};
+        // [sa] CUTCAR: a cutscene shows its cars as models of CUTSCENE.IMG (csgreenwood, cscopcarla92, cstaxi92: clump objects of
+        // the cutscene, not the game's vehicle models), so a PC car mod (greenwoo.dff) did not reach them: the cutscene drew the
+        // console car. Each cutscene car whose name leads to a car the mods draw (cs + the name, a trailing number left out, or
+        // the vehicle's name as its start: greenwoo for csgreenwood) gets that PC file mapped onto its own disc model, unless a
+        // PC cs*.dff of it is installed. The models of CUTSCENE.IMG are known to the car identity by their keys (g_cutKeys), so
+        // a mesh they share with a game vehicle (the cutscene police car's wheels are feltzer's) is theirs, not that vehicle's
+        // HD part. SA_MODDRAW_CUTCAR=0 / `moddraw cutcar off` + `moddraw reload`: as before.
+        std::atomic<bool> g_cutCar{sa_env::defaultOn("SA_MODDRAW_CUTCAR")};
+        std::atomic<uint64_t> g_cutAliases{0}; // cutscene cars drawn with a PC vehicle's file (the last registry)
+        std::shared_ptr<const std::unordered_set<uint32_t>> g_cutKeys; // std::atomic_load / store: the keys of CUTSCENE.IMG's models
+        // the car of the mods a cutscene car stands for ("" none): `cars` = the names of the PC car models
+        std::string cutCarVehicle(const std::string &cs, const std::unordered_set<std::string> &cars)
+        {
+            if (cs.size() < 4 || cs.compare(0, 2, "cs") != 0)
+                return {};
+            std::string s = cs.substr(2);
+            if (cars.count(s))
+                return s;
+            while (!s.empty() && std::isdigit(static_cast<unsigned char>(s.back())))
+                s.pop_back();
+            if (cars.count(s))
+                return s;
+            std::string best;
+            for (const std::string &c : cars)
+                if (c.size() >= 5 && c.size() > best.size() && s.size() > c.size() && s.compare(0, c.size(), c) == 0)
+                    best = c;
+            return best;
+        }
         std::atomic<uint64_t> g_holdsMade{0}, g_holdsReleased{0};
         // [sa] CARS9: the game's first car of a loaded model (CAutomobile::SetupSuspensionLines) lowers the model's collision box
         // min z and grows its sphere radius to take in the suspension lines. A car held as the stand-in whose first car came after
@@ -2043,6 +2481,7 @@ namespace sa::moddraw
         std::atomic<int64_t> g_loadMsTotal{0}, g_loadMsMax{0};
         int64_t g_budgetBytes = int64_t(768) << 20; // [sa] 768 MB (was 1536: footprint reached 3 GB in long sessions)
         std::atomic<uint32_t> g_serial{1};
+        constexpr uint32_t kSerialMask = (1u << 23) - 1u; // bits 32..54 of a mesh key; bit 55: worldKey
 
         void requestLoad(const std::shared_ptr<Model> &m)
         {
@@ -2148,7 +2587,7 @@ namespace sa::moddraw
                     DrawMesh d;
                     d.material = mesh.material;
                     d.geometry = at.geometry;
-                    d.key = (0xF3ull << 56) | (uint64_t(serial & 0xFFFFFFu) << 32) | (uint64_t(geom & 0xFF) << 24) |
+                    d.key = (0xF3ull << 56) | (uint64_t(serial & kSerialMask) << 32) | (uint64_t(geom & 0xFF) << 24) |
                             (uint64_t(part.pcAtomic & 0xFF) << 16) | (k & 0xFFFFu);
                     auto push = [&](uint32_t i) { d.verts.insert(d.verts.end(), &xv[size_t(i) * 12], &xv[size_t(i) * 12] + 12); };
                     if (g.strip)
@@ -2436,11 +2875,17 @@ namespace sa::moddraw
                     for (const Glow &g : gl)
                         have[g.lamp.lamp] = true;
                 const Mat toChassis = inverse(m.geoms[size_t(m.chassisGeom)].pcRef);
+                std::vector<bool> meshFrame(pc.frames.size(), false); // [sa] CARPARTS: a frame with a mesh is no lamp dummy
+                if (g_carParts.load(std::memory_order_relaxed))
+                    for (const auto &a : pc.atomics)
+                        if (a.frame >= 0 && size_t(a.frame) < meshFrame.size())
+                            meshFrame[size_t(a.frame)] = true;
                 int added = 0;
-                for (const Frame &f : pc.frames)
+                for (size_t fi = 0; fi < pc.frames.size(); ++fi)
                 {
+                    const Frame &f = pc.frames[fi];
                     LampOf l = lampOfFrame(f.name, f.ltm.pos[0]);
-                    if (l.lamp == LAMP_NONE || have[l.lamp] || added >= 24)
+                    if (l.lamp == LAMP_NONE || have[l.lamp] || added >= 24 || meshFrame[fi])
                         continue;
                     Glow g;
                     g.lamp = l;
@@ -2487,10 +2932,128 @@ namespace sa::moddraw
             {
                 if (auto it = ld->own->map.find(n); it != ld->own->map.end())
                     ld->textures[n] = it->second;
-                else if (auto is = ld->shared->map.find(n); is != ld->shared->map.end())
+                else if (auto is = ld->shared->map.find(n); m.dicts.empty() && is != ld->shared->map.end())
                     ld->textures[n] = is->second;
                 else
                     missing.push_back(n);
+            }
+            // one texture in a dictionary of its own, which other models can hold too
+            auto hold = [&](const std::string &dictKey, Texture &t, const ModDisc::PcFile *from) {
+                const std::string name = t.name;
+                auto d = std::make_shared<TexDict>();
+                d->add(name, t, from);
+                g_texBytes += d->bytes; // given back by ~TexDict
+                ld->bytes += d->bytes;
+                ld->textures[name] = d->map.begin()->second;
+                {
+                    std::lock_guard<std::mutex> lock(g_dictTexMutex);
+                    g_dictTex[dictKey + name] = d;
+                    if (g_dictTex.size() > 4096u && (g_dictTexMade.load() & 1023u) == 0u) // drop the expired entries now and then
+                        for (auto it = g_dictTex.begin(); it != g_dictTex.end();)
+                            it = it->second.expired() ? g_dictTex.erase(it) : std::next(it);
+                }
+                ++g_dictTexMade;
+                ld->borrowed.push_back(std::move(d));
+            };
+            // a texture another model holds already
+            auto borrowHeld = [&](const std::string &dictKey, const std::string &n) {
+                std::shared_ptr<TexDict> d;
+                {
+                    std::lock_guard<std::mutex> lock(g_dictTexMutex);
+                    if (auto it = g_dictTex.find(dictKey + n); it != g_dictTex.end())
+                        d = it->second.lock();
+                }
+                if (!d || d->map.empty())
+                    return false;
+                ld->textures[n] = d->map.begin()->second;
+                ld->bytes += d->bytes; // counted by every model that holds it (the budget stays an upper bound)
+                ld->borrowed.push_back(std::move(d));
+                ++g_dictTexShared;
+                return true;
+            };
+            // these textures from one of the mods' dictionaries; one that another model holds already is shared
+            auto borrow = [&](const ModDisc::PcFile &from, const std::vector<std::string> &names) {
+                static const bool shareTex = sa_env::defaultOn("SA_MODDRAW_SHARE_TEX");
+                std::unordered_set<std::string> make; // not held by another model
+                const std::string dictKey = from.id() + "|" + std::to_string(from.stamp) + "\n"; // a changed file is another dictionary
+                for (const std::string &n : names)
+                    if (!shareTex || !borrowHeld(dictKey, n))
+                        make.insert(n);
+                if (make.empty())
+                    return;
+                std::vector<Texture> ts;
+                const auto tb = fileBytes(from);
+                if (!tb || !parseTxd(tb->data(), tb->size(), ts, err, nullptr, &make))
+                    return;
+                for (auto &t : ts)
+                {
+                    if (!make.count(t.name) || ld->textures.count(t.name))
+                        continue;
+                    if (!shareTex)
+                    {
+                        ld->own->add(t.name, t, &from);
+                        ld->textures[t.name] = ld->own->map.at(t.name);
+                        continue;
+                    }
+                    hold(dictKey, t, &from);
+                }
+            };
+            // [sa] TXDFILL: what the model's dictionary lacks, from the dictionaries of that name that lost to it, then (below) from the disc's.
+            // Never a texture the one in use has. SA_MODS_TXDFILL=0: those stay blank, as in the PC game
+            std::string filled; // for the log: "taxi92sign64 (Proper Fixes)"
+            int64_t fillBytes = 0;
+            auto dropFound = [&](const std::string &from) {
+                std::vector<std::string> left;
+                for (const std::string &n : missing)
+                {
+                    if (!ld->textures.count(n))
+                        left.push_back(n);
+                    else if (!from.empty())
+                        filled += (filled.empty() ? "" : ", ") + n + " (" + from + ")";
+                }
+                missing.swap(left);
+            };
+            // [sa] IDETXD: the model's dictionaries: the mods' file of each, then the disc's own of that name
+            for (const std::string &dict : m.dicts)
+            {
+                if (missing.empty())
+                    break;
+                if (const auto it = reg->pcs.find(dict + ".txd"); it != reg->pcs.end())
+                    borrow(it->second, missing);
+                dropFound("");
+            }
+            if (m.below)
+                for (const ModDisc::PcFile &f : *m.below)
+                {
+                    if (missing.empty())
+                        break;
+                    const int64_t was = ld->bytes;
+                    borrow(f, missing);
+                    fillBytes += ld->bytes - was;
+                    dropFound(f.mod);
+                }
+            ModDisc *const discOf = gtasa::mods::current();
+            for (const std::string &dict : m.dicts)
+            {
+                if (missing.empty() || !discOf)
+                    break;
+                const std::string key = "disc|" + dict + "\n";
+                std::set<std::string> make;
+                for (const std::string &n : missing)
+                    if (!borrowHeld(key, n))
+                        make.insert(n);
+                std::vector<Texture> ts;
+                if (!make.empty() && sa::texmod::discTextures(*discOf, dict + ".txd", make, ts))
+                    for (Texture &t : ts)
+                        hold(key, t, nullptr);
+                dropFound("");
+            }
+            if (!m.dicts.empty())
+            {
+                for (const std::string &n : missing)
+                    if (const auto is = ld->shared->map.find(n); is != ld->shared->map.end())
+                        ld->textures[n] = is->second;
+                dropFound("");
             }
             if (!missing.empty())
             {
@@ -2499,63 +3062,8 @@ namespace sa::moddraw
                 for (const std::string &n : missing)
                     if (auto it = reg->texIndex.find(n); it != reg->texIndex.end())
                         byDict[it->second].push_back(n);
-                static const bool shareTex = sa_env::defaultOn("SA_MODDRAW_SHARE_TEX");
                 for (const auto &[dict, names] : byDict)
-                {
-                    std::vector<std::string> make; // not held by another model
-                    const ModDisc::PcFile &from = reg->pcs.at(dict);
-                    const std::string dictKey = from.id() + "|" + std::to_string(from.stamp) + "\n"; // a changed file is another dictionary
-                    for (const std::string &n : names)
-                    {
-                        std::shared_ptr<TexDict> d;
-                        if (shareTex)
-                        {
-                            std::lock_guard<std::mutex> lock(g_dictTexMutex);
-                            if (auto it = g_dictTex.find(dictKey + n); it != g_dictTex.end())
-                                d = it->second.lock();
-                        }
-                        if (d && !d->map.empty())
-                        {
-                            ld->textures[n] = d->map.begin()->second;
-                            ld->bytes += d->bytes; // counted by every model that holds it (the budget stays an upper bound)
-                            ld->borrowed.push_back(std::move(d));
-                            ++g_dictTexShared;
-                        }
-                        else
-                            make.push_back(n);
-                    }
-                    if (make.empty())
-                        continue;
-                    std::vector<Texture> ts;
-                    const auto tb = fileBytes(reg->pcs.at(dict));
-                    if (!tb || !parseTxd(tb->data(), tb->size(), ts, err))
-                        continue;
-                    for (auto &t : ts)
-                    {
-                        if (std::find(make.begin(), make.end(), t.name) == make.end() || ld->textures.count(t.name))
-                            continue;
-                        if (!shareTex)
-                        {
-                            ld->own->add(t.name, t, &reg->pcs.at(dict));
-                            continue;
-                        }
-                        const std::string name = t.name;
-                        auto d = std::make_shared<TexDict>();
-                        d->add(name, t, &reg->pcs.at(dict));
-                        g_texBytes += d->bytes; // given back by ~TexDict
-                        ld->bytes += d->bytes;
-                        ld->textures[name] = d->map.begin()->second;
-                        {
-                            std::lock_guard<std::mutex> lock(g_dictTexMutex);
-                            g_dictTex[dictKey + name] = d;
-                            if (g_dictTex.size() > 4096u && (g_dictTexMade.load() & 1023u) == 0u) // drop the expired entries now and then
-                                for (auto it = g_dictTex.begin(); it != g_dictTex.end();)
-                                    it = it->second.expired() ? g_dictTex.erase(it) : std::next(it);
-                        }
-                        ++g_dictTexMade;
-                        ld->borrowed.push_back(std::move(d));
-                    }
-                }
+                    borrow(reg->pcs.at(dict), names);
                 std::string still;
                 for (const std::string &n : missing)
                 {
@@ -2583,9 +3091,30 @@ namespace sa::moddraw
                     m.state = 3;
                     return;
                 }
+                static const bool fill = sa_env::defaultOn("SA_MODS_TXDFILL");
+                if (!still.empty() && fill && mods && m.hasTxd) // [sa] TXDFILL: the last in line, the disc's dictionary of that name
+                {
+                    dropFound("");
+                    std::vector<Texture> ts;
+                    const int64_t was = ld->own->bytes;
+                    if (sa::texmod::discTextures(*mods, (m.aliasOf.empty() ? m.name : m.aliasOf) + ".txd", {missing.begin(), missing.end()}, ts))
+                        for (Texture &t : ts)
+                        {
+                            const std::string n = t.name;
+                            ld->own->add(n, t);
+                            ld->textures[n] = ld->own->map.at(n);
+                        }
+                    fillBytes += ld->own->bytes - was;
+                    dropFound("the disc");
+                    still.clear();
+                    for (const std::string &n : missing)
+                        still += (still.empty() ? "" : ", ") + n;
+                }
                 if (!still.empty())
                     ld->notes.push_back("textures in no dictionary (drawn untextured): " + still);
             }
+            if (!filled.empty())
+                ld->notes.push_back("textures its dictionary lacks, " + std::to_string((fillBytes + 1023) / 1024) + " KB: " + filled);
             // [sa] the material's own env texture (MatFX) of a non-vehicle model (a weapon pack's flat blue sky / chrome)
             if (m.chassisGeom < 0 && !m.ped.active)
                 for (const auto &ai : pc.atomics)
@@ -2760,7 +3289,7 @@ namespace sa::moddraw
                     const auto o = prev->pcs.find(it->first);
                     const ModDisc::PcFile &a = it->second;
                     same = o != prev->pcs.end() && o->second.mod == a.mod && o->second.path == a.path && o->second.offset == a.offset && o->second.stamp == a.stamp &&
-                           o->second.bytes == a.bytes && o->second.loose == a.loose;
+                           o->second.bytes == a.bytes && o->second.loose == a.loose && o->second.belowId() == a.belowId();
                 }
                 if (same)
                 {
@@ -2880,17 +3409,22 @@ namespace sa::moddraw
                 }
                 reg->models.push_back(m);
             };
+            const bool anyBelow = std::any_of(reg->pcs.begin(), reg->pcs.end(), [](const auto &kv) { return kv.second.below != nullptr; }); // [sa] TXDFILL
             for (const std::string &name : names)
             {
                 const ModDisc::PcFile &f = reg->pcs.at(name);
                 const std::string base = name.substr(0, name.size() - 4);
                 if (held.count(base))
                     continue; // [sa] CARS8: the old model is drawn (added below)
+                std::shared_ptr<const std::vector<ModDisc::PcFile>> below;
                 std::shared_ptr<Model> m;
+                Model probe;
                 {
-                    Model probe;
                     probe.mod = f.mod;
                     probe.file = f;
+                    findDicts(*mods, reg->pcs, base, probe); // [sa] IDETXD
+                    below = dictsBelow(*mods, reg->pcs, base, probe, anyBelow);
+                    probe.below = below;
                     if (auto it = reg->pcs.find(base + ".txd"); it != reg->pcs.end())
                     {
                         probe.hasTxd = true;
@@ -2909,6 +3443,9 @@ namespace sa::moddraw
                     m = mapModel(*mods, base, f, reg->pcs, log);
                     if (!m)
                         continue;
+                    m->below = below;
+                    m->dicts = probe.dicts;
+                    m->dictsId = probe.dictsId;
                     log += base + ".dff (" + m->mod + "): drawn by the host" + (m->world ? " (map object)" : "") + ", " + std::to_string(m->slots.size()) + " console meshes, triangles " +
                            std::to_string(m->ps2Tris) + " -> " + std::to_string(m->pcTris) + "\n";
                     if (g_log)
@@ -2926,7 +3463,14 @@ namespace sa::moddraw
                         if (ob != oldByName.end() && ob->second->discRef && ob->second->identity() == m->identity())
                             return ++reused, ob->second;
                         std::string ignored; // (the stand-in mapping above already logged this file)
-                        return mapModel(*mods, base, f, reg->pcs, ignored, true);
+                        const std::shared_ptr<Model> dm = mapModel(*mods, base, f, reg->pcs, ignored, true);
+                        if (dm)
+                        {
+                            dm->below = below;
+                            dm->dicts = probe.dicts;
+                            dm->dictsId = probe.dictsId;
+                        }
+                        return dm;
                     };
                     const auto ob = oldByName.find(base);
                     if (const auto sk = reg->standInKept.find(base); sk != reg->standInKept.end())
@@ -2968,6 +3512,64 @@ namespace sa::moddraw
                 }
                 addModel(m);
             }
+            // [sa] CUTCAR: the cutscene cars of the PC cars (above)
+            g_cutAliases = 0;
+            if (g_cutCar.load(std::memory_order_relaxed))
+            {
+                auto keys = std::make_shared<std::unordered_set<uint32_t>>();
+                std::unordered_set<std::string> cars;
+                std::unordered_map<std::string, std::shared_ptr<Model>> carOf;
+                for (const auto &m : reg->models)
+                    if (!m->world && !m->ped.active && m->chassisGeom >= 0 && m->aliasOf.empty())
+                    {
+                        cars.insert(m->name);
+                        carOf[m->name] = m;
+                    }
+                for (std::string cs : mods->discCutsceneNames(".dff"))
+                {
+                    cs.resize(cs.size() - 4);
+                    keys->insert(modelKey(cs));
+                    if (reg->pcs.count(cs + ".dff"))
+                        continue; // a PC cs*.dff of its own (drawn above)
+                    const std::string car = cutCarVehicle(cs, cars);
+                    if (car.empty())
+                        continue;
+                    const std::shared_ptr<Model> &src = carOf.at(car);
+                    Model probe;
+                    probe.name = cs;
+                    probe.aliasOf = car;
+                    probe.mod = src->mod;
+                    probe.file = src->file;
+                    probe.hasTxd = src->hasTxd;
+                    probe.txd = src->txd;
+                    probe.below = src->below;
+                    std::shared_ptr<Model> m;
+                    if (auto it = keep.find(probe.identity()); it != keep.end())
+                    {
+                        m = it->second;
+                        ++reused;
+                        if (m->noTex.exchange(false))
+                            m->state = 0;
+                    }
+                    else
+                    {
+                        std::string mapLog;
+                        m = mapModel(*mods, cs, src->file, reg->pcs, mapLog);
+                        if (!m || m->world || m->ped.active || m->chassisGeom < 0)
+                            continue; // not a car (a cutscene person or prop whose name looks like one)
+                        m->aliasOf = car;
+                        m->hasTxd = src->hasTxd;
+                        m->txd = src->txd;
+                        m->below = src->below;
+                        log += cs + ".dff: cutscene car drawn with " + car + ".dff (" + m->mod + "), " + std::to_string(m->slots.size()) + " console meshes\n";
+                    }
+                    addModel(m);
+                    ++g_cutAliases;
+                }
+                std::atomic_store(&g_cutKeys, std::shared_ptr<const std::unordered_set<uint32_t>>(std::move(keys)));
+            }
+            else
+                std::atomic_store(&g_cutKeys, std::shared_ptr<const std::unordered_set<uint32_t>>());
             for (auto &kv : held)
                 addModel(kv.second);
             for (const auto &[n, h] : prevHolds) // [sa] CARS8: released holds
@@ -2987,7 +3589,11 @@ namespace sa::moddraw
             {
                 const auto range = reg->bySig.equal_range(sl.sig);
                 for (auto it = range.first; it != range.second && !sl.shared; ++it)
-                    sl.shared = reg->slots[size_t(it->second)].model != sl.model;
+                {
+                    const Model *o = reg->slots[size_t(it->second)].model;
+                    // [sa] CUTCAR: a cutscene car and the PC car it is drawn with draw the same PC part for a mesh they share
+                    sl.shared = o != sl.model && !(o->aliasOf == sl.model->name || sl.model->aliasOf == o->name);
+                }
             }
             // the previous swap's marks must be through before its parity is reused
             const int64_t since = nowMs() - g_lastSwapMs.load();
@@ -3003,8 +3609,25 @@ namespace sa::moddraw
             g_lastSwapMs = nowMs();
             g_builtGen = gen;
             ++g_swaps;
-            if (!log.empty())
+            // [sa] One print of the whole text held stderr's lock until the last line was through (15000 lines of Proper Fixes: 7 to 13 s on
+            // Windows); the game thread stood at its next log line that long, and the watchdog wrote a freeze report. Line by line now, and
+            // the first ones only (the run log leaves out what comes faster than 300 a second). SA_MODDRAW_LOGALL=1: all in one print, as before
+            if (static const bool logAll = sa_env::is1("SA_MODDRAW_LOGALL"); logAll && !log.empty())
                 std::fprintf(stderr, "[moddraw] %s", log.c_str());
+            else
+            {
+                constexpr size_t kLines = 200;
+                size_t lines = 0, at = 0;
+                for (; at < log.size() && (g_log || lines < kLines); ++lines)
+                {
+                    const size_t e = std::min(log.find('\n', at), log.size() - 1);
+                    std::fprintf(stderr, "[moddraw] %.*s\n", static_cast<int>(e - at + (log[e] != '\n')), log.c_str() + at);
+                    at = e + 1;
+                }
+                if (at < log.size())
+                    std::fprintf(stderr, "[moddraw] ... and %zu more lines about the models (SA_MODDRAW_LOGALL=1 prints them)\n",
+                                 static_cast<size_t>(std::count(log.begin() + static_cast<std::ptrdiff_t>(at), log.end(), '\n')));
+            }
             std::fprintf(stderr, "[moddraw] %zu PC models (%zu kept loaded from before), %zu console meshes, built in %lld ms (mods scan %llu)%s\n",
                          reg->models.size(), reused, reg->slots.size(), (long long)reg->buildMs, (unsigned long long)gen,
                          reg->holds.empty() ? "" : (", " + std::to_string(reg->holds.size()) + " cars held as the game has them").c_str());
@@ -3211,13 +3834,20 @@ namespace sa::moddraw
         {
             uint32_t id = 0, info = 0, key = 0, clump = 0;
             std::vector<OwnMesh> meshes;
+            bool vehicle = true; // [sa] CUTCAR: false = a model of CUTSCENE.IMG (a cutscene car), not a vehicle model
         };
         std::vector<OwnModel> vehicleInfos() // every vehicle model info, its meshes not read yet
         {
             std::vector<OwnModel> out;
+            const std::shared_ptr<const std::unordered_set<uint32_t>> cut = std::atomic_load(&g_cutKeys); // [sa] CUTCAR
             for (uint32_t id = 0; id < kMaxModelIds; ++id)
-                if (const uint32_t info = ramU32(kModelInfoTable + 4u * id); heapPtr(info) && ramU32(info) == kVehInfoVtbl)
-                    out.push_back({id, info, 0u, 0u, {}});
+                if (const uint32_t info = ramU32(kModelInfoTable + 4u * id); heapPtr(info))
+                {
+                    if (ramU32(info) == kVehInfoVtbl)
+                        out.push_back({id, info, 0u, 0u, {}});
+                    else if (cut && cut->count(ramU32(info + 4u))) // a clump model of a cutscene (its clump checked in readMeshes)
+                        out.push_back({id, info, 0u, 0u, {}, false});
+                }
             return out;
         }
         void readMeshes(OwnModel &m)
@@ -3262,12 +3892,20 @@ namespace sa::moddraw
             auto ix = std::make_shared<OwnIndex>();
             for (const OwnModel &m : models)
             {
+                if (!m.vehicle)
+                    continue;
                 ix->idOf[m.key] = int(m.id);
                 ix->keyOf[int(m.id)] = m.key;
                 for (const OwnMesh &o : m.meshes)
                     if (heapPtr(o.packet))
                         ix->packets[o.packet & ~0xFu] = m.key;
             }
+            // [sa] CUTCAR: the cutscene models' packets under their own keys; a vehicle model's entry wins
+            for (const OwnModel &m : models)
+                if (!m.vehicle)
+                    for (const OwnMesh &o : m.meshes)
+                        if (heapPtr(o.packet))
+                            ix->packets.emplace(o.packet & ~0xFu, m.key);
             g_idRebuilds.fetch_add(1, std::memory_order_relaxed);
             return ix;
         }
@@ -3284,7 +3922,7 @@ namespace sa::moddraw
                 infosMs = now;
                 std::vector<OwnModel> infos = vehicleInfos();
                 if (!std::equal(infos.begin(), infos.end(), models.begin(), models.end(),
-                                [](const OwnModel &a, const OwnModel &b) { return a.id == b.id && a.info == b.info; }))
+                                [](const OwnModel &a, const OwnModel &b) { return a.id == b.id && a.info == b.info && a.vehicle == b.vehicle; }))
                 {
                     models = std::move(infos);
                     changed = true;
@@ -3539,7 +4177,17 @@ namespace sa::moddraw
                 if (resign(r)) // (a stale entry: the address holds another model's / a map object's mesh now)
                     return r;
                 if (!b.shared)
+                {
+                    // [sa] CUTCAR: a mesh of a cutscene car that its PC car shares: the PC car's part (the game's vehicle is the usual owner)
+                    if (!b.model->aliasOf.empty())
+                    {
+                        const auto range = reg.bySig.equal_range(b.sig);
+                        for (auto it = range.first; it != range.second; ++it)
+                            if (reg.slots[size_t(it->second)].model->name == b.model->aliasOf)
+                                return it->second;
+                    }
                     return slot; // a mesh no other model shares can only be this one's
+                }
                 logFail("unresolved");
                 if (g_idHide.load(std::memory_order_relaxed))
                 {
@@ -3956,6 +4604,20 @@ namespace sa::moddraw
         // colour) and offset (data 975 x 1020.x), the vertex colour the day / night blend of the PC file's two prelit colours by
         // the game's balance (data 974.x colour, .y alpha: 0 day, 1 night; 0xd59b: the day colour), fog as the program's mode
         // (data 1023). Vehicle colour tags (a car file used as a map object) are drawn light grey, as on a car without them
+        // [sa] DNKEYS: the renderer's key of a day / night mesh at one balance. The balance was folded into the mesh's key over the bits
+        // of the model's serial number: two models 256 loads apart had the same key at two times of the day, and the second one was drawn with the
+        // vertices sent for the first (roads and walls of other places through the map of Proper Fixes, once more than 256 models were loaded and
+        // the hour had changed: a new game, whose first scenes do both). Now a number of its own, bit 55 set (no serial reaches it).
+        // SA_MODDRAW_DNKEYS=0: folded, as before
+        uint64_t worldKey(Loaded &ld, const DrawMesh &dm, uint32_t stepC, uint32_t stepA) // processing thread
+        {
+            static const bool own = sa_env::defaultOn("SA_MODDRAW_DNKEYS");
+            static uint64_t next = 0;
+            uint64_t &key = ld.worldKeys[{dm.key, stepC << 8 | stepA}];
+            if (!key)
+                key = own ? (0xF3ull << 56 | 1ull << 55 | ++next) : (dm.key ^ (uint64_t(0x80u | stepC) << 40) ^ (uint64_t(stepA) << 48));
+            return key;
+        }
         void drawWorld(Pending &p, const Mat &T, Model &m, Loaded &ld, const std::vector<DrawMesh> &meshes, GS *gs)
         {
             const float *M0[4] = {vq(p, 1008), vq(p, 1009), vq(p, 1010), vq(p, 1011)};
@@ -3988,7 +4650,7 @@ namespace sa::moddraw
                     if (auto it = ld.textures.find(mat.texture); it != ld.textures.end())
                         tex = &it->second;
                 // the vertices: cached per mesh (and per balance step when its day and night colours differ)
-                const uint64_t key = dm.dn ? (dm.key ^ (uint64_t(0x80u | stepC) << 40) ^ (uint64_t(stepA) << 48)) : dm.key;
+                const uint64_t key = dm.dn ? worldKey(ld, dm, stepC, stepA) : dm.key;
                 const void *verts = nullptr;
                 if (!g_sentMeshes.count(key))
                 {
@@ -4011,8 +4673,6 @@ namespace sa::moddraw
                         o[7] = 0.0f;
                     }
                     verts = tmp.data();
-                    if (dm.dn && std::find(ld.worldKeys.begin(), ld.worldKeys.end(), key) == ld.worldKeys.end())
-                        ld.worldKeys.push_back(key);
                 }
                 GSNativeDraw d;
                 d.kind = GSNativeDraw::VcsWorld;
@@ -4025,6 +4685,7 @@ namespace sa::moddraw
                 d.hostTexture = tex ? tex->key : 0;
                 float *kk = d.constants;
                 core::vu1win::windowTex(kk, k); // texture matrix: (u, v, 1)
+                uvAnimConstants(m.pc, mat, kk); // [sa] UVANIM
                 uint8_t mc[4];
                 std::memcpy(mc, mat.color, 4);
                 if (isTag(rgbOf(mc)))
@@ -4287,6 +4948,9 @@ namespace sa::moddraw
         // SA_MODDRAW_PAINTMEM=0 / `moddraw paintmem off`: as before. Processing thread only.
         std::atomic<bool> g_paintMem{sa_env::defaultOn("SA_MODDRAW_PAINTMEM")};
         std::atomic<uint64_t> g_paintFilled{0}, g_paintMissing{0};
+        // [sa] SECPAINT (see paintMemory): SA_MODDRAW_SECPAINT=0 / `moddraw secpaint off`: the primary, as before
+        std::atomic<bool> g_secPaint{sa_env::defaultOn("SA_MODDRAW_SECPAINT")};
+        std::atomic<uint64_t> g_secPainted{0};
         struct CarPaint
         {
             int model = -1;
@@ -4319,6 +4983,28 @@ namespace sa::moddraw
                     {
                         p.colours.emplace(kTags[i], cp.col[i]);
                         g_paintFilled.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+            }
+            // [sa] SECPAINT: no console mesh of this car brought the secondary tag (the cheetah's console parts are one colour),
+            // so a PC part painted in it (the Audi R8's rims) took the primary. The PC game paints it in the car's secondary colour:
+            // that colour's carcols entry, scaled as the game scaled the primary (its tag value against its carcols entry)
+            if (g_secPaint.load(std::memory_order_relaxed) && !p.colours.count(kTags[1]) && cp.has[0] && g_ram && car.addr &&
+                car.addr + ::gtasa::addr::kVehColours + 2 <= PS2_RAM_SIZE)
+            {
+                const uint8_t pi = g_ram[car.addr + ::gtasa::addr::kVehColours], si = g_ram[car.addr + ::gtasa::addr::kVehColours + 1];
+                namespace wi = ::gtasa::wideids;
+                if (pi < wi::kCarColsCapacity && si < wi::kCarColsCapacity && wi::kCarCols + wi::kCarColsStride * wi::kCarColsCapacity <= PS2_RAM_SIZE)
+                {
+                    const uint8_t *pc = g_ram + wi::kCarCols + wi::kCarColsStride * pi, *sc = g_ram + wi::kCarCols + wi::kCarColsStride * si;
+                    const float pSum = float(pc[0] + pc[1] + pc[2]) / 255.0f;
+                    const float gSum = cp.col[0][0] + cp.col[0][1] + cp.col[0][2];
+                    if (pSum > 0.05f && gSum > 0.0f)
+                    {
+                        const float k = gSum / pSum;
+                        std::array<float, 4> c2 = {sc[0] / 255.0f * k, sc[1] / 255.0f * k, sc[2] / 255.0f * k, cp.col[0][3]};
+                        p.colours.emplace(kTags[1], c2);
+                        g_secPainted.fetch_add(1, std::memory_order_relaxed);
                     }
                 }
             }
@@ -4443,6 +5129,8 @@ namespace sa::moddraw
             }
             // [sa] DOORSEE: a vehicle part draws with depth writes on (SA_MODDRAW_ZWRITE); `moddraw nozw NAME` test state first
             const bool vehiclePart = m.chassisGeom >= 0 && !m.ped.active && !m.world;
+            // [sa] CARLIT: lit as a car (the light, the env cap, CARSHINE, CARLIGHTS)
+            const bool carLit = (m.chassisGeom >= 0 || (m.consoleCar && g_carLit.load(std::memory_order_relaxed))) && !m.ped.active && !m.world;
             bool noZTest = false;
             if (vehiclePart && g_noZDebug.load(std::memory_order_relaxed))
             {
@@ -4472,13 +5160,15 @@ namespace sa::moddraw
             const bool fog = (mode & 3u) != 0;
             // lights (VU1 0x03d0..0x04a8): directional into object space, ambient; as the vehicle program
             const float *d976 = vq(p, 976), *d977 = vq(p, 977), *d978 = vq(p, 978), *d1020 = vq(p, 1020);
-            const bool vehMatLit = g_vehMatLit.load(std::memory_order_relaxed) && m.chassisGeom >= 0 && !m.world && !m.ped.active && !skinned;
+            const bool vehMatLit = g_vehMatLit.load(std::memory_order_relaxed) && carLit && !skinned;
             const float matAmbK = vehMatLit ? 255.0f : d1020[0];
             const float matDiffK = vehMatLit ? 255.0f : d1020[2];
             const float s = d976[3];
             float ldir[4][3] = {}, lcol[4][3] = {}, amb[3] = {0, 0, 0};
             int nDir = 0;
             bool any = false;
+            float xdir[8][3] = {}, xcol[8][3] = {}; // [sa] CARLIGHTS: every directional light of the list (up to 8)
+            int nAll = 0;
             {
                 uint32_t q = 980;
                 for (int i = 0; i < 8 && q < 1000; ++i)
@@ -4489,14 +5179,14 @@ namespace sa::moddraw
                     {
                         any = true;
                         const float *col = vq(p, q), *dr = vq(p, q + 1);
-                        if (nDir < 4)
+                        if (nAll < 8)
                         {
                             for (int c = 0; c < 3; ++c)
                             {
-                                ldir[nDir][c] = -((d976[c] * s) * dr[0] + (d977[c] * s) * dr[1] + (d978[c] * s) * dr[2]);
-                                lcol[nDir][c] = col[c] * matDiffK;
+                                xdir[nAll][c] = -((d976[c] * s) * dr[0] + (d977[c] * s) * dr[1] + (d978[c] * s) * dr[2]);
+                                xcol[nAll][c] = col[c] * matDiffK;
                             }
-                            ++nDir;
+                            ++nAll;
                         }
                         q += 2;
                     }
@@ -4514,9 +5204,39 @@ namespace sa::moddraw
                         break;
                 }
             }
+            {
+                // [sa] CARLIGHTS: more than four: the four strongest in the shader, the others folded into the ambient (vehicle parts)
+                const bool fold = nAll > 4 && carLit && !skinned && g_lightFold.load(std::memory_order_relaxed);
+                int pick[8], np = 0;
+                for (int l = 0; l < nAll; ++l)
+                    pick[np++] = l;
+                if (fold)
+                    std::stable_sort(pick, pick + np, [&](int a, int b) {
+                        return xcol[a][0] + xcol[a][1] + xcol[a][2] > xcol[b][0] + xcol[b][1] + xcol[b][2];
+                    });
+                for (int k2 = 0; k2 < np; ++k2)
+                {
+                    const int l = pick[k2];
+                    if (nDir < 4)
+                    {
+                        for (int c = 0; c < 3; ++c)
+                        {
+                            ldir[nDir][c] = xdir[l][c];
+                            lcol[nDir][c] = xcol[l][c];
+                        }
+                        ++nDir;
+                    }
+                    else if (fold)
+                    {
+                        for (int c = 0; c < 3; ++c)
+                            amb[c] += 0.25f * xcol[l][c];
+                        g_lightsFolded.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+            }
             if (!any)
                 amb[0] = amb[1] = amb[2] = 128.0f;
-            if (m.chassisGeom >= 0 && !m.world && !m.ped.active && !skinned)
+            if (carLit && !skinned)
             {
                 if (g_ambFallback)
                 {
@@ -4584,6 +5304,29 @@ namespace sa::moddraw
                 for (int c = 0; c < 3; ++c)
                     ldir[l][c] = len1 > 1e-12f ? n[c] * len0 / len1 : 0.0f;
             }
+            // [sa] PCLOOK: the PC look's sun - the strongest directional light (direction to it, PC vertex space, unit length)
+            const bool pcLook = carLit && !skinned && g_carLook.load(std::memory_order_relaxed) == 1 && g_env.load(std::memory_order_relaxed);
+            float sunDir[3] = {0, 0, 0}, sunCol[3] = {0, 0, 0}, eye[3] = {0, 0, 0};
+            bool sunOk = false, eyeOk = false;
+            if (pcLook)
+            {
+                int sl = -1;
+                float best = 0.0f;
+                for (int l = 0; l < nDir; ++l)
+                    if (lcol[l][0] + lcol[l][1] + lcol[l][2] > best)
+                        best = lcol[l][0] + lcol[l][1] + lcol[l][2], sl = l;
+                if (sl >= 0)
+                {
+                    const float len = std::sqrt(ldir[sl][0] * ldir[sl][0] + ldir[sl][1] * ldir[sl][1] + ldir[sl][2] * ldir[sl][2]);
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        sunDir[c] = len > 1e-9f ? ldir[sl][c] / len : 0.0f;
+                        sunCol[c] = lcol[sl][c];
+                    }
+                    sunOk = len > 1e-9f && best > 3.0f;
+                }
+                g_pcParts.fetch_add(1, std::memory_order_relaxed);
+            }
             const uint32_t stateQ = p.prog == 1 ? 963u : 973u;
             // (the ped program and [sa] the cutscene object program have no state packet of their own: their GS state came
             // before, over PATH2)
@@ -4610,12 +5353,157 @@ namespace sa::moddraw
             const float lodK = g_lodK.load(std::memory_order_relaxed), lodNear = g_lodNear.load(std::memory_order_relaxed);
             // the environment-map pass (the console's car paint shine, PC MatFX env map): the meshes again, additive, with
             // a sphere map from the normal in camera space (the window matrix' x / y columns are the camera's right / down)
-            const bool envObj = g_envObj && m.chassisGeom < 0 && !m.ped.active && !skinned;
+            const bool envObj = g_envObj && !carLit && !m.ped.active && !skinned;
             const auto envTex = ld->shared ? ld->shared->map.find("vehicleenvmap128") : std::unordered_map<std::string, TexRef>::const_iterator{};
             const bool envReady = ld->shared && envTex != ld->shared->map.end();
             float envRight[3] = {M[0][0], M[1][0], M[2][0]}, envDown[3] = {M[0][1], M[1][1], M[2][1]};
             normalize3(envRight);
             normalize3(envDown);
+            // [sa] CARSHINE: the console car's passes for this part (CVCarPipe only: its flags at data 969.w)
+            const bool shineOn = carLit && !skinned && p.prog == 1 && g_carFix && g_carShine.load(std::memory_order_relaxed) && !pcLook;
+            // [sa] PCLOOK: the eye (Fresnel, highlight) and whether the console state 960 holds the game's env texture for this part
+            if (pcLook)
+                eyeOk = eyeOf(Mt, eye);
+            bool pcGameTex = false;
+            if (pcLook && p.prog == 1 && g_pcGameTex.load(std::memory_order_relaxed))
+            {
+                uint32_t raw;
+                std::memcpy(&raw, p.vu + (969 - kVuFrom) * 16 + 12, 4);
+                const int f = hlevehicles::ce54PassFlags(raw);
+                pcGameTex = hlevehicles::ce54EnvA(f) || hlevehicles::ce54EnvC(f);
+            }
+            int shineFlags = -1;
+            if (shineOn)
+            {
+                uint32_t raw;
+                std::memcpy(&raw, p.vu + (969 - kVuFrom) * 16 + 12, 4);
+                shineFlags = hlevehicles::ce54PassFlags(raw);
+            }
+            const bool conEnvA = shineOn && hlevehicles::ce54EnvA(shineFlags), conEnvC = shineOn && hlevehicles::ce54EnvC(shineFlags);
+            const bool conEnv = (conEnvA || conEnvC) && envOn && 192.0f * vq(p, 973)[3] * vq(p, 974)[3] >= kShineMin;
+            const bool conSpec = shineOn && hlevehicles::ce54Spec(shineFlags) && envOn && Mt[3][3] < g_specFar.load(std::memory_order_relaxed) &&
+                                 96.0f * vq(p, 973)[3] * vq(p, 968)[3] >= kShineMin;
+            if (conEnv || conSpec)
+                g_shineParts.fetch_add(1, std::memory_order_relaxed);
+            // the console maps the console model's normal; the PC normal turned into it: n_console = T n_pc (T's scale taken out)
+            float tcol[3][3];
+            {
+                const float *cols[3] = {T.right, T.up, T.at};
+                float tl = std::sqrt(T.right[0] * T.right[0] + T.right[1] * T.right[1] + T.right[2] * T.right[2]);
+                if (!(tl > 1e-6f))
+                    tl = 1.0f;
+                for (int c = 0; c < 3; ++c)
+                    for (int i = 0; i < 3; ++i)
+                        tcol[c][i] = cols[c][i] / tl;
+            }
+            // the GIF tag's PRIM of a console pass (data 967), as a strip (the PC meshes are strips)
+            auto passPrim = [&]() {
+                uint32_t d967[4];
+                std::memcpy(d967, p.vu + (967 - kVuFrom) * 16, 16);
+                const uint64_t pr = (((uint64_t)d967[0] | ((uint64_t)d967[1] << 32)) >> 47) & 0x7FFu;
+                return (pr & ~7ull) | 4ull;
+            };
+            // pass A / C: the game's env texture (state 960) at the console's coordinates and strength. `k` scales the strength
+            // (the PC material's coefficient: 0.5 and more = the console's)
+            auto submitConEnv = [&](const DrawMesh *dm, float wk) {
+                const float *d972 = vq(p, 972), *d973 = vq(p, 973), *d974 = vq(p, 974), *d975 = vq(p, 975);
+                GSNativeDraw d;
+                d.kind = GSNativeDraw::VcsLit;
+                d.vertexStride = 48;
+                d.vertexCount = dm->count;
+                d.drawCount = dm->count;
+                d.meshKey = dm->key;
+                d.vertices = g_sentMeshes.count(dm->key) ? nullptr : dm->verts.data();
+                d.hostTexture = 0; // the console's texture, bound by the state packet
+                float *kk = d.constants;
+                baseConstants(kk);
+                kk[16] = kk[21] = 0.0f; // (u, v) unused: the normal makes the coordinates
+                // u = (ur - d975.x) * -d975.z, v = (vr - d975.y) * -d975.w (pass C: v = (vr - d975.y) * d975.y * -d975.w, without
+                // the console vertex's second uv pair, which a PC model does not have)
+                const float vk = conEnvC ? d975[1] : 1.0f;
+                kk[24] = d975[0] * d975[2];
+                kk[25] = d975[1] * vk * d975[3];
+                for (int c = 0; c < 3; ++c)
+                {
+                    const float ur = d972[0] * tcol[c][0] + d973[0] * tcol[c][1] + d974[0] * tcol[c][2];
+                    const float vr = d972[1] * tcol[c][0] + d973[1] * tcol[c][1] + d974[1] * tcol[c][2];
+                    kk[88 + c * 4 + 0] = -d975[2] * ur;
+                    kk[88 + c * 4 + 1] = -d975[3] * vk * vr;
+                }
+                const float eb = std::fmin(192.0f * d973[3] * d974[3], 255.0f) * wk;
+                for (int c = 0; c < 3; ++c)
+                {
+                    kk[76 + c] = eb;
+                    kk[80 + c] = 255.0f;
+                }
+                kk[83] = 255.0f;
+                kk[84] = 0.0f; // the console pass' alpha: FTOI0(0.33)
+                d.constantCount = 100;
+                if (gs->submitNative(passPrim(), d))
+                {
+                    if (d.vertices)
+                        g_sentMeshes.insert(dm->key);
+                    g_shineEnvDraws.fetch_add(1, std::memory_order_relaxed);
+                }
+            };
+            // pass B: the sun's highlight (state 957: the game's highlight texture) - per vertex a lookup from the light direction
+            // data 971 and the normal turned by data 968..970, lit only where the console lights it (the sign of 0x35a8's MSUBz);
+            // made on the CPU (transient), as the console's coordinates are not linear in the normal
+            auto submitConSpec = [&](const DrawMesh *dm, float wk, float alpha) {
+                const float *d968 = vq(p, 968), *d969f = vq(p, 969), *d970 = vq(p, 970), *d971 = vq(p, 971), *d973 = vq(p, 973);
+                static thread_local std::vector<float> tv;
+                tv.assign(size_t(dm->count) * 12, 0.0f);
+                for (uint32_t i = 0; i < dm->count; ++i)
+                {
+                    const float *v = &dm->verts[size_t(i) * 12];
+                    float *o = &tv[size_t(i) * 12];
+                    float nc[3];
+                    for (int j = 0; j < 3; ++j)
+                        nc[j] = tcol[0][j] * v[6] + tcol[1][j] * v[7] + tcol[2][j] * v[8];
+                    const float nwx = d968[0] * nc[0] + d969f[0] * nc[1] + d970[0] * nc[2];
+                    const float nwy = d968[1] * nc[0] + d969f[1] * nc[1] + d970[1] * nc[2];
+                    const float nwz = d968[2] * nc[0] + d969f[2] * nc[1] + d970[2] * nc[2];
+                    const float dot = nwx * d971[0] + nwy * d971[1] + nwz * d971[2];
+                    o[0] = v[0]; o[1] = v[1]; o[2] = v[2];
+                    o[3] = (d971[0] + 1.0f) * 0.5f - nwx * dot;
+                    o[4] = (d971[1] + 1.0f) * 0.5f - nwy * dot;
+                    o[5] = 1.0f;
+                    // lit: (d971.z / 2 - nw.z dot) / |w| < 0; the "normal" (1, 0, 0) against light 0 below gives the colour, (0, 0, 0) none
+                    o[6] = (d971[2] * 0.5f - nwz * dot) < 0.0f ? 1.0f : 0.0f;
+                }
+                GSNativeDraw d;
+                d.kind = GSNativeDraw::VcsLit;
+                d.vertexStride = 48;
+                d.vertexCount = dm->count;
+                d.drawCount = dm->count;
+                d.transient = true;
+                d.meshKey = 0;
+                d.vertices = tv.data();
+                d.hostTexture = 0;
+                float *kk = d.constants;
+                baseConstants(kk);
+                kk[48 + 0] = 1.0f; // light 0: along x
+                const float sc = std::fmin(96.0f * d973[3] * d968[3], 255.0f) * wk;
+                for (int c = 0; c < 3; ++c)
+                {
+                    kk[60 + c] = sc;
+                    kk[80 + c] = 255.0f;
+                }
+                kk[83] = 255.0f;
+                kk[84] = alpha;
+                d.constantCount = 88;
+                if (gs->submitNative(passPrim(), d))
+                {
+                    g_shineSpecDraws.fetch_add(1, std::memory_order_relaxed);
+                    g_shineSpecVerts.fetch_add(dm->count, std::memory_order_relaxed);
+                }
+            };
+            struct ShineMesh
+            {
+                const DrawMesh *dm;
+                float k, alpha;
+            };
+            std::vector<ShineMesh> conEnvMeshes, conSpecMeshes;
             // one mesh's env pass (the caller sets ALPHA_1). byDestAlpha ([sa] DOORS): its strength in the colour (the blend
             // takes the frame's alpha); else in the alpha (Cs * As + Cd)
             auto submitEnv = [&](const DrawMesh *dm, bool byDestAlpha) {
@@ -4672,6 +5560,76 @@ namespace sa::moddraw
                     g_envDraws.fetch_add(1, std::memory_order_relaxed);
                 }
             };
+            // [sa] PCLOOK: one mesh's PC-look pass (mode 1 env, 2 sun highlight), additive (the caller sets ALPHA_1 to Cs * FIX + Cd);
+            // the cached mesh again, the shader does the rest per vertex
+            if (pcLook && !eyeOk)
+            {
+                float away[3] = {M[0][3], M[1][3], M[2][3]};
+                normalize3(away);
+                for (int c = 0; c < 3; ++c)
+                    eye[c] = -away[c] * 1.0e4f;
+            }
+            float farEye[3] = {eye[0], eye[1], eye[2]}; // [sa] SPECFAR: the highlight's eye
+            if (pcLook && eyeOk && g_specFarEye.load(std::memory_order_relaxed))
+            {
+                float fwd[3] = {M[0][3], M[1][3], M[2][3]}; // the way w grows: the camera's axis in the mesh's space
+                normalize3(fwd);
+                for (int c = 0; c < 3; ++c)
+                    farEye[c] = eye[c] - fwd[c] * 1.0e4f;
+            }
+            float ambMax = std::max(amb[0], std::max(amb[1], amb[2])), sunMax = std::max(sunCol[0], std::max(sunCol[1], sunCol[2]));
+            const float pcLightK = std::clamp((ambMax + 0.5f * sunMax) / 120.0f, 0.15f, 1.0f); // night: less env light
+            auto submitPcPass = [&](const DrawMesh *dm, int mode, float strength, bool gameTex) {
+                GSNativeDraw d;
+                d.kind = GSNativeDraw::VcsLit;
+                d.vertexStride = 48;
+                d.vertexCount = dm->count;
+                d.drawCount = dm->count;
+                d.meshKey = dm->key;
+                d.vertices = g_sentMeshes.count(dm->key) ? nullptr : dm->verts.data();
+                d.hostTexture = mode == 1 && !gameTex ? envTex->second.key : 0;
+                float *kk = d.constants;
+                baseConstants(kk);
+                if (mode == 1)
+                {
+                    kk[16] = kk[21] = 0.0f; // (u, v) unused: the camera-space normal makes the coordinates (a sphere map)
+                    kk[24] = 0.5f;
+                    kk[25] = 0.5f;
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        kk[88 + c * 4 + 0] = 0.5f * envRight[c];
+                        kk[88 + c * 4 + 1] = 0.5f * envDown[c];
+                    }
+                    const float e = std::fmin(128.0f * strength * g_pcEnvK.load(std::memory_order_relaxed) * pcLightK, 255.0f);
+                    for (int c = 0; c < 3; ++c)
+                        kk[76 + c] = e;
+                }
+                for (int c = 0; c < 3; ++c)
+                {
+                    kk[80 + c] = 255.0f;
+                    kk[104 + c] = mode == 2 ? farEye[c] : eye[c];
+                    kk[108 + c] = mode == 2 ? std::fmin(sunCol[c] * strength * g_pcSpecK.load(std::memory_order_relaxed), 255.0f) : 0.0f;
+                    kk[112 + c] = sunDir[c];
+                }
+                kk[83] = 255.0f;
+                kk[84] = 128.0f;
+                kk[100] = float(mode);
+                kk[101] = g_pcFresBase.load(std::memory_order_relaxed);
+                kk[102] = g_pcFresK.load(std::memory_order_relaxed);
+                kk[103] = std::max(1.0f, g_pcSpecPow.load(std::memory_order_relaxed));
+                d.constantCount = 116;
+                // TRISTRIP IIP ABE; TME for the game's texture (its state packet set TEX0); a host texture is bound without it
+                const uint64_t prim = 4u | (1u << 3) | (gameTex ? (1u << 4) : 0u) | (1u << 6);
+                if (gs->submitNative(prim, d))
+                {
+                    if (d.vertices)
+                        g_sentMeshes.insert(dm->key);
+                    (mode == 1 ? g_pcEnvDraws : g_pcSpecDraws).fetch_add(1, std::memory_order_relaxed);
+                    if (gameTex)
+                        g_pcGameTexDraws.fetch_add(1, std::memory_order_relaxed);
+                }
+            };
+            std::vector<ShineMesh> pcEnvMeshes, pcSpecMeshes;
             for (size_t mi = 0; mi < meshes.size(); ++mi)
             {
                 const DrawMesh &dm = meshes[mi];
@@ -4732,6 +5690,15 @@ namespace sa::moddraw
                 if (car && !ld->paint.empty() && !mat.texture.empty())
                     if (const TexRef *pt = paintTexture(*ld, car->paintjob, mat.texture))
                         tex = pt;
+                // [sa] PLATETEX: the plate the game wrote for this car
+                TexRef plateRef;
+                if (car && !skinned && mat.texture == "carplate" && g_plateTex.load(std::memory_order_relaxed))
+                    if (bool pa = false; (plateRef.key = plateTexture(car->addr, car->model, pa)) != 0)
+                    {
+                        plateRef.alpha = pa;
+                        tex = &plateRef;
+                        g_plateDraws.fetch_add(1, std::memory_order_relaxed);
+                    }
                 // [sa] vehicle features: a lit lamp (emissive: its colour whatever the lighting; the "lights on" texture)
                 float lampCol[3];
                 const bool lit = dm.lamp.lamp != LAMP_NONE && !skinned && lampLit(dm.lamp, car, *ld, redWhite, false, lampCol);
@@ -4777,6 +5744,7 @@ namespace sa::moddraw
                 d.hostTexture = tex ? tex->key : 0;
                 float *kk = d.constants;
                 baseConstants(kk, win);
+                uvAnimConstants(m.pc, mat, kk); // [sa] UVANIM
                 for (int l = 0; l < 4; ++l)
                     for (int c = 0; c < 3; ++c)
                         kk[48 + c * 4 + l] = l < nDir && !lit ? ldir[l][c] : 0.0f;
@@ -4809,9 +5777,46 @@ namespace sa::moddraw
                     if (d.vertices && !skinned)
                         g_sentMeshes.insert(dm.key);
                     g_meshDraws.fetch_add(1, std::memory_order_relaxed);
+                    // [sa] CARSHINE: the console's highlight on a shiny PC material (SA's specular plugin, or a MatFX env map)
+                    if (conSpec && !isLightTag(rgb) && !win && !lit && (mat.specLevel > 0.0f || (mat.specLevel < 0.0f && mat.envMap)))
+                        conSpecMeshes.push_back({&dm, mat.specLevel < 0.0f ? 1.0f : std::fmin(mat.specLevel, 1.0f), kk[84]});
+                    // [sa] PASSALPHA: the PC game lights a see-through material (glass, a lamp's clear cover) in the same blended
+                    // draw, so its highlight and reflection show at the material's alpha; the extra passes here are added at full
+                    // weight (a white cover over the Audi R8's lit brake lamp, a white patch on its rear window). Now weighted by
+                    // the material's alpha. SA_MODDRAW_PASSALPHA=0 / `moddraw passalpha off`: full weight, as before
+                    const float passAlpha = g_passAlpha.load(std::memory_order_relaxed) ? mat.color[3] / 255.0f : 1.0f;
+                    // [sa] PCLOOK: the sun's highlight on a material with the specular plugin (level, at most 1) or an env map (0.5)
+                    if (pcLook && sunOk && !isLightTag(rgb) && !win && !lit)
+                    {
+                        const float sl = mat.specLevel >= 0.0f ? std::fmin(mat.specLevel, 1.0f) : (mat.envMap ? 0.5f : 0.0f);
+                        if (sl > 0.0f)
+                            pcSpecMeshes.push_back({&dm, sl * passAlpha, 0.0f});
+                    }
                     if (envOn && !skinned && mat.envMap && mat.envCoef > 0.0f && !isLightTag(rgb) && !win && !lit)
                     {
-                        if (envReady && tex && tex->alpha && g_envDecal.load(std::memory_order_relaxed))
+                        if (pcLook && !(tex && tex->alpha)) // [sa] PCLOOK: the env map at the material's coefficient
+                        {
+                            const float reflK = mat.reflIntensity >= 0.0f ? std::fmin(2.0f * mat.reflIntensity, 1.0f) : 1.0f;
+                            // [sa] ENVOWN: the pass draws the game's env texture, but the PC game reflects the material's own env
+                            // texture: one darker than the PC's vehicleenvmap128 (the Audi R8's near black "reflect" on its glass)
+                            // weakens the pass by its brightness (glass grey and see-through before, near black on PC).
+                            // SA_MODDRAW_ENVOWN=0 / `moddraw envown off`: the full pass, as before
+                            float ownK = 1.0f;
+                            if (g_envOwn.load(std::memory_order_relaxed) && !mat.envTexture.empty())
+                            {
+                                const TexRef *et = nullptr;
+                                if (auto o = ld->own ? ld->own->map.find(mat.envTexture) : ld->textures.end(); ld->own && o != ld->own->map.end())
+                                    et = &o->second;
+                                else if (auto sh = ld->shared ? ld->shared->map.find(mat.envTexture) : ld->textures.end(); ld->shared && sh != ld->shared->map.end())
+                                    et = &sh->second;
+                                if (et && et->lum >= 0.0f)
+                                    ownK = std::clamp(et->lum / kEnvRefLum, 0.0f, 1.0f);
+                            }
+                            pcEnvMeshes.push_back({&dm, std::fmin(mat.envCoef, 1.0f) * reflK * ownK * passAlpha, 0.0f});
+                        }
+                        else if (conEnv && !(tex && tex->alpha)) // [sa] CARSHINE: the console's env pass
+                            conEnvMeshes.push_back({&dm, std::fmin(mat.envCoef * 2.0f, 1.0f), 0.0f});
+                        else if (envReady && tex && tex->alpha && g_envDecal.load(std::memory_order_relaxed))
                         {
                             // [sa] DOORS: now, while the frame holds this mesh's alpha
                             const uint64_t alphaWas = gs->getContextAlpha(0);
@@ -4834,6 +5839,49 @@ namespace sa::moddraw
                 for (const DrawMesh *dm : envMeshes)
                     submitEnv(dm, false);
                 gs->restoreContext1(alphaWas, 0, GS::kRestoreAlpha, g_regFix.load(std::memory_order_relaxed)); // the game's blend again (the console state packet does not set it)
+            }
+            // [sa] PCLOOK: the env passes (after the game's env texture state, or on the drawer's sky gradient), then the highlights;
+            // both added at full weight (Cs * FIX + Cd, FIX 128), the game's blend put back after them
+            if ((!pcEnvMeshes.empty() && (pcGameTex || envReady)) || !pcSpecMeshes.empty())
+            {
+                const uint64_t alphaWas = gs->getContextAlpha(0);
+                gs->keepContext1(); // [sa] SA_MODDRAW_REGFIX
+                constexpr uint64_t kAlphaAddFix = 0x0ull | (2ull << 2) | (2ull << 4) | (1ull << 6) | (128ull << 32); // ALPHA_1: Cs * FIX + Cd
+                if (!pcEnvMeshes.empty() && (pcGameTex || envReady))
+                {
+                    if (pcGameTex)
+                        sendState(p, 960);
+                    sendReg(0x42, kAlphaAddFix);
+                    for (const ShineMesh &sm : pcEnvMeshes)
+                        submitPcPass(sm.dm, 1, sm.k, pcGameTex);
+                }
+                if (!pcSpecMeshes.empty())
+                {
+                    sendReg(0x42, kAlphaAddFix);
+                    for (const ShineMesh &sm : pcSpecMeshes)
+                        submitPcPass(sm.dm, 2, sm.k, false);
+                }
+                gs->restoreContext1(alphaWas, 0, GS::kRestoreAlpha, g_regFix.load(std::memory_order_relaxed));
+            }
+            // [sa] CARSHINE: the console's passes, each after its own state packet (texture, blend) as the native car path sends them;
+            // the game's blend put back after them (PrimKeep puts back PRIM and the texture bind)
+            if (!conEnvMeshes.empty() || !conSpecMeshes.empty())
+            {
+                const uint64_t alphaWas = gs->getContextAlpha(0);
+                gs->keepContext1(); // [sa] SA_MODDRAW_REGFIX
+                if (!conEnvMeshes.empty())
+                {
+                    sendState(p, 960);
+                    for (const ShineMesh &sm : conEnvMeshes)
+                        submitConEnv(sm.dm, sm.k);
+                }
+                if (!conSpecMeshes.empty())
+                {
+                    sendState(p, 957);
+                    for (const ShineMesh &sm : conSpecMeshes)
+                        submitConSpec(sm.dm, sm.k, sm.alpha);
+                }
+                gs->restoreContext1(alphaWas, 0, GS::kRestoreAlpha, g_regFix.load(std::memory_order_relaxed));
             }
             // [sa] vehicle features: glow sprites on the lit lamps (additive, facing the camera, no depth writes)
             if (car && !skinned && vehfeat::on(vehfeat::F_GLOW) && size_t(p.geom) < ld->glows.size() && !ld->glows[size_t(p.geom)].empty())
@@ -6431,7 +7479,7 @@ namespace sa::moddraw
                 }
                 note = "read when first drawn";
                 if (clumpStart(f.data->data(), f.data->size()) > 0)
-                    note += "; it has a moving texture, which stands still here";
+                    note += g_uvAnim.load() ? "; it has moving textures" : "; it has a moving texture, which stands still here (SA_MODDRAW_UVANIM=0)";
                 return true;
             };
             formats::registerHandler(h);
@@ -6511,6 +7559,15 @@ namespace sa::moddraw
         }
     }
 
+    void registerSettings()
+    {
+        // [sa] PCLOOK: Image > Effects. PC: PC car mods shine as in the PC game; Console: the console cars' matte look (as before)
+        const settings::Rows imageEffects{"Image", "Effects"}; // util/settings_rows.h
+        imageEffects.choice("graphics.car_mods_look", "Car mods look",
+                            "How PC car mods shine. PC: reflections and a sun highlight as in the PC game. Console: matte, like the console cars.",
+                            {{"Console", 0}, {"PC", 1}}, 1, "SA_MODDRAW_PCLOOK", [](int v) { g_carLook.store(v == 1 ? 1 : 0); });
+    }
+
     void install(PS2Runtime &runtime)
     {
         gtasa::diag::health::add("moddraw", "PC .dff / .txd models drawn by the host (SA_MODDRAW=0: off)",
@@ -6544,6 +7601,7 @@ namespace sa::moddraw
                  {"SA_MODDRAW_MULTIWHEEL", &g_multiWheel}, // [sa] HDCARS4
                  {"SA_MODDRAW_BOGIES", &g_bogies}, // [sa] WHEELZ
                  {"SA_MODDRAW_CARID", &g_carId}, // [sa]
+                 {"SA_MODDRAW_CUTCAR", &g_cutCar}, // [sa] CUTCAR
                  {"SA_MODDRAW_FRAMESYNC", &g_frameSync}, // [sa]
                  {"SA_MODDRAW_ENV_TME", &g_envTmeFix}, // [sa]
                  {"SA_MODDRAW_REGFIX", &g_regFix}, // [sa]
@@ -6559,6 +7617,10 @@ namespace sa::moddraw
                  {"SA_MODDRAW_CUTPROG", &g_cutProg}, // [sa]
                  {"SA_MODDRAW_MATLIT", &g_vehMatLit}, // [sa]
                  {"SA_MODDRAW_CHASSIS_VLO", &g_chassisVloFix}, // [sa]
+                 {"SA_MODDRAW_CARSHINE", &g_carShine}, // [sa] CARSHINE
+                 {"SA_MODDRAW_LIGHTFOLD", &g_lightFold}, // [sa] CARLIGHTS
+                 {"SA_MODDRAW_CARLIT", &g_carLit}, // [sa] CARLIT
+                 {"SA_MODDRAW_CARPARTS", &g_carParts}, // [sa] CARPARTS
              })
             if (const auto v = sa_env::optSet(name))
                 *on = *v;
@@ -6568,6 +7630,7 @@ namespace sa::moddraw
                  {"SA_MODDRAW_CARFIX", &g_carFix}, // [sa]
                  {"SA_MODDRAW_AMBFB", &g_ambFallback}, // [sa]
                  {"SA_MODDRAW_WHEELN", &g_wheelN}, // [sa]
+                 {"SA_MODDRAW_HINGEKIND", &g_hingeKind}, // [sa] HINGEKIND
                  {"SA_MODDRAW_KNEE", &g_litKnee}, // [sa]
                  {"SA_MODDRAW_ENVOBJ", &g_envObj}, // [sa]
                  {"SA_MODDRAW_DAMREST", &g_damRest},
@@ -6642,6 +7705,9 @@ namespace sa::moddraw
                                     }))
             {
             }
+            else if (onOff(args, "uvanim", g_uvAnim)) {} // [sa] UVANIM: SA_MODDRAW_UVANIM
+            else if (args == "uvanim") // [sa] UVANIM: the switch and the draws whose texture moved so far
+                return reply(std::string("ok uvanim=") + (g_uvAnim ? "on" : "off") + " moved_draws=" + std::to_string(g_uvAnimDraws.load()));
             else if (args == "muzzle") // [sa] MUZZLE: the switch and the PC flash meshes drawn / skipped so far
                 return reply(std::string("ok muzzle=") + (g_muzzle ? "on" : "off") + " shown=" + std::to_string(g_muzzleShown.load()) +
                              " hidden=" + std::to_string(g_muzzleHidden.load()));
@@ -6667,9 +7733,50 @@ namespace sa::moddraw
             }
             else if (args.rfind("litk ", 0) == 0) // [sa] light scale of PC vehicle models
                 g_litK = std::clamp(float(std::atof(args.c_str() + 5)), 0.1f, 8.0f);
+            else if (onOff(args, "carshine", g_carShine)) {} // [sa] CARSHINE: SA_MODDRAW_CARSHINE
+            else if (onOff(args, "lightfold", g_lightFold)) {} // [sa] CARLIGHTS: SA_MODDRAW_LIGHTFOLD
+            else if (onOff(args, "carlit", g_carLit)) {} // [sa] CARLIT: SA_MODDRAW_CARLIT
+            else if (args.rfind("pclook", 0) == 0 && (args.size() == 6 || args[6] == ' ')) // [sa] PCLOOK: `moddraw pclook [on|off|env K|spec K|power P|fresnel B K|gametex on|off|viewer far|local]`
+            {
+                std::istringstream in(args.substr(6));
+                std::string what;
+                in >> what;
+                float a = 0.0f, b = 0.0f;
+                if (what == "on" || what == "off")
+                    g_carLook = what == "on" ? 1 : 0;
+                else if (what == "env" && (in >> a))
+                    g_pcEnvK = std::clamp(a, 0.0f, 4.0f);
+                else if (what == "spec" && (in >> a))
+                    g_pcSpecK = std::clamp(a, 0.0f, 16.0f);
+                else if (what == "power" && (in >> a))
+                    g_pcSpecPow = std::clamp(a, 1.0f, 512.0f);
+                else if (what == "fresnel" && (in >> a >> b))
+                    g_pcFresBase = std::clamp(a, 0.0f, 2.0f), g_pcFresK = std::clamp(b, 0.0f, 4.0f);
+                else if (what == "gametex")
+                {
+                    in >> what;
+                    g_pcGameTex = what == "on";
+                }
+                else if (what == "viewer")
+                {
+                    in >> what;
+                    g_specFarEye = what != "local";
+                }
+                else if (!what.empty())
+                    return reply("error moddraw pclook [on|off|env K|spec K|power P|fresnel BASE K|gametex on|off|viewer far|local]");
+                char b2[320];
+                std::snprintf(b2, sizeof(b2), "ok pclook=%s env=%.2f spec=%.2f power=%.0f fresnel=%.2f,%.2f gametex=%s viewer=%s parts=%llu env_draws=%llu spec_draws=%llu gametex_draws=%llu",
+                              g_carLook.load() == 1 ? "on" : "off", double(g_pcEnvK.load()), double(g_pcSpecK.load()), double(g_pcSpecPow.load()),
+                              double(g_pcFresBase.load()), double(g_pcFresK.load()), g_pcGameTex ? "on" : "off", g_specFarEye ? "far" : "local", ull(g_pcParts), ull(g_pcEnvDraws),
+                              ull(g_pcSpecDraws), ull(g_pcGameTexDraws));
+                return reply(b2);
+            }
+            else if (args.rfind("specfar ", 0) == 0) // [sa] CARSHINE: highlight distance (metres)
+                g_specFar = std::clamp(float(std::atof(args.c_str() + 8)), 0.0f, 1000.0f);
             else if (onOffAny(args, {
                                         {"framesync", &g_frameSync}, // [sa] leftover parts / recent cars by game frame
                                         {"carid", &g_carId}, // [sa] a console mesh several models share: the owner's part
+                                        {"cutcar", &g_cutCar}, // [sa] CUTCAR: cutscene cars drawn with the PC cars (at the next registry)
                                         {"idresign", &g_idResign}, // [sa] HDCARS5: stale mark cache entries signed again
                                         {"idhide", &g_idHide}, // [sa] HDCARS5: unidentified car meshes hidden
                                         {"paintmem", &g_paintMem}, // [sa] HDCARS5: body colours remembered per vehicle
@@ -6699,6 +7806,20 @@ namespace sa::moddraw
             else if (args == "cachestale")
                 return reply("ok stale=" + std::to_string(g_cacheStale.load()) + " dupDropped=" + std::to_string(g_dupDropped.load()));
             else if (onOff(args, "wheeln", g_wheelN)) {} // [sa] a console wheel part called wheel2 (at model load)
+            else if (args == "hingekind on" || args == "hingekind off") // [sa] HINGEKIND (at model load: every model made again)
+            {
+                g_hingeKind = args == "hingekind on";
+                ++g_reloadGen;
+                g_asked = 0;
+                requestRebuild();
+            }
+            else if (args == "carparts on" || args == "carparts off") // [sa] CARPARTS (at model load: every model made again)
+            {
+                g_carParts = args == "carparts on";
+                ++g_reloadGen;
+                g_asked = 0;
+                requestRebuild();
+            }
             else if (args == "hinge on" || args == "hinge off" || args == "hinge generic") // [sa] bonet_ok / hinge-matched parts (at model load)
             {
                 g_hinge = args == "hinge on" ? 1 : args == "hinge generic" ? 2 : 0;
@@ -6894,6 +8015,11 @@ namespace sa::moddraw
             }
             else if (onOffAny(args, {
                                         {"chainfix", &g_chainFix}, // [sa] SA_MODDRAW_CHAINFIX
+                                        {"secpaint", &g_secPaint}, // [sa] SA_MODDRAW_SECPAINT
+                                        {"damok", &g_damOk}, // [sa] SA_MODDRAW_DAMOK (at the next registry)
+                                        {"envown", &g_envOwn}, // [sa] SA_MODDRAW_ENVOWN
+                                        {"passalpha", &g_passAlpha}, // [sa] SA_MODDRAW_PASSALPHA
+                                        {"platetex", &g_plateTex},   // [sa] SA_MODDRAW_PLATETEX
                                         {"dupchain", &g_dupChain}, // [sa] SA_MODDRAW_DUPCHAIN (HDCARS6)
                                         {"leftold", &g_leftOld},   // [sa] SA_MODDRAW_LEFTOLD (FARWHEELS)
                                         {"rearcorona", &g_ownRearCoronas}, // [sa] SA_MODDRAW_REARCORONA (DOUBLELAMPS)
@@ -7039,6 +8165,8 @@ namespace sa::moddraw
                               ull(g_lampDraws), ull(g_glowDraws), ull(g_steerDraws),
                               ull(g_retargeted), ull(g_recentPlaced), g_cutProg ? "on" : "off");
                 out += vb;
+                std::snprintf(vb, sizeof(vb), " cutcar=%s cut_aliases=%llu", g_cutCar.load() ? "on" : "off", ull(g_cutAliases)); // [sa] CUTCAR
+                out += vb;
                 std::snprintf(vb, sizeof(vb), " multiwheel=%s multiwheel_skips=%llu", g_multiWheel.load() ? "on" : "off",
                               ull(g_multiWheelSkips));
                 out += vb;
@@ -7062,9 +8190,21 @@ namespace sa::moddraw
                 out += ib;
                 std::snprintf(ib, sizeof(ib), " cachedata=%s cache_data_miss=%llu", g_cacheData ? "on" : "off", ull(g_cacheDataMiss));
                 out += ib; // [sa] BOATLAND
+                {
+                    std::lock_guard<std::mutex> lock(g_plateMutex);
+                    std::snprintf(ib, sizeof(ib), " platetex=%s plate_draws=%llu plates_made=%llu plates_held=%zu plate_bad=%llu", g_plateTex ? "on" : "off",
+                                  ull(g_plateDraws), ull(g_plateMade), g_plates.size(), ull(g_plateBad));
+                }
+                out += ib; // [sa] PLATETEX
                 std::snprintf(ib, sizeof(ib), " paintmem=%s paint_missing=%llu paint_filled=%llu", g_paintMem ? "on" : "off",
                               ull(g_paintMissing), ull(g_paintFilled));
                 out += ib;
+                std::snprintf(ib, sizeof(ib), " carlit=%s carshine=%s shine_parts=%llu shine_env_draws=%llu shine_spec_draws=%llu shine_spec_verts=%llu specfar=%.0f lightfold=%s lights_folded=%llu",
+                              g_carLit ? "on" : "off", g_carShine ? "on" : "off", ull(g_shineParts), ull(g_shineEnvDraws), ull(g_shineSpecDraws), ull(g_shineSpecVerts),
+                              double(g_specFar.load()), g_lightFold ? "on" : "off", ull(g_lightsFolded));
+                out += ib; // [sa] CARSHINE / CARLIGHTS
+                out += g_carParts ? " carparts=on" : " carparts=off"; // [sa] CARPARTS
+                out += std::string(" secpaint=") + (g_secPaint ? "on" : "off") + " sec_painted=" + std::to_string(g_secPainted.load()); // [sa] SECPAINT
             }
             {
                 char cb[200]; // [sa] chainfix

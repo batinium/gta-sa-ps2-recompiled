@@ -40,6 +40,7 @@ struct Scm
     std::string formOld;     // what stood in the field when the form opened
     unsigned nextKey = 0;
     std::atomic<uint64_t> run{0}, failed{0};
+    std::atomic<uint64_t> lines{0}, linesUnknown{0}; // spoken lines whose PC number was turned; those nobody knows here
     std::set<uint32_t> logged; // failures already logged (opcode << 16 | low bits of the address)
     std::mutex formMutex;      // the form's answer arrives on the main thread
     bool formOpen = false, answered = false, saved = false;
@@ -284,7 +285,7 @@ int scmCommand(Script &s, uint16_t id, const std::vector<Opd> &a, bool notFlag, 
         auto it = s.files.find(static_cast<int>(x));
         if (it == s.files.end())
             return err = "file handle not open", -1;
-        std::fstream &f = *it->second;
+        std::fstream &f = it->second->io;
         if (id == 0x0AD7) // fgets: one line of at most size - 1 characters
         {
             uint32_t to = 0, size = 0;
@@ -429,12 +430,54 @@ uint32_t scmStep(Script &s, uint32_t script)
     return 1;
 }
 
+// [sa] Spoken lines of a PC main.scm: its own threads ask for them by the PC's numbers too (sa_cleo_lines.h). The number is turned where
+// the game takes it: 03CF's line and the three of a conversation's node (0A18, 0A3C). A command of a `.cs` script has been turned already
+// (run()), so only the game's own threads count. SA_CLEO_PC_LINES=0: off
+bool g_ownThread = false; // the command that runs now is one of the game's own threads
+bool scmPcLines()
+{
+    static const bool pc = [] {
+        auto *md = mods::current();
+        const std::vector<uint8_t> d = g_pcLines && md ? md->looseBytes("DATA/SCRIPT/MAIN.SCM") : std::vector<uint8_t>();
+        const bool yes = cleolines::pcNumbers(d.data(), d.size());
+        if (!d.empty())
+            std::fprintf(stderr, "[sa-cleo] this mod's main.scm numbers the spoken lines as %s\n", yes ? "the PC does: turned into this disc's" : "this disc does");
+        return yes;
+    }();
+    return pc;
+}
+void turnLine(R5900Context *ctx, int reg, uint32_t to)
+{
+    if (const uint32_t from = GPR_U32(ctx, reg); from != to)
+    {
+        SET_GPR_U32(ctx, reg, to);
+        g_scm.lines.fetch_add(1, std::memory_order_relaxed);
+        if (!to && g_scm.linesUnknown.fetch_add(1, std::memory_order_relaxed) < 16)
+            std::fprintf(stderr, "[sa-cleo] main.scm: spoken line %d has no number on this disc: not said\n", static_cast<int32_t>(from));
+    }
+}
+PS2Runtime::RecompiledFunction g_lineOrig = nullptr, g_nodeOrig = nullptr;
+PS2_GUEST_CC void scmLineHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) // CAudioEngine::PreloadMissionAudio(this, slot, line)
+{
+    if (ctx->pc == addr::byfile::missionwait::kFnPreload && g_ownThread && scmPcLines())
+        turnLine(ctx, 6, cleolines::consoleLine(GPR_U32(ctx, 6)));
+    g_lineOrig(rdram, ctx, runtime);
+}
+PS2_GUEST_CC void scmNodeHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime) // CConversations::SetUpConversationNode(text x 3, line x 3)
+{
+    if (ctx->pc == addr::kFnConversationNode && g_ownThread && scmPcLines())
+        for (int reg = 7; reg <= 9; ++reg)
+            turnLine(ctx, reg, cleolines::consoleReply(GPR_U32(ctx, reg)));
+    g_nodeOrig(rdram, ctx, runtime);
+}
+
 PS2Runtime::RecompiledFunction g_scmOrig = nullptr;
 PS2_GUEST_CC void scmHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
 {
     if (ctx->pc == addr::kFnProcessOneCommand && !g_sessionOff.load(std::memory_order_relaxed))
     {
         const uint32_t script = GPR_U32(ctx, 4);
+        g_ownThread = script - addr::kScriptsArray < addr::kScriptsCount * kSize;
         if (inRam(script, kSize))
             if (const uint32_t ip = r32(script + kOffIp); inRam(ip, 2))
             {

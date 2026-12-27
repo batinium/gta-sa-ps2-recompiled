@@ -53,7 +53,13 @@ def changed(root, base, committed):
     files = set(x for x in out.split("\n") if x)
     if not committed:
         files |= set(x for x in (git(root, "ls-files", "-o", "--exclude-standard") or "").split("\n") if x)
-    return sorted(f for f in files if ci.in_scope(f) and os.path.isfile(os.path.join(root, f)))
+    return sorted(f for f in files if (ci.in_scope(f) or in_games(f)) and os.path.isfile(os.path.join(root, f)))
+
+
+def in_games(rel):
+    """a game's own code: counted and shown, never a failure (the duplicate gate does not cover games/)"""
+    return (rel.startswith(ci.GAMES_DIR + "/") and rel.endswith(ci.C_EXT + ci.PY_EXT)
+            and not any(x in "/" + rel for x in ci.EXCLUDE_PARTS))
 
 
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
@@ -195,6 +201,8 @@ def marker_at(text_lines, a, b):
 def run(root=ROOT, base=None, committed=False, index=None, files=None, hints=True):
     """-> {"base", "items": [{kind, path, name, fails, infos}], "fails": n}"""
     base = base or merge_base(root)
+    if git(root, "rev-parse", "--verify", "--quiet", base + "^{commit}") is None:
+        raise ValueError("no such revision: %s" % base)
     index = index if index is not None else ci.load(root)
     names = named_addresses(index)
     cache = {}
@@ -215,6 +223,8 @@ def run(root=ROOT, base=None, committed=False, index=None, files=None, hints=Tru
                 mk = next((m for x in d["funcs"] if x["qual"] == g["qual"] and x is not g
                            for m in [marker_at(tl, x.get("head_line", x["line"]), x["line"] + 1)] if m), "")
             fails, infos = check_function(index, rel, lang, d if g is not f else new, g, cache, mk, hints)
+            if in_games(rel):
+                fails, infos = [], infos + fails
             items.append({"kind": "function", "path": "%s:%d" % (rel, f["line"]), "name": f["qual"], "fails": fails, "infos": infos})
         for c in consts:
             fails, infos = [], []
@@ -258,7 +268,11 @@ def main():
     ap.add_argument("files", nargs="*", help="only these files (relative to the root)")
     a = ap.parse_args()
     root = os.path.abspath(a.root)
-    r = run(root, a.base, a.committed, files=a.files or None, hints=a.json or not a.quiet)
+    try:
+        r = run(root, a.base, a.committed, files=a.files or None, hints=a.json or not a.quiet)
+    except ValueError as e:
+        print("new_function_check: " + str(e), file=sys.stderr)
+        return 2
     if a.json:
         print(json.dumps(r, indent=1))
         return 1 if r["fails"] else 0

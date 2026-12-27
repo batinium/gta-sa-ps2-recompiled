@@ -37,6 +37,15 @@ USAGE
     esac
 done
 cd "$(dirname "$0")"
+# with sudo every file made here would be root's, and the next normal start could not write them. A real login as root goes on
+if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+    echo "Please start this again without sudo: it needs no administrator, and with sudo its files would no longer belong to you."
+    if [ -n "$(find . -maxdepth 4 -user 0 2>/dev/null | head -n 1)" ]; then
+        echo "Some files here belong to the administrator (root) already. This gives them back to you:"
+        printf "    sudo chown -R %s '%s'\n" "$SUDO_USER" "$(pwd | sed "s/'/'\\\\''/g")"
+    fi
+    exit 1
+fi
 # a person starting the game never waits in the dev build queue (tools/slots.py); agents call tools/build.py directly
 export SA_NO_SLOT=1
 # macOS: Apple's Command Line Tools bring the compiler, git and Python 3: open Apple's installer when they are missing
@@ -48,18 +57,25 @@ if [ "$(uname)" = "Darwin" ] && ! xcode-select -p >/dev/null 2>&1; then
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || {
     echo "Python 3.8 or newer is needed. Install it with your package manager, then run this again. Nothing is installed for you; the command is one of:"
-    echo "    sudo apt install python3 git      (Debian, Ubuntu)"
-    echo "    sudo dnf install python3 git      (Fedora)"
-    echo "    sudo pacman -S --needed python git   (Arch)"
+    echo "    sudo apt install python3           (Debian, Ubuntu)"
+    echo "    sudo dnf install python3           (Fedora)"
+    echo "    sudo pacman -S --needed python     (Arch)"
     exit 1
 }
-# SteamOS (a Steam Deck) comes without a compiler and read-only: no package command works there, so say what does (with a compiler it goes on)
-python3 tools/setup_report.py --check-platform || exit 1
-# git is only needed for the first build of a copy without bundled/ (the macOS and Linux packages carry the libraries); an update from the launcher (Settings > Updates)
-# replaces the source from a tarball and needs no git
-[ -d deps ] || [ -f bundled/contents.json ] || command -v git >/dev/null || echo "[!] git not found: the first build downloads the libraries with it. Install it (sudo apt install git, sudo dnf install git or sudo pacman -S git) and run this again."
 game=$(python3 tools/games.py --shell) || exit 1
 eval "$game"
+# opened by hand in a folder RecompLauncher set up: the same data folder and build (tools/recomplauncher.py)
+if [ -f recomplauncher-data.txt ] && [ -f tools/recomplauncher.py ]; then
+    eval "$(python3 -I tools/recomplauncher.py env --shell)"
+fi
+# Open a current launcher immediately. Pull, update and build-only requests still run their full workflows.
+if [ "$PULL" = 0 ] && [ "$UPDATE" = 0 ] && [ "$LAUNCH" = 1 ] &&
+   python3 -I tools/start_launcher.py "$GAME_ID"; then
+    if [ "$(uname)" = "Darwin" ]; then open "$GAME_LAUNCHER.app"; else "./$GAME_LAUNCHER" & fi
+    exit 0
+fi
+# Check platform prerequisites only when a launcher build is needed.
+python3 tools/setup_report.py --check-platform || exit 1
 if [ "$UPDATE" = 1 ]; then
     if [ -e .git ]; then echo "This folder is a git clone: update it with ./start.sh pull"; exit 1; fi
     [ -n "$GAME_UPDATE" ] || { echo "Update it from the launcher: Settings > Updates."; exit 1; }

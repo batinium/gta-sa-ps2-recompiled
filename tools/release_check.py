@@ -31,6 +31,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -45,8 +46,8 @@ RACES_SOURCE = "examples/mods/multiplayer-race"
 
 # the live checks: hidden game runs. name, command ({py}), timeout in seconds. They get SA_FRESH_STRICT=1 (a stale binary stops them).
 LIVE_CHECKS = [
-    ("trainer_switch", "{py} tools/trainer_switch_check.py", 900),
-    ("edge", "{py} tools/edge_check.py", 900),
+    ("trainer_switch", "{py} tools/trainer_switch_check.py --exe {exe} --iso {iso} --data {data}", 900),
+    ("edge", "{py} tools/edge_check.py --exe {exe} --iso {iso} --data {data}", 900),
 ]
 # only when a launcher is given: its whole flow with the real launcher binary
 LIVE_WITH_LAUNCHER = [("pack_status_launcher", "{py} tools/pack_status_check.py {launcher}", 300)]
@@ -103,6 +104,7 @@ def check_binary(root, rep, kind, path, name, optional_when_absent):
 def race_lines(root):
     """One line of each Lua file of the races and the other multiplayer modes that are part of the game: what every package must hold."""
     files = glob.glob(os.path.join(root, *RACES_SOURCE.split("/"), "scripts", "*.lua")) + glob.glob(os.path.join(root, "modes", "lib", "*.lua"))
+    files += [os.path.join(root, "src", "core", "net", "rules", n + ".lua") for n in ("race", "fight", "track", "way", "calm") if os.path.isfile(os.path.join(root, "src", "core", "net", "rules", n + ".lua"))]
     files += [p for p in glob.glob(os.path.join(root, "modes", "*", "scripts", "**", "*.lua"), recursive=True) if not p.startswith(os.path.join(root, "modes", "template"))]
     out = {}
     for path in sorted(files):
@@ -191,14 +193,31 @@ def check_gates(root, rep, gates=None):
     return rc
 
 
-def check_live(root, rep, launcher, live=None):
+def check_live(root, rep, launcher, live=None, *, game=None, iso=None, data=None):
     py = sys.executable or "python3"
     env = dict(os.environ, SA_FRESH_STRICT="1", PS2X_HIDDEN="1", PS2X_AUDIO_SIM="1")
     todo = list(live if live is not None else LIVE_CHECKS)
     if launcher:
-        todo += [(n, c.replace("{launcher}", launcher), t) for n, c, t in LIVE_WITH_LAUNCHER]
+        todo += LIVE_WITH_LAUNCHER
+    if any("{iso}" in c or "{data}" in c for _, c, _ in todo):
+        import toolchain as tc
+        if not iso:
+            try:
+                iso = tc.find_iso()
+            except SystemExit:
+                iso = None
+        data = data or tc.PATHS["data"]
+    quote = (lambda s: subprocess.list2cmdline([s])) if os.name == "nt" else shlex.quote
+    values = {k: quote(os.path.abspath(v)) if v else "" for k, v in
+              (("exe", game), ("iso", iso), ("data", data), ("launcher", launcher))}
+    values["py"] = quote(py)
     for name, cmd, timeout in todo:
-        cmd = cmd.format(py=py)
+        missing = [k for k, v in (("exe", game), ("iso", iso), ("data", data)) if "{" + k + "}" in cmd
+                   and (not v or not (os.path.isdir(v) if k == "data" else os.path.isfile(v)))]
+        if missing:
+            rep.add("live:" + name, NOT_RUN, "missing live input: " + ", ".join("--" + ("game" if k == "exe" else k) for k in missing))
+            continue
+        cmd = cmd.format(**values)
         start = time.time()
         try:
             p = subprocess.Popen(cmd, shell=True, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
@@ -310,7 +329,7 @@ def run(root, a, gates=None, live=None, generated=None):
     version = check_versions(root, rep, a.notes)
     check_apk_line(root, rep, a.apk, a.notes, version)
     if game and game["status"] == "current":
-        check_live(root, rep, a.launcher, live)
+        check_live(root, rep, a.launcher, live, game=game.get("path"), iso=getattr(a, "iso", None), data=getattr(a, "data", None))
     else:
         for name, _c, _t in (live if live is not None else LIVE_CHECKS):
             rep.add("live:" + name, NOT_RUN, "the game is missing or not built from this tree: nothing to run")
@@ -342,6 +361,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", default=ROOT)
     ap.add_argument("--game", help="the game binary (default: build/sa)")
+    ap.add_argument("--iso", help="disc image for live checks (default: the build's configured disc)")
+    ap.add_argument("--data", help="game data folder for live checks (default: the configured data folder)")
     ap.add_argument("--launcher")
     ap.add_argument("--apk")
     ap.add_argument("--pack")

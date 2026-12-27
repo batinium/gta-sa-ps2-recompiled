@@ -1,6 +1,7 @@
 #include "ps2_iop_host.h"
 #include "runtime/ps2_iop_native.h" // [gta-recomp]
 #include "runtime/ps2_audio_out.h"
+#include "runtime/ps2_audio_ahead.h"
 #include "runtime/ps2_game_held.h" // [sa]
 #include "runtime/ps2_perf.h"
 #include "runtime/ps2_disc_image.h"
@@ -319,7 +320,7 @@ void PS2IopHostAdapter::threadMain(ps2x::iop::IopSubsystem &iop, ps2x::FpControl
         given += cycles;
         while (cycles != 0u && !m_threadStop.load(std::memory_order_relaxed))
         {
-            if (ps2AudioProducedAheadMs() + forgivenMs > kMaxAheadMs)
+            if (ps2AudioAheadOver(forgivenMs, kMaxAheadMs))
             {
                 m_iopStats.capped.fetch_add(1, std::memory_order_relaxed);
                 break; // waits for the wall clock; these cycles are not given later

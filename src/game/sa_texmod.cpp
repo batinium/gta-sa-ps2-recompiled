@@ -2,11 +2,16 @@
 #include "game/sa_texmod.h"
 #include "util/u8path.h" // sa_util::u8 / pathOf
 #include "util/str.h" // sa_util string helpers
+#include "util/strfmt.h" // sa_str::fmt
 #include "util/clock.h" // sa_clock: the one steady clock
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
+#include "game/sa_clothesmesh.h"
 #include "game/sa_clothestex.h" // CJ's clothes of a PC player.img
+#include "game/sa_imgmove.h" // the streaming buffer's size
 #include "game/sa_diag.h" // [sa] plugin health (docs/REPORTING.md)
 #include "game/sa_fontfill.h"
+#include "game/sa_fontwidth.h" // [sa] FONTWIDTH
+#include "game/sa_addr.h"
 #include "settings/settings.h"
 
 #include "game/sa_mod_formats.h"
@@ -14,11 +19,12 @@
 #include "core/rw/rwpc.h"
 #include "game/sa_modmgr_catalog.h"
 #include "game/sa_imgtxd.h" // [sa] dictionaries inside a mod's .img archive
+#include "core/mods/texture_swap.h" // setMods: one table with our own button pictures (sa_padicons.cpp)
 #include "core/rw/teximage.h"
 #include "core/rw/texture_host.h" // deviceLimitBytes, alphaRange, toPs2
+#include "core/rw/ps2_picture.h" // decodePs2
 #include "game/sa_trainer.h"
 #include "rhi/rhi.h" // maxTextureSide
-#include "runtime/gs/ps2_gs_memory.h"
 #include "runtime/gs/gs_hw_host.h"
 #include "runtime/ps2_disc_image.h"
 #include "runtime/ps2_control.h"
@@ -188,6 +194,9 @@ namespace sa::texmod
             for (const std::string &name : disc.discImgNames(".txd"))
                 if (disc.discImgEntry(name, bytes))
                     add(name.substr(0, name.size() - 4));
+            for (const auto &[dict, model] : disc.newWeapons()) // [sa] a new weapon's HUD picture (its stand-in dictionary's `<model>icon`)
+                if (disc.discImgEntry(dict + ".txd", bytes))
+                    add(model);
             // [sa] the interiors' dictionaries (gta_int.img): SA_TEXMOD_INTERIORS=0 = not indexed, as before
             if (sa_env::defaultOn("SA_TEXMOD_INTERIORS"))
                 for (const std::string &name : disc.discInteriorNames(".txd"))
@@ -371,13 +380,15 @@ namespace sa::texmod
         std::mutex g_clothesMutex;                      // g_clothesState
         std::map<std::string, std::string> g_clothesState; // entry -> what became of it at its last read
         std::atomic<size_t> g_clothesMeshes{0}, g_clothesDicts{0};
+        bool g_clothesShapes = false; // the PC pieces' shapes are given to the game too; fixed after install()
 
         // A mod's PC file is one of CJ's: a PLAYER.IMG name that gta3.img does not have too, or one unpacked from player.img
         bool clothesFile(const std::string &leaf, const ModDisc::PcFile &pf, const std::unordered_set<std::string> &gta3)
         {
             // read in place `path` is the .img itself (length: the entry's); unpacked (SA_MODS_IMG_INPLACE=0) its folder says it
-            const bool fromPlayer = pf.length ? lower(u8(pf.path.filename())) == "player.img"
-                                              : lower(u8(pf.path.parent_path().filename())) == "_unpacked_player";
+            // or a loose file in a folder called player.img
+            const std::string folder = lower(u8(pf.path.parent_path().filename()));
+            const bool fromPlayer = pf.length ? lower(u8(pf.path.filename())) == "player.img" : folder == "_unpacked_player" || folder == "player.img";
             return g_clothesNames.count(leaf) && (fromPlayer || !gta3.count(leaf));
         }
         std::unordered_set<std::string> gta3Names(const ModDisc &disc)
@@ -390,11 +401,27 @@ namespace sa::texmod
             return out;
         }
 
-        // the game reads a PLAYER.IMG dictionary (game / IOP thread, under the overlay's lock): the mod's pictures go into it
+        // the .dff of enabled mods for CJ's clothes: the entries of PLAYER.IMG that may grow
+        std::unordered_set<std::string> clothesShapes()
+        {
+            std::unordered_set<std::string> out;
+            const ModDisc *disc = gtasa::mods::current();
+            if (!disc || !g_enabled)
+                return out;
+            const std::unordered_set<std::string> gta3 = gta3Names(*disc);
+            for (const auto &[leaf, pf] : disc->pcFiles())
+                if (endsWith(leaf, ".dff") && clothesFile(leaf, pf, gta3))
+                    out.insert(leaf);
+            return out;
+        }
+
+        // the game reads a PLAYER.IMG entry (game / IOP thread, under the overlay's lock): the mod's pictures go into the disc's
+        // dictionary, the mod's shape takes the disc's place
         bool patchClothes(const std::string &name, std::vector<uint8_t> &bytes)
         {
             ModDisc *disc = gtasa::mods::current();
-            if (!disc || !g_enabled || !endsWith(name, ".txd"))
+            const bool shape = g_clothesShapes && endsWith(name, ".dff");
+            if (!disc || !g_enabled || (!shape && !endsWith(name, ".txd")))
                 return false;
             const auto files = disc->pcFiles();
             const auto f = files.find(name);
@@ -408,6 +435,15 @@ namespace sa::texmod
                 std::vector<core::rw::pc::Texture> pc;
                 if (!sa::imgtxd::readFileOrRange(f->second.path, f->second.offset, f->second.length, sa::imgtxd::kFormatMax, file))
                     state = "NOT APPLIED: " + readFailReason(f->second.path);
+                else if (shape)
+                {
+                    const uint32_t buffer = sa::imgmove::bufferSectors(); // 0: not known yet
+                    std::vector<uint8_t> piece;
+                    done = sa::clothes::convertPiece(bytes, file, std::min(g_clothes->mostBytes(), buffer ? buffer * 2048u : ~0u), piece, err);
+                    state = (done ? "shape applied (" + f->second.mod + "), " : "NOT APPLIED (" + f->second.mod + "): ") + err;
+                    if (done)
+                        bytes = std::move(piece);
+                }
                 else if (!core::rw::pc::parseTxd(file.data(), file.size(), pc, err))
                     state = "NOT APPLIED: " + (err.empty() ? std::string("not a readable PC texture dictionary") : err);
                 else
@@ -436,13 +472,23 @@ namespace sa::texmod
             IPS2DiscImage *lowerDisc = ps2_disc::image();
             if (!on || !lowerDisc)
                 return;
+            // [sa] SA_CLOTHES_MESHES=0: the pictures only, PLAYER.IMG stays where it is
+            sa::clothes::Window window;
+            // behind the disc and the places sa_mods.cpp gives out (up to about 10 million sectors), below 2^24: the game's streaming
+            // module on the disc fails reads from there on, and the game tries a failed read for ever
+            constexpr uint32_t kPlace = 14u << 20;
+            if (gtasa::mods::current() && sa_env::defaultOn("SA_CLOTHES_MESHES") && lowerDisc->totalSectors() <= kPlace)
+            {
+                window.at = kPlace;
+                window.names = &clothesShapes;
+            }
             auto *overlay = new sa::clothes::OverlayDisc(
                 *lowerDisc, "MODELS/PLAYER.IMG",
                 [] {
                     const ModDisc *d = gtasa::mods::current();
-                    return d ? (d->generation() << 1 | uint64_t(g_enabled.load())) : 0;
+                    return d ? (d->generation() << 13 | uint64_t(sa::imgmove::bufferSectors() & 0xFFFu) << 1 | uint64_t(g_enabled.load())) : 0;
                 },
-                &patchClothes);
+                &patchClothes, std::move(window));
             if (overlay->entries().empty())
             {
                 delete overlay;
@@ -451,6 +497,7 @@ namespace sa::texmod
             for (const sa::clothes::ImgEntry &e : overlay->entries())
                 g_clothesNames.insert(e.name);
             g_clothes = overlay;
+            g_clothesShapes = overlay->moved();
             ps2_disc::setImage(g_clothes);
         }
 
@@ -584,6 +631,10 @@ namespace sa::texmod
                     s.bytes = pf.bytes;
                     s.offset = pf.offset;
                     s.length = pf.length;
+                    if (base == "pcbtns") // the PC's arrows: no dictionary of the disc, whose ps2btns has them under the same names
+                        s.scope = "ps2btns";
+                    if (base == "pcbtns" && byKey.count("ps2btns|" + s.name))
+                        continue; // a mod's own ps2btns wins
                     byKey[s.scope + "|" + s.name] = std::move(s);
                 }
             }
@@ -591,7 +642,7 @@ namespace sa::texmod
             g_clothesMeshes = clothesMeshes;
             if (clothesDicts || clothesMeshes)
                 log += "[sa-texmod] clothes: " + std::to_string(clothesDicts) + " PC dictionaries of player.img are applied when the game reads them; " +
-                       std::to_string(clothesMeshes) + " PC clothing meshes are NOT applied (the game's meshes stay) (texmod clothes)\n";
+                       std::to_string(clothesMeshes) + (g_clothesShapes ? " PC clothing meshes too (texmod clothes)\n" : " PC clothing meshes are NOT applied (the game's meshes stay) (texmod clothes)\n");
             for (const ModDisc::ModReport &m : mods)
             {
                 if (!m.enabled)
@@ -1096,7 +1147,7 @@ namespace sa::texmod
                 g_hits.clear(); // counted per id of the old table
                 g_hitsAll.clear();
             }
-            gsHwSetTextureReplacements(gs->byUpload.empty() ? nullptr : gs);
+            core::texswap::setMods(gs->byUpload.empty() ? nullptr : gs);
         }
 
         using teximage::toPs2;
@@ -1256,25 +1307,8 @@ namespace sa::texmod
             if (!teximage::listPs2Txd(bytes.data(), bytes.size(), list))
                 return false;
             for (const teximage::Ps2Texture &t : list)
-            {
-                if (t.name != name || t.width != 512 || t.height != 512 || t.depth != 4 || t.pixelBytes != 256 * 256 * 2 || t.clutBytes < 64)
-                    continue;
-                std::vector<uint8_t> vram(GSMem::MEMORY_SIZE);
-                const uint8_t *px = bytes.data() + t.pixelOffset, *clut = bytes.data() + t.clutOffset;
-                for (uint32_t y = 0; y < 256; ++y)
-                    for (uint32_t x = 0; x < 256; ++x)
-                        GSMem::WriteCT16(vram.data(), 0, 4, x, y, px[(y * 256 + x) * 2] | (px[(y * 256 + x) * 2 + 1] << 8));
-                out.width = t.width, out.height = t.height, out.hasAlpha = true;
-                out.rgba.resize(size_t(t.width) * t.height);
-                for (uint32_t y = 0; y < t.height; ++y)
-                    for (uint32_t x = 0; x < t.width; ++x)
-                    {
-                        const uint8_t *c = clut + GSMem::ReadP4(vram.data(), 0, 8, x, y) * 4u;
-                        const uint32_t a = std::min(255u, (c[3] * 255u + 64u) / 128u);
-                        out.rgba[size_t(y) * t.width + x] = c[0] | (c[1] << 8) | (c[2] << 16) | (a << 24);
-                    }
-                return true;
-            }
+                if (t.name == name && t.width == 512 && t.height == 512 && t.depth == 4 && t.pixelBytes == 256 * 256 * 2 && teximage::decodePs2(bytes.data(), bytes.size(), t, out))
+                    return true;
             return false;
         }
 
@@ -1292,6 +1326,68 @@ namespace sa::texmod
             {
                 format += ", " + std::to_string(n) + " glyphs from the game's sheet";
                 std::fprintf(stderr, "[sa-texmod] %s: %u blank glyph cells filled with the game's own\n", name.c_str(), unsigned(n));
+            }
+        }
+
+        // [sa] FONTWIDTH: a mod's font sheet with letters wider than the game's width table gets wider widths (sa_fontwidth.h),
+        // unless a mod brings its own DATA/FONTS.DAT. The disc's FONTS.DAT: font 0 (GOTHIC, sub font MENU) is drawn from the sheet
+        // font2, font 1 (HEADER / subtitles, sub font PRICEDOWN) from font1. The worker works the widths out when the sheet is
+        // decoded; the game thread writes them into CFont's table (addr::kFontWidths) at its next frame. SA_FONT_WIDTH=0: as before
+        struct FontWidths
+        {
+            std::mutex mutex;
+            bool pending[2] = {};
+            std::vector<uint32_t> sheet[2]; // the mod's sheet, alpha in the top byte
+            uint32_t width[2] = {}, height[2] = {};
+            uint8_t game[2][sa::fontwidth::kGlyphs] = {}; // the game's widths, read once before the first write
+            bool haveGame = false;
+            std::string log;
+        };
+        FontWidths g_fontWidths;
+
+        void fontWidthsFromSheet(const std::string &name, const teximage::Image &img)
+        {
+            static const bool on = sa_env::defaultOn("SA_FONT_WIDTH");
+            const ModDisc *disc = gtasa::mods::current();
+            if (!on || !disc || !img.hasAlpha || img.rgba.size() != size_t(img.width) * img.height || !disc->looseMod("DATA/FONTS.DAT").empty())
+                return;
+            const int font = name == "font2" ? 0 : 1;
+            std::lock_guard<std::mutex> lock(g_fontWidths.mutex);
+            g_fontWidths.sheet[font] = img.rgba;
+            g_fontWidths.width[font] = img.width, g_fontWidths.height[font] = img.height;
+            g_fontWidths.pending[font] = true;
+        }
+
+        void fontWidthsFrame() // game thread
+        {
+            std::unique_lock<std::mutex> lock(g_fontWidths.mutex, std::try_to_lock);
+            if (!lock.owns_lock() || !(g_fontWidths.pending[0] || g_fontWidths.pending[1]))
+                return;
+            uint8_t *ram = gtasa::trainer::guestRam();
+            if (!ram)
+                return;
+            uint8_t *table = ram + gtasa::addr::kFontWidths;
+            if (!g_fontWidths.haveGame)
+            {
+                if (!table[33] || !table[gtasa::addr::kFontWidthsStride + 33]) // 'A' of both fonts: FONTS.DAT is not read yet
+                    return;
+                for (int f = 0; f < 2; ++f)
+                    std::memcpy(g_fontWidths.game[f], table + f * gtasa::addr::kFontWidthsStride, sa::fontwidth::kGlyphs);
+                g_fontWidths.haveGame = true;
+            }
+            for (int f = 0; f < 2; ++f)
+            {
+                if (!g_fontWidths.pending[f])
+                    continue;
+                g_fontWidths.pending[f] = false;
+                uint8_t out[sa::fontwidth::kGlyphs];
+                const uint32_t n = sa::fontwidth::widenToSheet(g_fontWidths.sheet[f].data(), g_fontWidths.width[f], g_fontWidths.height[f], g_fontWidths.game[f], out);
+                std::memcpy(table + f * gtasa::addr::kFontWidthsStride, out, sa::fontwidth::kGlyphs);
+                g_fontWidths.sheet[f] = {};
+                char line[160];
+                std::snprintf(line, sizeof(line), "[sa-texmod] font %d (%s): %u letter widths widened to the mod's sheet (SA_FONT_WIDTH=0: the game's)\n", f, f ? "font1" : "font2", unsigned(n));
+                std::fputs(line, stderr);
+                g_fontWidths.log += line;
             }
         }
 
@@ -1338,7 +1434,10 @@ namespace sa::texmod
                     ok = decodeGuarded(src, img, format, err);
                     if (ok && index && !rep.tex.empty())
                         if (const IndexTex &t = index->tex[rep.tex.front()]; t.txd == "fonts" && (t.name == "font1" || t.name == "font2"))
+                        {
+                            fontWidthsFromSheet(t.name, img); // the mod's own glyphs, before blank cells take the game's
                             fontFill(t.name, img, format);
+                        }
                     ms = nowMs() - t0;
                 }
                 // (every disc texture the image would replace, so that all its variants go the same way)
@@ -1499,7 +1598,7 @@ namespace sa::texmod
                     table = g_table;
                 }
                 if (table && table->gs) // the same table again: the GS stage asks for dropped ones when they are drawn again
-                    gsHwSetTextureReplacements(table->gs);
+                    core::texswap::setMods(table->gs);
             }
         }
 
@@ -1577,6 +1676,25 @@ namespace sa::texmod
                 g_cv.notify_one();
                 return reply("ok rebuilding (texmod shows the result)");
             }
+            if (args == "fontwidths") // [sa] FONTWIDTH: what was written, and the widths of 'A'..'Z' of both fonts now
+            {
+                std::string text = "ok";
+                {
+                    std::lock_guard<std::mutex> lock(g_fontWidths.mutex);
+                    text += g_fontWidths.log.empty() ? std::string(" none written") : " " + g_fontWidths.log;
+                }
+                if (const uint8_t *ram = gtasa::trainer::guestRam())
+                    for (int f = 0; f < 2; ++f)
+                    {
+                        text += sa_str::fmt<24>(" | font %d A..Z:", f);
+                        for (int c = 'A'; c <= 'Z'; ++c)
+                            text += sa_str::fmt<8>(" %u", unsigned(ram[gtasa::addr::kFontWidths + f * gtasa::addr::kFontWidthsStride + (c - 0x20)]));
+                    }
+                for (char &c : text)
+                    if (c == '\n')
+                        c = ' ';
+                return reply(text);
+            }
             // [sa] pick [on|off]: how textures with the same index data were told apart since the last `texmod pick`; off = the old picker
             if (args == "pick" || args == "pick on" || args == "pick off")
             {
@@ -1613,8 +1731,12 @@ namespace sa::texmod
             if (args == "clothes")
             {
                 std::lock_guard<std::mutex> lock(g_clothesMutex);
+                size_t refused = 0; // of the shapes read so far
+                for (const auto &[name, state] : g_clothesState)
+                    refused += endsWith(name, ".dff") && state.rfind("NOT APPLIED", 0) == 0;
                 std::string out = "ok " + std::string(g_clothes ? "on" : "off") + " pc_dictionaries=" + std::to_string(g_clothesDicts) +
-                                  " read=" + std::to_string(g_clothesState.size()) + " pc_meshes_not_applied=" + std::to_string(g_clothesMeshes);
+                                  " read=" + std::to_string(g_clothesState.size()) + " pc_meshes=" + std::to_string(g_clothesMeshes) +
+                                  " pc_meshes_not_applied=" + std::to_string(g_clothesShapes ? refused : g_clothesMeshes.load());
                 for (const auto &[name, state] : g_clothesState)
                     out += " ;; " + name + ": " + state;
                 return reply(out);
@@ -1749,6 +1871,25 @@ namespace sa::texmod
         }
     }
 
+    bool discTextures(const ModDisc &disc, const std::string &txd, const std::set<std::string> &names, std::vector<core::rw::pc::Texture> &out)
+    {
+        std::vector<uint8_t> bytes;
+        std::vector<teximage::Ps2Texture> list;
+        const bool loose = txd.find('/') != std::string::npos;
+        if (!(loose ? disc.discLooseFile(txd, bytes) : disc.discImgEntry(txd, bytes, true)) || !teximage::listPs2Txd(bytes.data(), bytes.size(), list))
+            return false;
+        for (const teximage::Ps2Texture &t : list)
+        {
+            teximage::Image img;
+            if ((!names.empty() && !names.count(t.name)) || !teximage::decodePs2(bytes.data(), bytes.size(), t, img))
+                continue;
+            core::rw::pc::Texture x;
+            x.name = t.name, x.width = img.width, x.height = img.height, x.rgba = std::move(img.rgba), x.hasAlpha = img.hasAlpha;
+            out.push_back(std::move(x));
+        }
+        return !out.empty();
+    }
+
     std::set<std::string> spareImages(const std::string &mod)
     {
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -1861,6 +2002,7 @@ namespace sa::texmod
             return {};
         });
         installClothes(); // before the worker: it reads the entry names
+        gtasa::trainer::addFrameCallback(&fontWidthsFrame); // [sa] FONTWIDTH
         gsHwSetTextureReplaceRequest(&requestHook);
         std::thread(workerMain).detach();
         // texmod [list|hits|find NAME|clothes|on|off|reload|probe on|off|probe]

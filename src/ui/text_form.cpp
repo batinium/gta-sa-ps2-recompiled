@@ -9,6 +9,7 @@
 #include "ui/pad_typer.h"
 #include "ui/prompts.h"
 #include "ui/prompts_menus.h"
+#include "ui/settings_menu.h" // pagesCovered
 #include "ui/theme.h"
 
 #include "imgui.h"
@@ -76,7 +77,7 @@ namespace ui::textform
         g_open = true;
         g_focusFirst = !ui::touchmenu::touchMode();
         g_refocus = false;
-        g_field = 0;
+        g_field = std::clamp(g_form.focus, 0, static_cast<int>(g_form.fields.size()) - 1);
         ui::overlay::swallow(); // the press that opened it is not its close
     }
     void requestForm(Form form)
@@ -190,6 +191,8 @@ namespace ui::textform
                 --g_closeWait;
             return;
         }
+        if (ui::pagesCovered()) // the settings or the button editor are over it: it waits with what was typed
+            return;
         namespace tm = ui::touchmenu;
         g_pad.begin();
         const ImGuiViewport *vp = ImGui::GetMainViewport();
@@ -201,10 +204,10 @@ namespace ui::textform
         const bool multi = std::any_of(g_form.fields.begin(), g_form.fields.end(), [](const Field &f) { return f.multiline; });
         const bool padMode = padtype::padActive();
         const float w = std::min(availW * 0.97f, std::round(fs * (touch ? 46.0f : 52.0f)));
-        const float want = fs * (6.0f + 4.0f * static_cast<float>(g_form.fields.size()) + (multi ? 6.0f : 0.0f) + (padMode ? 7.0f : 0.0f)); // a controller: its row of letters below the fields
+        const float btnH = std::max(fs * 2.0f, touch ? tm::targetSize() : 0.0f);
+        const float want = std::max(0.0f, btnH - fs * 2.0f) + fs * (6.0f + 4.0f * static_cast<float>(g_form.fields.size()) + (multi ? 6.0f : 0.0f) + (padMode ? 7.0f : 0.0f)); // a controller: its row of letters below the fields
         const float h = std::min(availH * 0.96f - tm::topInset(), std::round(want));
         const float x0 = tmx.x0 + (availW - w) * 0.5f, y0 = std::max(tmx.y0 + (touch ? 0.0f : (availH - h) * 0.5f), vp->Pos.y + tm::topInset()); // touch: the system's keyboard covers the lower half
-        const float btnH = std::max(fs * 2.0f, touch ? tm::targetSize() : 0.0f);
         ImGui::SetNextWindowPos(ImVec2(x0, y0));
         ImGui::SetNextWindowSize(ImVec2(w, h));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
@@ -267,7 +270,7 @@ namespace ui::textform
                     ImGui::TextUnformatted(gametext::tr(f.label).c_str());
                 ImGui::SetNextItemWidth(-1.0f);
                 const std::string id = "##tf" + std::to_string(i);
-                if ((i == 0 && g_focusFirst) || (padMode && g_refocus && i == g_field))
+                if ((i == g_field && g_focusFirst) || (padMode && g_refocus && i == g_field))
                 {
                     ImGui::SetKeyboardFocusHere();
                     g_focusFirst = false;

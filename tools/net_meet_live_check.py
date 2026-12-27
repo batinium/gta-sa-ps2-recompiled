@@ -306,7 +306,7 @@ def main():
         text = state(plain)
         page(plain, "Host a game")
         text += state(plain)
-        check("Who can find" not in text and "Join with a code" not in text and re.fullmatch(r"[2-9A-Z]{4}-[2-9A-Z]{4}", row(plain, "Join code")), "no address for a meeting point: no choice, no button, a code of eight")
+        check("Who can find" not in text and "Join with a code" not in text and re.fullmatch(r"[2-9A-Z]{4}-[2-9A-Z]{4}", row(plain, "Join code").split(" [")[0]), "no address for a meeting point: no choice, no button, a code of eight")
         page(plain, "Start the game")
         time.sleep(5)
         check(says(plain, "Your game is open") and "meet=off requests=0" in plain.send("net") and stun.asked == asked, "and nobody is asked anything")

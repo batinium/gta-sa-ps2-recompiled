@@ -1,3 +1,5 @@
+#include <iterator>
+#include <cstdlib>
 #include "ps2x/iop/iop_subsystem.h"
 
 #include <algorithm>
@@ -893,6 +895,11 @@ namespace
 
 int main()
 {
+#ifdef _WIN32
+    _putenv_s("PS2X_IOP_CALL_WAIT_MAX_MS", "10000"); // off by default
+#else
+    setenv("PS2X_IOP_CALL_WAIT_MAX_MS", "10000", 1);
+#endif
     TestHost host(0x20000u);
     IopSubsystem iop(host);
 
@@ -953,6 +960,140 @@ int main()
                 "Physical sound RPC did not return its own payload")) return 1;
     if (!expect(iop.debugSnapshot().emulatorInstructions > soundInstructionsBefore,
                 "Sound RPC did not execute the physical IOP handler")) return 1;
+
+    // [gta-recomp] a handler that waits for something that never comes, 33 ms a round, and one that waits five rounds
+    {
+        const uint32_t threadTable[] = {
+            0x41E00000u, 0u, 0x00000101u, 0x61626874u, 0x00006573u, // "thbase"
+            0x03E00008u, 0x24000021u,                               // DelayThread
+            0u, 0u,
+        };
+        constexpr uint32_t tableAt = 0x00010380u, delayStub = tableAt + 20u, handlerAt = 0x00010300u;
+        const uint32_t delay = 0x0C000000u | ((delayStub >> 2u) & 0x03FFFFFFu);
+        const uint32_t endless[] = {
+            delay, 0x340480E8u,       // jal DelayThread; ori a0, zero, 33000
+            0x1000FFFDu, 0x00000000u, // b the jal
+        };
+        const uint32_t fiveRounds[] = {
+            0x03E08021u, 0x24110005u, // addu s0, ra, zero; addiu s1, zero, 5
+            delay, 0x340480E8u,
+            0x2631FFFFu,              // addiu s1, s1, -1
+            0x1620FFFCu, 0x00000000u, // bnez s1, the jal
+            0x3C020001u, 0x34420400u, // v0 = the server's buffer
+            0x02000008u, 0x00000000u, // jr s0
+        };
+        const auto cycles = [&] { return iop.debugSnapshot().emulatorCycles; };
+        const auto said = [&](const char *text) {
+            return std::any_of(host.logs.begin(), host.logs.end(), [&](const std::string &m) { return m.find(text) != std::string::npos; });
+        };
+        if (!expect(iop.writeMemory(tableAt, threadTable, sizeof(threadTable)) && iop.writeMemory(handlerAt, fiveRounds, sizeof(fiveRounds)),
+                    "Could not install the waiting RPC handler")) return 1;
+        host.logs.clear();
+        std::memset(host.guest.data() + 0x900u, 0, 4u);
+        uint64_t before = cycles();
+        (void)iop.handleRpc(soundRequest);
+        std::memcpy(&soundResponse, host.guest.data() + 0x900u, sizeof(soundResponse));
+        if (!expect(soundResponse == soundPayload && cycles() - before > 6'000'000u && cycles() - before < 6'500'000u,
+                    "A handler that waits five rounds must wait them all and answer")) return 1;
+        if (!expect(!said("has waited"), "A short wait must not be named")) return 1;
+        if (!expect(iop.writeMemory(handlerAt, endless, sizeof(endless)), "Could not install the endless RPC handler")) return 1;
+        before = cycles();
+        (void)iop.handleRpc(soundRequest);
+        if (!expect(cycles() - before >= 368'640'000u && cycles() - before < 370'000'000u,
+                    "A handler that waits without end must end after ten seconds")) return 1;
+        if (!expect(said("has waited 1023 ms in 31 rounds") && said("rounds, ended"), "The endless wait was not named")) return 1;
+        before = cycles();
+        (void)iop.writeMemory(handlerAt, fiveRounds, sizeof(fiveRounds));
+        std::memset(host.guest.data() + 0x900u, 0, 4u);
+        (void)iop.handleRpc(soundRequest);
+        std::memcpy(&soundResponse, host.guest.data() + 0x900u, sizeof(soundResponse));
+        if (!expect(soundResponse == soundPayload && cycles() - before > 6'000'000u, "The next call must wait and answer as usual")) return 1;
+    }
+
+    // [gta-recomp] a sound transfer that ends between CpuSuspendIntr and CpuResumeIntr: its interrupt comes after the latter
+    {
+        constexpr uint32_t codeAt = 0x00080000u, handlerAt = codeAt + 0x400u, tableAt = codeAt + 0x600u, dataAt = codeAt + 0x800u;
+        const auto jal = [](uint32_t target) { return 0x0C000000u | ((target >> 2u) & 0x03FFFFFFu); };
+        const uint32_t intrTable[] = {
+            0x41E00000u, 0u, 0x00000101u, 0x72746E69u, 0x006E616Du, // "intrman"
+            0x03E00008u, 0x24000004u,                               // RegisterIntrHandler
+            0x03E00008u, 0x24000006u,                               // EnableIntr
+            0x03E00008u, 0x24000011u,                               // CpuSuspendIntr
+            0x03E00008u, 0x24000012u,                               // CpuResumeIntr
+            0u, 0u,
+        };
+        const uint32_t registerIntr = tableAt + 20u, enableIntr = registerIntr + 8u, suspendIntr = enableIntr + 8u, resumeIntr = suspendIntr + 8u;
+        const uint32_t intrHandler[] = { // it suspends and resumes itself, as libsd's does
+            0x27BDFFE0u, 0xAFBF0010u, jal(suspendIntr), 0x27A40014u,
+            0x3C080008u, 0x35080800u,                           // t0 = data
+            0x8D090000u, 0x00000000u, 0x25290001u, 0xAD090000u, // data[0] += 1
+            0x8FA40014u, jal(resumeIntr), 0x00000000u,
+            0x8FBF0010u, 0x00000000u, 0x03E00008u, 0x27BD0020u,
+        };
+        const uint32_t code[] = {
+            0x03E08021u,                                     // s0 = ra
+            0x24040024u, 0x24050001u,                        // a0 = the transfer's interrupt (core 0), a1 = 1
+            0x3C060008u, 0x34C60400u,                        // a2 = the handler
+            jal(registerIntr), 0x00003821u,
+            jal(enableIntr), 0x24040024u,
+            0x3C110008u, 0x36310800u, 0xAE200000u,           // s1 = data, data[0] = 0
+            jal(suspendIntr), 0x26240010u,                   // the state into data[4]
+            0x3C08BF80u, 0x350810C0u,                        // t0 = the transfer's registers
+            0x3C090008u, 0xAD090000u,                        // from
+            0x24090010u, 0xA5090004u, 0x24090001u, 0xA5090006u, // 64 bytes
+            0x3C090100u, 0x35290201u, 0xAD090008u,           // start
+            0x240A0FA0u,                                     // 4000 rounds, longer than the transfer
+            0x254AFFFFu, 0x1540FFFEu, 0x00000000u,
+            0x8E2B0000u, 0x00000000u, 0xAE2B0004u,                        // data[1] = data[0]
+            0x8E240010u, jal(resumeIntr), 0x00000000u,
+            0x00000000u, 0x00000000u, 0x8E2B0000u, 0x00000000u, 0xAE2B0008u, // data[2] = data[0]
+            0x3C020001u, 0x34420400u,                        // v0 = the server's buffer
+            0x02000008u, 0x00000000u,
+        };
+        const uint32_t enter[] = {0x3C080008u, 0x01000008u, 0x00000000u}; // jr codeAt
+        if (!expect(iop.writeMemory(tableAt, intrTable, sizeof(intrTable)) && iop.writeMemory(handlerAt, intrHandler, sizeof(intrHandler)) &&
+                        iop.writeMemory(codeAt, code, sizeof(code)) && iop.writeMemory(0x00010300u, enter, sizeof(enter)),
+                    "Could not install the interrupt test")) return 1;
+        (void)iop.handleRpc(soundRequest);
+        uint32_t seen[3] = {};
+        if (!expect(iop.readMemory(dataAt, seen, sizeof(seen)), "Could not read the interrupt test's result")) return 1;
+        if (!expect(seen[0] == 1u && seen[2] == 1u, "The transfer's interrupt did not come after CpuResumeIntr")) return 1;
+        if (!expect(seen[1] == 0u, "An interrupt came between CpuSuspendIntr and CpuResumeIntr")) return 1;
+
+        // A first transfer ends at any instruction around the call of CpuSuspendIntr, also in that very one; a second one ends later,
+        // inside the stretch. The first one's handler must not take the protection away.
+        uint32_t before = 0u, after = 0u;
+        for (uint32_t wait = 0u; wait < 600u; ++wait)
+        {
+            std::vector<uint32_t> two = {
+                0x03E08021u, 0x3C110008u, 0x36310800u, 0xAE200000u, // s0 = ra, s1 = data, data[0] = 0
+                0x24040028u, 0x24050001u, 0x3C060008u, 0x34C60400u, // core 1's interrupt too
+                jal(registerIntr), 0x00003821u, jal(enableIntr), 0x24040028u,
+                0x3C090008u, 0x3C0A0100u, 0x354A0201u, 0x240B0010u, 0x240C0001u, 0x240D0040u,
+                0x3C08BF80u, 0x35081500u, 0xAD090000u, 0xA50B0004u, 0xA50D0006u, 0xAD0A0008u, // core 1: 4096 bytes
+                0x3C08BF80u, 0x350810C0u, 0xAD090000u, 0xA50B0004u, 0xA50C0006u, 0xAD0A0008u, // core 0: 64 bytes
+                0x240A0001u + wait / 3u, 0x254AFFFFu, 0x1540FFFEu, 0x00000000u,
+            };
+            two.insert(two.end(), wait % 3u, 0u);
+            const uint32_t rest[] = {
+                jal(suspendIntr), 0x26240010u,
+                0x8E2B0000u, 0x00000000u, 0xAE2B0004u, // data[1] = data[0]
+                0x240A0FA0u, 0x254AFFFFu, 0x1540FFFEu, 0x00000000u,
+                0x8E2B0000u, 0x00000000u, 0xAE2B0008u, // data[2] = data[0]
+                0x8E240010u, jal(resumeIntr), 0x00000000u,
+                0x240A0020u, 0x254AFFFFu, 0x1540FFFEu, 0x00000000u,
+                0x3C020001u, 0x34420400u, 0x02000008u, 0x00000000u,
+            };
+            two.insert(two.end(), std::begin(rest), std::end(rest));
+            if (!expect(iop.writeMemory(codeAt, two.data(), two.size() * sizeof(uint32_t)), "Could not install the second interrupt test")) return 1;
+            (void)iop.handleRpc(soundRequest);
+            if (!expect(iop.readMemory(dataAt, seen, sizeof(seen)), "Could not read the second interrupt test's result")) return 1;
+            if (!expect(seen[0] == 2u && seen[1] == seen[2], "An interrupt's own CpuSuspendIntr took the protection of the code it interrupted")) return 1;
+            before += seen[1] == 0u;
+            after += seen[1] == 1u;
+        }
+        if (!expect(before > 20u && after > 20u, "The first transfer did not end around CpuSuspendIntr")) return 1;
+    }
 
     constexpr uint32_t relocatableRpcSid = 0xA11CE001u;
     writeRelocatableRpcServerIrx(host, 0x100u);

@@ -1,6 +1,7 @@
 // SDL3 implementation of platform.h.
 #include "platform/platform.h"
 #include "platform/key_name.h"
+#include "platform/launcher_link.h" // [shared] one window with the launcher
 #include "platform/second_screen.h" // [sa] a two-screen handheld's other display
 #include "util/clock.h" // sa_clock: the one steady clock
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
@@ -30,7 +31,7 @@ namespace platform
 #include "android/device_status.h"  // [android] a failure's message and report
 #include "android/gpu_driver.h"     // [android] a custom GPU driver's own window surface
 #include "android/power.h"          // [android] power and heat: ADPF hints, thermal readings
-#include "android/stats.h"          // [android] the stats overlay: frames counted
+#include "android/stats.h"          // [android] the log's frame line, the GPU's time: frames counted
 #include "android/touch_controls.h" // [android] the on-screen controls: a virtual pad and camera drags
 #include <android/native_window.h>
 #include <cerrno>
@@ -66,6 +67,7 @@ namespace platform
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #if defined(SDL_PLATFORM_IOS)
@@ -80,6 +82,7 @@ namespace platform
         bool g_quit = false;
         uint32_t g_surfaceGeneration = 0; // [android] surfaceGeneration
         bool g_inBackground = false;      // [android] inBackground
+        std::atomic<bool> g_windowAway{false}; // [shared] windowAway
         void *g_nativeWindow = nullptr;   // [android] the ANativeWindow the surface was made on (watchNativeWindow)
         bool g_nativeWindowGone = false;  // [android] seen without one since
         std::atomic<int> g_nativeWidth{0}, g_nativeHeight{0}; // [android] its size as last seen (windowSize)
@@ -101,6 +104,31 @@ namespace platform
         uint64_t g_nextFrameNs = 0;
         std::atomic<uint64_t> g_framePeriodNs{1000000000ull / 60u}; // setFrameRate
         std::atomic<bool> g_frameGrid{false};                       // setFrameRate: keepGrid
+
+        // [shared] SDL never puts the app events (WILL_ENTER_BACKGROUND ...) into the queue: only a watcher sees them, in the call that makes
+        // them, before a phone's main thread sleeps through the pause. A minimised window is away too. A window that only lost the focus is not.
+        bool SDLCALL watchAway(void *, SDL_Event *e)
+        {
+            switch (e->type)
+            {
+            case SDL_EVENT_WILL_ENTER_BACKGROUND:
+            case SDL_EVENT_DID_ENTER_BACKGROUND:
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                if (!g_windowAway.exchange(true))
+                    std::fprintf(stderr, "[platform] %.1f s: the window is away\n", SDL_GetTicks() / 1000.0);
+                break;
+            case SDL_EVENT_DID_ENTER_FOREGROUND:
+            case SDL_EVENT_WINDOW_RESTORED:
+            case SDL_EVENT_WINDOW_MAXIMIZED:
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                if (g_windowAway.exchange(false))
+                    std::fprintf(stderr, "[platform] %.1f s: the window is back\n", SDL_GetTicks() / 1000.0);
+                break;
+            default:
+                break;
+            }
+            return true;
+        }
 
         std::array<std::atomic<bool>, KEY_COUNT> g_keys{};
         std::array<bool, KEY_COUNT> g_keysPrev{}; // main thread
@@ -184,6 +212,10 @@ namespace platform
         // full screen (setFullscreen); main thread
         bool g_fullscreen = false;
         bool g_hiddenWindow = false;
+        bool g_heldWindow = false;   // not opened yet: the launcher shows until there is a picture (offerPicture)
+        bool g_wantsPicture = false; // the launcher waits to hear of the first one
+        bool g_tellShown = false;    // ... which the next present shows
+        uint64_t g_heldSinceNs = 0;  // the loop's first frame while it waits
         std::atomic<int64_t> g_snapshotNs{0}; // inputSnapshotNs
         // frame lead (setFrameLead), main thread
         uint64_t g_leadNs = 0;
@@ -200,6 +232,18 @@ namespace platform
         // mouse capture and wheel notches (main thread); motion for takeMouseMotion (any thread)
         bool g_wantCapture = false;
         bool g_captured = false;
+        // [shared] KBMPHONE (setKeyboardMouseMode): the player's choice, Auto's state (a key or the mouse used since the
+        // last finger on the screen), whether the system holds the pointer now (g_captured is the game's wish, which the
+        // touch camera drags need too, also with no mouse), and a few lines for the log. SA_KBM_PHONE_OLD=1: as before
+        // (the pointer held whenever the game captures, the controls stay).
+        std::atomic<int> g_kbmMode{0};
+        std::atomic<bool> g_kbmActive{false};
+        std::atomic<bool> g_kbmUsed{false};      // a key or the mouse used since the last such device went: it is there, whatever the lists say
+        std::atomic<bool> g_kbmConnected{false}; // noteKbmDevices
+        std::atomic<bool> g_kbmTouchScreen{false}; // a phone or tablet (uiScreen's touchDevice), for any thread
+        bool g_osCaptured = false;
+        int g_kbmLogged = 0;
+        const bool g_kbmOld = sa_env::is1("SA_KBM_PHONE_OLD");
         std::mutex g_motionMutex;
         float g_motionX = 0.0f, g_motionY = 0.0f;
         // [sa] GYRO: samples of the pad's gyroscope (player 1) or, with none, the phone's own, summed as angles (gyro_aim.h)
@@ -269,6 +313,11 @@ namespace platform
                     {SDL_SCANCODE_KP_PERIOD, KEY_KP_DECIMAL}, {SDL_SCANCODE_KP_DIVIDE, KEY_KP_DIVIDE},
                     {SDL_SCANCODE_KP_MULTIPLY, KEY_KP_MULTIPLY}, {SDL_SCANCODE_KP_MINUS, KEY_KP_SUBTRACT},
                     {SDL_SCANCODE_KP_PLUS, KEY_KP_ADD},
+                    // [shared] KEYLAYOUT: the ISO and JIS keys (before: not read at all)
+                    {SDL_SCANCODE_NONUSBACKSLASH, KEY_NON_US_BACKSLASH}, {SDL_SCANCODE_INTERNATIONAL1, KEY_INTL_RO},
+                    {SDL_SCANCODE_INTERNATIONAL3, KEY_INTL_YEN}, {SDL_SCANCODE_INTERNATIONAL2, KEY_INTL_HIRAGANA},
+                    {SDL_SCANCODE_INTERNATIONAL4, KEY_INTL_HENKAN}, {SDL_SCANCODE_INTERNATIONAL5, KEY_INTL_MUHENKAN},
+                    {SDL_SCANCODE_LANG1, KEY_LANG_KANA}, {SDL_SCANCODE_LANG2, KEY_LANG_EISU},
                 };
                 for (int i = 0; i < 26; ++i)
                     k.push_back({static_cast<SDL_Scancode>(SDL_SCANCODE_A + i), KEY_A + i});
@@ -283,6 +332,40 @@ namespace platform
                 return k;
             }();
             return keys;
+        }
+
+        // [shared] KEYLAYOUT: what each key types in the current keyboard layout, without Shift (0: nothing known; the
+        // names fall back to the fixed US ones). Filled on the main thread at init and on SDL_EVENT_KEYMAP_CHANGED; read
+        // from any thread. SA_KEY_LAYOUT_NAMES=0: the fixed names always (the old behaviour).
+        std::array<std::atomic<uint32_t>, KEY_COUNT> g_layoutChar{};
+
+        void refreshLayoutNames()
+        {
+            static const bool on = sa_env::defaultOn("SA_KEY_LAYOUT_NAMES");
+            if (!on || g_headless)
+                return;
+            int changed = 0;
+            for (const ScanKey &k : scanKeys())
+            {
+                if (!keyFollowsLayout(k.key))
+                    continue;
+                // key_event true: SDL's keycode options apply (SDL_HINT_KEYCODE_OPTIONS, by default french_numbers and
+                // latin_letters): AZERTY's number row reads 1..0, a Russian keyboard's letters read as Latin ones, the
+                // same letters the keys answer to in mods and game texts
+                const SDL_Keycode code = SDL_GetKeyFromScancode(k.scancode, SDL_KMOD_NONE, true);
+                uint32_t typed = (code & SDLK_SCANCODE_MASK) ? 0u : static_cast<uint32_t>(code);
+                if (typed == 'i' && SDL_GetKeyFromScancode(k.scancode, SDL_KMOD_SHIFT, false) == 0x130) // (key_event true ignores Shift)
+                    typed = 0x130; // Turkish: this key's capital is İ, the dotless one's I (keyCapOf)
+                if (g_layoutChar[k.key].exchange(typed, std::memory_order_relaxed) != typed)
+                    ++changed;
+            }
+            if (!changed)
+                return;
+            std::string row; // the US key = its name now, for a few keys that differ between layouts
+            char fixed[16];
+            for (int key : {KEY_Q, KEY_W, KEY_Y, KEY_Z, KEY_A, KEY_M, KEY_I, KEY_ONE, KEY_SEMICOLON, KEY_APOSTROPHE, KEY_LEFT_BRACKET, KEY_NON_US_BACKSLASH})
+                row += std::string(row.empty() ? "" : " ") + keyNameOf(key, fixed) + "=" + keyName(key);
+            std::fprintf(stderr, "[platform] keyboard layout: %d key name(s) changed (%s)\n", changed, row.c_str());
         }
 
         GamepadFamily familyOf(SDL_GamepadType type)
@@ -641,18 +724,35 @@ namespace platform
         // out) with the frame on screen, so a changed resolution cannot strand it. False when the monitor is gone.
         // [shared] The first window, and the one full screen goes back to on a new install: three quarters of the screen's free area
         // across, 16:10, in its middle
-        void firstWindowSize()
+        void firstWindowSize(SDL_DisplayID display)
         {
 #if !defined(__ANDROID__) && !defined(SA_IOS) // their window is the screen
             SDL_Rect usable{};
-            if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(g_window), &usable) || usable.w < 900 || usable.h < 640)
+            if (!SDL_GetDisplayUsableBounds(display, &usable) || usable.w < 900 || usable.h < 640)
                 return; // a small or unknown screen: the size asked for
             int w = usable.w * 3 / 4, h = w * 10 / 16;
             if (h > usable.h * 85 / 100)
                 h = usable.h * 85 / 100, w = h * 16 / 10;
             SDL_SetWindowSize(g_window, w, h);
             SDL_SetWindowPosition(g_window, usable.x + (usable.w - w) / 2, usable.y + (usable.h - h) / 2);
+#else
+            (void)display;
 #endif
+        }
+
+        struct FrameSize
+        {
+            int left = 0, top = 0, right = 0, bottom = 0;
+        };
+        // what the system draws around the window, as the player sees it (Windows' sizing borders at the sides and below are invisible)
+        FrameSize frameSize()
+        {
+            FrameSize f;
+            SDL_GetWindowBordersSize(g_window, &f.top, &f.left, &f.bottom, &f.right);
+#if defined(_WIN32)
+            f.left = f.right = f.bottom = 0;
+#endif
+            return f;
         }
 
         bool placeWindow(const WindowPlacement &p)
@@ -785,7 +885,7 @@ namespace platform
             return;
         g_fullscreen = on;
         g_mouseMovedNs = SDL_GetTicksNS(); // the cursor stays for a moment after the switch
-        if (!g_window || g_hiddenWindow)
+        if (!g_window || g_hiddenWindow || g_heldWindow)
             return;
         // the fullscreen mode stays NULL: borderless at the desktop's resolution (SDL3's default)
         if (!SDL_SetWindowFullscreen(g_window, on))
@@ -833,6 +933,157 @@ namespace platform
     }
 #endif
 
+    namespace
+    {
+        // [shared] One window: a place on this desktop that a frame of another program had (the launcher's), with our own frame in it.
+        // False when no connected monitor shows it
+        bool placeLikeLauncher(const launcher_link::Place &p)
+        {
+            const SDL_Rect frame{p.x, p.y, p.w, p.h};
+            const SDL_Point middle{p.x + p.w / 2, p.y + p.h / 2};
+            const SDL_DisplayID display = p.valid() ? SDL_GetDisplayForPoint(&middle) : 0;
+            SDL_Rect bounds{}, usable{};
+            if (!display || !SDL_GetDisplayBounds(display, &bounds) || !SDL_GetDisplayUsableBounds(display, &usable) ||
+                !SDL_HasRectIntersection(&frame, &bounds))
+                return false;
+            if (p.fullscreen) // the monitor only: an ordinary first window there
+            {
+                SDL_SetWindowPosition(g_window, bounds.x + 40, bounds.y + 40);
+                firstWindowSize(display);
+                SDL_GetWindowPosition(g_window, &g_normalRect.x, &g_normalRect.y);
+                SDL_GetWindowSize(g_window, &g_normalRect.w, &g_normalRect.h);
+                return true;
+            }
+            const FrameSize f = frameSize();
+            const int w = std::clamp(p.w - f.left - f.right, 320, std::max(320, usable.w - f.left - f.right));
+            const int h = std::clamp(p.h - f.top - f.bottom, 224, std::max(224, usable.h - f.top - f.bottom));
+            const int x = std::clamp(p.x + f.left, usable.x + f.left, std::max(usable.x + f.left, usable.x + usable.w - f.right - w));
+            const int y = std::clamp(p.y + f.top, usable.y + f.top, std::max(usable.y + f.top, usable.y + usable.h - f.bottom - h));
+            int nowX = 0, nowY = 0, nowW = 0, nowH = 0;
+            SDL_GetWindowPosition(g_window, &nowX, &nowY);
+            SDL_GetWindowSize(g_window, &nowW, &nowH);
+            if (nowX != x || nowY != y || nowW != w || nowH != h)
+            {
+                SDL_SetWindowSize(g_window, w, h);
+                SDL_SetWindowPosition(g_window, x, y);
+            }
+            if (p.maximized && !g_hiddenWindow)
+                SDL_MaximizeWindow(g_window);
+            g_normalRect = {x, y, w, h};
+            g_maximized = p.maximized;
+            return true;
+        }
+
+        // our window's place for the launcher: its frame, or in full screen its monitor
+        launcher_link::Place ownPlace()
+        {
+            launcher_link::Place p;
+            if (!g_window)
+                return p;
+            const SDL_WindowFlags flags = SDL_GetWindowFlags(g_window);
+            p.fullscreen = (flags & SDL_WINDOW_FULLSCREEN) != 0;
+            p.maximized = !p.fullscreen && (flags & SDL_WINDOW_MAXIMIZED) != 0;
+            SDL_Rect r{};
+            if (p.fullscreen || p.maximized)
+                SDL_GetDisplayBounds(SDL_GetDisplayForWindow(g_window), &r);
+            else
+            {
+                const FrameSize f = frameSize();
+                SDL_GetWindowPosition(g_window, &r.x, &r.y);
+                SDL_GetWindowSize(g_window, &r.w, &r.h);
+                r = {r.x - f.left, r.y - f.top, r.w + f.left + f.right, r.h + f.top + f.bottom};
+            }
+            p.x = r.x, p.y = r.y, p.w = r.w, p.h = r.h;
+            return p;
+        }
+
+        // Wayland and Steam's Game Mode let no program place or raise its window: the game opens it as ever
+        bool holdsWindow()
+        {
+            const char *driver = SDL_GetCurrentVideoDriver();
+            return !(driver && std::strcmp(driver, "wayland") == 0) && !sa_env::isNonEmpty("GAMESCOPE_WAYLAND_DISPLAY");
+        }
+
+        // The window on the desktop, at its place, with the focus
+        void openWindow()
+        {
+            g_trackPlacement = true;
+            const bool own = g_hasStartPlacement && placeWindow(g_startPlacement);
+            const launcher_link::Place launcher = own ? launcher_link::Place() : link::launcherPlace();
+            const bool placed = own || placeLikeLauncher(launcher);
+            if (g_hasStartPlacement && !own)
+                std::fprintf(stderr, "[platform] monitor '%s' not found: window at another place\n",
+                             g_startPlacement.display.c_str());
+            if (!placed)
+                firstWindowSize(SDL_GetDisplayForWindow(g_window));
+            if (g_fullscreen) // on the monitor the window was placed on; leaving it restores that place
+            {
+                SDL_SetWindowFullscreen(g_window, true);
+                std::fprintf(stderr, "[platform] full screen\n");
+            }
+            g_mouseMovedNs = SDL_GetTicksNS();
+            SDL_ShowWindow(g_window);
+            SDL_SyncWindow(g_window);
+            if (placed && !own && !g_fullscreen && !launcher.maximized)
+                placeLikeLauncher(launcher); // X11 knows the frame around the window only now
+#if defined(_WIN32)
+            // The launcher minimizes itself at Play: Windows hands the focus to some other window before this one exists, and a new
+            // window does not get it back by itself (no keys, no gamepad until a click).
+            if (!(SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS))
+            {
+                SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
+                SDL_RaiseWindow(g_window);
+                SDL_SyncWindow(g_window);
+                SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "0");
+                std::fprintf(stderr, "[platform] the window opened without the focus: asked for it, %s\n",
+                             (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) ? "got it" : "not given");
+            }
+#endif
+            if (!placed)
+                notePlacement();
+            currentPlacement(g_reported);
+            g_placementDirtyNs = 0;
+        }
+    }
+
+    bool waitsForPicture() { return g_wantsPicture; }
+
+    void offerPicture(bool real)
+    {
+        if (!g_wantsPicture)
+            return;
+        constexpr uint64_t kLongestNs = 20000000000ull; // a loop that runs without a picture: the player sees whatever there is
+        const uint64_t now = SDL_GetTicksNS();
+        if (!g_heldSinceNs)
+            g_heldSinceNs = now;
+        if (!real && now - g_heldSinceNs < kLongestNs)
+            return;
+        g_wantsPicture = false;
+        g_tellShown = true;
+        if (!std::exchange(g_heldWindow, false)) // a hidden run: placed and said, never shown
+        {
+            if (!g_hasStartPlacement)
+                placeLikeLauncher(link::launcherPlace());
+            return;
+        }
+        openWindow();
+    }
+
+    void pictureShown()
+    {
+        if (std::exchange(g_tellShown, false))
+            link::tellShown(ownPlace());
+    }
+
+    void handBack()
+    {
+        if (restarting())
+            return link::tellRestart();
+        if (link::askBack(g_heldWindow ? launcher_link::Place() : ownPlace()) && g_window && !windowHidden())
+            SDL_HideWindow(g_window); // the launcher is where it was
+        g_wantsPicture = false;
+    }
+
     bool init(const WindowDesc &desc)
     {
         // [stories] PS2X_HEADLESS=1: the game behind in the one-process host on Android (src/android/stories_host.cpp;
@@ -860,6 +1111,10 @@ namespace platform
 #endif
         if (g_touchCore) // fingers are the touch controls' first (pumpEvents), then the mouse
             SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#if defined(__linux__) && !defined(__ANDROID__)
+        if (link::linked()) // the launcher's window class: one entry in the taskbar, with its icon
+            SDL_SetHint(SDL_HINT_APP_ID, sa_home::fromUtf8(sa_env::strOr("SA_LAUNCHER_EXE")).stem().string().c_str());
+#endif
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         {
             std::fprintf(stderr, "[platform] SDL_Init: %s\n", SDL_GetError());
@@ -867,6 +1122,8 @@ namespace platform
         }
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
             std::fprintf(stderr, "[platform] no audio: %s\n", SDL_GetError());
+        refreshLayoutNames(); // [shared] KEYLAYOUT
+        SDL_AddEventWatch(&watchAway, nullptr);
 
 #if defined(_WIN32)
         askHighQos();
@@ -908,41 +1165,11 @@ namespace platform
             return false;
         }
         g_hiddenWindow = desc.hidden;
-        if (!desc.hidden)
-        {
-            g_trackPlacement = true;
-            const bool placed = g_hasStartPlacement && placeWindow(g_startPlacement);
-            if (g_hasStartPlacement && !placed)
-                std::fprintf(stderr, "[platform] monitor '%s' not found: window at the default place\n",
-                             g_startPlacement.display.c_str());
-            if (!placed)
-                firstWindowSize();
-            if (g_fullscreen) // on the monitor the window was placed on; leaving it restores that place
-            {
-                SDL_SetWindowFullscreen(g_window, true);
-                std::fprintf(stderr, "[platform] full screen\n");
-            }
-            g_mouseMovedNs = SDL_GetTicksNS();
-            SDL_ShowWindow(g_window);
-            SDL_SyncWindow(g_window);
-#if defined(_WIN32)
-            // The launcher minimizes itself at Play: Windows hands the focus to some other window before this one exists, and a new
-            // window does not get it back by itself (no keys, no gamepad until a click).
-            if (!(SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS))
-            {
-                SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
-                SDL_RaiseWindow(g_window);
-                SDL_SyncWindow(g_window);
-                SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "0");
-                std::fprintf(stderr, "[platform] the window opened without the focus: asked for it, %s\n",
-                             (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) ? "got it" : "not given");
-            }
-#endif
-            if (!placed)
-                notePlacement();
-            currentPlacement(g_reported);
-            g_placementDirtyNs = 0;
-        }
+        g_wantsPicture = link::linked() && !link::startedAgain() && holdsWindow();
+        g_heldWindow = g_wantsPicture && !desc.hidden;
+        g_heldSinceNs = 0;
+        if (!desc.hidden && !g_heldWindow)
+            openWindow();
 
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -1006,15 +1233,14 @@ namespace platform
 #endif
     }
 
-    bool windowHidden() { return g_hiddenWindow; }
-    bool windowMinimized() { return g_window && !g_hiddenWindow && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_MINIMIZED) != 0; }
+    bool windowHidden() { return g_hiddenWindow || g_heldWindow; }
+    bool windowHeld() { return g_heldWindow; }
+    bool windowMinimized() { return g_window && !windowHidden() && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_MINIMIZED) != 0; }
     bool hosted() { return false; }
 
 #if defined(_WIN32)
     extern "C" __declspec(dllimport) int __stdcall AllowSetForegroundWindow(unsigned long processId);
     extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess();
-    extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned exitCode);
-    extern "C" __declspec(dllimport) void __stdcall Sleep(unsigned long ms);
     extern "C" __declspec(dllimport) int __stdcall SetPriorityClass(void *process, unsigned long priorityClass);
 #endif
 
@@ -1048,7 +1274,7 @@ namespace platform
         if (g_captured)
         {
             SDL_SetWindowRelativeMouseMode(g_window, false);
-            g_captured = false;
+            g_captured = g_osCaptured = false;
         }
         if (!shown)
         {
@@ -1155,6 +1381,13 @@ namespace platform
 
     uint32_t surfaceGeneration() { return g_surfaceGeneration; }
     bool inBackground() { return g_inBackground; }
+    bool windowAway() { return g_windowAway.load(std::memory_order_relaxed); }
+    void injectAway(bool away)
+    {
+        SDL_Event e{};
+        e.type = away ? SDL_EVENT_WILL_ENTER_BACKGROUND : SDL_EVENT_DID_ENTER_FOREGROUND;
+        SDL_PushEvent(&e); // watchers see it in this call, as SDL's own
+    }
 
 #if defined(__ANDROID__)
     namespace
@@ -1411,6 +1644,13 @@ namespace platform
 #endif
         if (exe.empty())
             return false;
+        std::vector<std::string> again{exe};
+        again.insert(again.end(), g_args.begin() + 1, g_args.end());
+        if (restartInPlace(std::move(again))) // [launchers] our launcher waits for this process
+        {
+            requestQuit("restart");
+            return true;
+        }
         std::vector<std::string> argv = {"/bin/sh", "-c", "while kill -0 \"$0\" 2>/dev/null; do sleep 0.3; done; exec \"$@\"", std::to_string(getpid()), exe};
         for (size_t i = 1; i < g_args.size(); ++i)
             argv.push_back(g_args[i]);
@@ -1479,6 +1719,62 @@ namespace platform
             ImGui_ImplSDL3_ProcessEvent(&m);
         }
 
+        // The system took the finger that is the mouse away (a call, the notification shade, the app left): no let-go where it was, which would
+        // press what lies there. The pointer has no place first, then the button is up.
+        void loseMouseFinger()
+        {
+            if (g_mouseFinger == 0 && !g_touchMouseDown)
+                return;
+            g_mouseFinger = 0;
+            g_touchMouseDown = false;
+            if (!g_imgui)
+                return;
+            ImGuiIO &io = ImGui::GetIO();
+            io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+            io.AddMouseButtonEvent(0, false);
+        }
+
+        // [shared] KBMPHONE: a key or the mouse used / a finger on the screen (Auto's switch, keyboardMouseActive)
+        void noteKbmUse(const char *what)
+        {
+            g_kbmUsed.store(true, std::memory_order_relaxed);
+            if (g_kbmActive.exchange(true, std::memory_order_relaxed) || g_kbmLogged >= 40)
+                return;
+            ++g_kbmLogged;
+            std::fprintf(stderr, "[platform] %.1f s: %s in use\n", SDL_GetTicks() / 1000.0, what);
+        }
+        void noteKbmTouch()
+        {
+            if (!g_kbmActive.exchange(false, std::memory_order_relaxed) || g_kbmLogged >= 40)
+                return;
+            ++g_kbmLogged;
+            std::fprintf(stderr, "[platform] %.1f s: a finger on the screen: the touch controls again\n", SDL_GetTicks() / 1000.0);
+        }
+
+        // [shared] KBMPHONE: is a keyboard or mouse connected? Once per pump. "Keyboard and mouse: On" hides the on-screen controls only then
+        // (it stayed on with nothing connected, and a phone had no controls at all). The last one gone: Auto shows them at once too.
+        // SA_KBM_CONNECTED=0 / 1: tests. Android: SDL keeps no such list there, Java does (CapturedMouseSurface).
+        void noteKbmDevices()
+        {
+            if (!g_kbmTouchScreen.load(std::memory_order_relaxed))
+                return;
+            static const int fake = sa_env::intOr("SA_KBM_CONNECTED", -1);
+#if defined(__ANDROID__)
+            const bool now = fake >= 0 ? fake != 0 : sa_android::keyboardMouseConnected();
+#else
+            const bool now = fake >= 0 ? fake != 0 : SDL_HasKeyboard() || SDL_HasMouse();
+#endif
+            if (g_kbmConnected.exchange(now, std::memory_order_relaxed) == now)
+                return;
+            std::fprintf(stderr, "[platform] %.1f s: a keyboard or mouse %s\n", SDL_GetTicks() / 1000.0, now ? "is connected" : "is no longer connected");
+            if (!now)
+            {
+                g_kbmUsed.store(false, std::memory_order_relaxed);
+                g_kbmActive.store(false, std::memory_order_relaxed);
+            }
+        }
+
         // SDL_EVENT_FINGER_*: the touch controls first (platform/touch); the first finger they do not take is the mouse.
         // A trackpad's fingers are not touches on the screen (the system makes them the mouse already).
         void fingerEvent(const SDL_TouchFingerEvent &f)
@@ -1486,6 +1782,13 @@ namespace platform
             const bool synthetic = f.touchID == kSyntheticTouch;
             if (!g_window || (!synthetic && SDL_GetTouchDeviceType(f.touchID) != SDL_TOUCH_DEVICE_DIRECT))
                 return;
+            // [shared] KBMPHONE: SDL on Android and iOS makes every left click of a mouse a touch as well (SDL_HINT_MOUSE_TOUCH_EVENTS
+            // is on there; its touch device is SDL_MOUSE_TOUCHID). That click is no finger: it neither brings the on-screen controls
+            // back nor, while the pointer is held for the game, presses a touch button under the hidden pointer (every shot did both,
+            // and Auto lost the keyboard and mouse). With the pointer free (menus) it still clicks the touch menus as before.
+            const bool mouseTouch = f.touchID == SDL_MOUSE_TOUCHID && !g_kbmOld;
+            if (mouseTouch && g_osCaptured && (f.type == SDL_EVENT_FINGER_DOWN || f.type == SDL_EVENT_FINGER_MOTION))
+                return; // a release still goes on: a click begun with the pointer free ends where it began
             int ww = 0, wh = 0;
             SDL_GetWindowSize(g_window, &ww, &wh);
             touch::Finger t;
@@ -1497,7 +1800,11 @@ namespace platform
             t.x = f.x * static_cast<float>(ww);
             t.y = f.y * static_cast<float>(wh);
             t.synthetic = synthetic;
+            if (t.phase == touch::Phase::Down && !mouseTouch)
+                noteKbmTouch(); // [shared] KBMPHONE: the on-screen controls come back at once (touchFrame tells them)
             const bool taken = touch::handleFinger(t);
+            if (t.phase == touch::Phase::Cancel && f.fingerID == g_mouseFinger)
+                return loseMouseFinger();
             if (t.phase == touch::Phase::Down)
             {
                 if (!taken && g_mouseFinger == 0 && !second::secondFingerDown()) // [sa] a finger on the second screen is the pointer
@@ -1634,7 +1941,12 @@ namespace platform
             if (fakeInsets && *fakeInsets)
                 std::sscanf(fakeInsets, "%f,%f,%f,%f", &u.insetL, &u.insetT, &u.insetR, &u.insetB);
             g_uiScreen = u;
+            g_kbmTouchScreen.store(u.touchDevice, std::memory_order_relaxed);
         }
+
+        // [shared] KBMPHONE: may the system hold the mouse pointer while the game captures? Always on a computer; on a phone
+        // or tablet unless controls.kbm_phone is Off.
+        bool kbmPointerAllowed() { return g_kbmOld || !g_uiScreen.touchDevice || g_kbmMode.load(std::memory_order_relaxed) != 2; }
 
         // Once per pump: the screen as the touch controls lay out on it, then their pad / drags to the input router
         void touchFrame()
@@ -1681,6 +1993,8 @@ namespace platform
             (void)hapticSet;
 #endif
             h.realGamepad = g_gamepad != nullptr;
+            noteKbmDevices();
+            h.keyboardMouse = !g_kbmOld && keyboardMouseActive(); // [shared] KBMPHONE: Auto hides the controls
             h.lookWanted = g_wantCapture && !g_hiddenWindow;
             touch::configure(h);
             touch::frame();
@@ -1800,7 +2114,10 @@ namespace platform
                     break;
 #endif
                 noteRealMouseActivity(std::fabs(e.motion.xrel) + std::fabs(e.motion.yrel));
-                if (g_captured)
+                if (std::fabs(e.motion.xrel) + std::fabs(e.motion.yrel) > 2.0f)
+                    noteKbmUse("mouse");
+                // [shared] KBMPHONE: on a phone a pointer the system does not hold (kbm_phone Off) does not turn the camera
+                if (g_captured && (g_osCaptured || !g_uiScreen.touchDevice || g_kbmOld))
                 {
                     std::lock_guard<std::mutex> lock(g_motionMutex);
                     g_motionX += e.motion.xrel;
@@ -1812,7 +2129,19 @@ namespace platform
 #if defined(__ANDROID__)
                 if (e.button.which != SDL_TOUCH_MOUSEID)
 #endif
+                {
                     noteRealMouseActivity(8.0f);
+                    if (e.button.which != SDL_TOUCH_MOUSEID)
+                        noteKbmUse("mouse");
+                }
+                break;
+            case SDL_EVENT_KEYMAP_CHANGED: // [shared] KEYLAYOUT: the player switched the keyboard layout (or plugged in another keyboard)
+                refreshLayoutNames();
+                break;
+            case SDL_EVENT_KEY_DOWN:
+                // [shared] KBMPHONE: a key of a real keyboard (not Back, not the on-screen keyboard typing a name)
+                if (!e.key.repeat && e.key.scancode != SDL_SCANCODE_AC_BACK && !(g_window && SDL_TextInputActive(g_window)))
+                    noteKbmUse("keyboard");
                 break;
             case SDL_EVENT_FINGER_DOWN:
             case SDL_EVENT_FINGER_MOTION:
@@ -1891,12 +2220,14 @@ namespace platform
                 if (g_touchCore) // nothing held on the touch controls while away
                 {
                     touch::cancelAll();
-                    g_mouseFinger = 0;
-                    g_touchMouseDown = false;
+                    loseMouseFinger();
                 }
                 break;
             case SDL_EVENT_DID_ENTER_FOREGROUND: // [android] watchNativeWindow decides about the surface
                 std::fprintf(stderr, "[platform] back in the foreground\n");
+#if !defined(__ANDROID__)
+                g_inBackground = false; // [ios] nobody else says so there: the gyroscope stayed off after another app
+#endif
                 break;
             case SDL_EVENT_WINDOW_FOCUS_GAINED:
                 noteFocus(true);
@@ -1906,7 +2237,7 @@ namespace platform
                 if (g_captured) // Alt+Tab: the cursor is free while the window is in the background
                 {
                     SDL_SetWindowRelativeMouseMode(g_window, false);
-                    g_captured = false;
+                    g_captured = g_osCaptured = false;
                 }
                 break;
             case SDL_EVENT_GAMEPAD_ADDED:
@@ -1997,7 +2328,7 @@ namespace platform
         {
             // the cursor in drawable pixels (SDL reports window coordinates), while it is over our window
             const float density = g_window ? SDL_GetWindowPixelDensity(g_window) : 1.0f;
-            const bool over = g_window && !g_hiddenWindow && !g_captured && (fingerMouse || SDL_GetMouseFocus() == g_window);
+            const bool over = g_window && !g_captured && (fingerMouse || (!g_hiddenWindow && !g_heldWindow && SDL_GetMouseFocus() == g_window)); // [shared] a hidden run's finger is only ever the test's own
             g_mouseX.store(mouseX * (density > 0.0f ? density : 1.0f), std::memory_order_relaxed);
             g_mouseY.store(mouseY * (density > 0.0f ? density : 1.0f), std::memory_order_relaxed);
             g_mouseOver.store(over, std::memory_order_relaxed);
@@ -2083,10 +2414,23 @@ namespace platform
         const bool capture = g_wantCapture && windowFocused();
         if (capture != g_captured && g_window)
         {
-            (void)SDL_SetWindowRelativeMouseMode(g_window, capture);
             g_captured = capture;
             std::lock_guard<std::mutex> lock(g_motionMutex);
             g_motionX = g_motionY = 0.0f;
+        }
+        // [shared] KBMPHONE: the system holds the pointer only when the mouse may be played with (on a phone: not with
+        // controls.kbm_phone Off). On a computer it follows the capture as before.
+        const bool holdPointer = capture && kbmPointerAllowed();
+        if (holdPointer != g_osCaptured && g_window)
+        {
+            const bool ok = SDL_SetWindowRelativeMouseMode(g_window, holdPointer);
+            g_osCaptured = holdPointer;
+            if (g_uiScreen.touchDevice && g_kbmLogged < 40)
+            {
+                ++g_kbmLogged;
+                std::fprintf(stderr, "[platform] %.1f s: mouse pointer %s%s%s\n", SDL_GetTicks() / 1000.0, holdPointer ? "held for the camera" : "let go",
+                             ok ? "" : ", refused: ", ok ? "" : SDL_GetError());
+            }
         }
 
         // vibration: sent on a change, and renewed while it lasts (SDL ends a rumble after its duration)
@@ -2114,8 +2458,6 @@ namespace platform
 
     static std::atomic<void (*)()> g_quitHook{nullptr}; // [sa]
     void setQuitHook(void (*hook)()) { g_quitHook.store(hook); }
-    static std::atomic<void (*)()> g_exitHook{nullptr}; // [sa]
-    void setExitHook(void (*hook)()) { g_exitHook.store(hook); }
 
     void quitWatchdog(const char *why)
     {
@@ -2136,7 +2478,7 @@ namespace platform
                 std::fprintf(stderr, "[quit] shutdown (%s) had not finished after %d ms: terminating the process\n", reason.c_str(), ms);
                 if (auto hook = g_quitHook.load())
                     hook(); // [sa] a quit asked for is not a crash: the run marker goes
-                exitNow(0);
+                endWithoutHandover(0);
             }).detach();
         }
         catch (...)
@@ -2144,20 +2486,6 @@ namespace platform
         }
 #else
         (void)why;
-#endif
-    }
-
-    void exitNow(int code)
-    {
-        std::fflush(nullptr);
-        if (auto hook = g_exitHook.load())
-            hook();
-#if defined(_WIN32)
-        TerminateProcess(GetCurrentProcess(), static_cast<unsigned>(code)); // windows.h is kept out of this file
-        for (;;)
-            Sleep(1000);
-#else
-        std::_Exit(code);
 #endif
     }
 
@@ -2172,7 +2500,7 @@ namespace platform
             return;
         }
 #if defined(__ANDROID__)
-        sa_android::noteHostFrame(); // [android] the stats overlay's presented frame rate
+        sa_android::noteHostFrame(); // [android] the log's frame line, the GPU's time for the frame rate strip
 #endif
         // full screen: the cursor hides while the mouse is still (Dear ImGui's backend would show it again each frame)
         const bool hideCursor = g_fullscreen && !g_hiddenWindow && SDL_GetTicksNS() - g_mouseMovedNs > kCursorIdleNs;
@@ -2221,6 +2549,18 @@ namespace platform
     {
         const int mb = SDL_GetSystemRAM();
         return mb > 0 ? static_cast<uint64_t>(mb) : 0;
+    }
+
+    int batteryPercent()
+    {
+        static double asked = -1e9;
+        static int percent = -1;
+        if (const double now = sa_clock::nowSeconds(); now - asked >= 10.0)
+        {
+            asked = now, percent = -1;
+            SDL_GetPowerInfo(nullptr, &percent);
+        }
+        return percent;
     }
 
     void displaySize(int &width, int &height)
@@ -2346,7 +2686,7 @@ namespace platform
 
     bool windowFocused()
     {
-        return g_window && !g_hiddenWindow && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+        return g_window && !windowHidden() && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) != 0;
     }
 
     // dup-ok: the real one; the other is a headless check's stand-in (tests/bully_settings)
@@ -2460,6 +2800,18 @@ namespace platform
 
     void setMouseCaptured(bool on) { g_wantCapture = on && !g_hiddenWindow; }
 
+    void setKeyboardMouseMode(int mode) { g_kbmMode.store(std::clamp(mode, 0, 2), std::memory_order_relaxed); }
+    bool keyboardMouseActive()
+    {
+        if (!g_kbmTouchScreen.load(std::memory_order_relaxed))
+            return false;
+        const int mode = g_kbmMode.load(std::memory_order_relaxed);
+        static const bool always = sa_env::is1("SA_TOUCH_HIDE_OLD"); // [shared] switch back: On, connected or not
+        if (mode == 1)
+            return always || g_kbmConnected.load(std::memory_order_relaxed) || g_kbmUsed.load(std::memory_order_relaxed);
+        return mode == 0 && g_kbmActive.load(std::memory_order_relaxed);
+    }
+
     void setRawMouseInput(bool on)
     {
         // SDL's relative mode reads the mouse's raw counts (WM_INPUT on Windows); this hint decides whether the system's
@@ -2510,10 +2862,29 @@ namespace platform
         dy += ty;
     }
 
-    const char *keyName(int key)
+    namespace
     {
-        static thread_local char buffer[16];
-        return keyNameOf(key, buffer);
+        // a few names per thread: "W/A/S/D" asks four times in one expression
+        char *nameBuffer()
+        {
+            static thread_local char buffers[8][16];
+            static thread_local unsigned next = 0;
+            return buffers[next++ % 8u];
+        }
+    }
+
+    // dup-ok: the real one; the checks without a window have stand-ins
+    const char *keyName(int key, bool asciiOnly)
+    {
+        const uint32_t typed = key > 0 && key < KEY_COUNT ? g_layoutChar[key].load(std::memory_order_relaxed) : 0u;
+        return keyLabelOf(key, nameBuffer(), typed, asciiOnly);
+    }
+
+    const char *keyId(int key) { return keyNameOf(key, nameBuffer()); }
+
+    int keyTyping(char32_t ch)
+    {
+        return keyTypingOf(ch, [](int k) { return g_layoutChar[k].load(std::memory_order_relaxed); });
     }
 
     bool audioAvailable() { return (SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO) != 0; }

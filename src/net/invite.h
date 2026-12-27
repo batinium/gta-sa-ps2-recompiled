@@ -11,6 +11,7 @@
 
 #include "net/seal.h"
 #include "net/udp.h"
+#include "util/crc32.h"
 
 #include <algorithm>
 #include <cctype>
@@ -23,16 +24,25 @@ namespace sa_net
 {
     inline constexpr size_t kInviteAddresses = 4;
 
+    // [bully] The number a Hello, a Look and the meeting point carry, so that only the same version of the same game plays together. San
+    // Andreas' is the CRC-32 of its version, as it always was; the name of any other game changes it (the two CRCs of "San Andreas" cancel).
+    inline uint32_t versionNumber(const std::string &version, const std::string &game = "San Andreas")
+    {
+        const auto crc = [](const std::string &t) { return sa_util::crc32(reinterpret_cast<const uint8_t *>(t.data()), t.size()); };
+        return crc(version) ^ crc(game) ^ crc("San Andreas");
+    }
+
     struct Invite
     {
         std::vector<Address> at; // the host's addresses, the likeliest first
         std::string code;        // cleanCode(); "": the game is open to everybody who knows the address
         std::string version;     // "" when the text does not say
+        std::string game = "San Andreas"; // [bully] whose game: the first line names it
     };
 
     inline std::string inviteText(const Invite &i)
     {
-        std::string t = "Join my San Andreas game" + (i.version.empty() ? std::string() : " (version " + i.version + ")") + "\nAddress: ";
+        std::string t = "Join my " + i.game + " game" + (i.version.empty() ? std::string() : " (version " + i.version + ")") + "\nAddress: ";
         for (size_t k = 0; k < i.at.size() && k < kInviteAddresses; ++k)
             t += (k ? " or " : "") + addressText(i.at[k]);
         return t + (i.code.empty() ? std::string() : "\nCode: " + i.code);

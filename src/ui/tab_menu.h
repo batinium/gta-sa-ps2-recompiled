@@ -130,6 +130,15 @@ namespace ui::tabmenu
     //   close
     std::string runControlVerb(Model &m, const std::string &args);
 
+    // A Model's path(): the titles of the pages below the first, joined with " > " (U+203A). Pages: anything with a `title`.
+    template <class Pages> std::string pagePath(const Pages &pages)
+    {
+        std::string all;
+        for (size_t i = 1; i < pages.size(); ++i)
+            all += (i > 1 ? "  \xE2\x80\xBA  " : "") + pages[i].title;
+        return all;
+    }
+
     void setAlpha(float alpha); // the panels' (0.4 .. 1)
     const std::string &shellInfo(), &panelInfo(), &panelHelp(); // what was drawn last (tests)
 }

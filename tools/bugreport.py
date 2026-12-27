@@ -93,7 +93,7 @@ def scrub_text(text, home=None, user=None, iso_paths=()):
 
 
 # multiplayer's join codes, addresses and names; new net.* keys too, until named here (src/debug/scrub.cpp privateNetLine)
-_NET_LINE = re.compile(r"\s*net\.(?!(?:players|trainer|hurt)\s*=)", re.IGNORECASE)
+_NET_LINE = re.compile(r"\s*net\.(?!(?:players|trainer|hurt|map|streets)\s*=)", re.IGNORECASE)
 
 
 def scrub_ini(text, **kw):

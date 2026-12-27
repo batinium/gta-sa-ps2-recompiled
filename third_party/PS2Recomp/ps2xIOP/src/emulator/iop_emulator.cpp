@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cctype>
+#include <cstdlib>
 #include <map>
 #include <optional>
 #include <span>
@@ -34,6 +35,18 @@ static bool traceSpuEnabled()
 {
     static const bool enabled = std::getenv("PS2X_TRACE_SPU") != nullptr;
     return enabled;
+}
+
+namespace
+{
+    // [gta-recomp] a number from the environment, in IOP cycles (`unitCycles` for one of its units)
+    uint64_t cyclesFromEnv(const char *name, uint64_t orElse, uint64_t unitCycles)
+    {
+        const char *e = std::getenv(name);
+        char *end = nullptr;
+        const uint64_t v = e ? std::strtoull(e, &end, 10) : 0u;
+        return (e && end != e ? v : orElse) * unitCycles;
+    }
 }
 
 namespace ps2x::iop::detail
@@ -104,6 +117,14 @@ namespace ps2x::iop::detail
             uint32_t argument = 0u;
         };
 
+        struct CallFrame // [gta-recomp] a function run from outside the threads (RPC handler, callback): what waitInCallContext counts
+        {
+            uint32_t address = 0u, a0 = 0u;
+            CallFrame *outer = nullptr;
+            uint64_t waited = 0u;
+            uint32_t rounds = 0u;
+        };
+
         explicit Impl(IopHost &hostRef)
             : host(hostRef),
               sysmem(host, memory),
@@ -116,7 +137,7 @@ namespace ps2x::iop::detail
               heaplib(memory),
               intrman(memory),
               timrman(),
-              ioman(memory),
+              ioman(host, memory), // [gta-recomp] read-only disc files
               cpuCore(memory),
               imports(memory),
               loadcore(memory, imports)
@@ -151,6 +172,8 @@ namespace ps2x::iop::detail
             servicingDmaInterrupts = false;
             servicingGuestCallbacks = false;
             callDepth = 0u;
+            callFrame = nullptr;
+            suspension = {};
             secrMcCommandHandler = {};
             secrMcDevIdHandler = {};
             checkKelfPathCallback = {};
@@ -308,7 +331,13 @@ namespace ps2x::iop::detail
                            : ImportDisposition::Missing;
             }
             if (iequals(call.library, "intrman") && intrman.dispatchImport(call.ordinal, cpu, *this))
+            {
+                if (call.ordinal == 17u || call.ordinal == 8u) // CpuSuspendIntr, CpuDisableIntr
+                    suspendInterrupts(cpu);
+                else if (call.ordinal == 18u || call.ordinal == 9u) // CpuResumeIntr, CpuEnableIntr
+                    resumeInterrupts(cpu, call.ordinal == 9u);
                 return ImportDisposition::Handled;
+            }
             if (iequals(call.library, "secrman"))
             {
                 switch (call.ordinal)
@@ -331,7 +360,9 @@ namespace ps2x::iop::detail
                 setV0(0);
                 return ImportDisposition::Handled;
             }
-            if (iequals(call.library, "ioman") && ioman.dispatchImport(call.ordinal, cpu, *this))
+            // [gta-recomp] Preserve AddDrv/DelDrv handling. Disc streams are a fallback
+            // only when no guest file driver exports the requested operation.
+            if (iequals(call.library, "ioman") && ioman.dispatchImport(call, imports, cpu, *this))
                 return ImportDisposition::Handled;
             if (iequals(call.library, "sifman"))
             {
@@ -427,6 +458,38 @@ namespace ps2x::iop::detail
             return !e || !*e ? PlainMode::On : *e == '0' ? PlainMode::Off : *e == 'v' ? PlainMode::Verify : PlainMode::On;
         }();
 
+        // [gta-recomp] Between CpuSuspendIntr and CpuResumeIntr nothing comes in between on the console: no interrupt, no other thread. Here
+        // a finished transfer's handler ran at any instruction, also between the read and the write of a register that libsd changes so
+        // (0x1F90019A: the reverb's bit beside the transfer's mode bits). The write then brought the mode bits of the finished transfer
+        // back, libsd refused every later one on that core, and Bully's sound driver waited for ever. Now the thread or call that
+        // suspended them goes on until it resumes them, ends or waits, at most kLongestSuspend instructions. Code that runs inside it
+        // all the same has a state of its own (runCpu): an interrupt's handler suspends and resumes too.
+        // PS2X_IOP_SUSPEND=0: as before.
+        static constexpr uint64_t kLongestSuspend = 20'000u;
+        void suspendInterrupts(const CpuState &cpu)
+        {
+            static const bool on = [] { const char *e = std::getenv("PS2X_IOP_SUSPEND"); return !(e && *e == '0'); }();
+            if (!on)
+                return;
+            if (suspension.by != &cpu)
+                suspension = {&cpu, 0u, totalInstructions};
+            ++suspension.depth;
+        }
+        void resumeInterrupts(const CpuState &cpu, bool all)
+        {
+            if (suspension.by == &cpu && (all || --suspension.depth == 0u))
+                suspension = {};
+        }
+        [[nodiscard]] bool interruptsSuspended(const CpuState &cpu)
+        {
+            if (suspension.by != &cpu)
+                return false;
+            if (!cpu.stopped && !cpu.yielded && totalInstructions - suspension.at < kLongestSuspend)
+                return true;
+            suspension = {};
+            return false;
+        }
+
         // The loop of runCpu looks at what is pending after every instruction: the cycle up to which that finds nothing
         [[nodiscard]] uint64_t nothingDueBefore() const
         {
@@ -497,16 +560,25 @@ namespace ps2x::iop::detail
             CpuState *previous = activeCpu;
             activeCpu = &cpu;
             const uint64_t start = totalInstructions, outerNested = nestedInstructions;
+            const Suspension outerSuspension = std::exchange(suspension, Suspension{});
             nestedInstructions = 0;
             const auto spent = [&] { return totalInstructions - start - (countAll ? 0u : nestedInstructions); };
-            while (!cpu.stopped && !cpu.yielded && spent() < instructionBudget)
+            while (!cpu.stopped && !cpu.yielded && (spent() < instructionBudget || interruptsSuspended(cpu)))
             {
+                if (interruptsSuspended(cpu)) // short, and nothing may come in between
+                {
+                    if (!step(cpu))
+                        break;
+                    continue;
+                }
                 if (plainMode != PlainMode::Off)
                     runPlain(cpu, static_cast<uint32_t>(instructionBudget - spent()));
                 if (spent() >= instructionBudget)
                     break;
                 if (!step(cpu))
                     break;
+                if (interruptsSuspended(cpu)) // that was CpuSuspendIntr
+                    continue;
                 if (!servicingDmaInterrupts && !pendingDmaInterrupts.empty())
                     servicePendingDmaInterrupts();
                 if (!servicingGuestCallbacks && !pendingGuestCallbacks.empty())
@@ -514,6 +586,8 @@ namespace ps2x::iop::detail
             }
             activeCpu = previous;
             const uint64_t all = totalInstructions - start;
+            suspension = outerSuspension; // this code ended or waits: the console switches with the interrupts on
+            suspension.at += all;
             nestedInstructions = outerNested + all;
             return static_cast<uint32_t>(all);
         }
@@ -558,6 +632,14 @@ namespace ps2x::iop::detail
                 cpu.gpr[29] = kCallStackBase - 32u;
             }
             cpu.gpr[31] = kCallReturnSentinel;
+            CallFrame frame{address, a0, callFrame};
+            callFrame = &frame;
+            struct FrameGuard
+            {
+                CallFrame *&slot;
+                CallFrame *before;
+                ~FrameGuard() { slot = before; }
+            } frameGuard{callFrame, frame.outer};
             runCpu(cpu, budget);
             if (cpu.pc != kCallReturnSentinel && traceSpuEnabled()) // [gta-recomp] budget ran out or the callee blocked
                 std::fprintf(stderr, "[iop] call 0x%x did not return: pc=0x%x ra=0x%x stopped=%d yielded=%d budget=%u\n", address, cpu.pc,
@@ -590,7 +672,7 @@ namespace ps2x::iop::detail
         // the others run as soon as the handler ends, which costs no time here, and San Andreas' sound threads got none.
         void yieldFromCall(IopCpuState &cpu)
         {
-            if (rpcCallDepth == 0u || callYieldDepth >= 2u || kernel.isThreadCpu(cpu))
+            if (rpcCallDepth == 0u || callYieldDepth >= 2u || kernel.isThreadCpu(cpu) || interruptsSuspended(cpu))
                 return;
             static const bool urgentOnly = [] {
                 const char *e = std::getenv("PS2X_IOP_YIELD_URGENT");
@@ -752,9 +834,16 @@ namespace ps2x::iop::detail
             {
                 scheduleUntil(totalCycles + cycles);
             }
-            catch (...)
+            catch (const std::exception &e)
             {
                 // Runtime scheduling must never throw through EeScheduler::accountCycles().
+                // [gta-recomp] But say it: a stopped sound processor looks like a game that waits for ever.
+                if (!reportedStop)
+                    log(LogLevel::Error, std::string("[IOP] scheduling stopped: ") + e.what());
+                reportedStop = true;
+            }
+            catch (...)
+            {
             }
         }
 
@@ -769,6 +858,16 @@ namespace ps2x::iop::detail
             if (traceSpuEnabled() && traced++ < 12)
                 std::fprintf(stderr, "[iop] call-context wait from cycle %llu to %llu (depth %u)\n", (unsigned long long)totalCycles,
                              (unsigned long long)wakeCycle, callContextWaitDepth);
+            // A call that waits for something nobody can bring any more (the game thread waits for this very call) moved the IOP's clock on
+            // by its whole budget of instructions: 1360 s in Bully's sound driver, 33 ms a round. Such a call is named in the log
+            // from PS2X_IOP_WAIT_LOG_MS on (default 1000). PS2X_IOP_CALL_WAIT_MAX_MS (default 0: no limit) also ends it there.
+            static const uint64_t longest = cyclesFromEnv("PS2X_IOP_CALL_WAIT_MAX_MS", 0u, kIopClockHz / 1000u);
+            static const uint64_t named = cyclesFromEnv("PS2X_IOP_WAIT_LOG_MS", 1000u, kIopClockHz / 1000u);
+            CallFrame *const frame = callFrame;
+            CpuState *const caller = activeCpu;
+            const uint64_t before = totalCycles, waited = frame ? frame->waited : 0u;
+            if (longest && frame)
+                wakeCycle = std::min(wakeCycle, before + (longest > waited ? longest - waited : 1u));
             ++callContextWaitDepth;
             try
             {
@@ -780,6 +879,53 @@ namespace ps2x::iop::detail
                 throw;
             }
             --callContextWaitDepth;
+            if (!frame)
+                return;
+            frame->waited += totalCycles - before;
+            ++frame->rounds;
+            const bool over = longest && frame->waited >= longest;
+            if ((waited < named && frame->waited >= named) || over)
+                sayLongWait(*frame, caller, over);
+            if (over && caller)
+                caller->stopped = true;
+        }
+
+        std::vector<std::string> threadLines() const
+        {
+            static const char *kStates[] = {"dormant", "ready", "running", "sleep", "delay", "sema", "evflag", "suspended", "dead"};
+            std::vector<std::string> out;
+            for (const auto &[id, t] : kernel.threads())
+            {
+                char line[200];
+                const unsigned state = static_cast<unsigned>(t.state);
+                std::snprintf(line, sizeof(line), "thread %d %s wait=%d bits=0x%x prio=0x%x entry=0x%05x pc=0x%05x ra=0x%05x",
+                              id, state < 9 ? kStates[state] : "?", t.waitId, t.waitBits, t.priority, t.entry,
+                              t.cpu.pc, t.cpu.gpr[31]);
+                out.emplace_back(line);
+            }
+            return out;
+        }
+
+        void sayLongWait(const CallFrame &frame, const CpuState *caller, bool ended)
+        {
+            if (++longWaits > 40u)
+                return;
+            std::ostringstream out;
+            out << "[IOP] the call 0x" << std::hex << frame.address << " (a0 0x" << frame.a0 << ") has waited " << std::dec
+                << frame.waited * 1000u / kIopClockHz << " ms in " << frame.rounds << " rounds" << (ended ? ", ended" : "") << "; asked from 0x"
+                << std::hex << (caller ? caller->gpr[31] : 0u) << std::dec << ", inside a disc callback " << servicingGuestCallbacks
+                << ", inside a DMA interrupt " << servicingDmaInterrupts << ", callbacks to come " << pendingGuestCallbacks.size() << ", DMA to come "
+                << pendingDmaInterrupts.size() << ", waits in waits " << callContextWaitDepth << ", current thread "
+                << (kernel.currentThread() ? kernel.currentThread()->id : 0);
+            log(LogLevel::Warning, out.str());
+            for (const CallFrame *f = frame.outer; f; f = f->outer)
+            {
+                std::ostringstream o;
+                o << "[IOP]   called inside 0x" << std::hex << f->address << " (a0 0x" << f->a0 << ")";
+                log(LogLevel::Warning, o.str());
+            }
+            for (const std::string &line : threadLines())
+                log(LogLevel::Warning, "[IOP]   " + line);
         }
 
         ModuleLoadResult loadImage(std::string path, std::span<const uint8_t> image, const void *arguments, uint32_t argumentSize)
@@ -876,9 +1022,18 @@ namespace ps2x::iop::detail
         IopHost &host;
         IopMemory memory;
         IopSpu2 spu2; // [gta-recomp]
+        CallFrame *callFrame = nullptr;
+        uint32_t longWaits = 0u;
+        struct Suspension // suspendInterrupts
+        {
+            const CpuState *by = nullptr;
+            uint32_t depth = 0u;
+            uint64_t at = 0u; // totalInstructions
+        } suspension;
         uint32_t callContextWaitDepth = 0; // [gta-recomp]
         uint32_t rpcCallDepth = 0;         // [gta-recomp]
         uint32_t callYieldDepth = 0;       // [gta-recomp]
+        bool reportedStop = false;         // [gta-recomp]
         IopSysmem sysmem;
         IopKernel kernel;
         IopCdvd cdvd;
@@ -960,7 +1115,7 @@ namespace ps2x::iop::detail
 
     void IopEmulator::onSifTransfer(const SifTransfer &transfer)
     {
-        m_impl->rpc.onSifTransfer(transfer);
+        m_impl->rpc.onSifTransfer(transfer, *m_impl); // [gta-recomp] run registered command callbacks
     }
 
     uint32_t IopEmulator::allocateMemory(uint32_t size, uint32_t alignment)
@@ -1024,18 +1179,7 @@ namespace ps2x::iop::detail
 
     std::vector<std::string> IopEmulator::threadDiagnostics() const
     {
-        static const char *kStates[] = {"dormant", "ready", "running", "sleep", "delay", "sema", "evflag", "suspended", "dead"};
-        std::vector<std::string> out;
-        for (const auto &[id, t] : m_impl->kernel.threads())
-        {
-            char line[200];
-            const unsigned state = static_cast<unsigned>(t.state);
-            std::snprintf(line, sizeof(line), "thread %d %s wait=%d bits=0x%x prio=0x%x entry=0x%05x pc=0x%05x ra=0x%05x",
-                          id, state < 9 ? kStates[state] : "?", t.waitId, t.waitBits, t.priority, t.entry,
-                          t.cpu.pc, t.cpu.gpr[31]);
-            out.emplace_back(line);
-        }
-        return out;
+        return m_impl->threadLines();
     }
 
     uint32_t IopEmulator::rpcServerCount() const noexcept

@@ -262,3 +262,13 @@ float4 ps_fx_up(VSOut i) : SV_Target0
     const float a = now.a * (1.0 - full);
     return float4(max(now.rgb - before * a, 0.0), a);
 }
+
+// [bully] A picture in shades of a palette, chosen by its green (gs_hw.cpp greenPalette). `source`: the picture, `second`: the palette, 256 x 1;
+// color: the draw's own colour (GS: 128 is 1); params.x: 1 = blended over the picture by the palette's alpha
+float4 ps_green_palette(VSOut i) : SV_Target0
+{
+    const float4 was = source.Load(int3(int2(i.pos.xy), 0));
+    const float4 shade = second.Load(int3(int(round(was.g * 255.0)), 0, 0));
+    const float4 now = saturate(shade * color * (255.0 / 128.0));
+    return float4(params.x > 0.5 ? lerp(was.rgb, now.rgb, saturate(now.a * (255.0 / 128.0))) : now.rgb, was.a);
+}

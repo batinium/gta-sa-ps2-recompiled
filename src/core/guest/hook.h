@@ -8,6 +8,7 @@
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/ee_scheduler.h" // [sa] CheckpointDefer
+#include "runtime/ps2_hook_return.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -55,6 +56,8 @@ namespace core::hook
         SET_GPR_U32(ctx, 31, ra);
         ctx->pc = entry;
         fn(rdram, ctx, runtime);
+        if (ps2HookReturnEnabled() && ctx->pc == entry)
+            ps2SettleHookReturn(*ctx, entry);
         return !g_checkpointUnwind && ctx->pc == ra;
     }
 
@@ -73,7 +76,10 @@ namespace core::hook
             if (ctx->pc == ra)
                 return true;
             PS2Runtime::RecompiledFunction fn = runtime->lookupFunction(ctx->pc);
+            const uint32_t entry = ctx->pc;
             fn(rdram, ctx, runtime);
+            if (ps2HookReturnEnabled() && ctx->pc == entry)
+                ps2SettleHookReturn(*ctx, entry); // [sa] a hook that did the work and left the pc
         }
         return !g_checkpointUnwind && ctx->pc == ra;
     }

@@ -7,11 +7,17 @@
 
 #include "util/file_io.h"
 #include "util/kv.h"
+#include "util/playtime_lock.h" // keep OS headers out of the shared sign-in interface
+#include "util/sa_home.h"
 #include "util/str.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <system_error>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace core::ach
 {
@@ -23,6 +29,120 @@ namespace core::ach
             if (s)
                 std::memset(const_cast<char *>(s), 0, std::strlen(s));
         }
+
+#ifdef __ANDROID__
+        constexpr SealPolicy kSharedPolicy = SealPolicy::Required;
+#else
+        constexpr SealPolicy kSharedPolicy = SealPolicy::PlatformDefault;
+#endif
+
+        fs::path defaultLoginRoot()
+        {
+#if defined(__ANDROID__)
+            // [android] Only the unified app supplies its private, non-backed-up root. Standalone APKs keep their own login.
+            const fs::path root(sa_env::strOr("DT_SHARED_ROOT"));
+            return root.is_absolute() ? root / "retroachievements" : fs::path();
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+            return {};
+#else
+            const auto home = sa_home::defaultHome();
+            return home.is_absolute() ? home / "metadata" / "library" / "retroachievements" : fs::path();
+#endif
+        }
+    }
+
+    std::string SharedLogin::active() const
+    {
+        std::string key;
+        if (root_.empty() || !sa_util::readFile(root_ / "current", key) || key.empty() || key.size() > 24 ||
+            !std::all_of(key.begin(), key.end(), [](char c) { return c >= '0' && c <= '9'; }))
+            return {};
+        return key;
+    }
+
+    bool SharedLogin::refused() const
+    {
+        return linked() && sa_util::readFile(root_ / key_ / "refused") == "1";
+    }
+
+    void SharedLogin::markRefused() const
+    {
+        if (linked() && current())
+            sa_util::writeFileAtomic(root_ / key_ / "refused", "1");
+    }
+
+    bool SharedLogin::attach(TokenStore &target, std::string &name)
+    {
+        if (!available())
+            return false;
+        const auto key = active();
+        if (key.empty() || target.exists())
+            return false;
+        auto candidate = store(key, target.kind());
+        if (sa_util::readFile(root_ / key / "store") != storeKindName(candidate.kind()) ||
+            (policy_ == SealPolicy::Required && !candidate.exists()))
+            return false;
+        // A toggle can run on the UI thread. Leave the keyring lookup to the
+        // catalogue worker, and only read the public display name here.
+        const auto user = sa_util::readFile(root_ / key / "user");
+        if (user.empty() || user.size() > 64 || active() != key ||
+            std::any_of(user.begin(), user.end(), [](unsigned char c) { return c < 32; }))
+            return false;
+        name = user;
+        key_ = key;
+        target = std::move(candidate);
+        return true;
+    }
+
+    bool SharedLogin::publish(TokenStore &target, const Credentials &c)
+    {
+        if (!available())
+            return false;
+        sa_util::playtime::MetadataLock lock(root_);
+        if (!lock || active() != key_)
+            return false;
+        const auto key = std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+        std::error_code ec;
+        if (!std::filesystem::create_directory(root_ / key, ec))
+            return false;
+        auto candidate = store(key, target.kind());
+        if (!sa_util::writeFileAtomic(root_ / key / "store", storeKindName(candidate.kind())) ||
+            !sa_util::writeFileAtomic(root_ / key / "user", c.user) || !candidate.save(c) ||
+            !sa_util::writeFileAtomic(root_ / "current", key))
+        {
+            candidate.erase();
+            fs::remove(root_ / key / "user", ec);
+            fs::remove(root_ / key / "store", ec);
+            fs::remove(root_ / key, ec);
+            return false;
+        }
+        if (linked())
+            target.erase();
+        key_ = key;
+        target = std::move(candidate);
+        return true;
+    }
+
+    bool SharedLogin::revoke(TokenStore &target)
+    {
+        if (linked())
+        {
+            sa_util::playtime::MetadataLock lock(root_);
+            std::error_code ec;
+            if (!lock)
+                return false;
+            if (current() && !std::filesystem::remove(root_ / "current", ec))
+                return false;
+            if (ec)
+                return false;
+        }
+        target.erase();
+        if (linked())
+        {
+            std::error_code ec;
+            std::filesystem::remove(root_ / key_ / "user", ec);
+        }
+        return true;
     }
 
     const char *accountStateName(State s)
@@ -32,11 +152,46 @@ namespace core::ach
         return i < sizeof kNames / sizeof kNames[0] ? kNames[i] : kNames[0];
     }
 
-    Account::Account(Options options) : opt_(std::move(options))
+    Account::Account(Options options) : opt_(std::move(options)),
+        sharing_(!opt_.sharedRoot.empty() ? opt_.sharedRoot : opt_.testOrigin.empty() && opt_.store == StoreKind::Auto ? defaultLoginRoot() : fs::path(), kSharedPolicy)
     {
         store_ = std::make_unique<TokenStore>(opt_.dir, opt_.store);
         readSettings();
         hasToken_ = store_->exists();
+        waitingForFirstLogin_ = !hasToken_;
+        if (enabled_)
+            inspectLogin();
+    }
+
+    void Account::inspectLogin()
+    {
+        if (shared() && clearLogin(true))
+        {
+            revoked_.store(true);
+            return;
+        }
+        std::lock_guard<std::mutex> lk(mutex_);
+        if (waitingForFirstLogin_ && enabled_ && !signingIn_ && sharing_.attach(*store_, user_))
+        {
+            waitingForFirstLogin_ = false;
+            hasToken_ = true;
+            refused_ = false;
+            failure_ = Failure::None;
+            changed_ = true;
+            guardLogin();
+        }
+        if (sharing_.linked() && !refused_ && sharing_.refused())
+        {
+            refused_ = true;
+            failure_ = Failure::TokenRefused;
+            changed_ = true;
+        }
+    }
+
+    void Account::guardLogin()
+    {
+        if (hasServer() && sharing_.linked())
+            (opt_.server ? opt_.server : ownServer_.get())->restrictSession([snapshot = sharing_] { return snapshot.current(); });
     }
 
     Account::~Account()
@@ -50,24 +205,24 @@ namespace core::ach
             opt_.server->cancelPending();
     }
 
-    bool Account::readEnabled(const fs::path &dir)
+    bool Account::readEnabled(const fs::path &dir, bool onByDefault)
     {
         std::string text;
         if (!sa_util::readFile(dir / "settings.ini", text))
-            return false;
+            return onByDefault;
         for (const std::string &line : sa_util::splitParts(text, '\n'))
         {
             std::string k, v;
             if (sa_util::splitLine(line, k, v) && k == "enabled")
                 return sa_util::truthy(v);
         }
-        return false;
+        return onByDefault;
     }
 
     void Account::readSettings()
     {
         std::string text;
-        bool en = false, ref = false;
+        bool en = opt_.onByDefault, ref = false;
         std::string user;
         if (sa_util::readFile(opt_.dir / "settings.ini", text))
         {
@@ -86,8 +241,11 @@ namespace core::ach
         }
         std::lock_guard<std::mutex> lk(mutex_);
         enabled_ = en;
-        refused_ = ref;
-        user_ = user;
+        if (!sharing_.linked())
+        {
+            refused_ = ref;
+            user_ = user;
+        }
     }
 
     void Account::writeSettings()
@@ -96,7 +254,7 @@ namespace core::ach
         {
             std::lock_guard<std::mutex> lk(mutex_);
             text += std::string("enabled=") + (enabled_ ? "1" : "0") + "\n";
-            text += std::string("refused=") + (refused_ ? "1" : "0") + "\n";
+            text += std::string("refused=") + (refused_ && !sharing_.linked() ? "1" : "0") + "\n";
             if (!user_.empty())
                 text += "user=" + user_ + "\n";
         }
@@ -108,12 +266,16 @@ namespace core::ach
     void Account::refresh()
     {
         readSettings();
-        const bool has = store_->exists();
-        std::lock_guard<std::mutex> lk(mutex_);
-        hasToken_ = has;
-        if (!has)
-            refused_ = false;
-        changed_ = true;
+        {
+            std::lock_guard<std::mutex> lk(mutex_);
+            hasToken_ = sharing_.current() && store_->exists();
+            if (hasToken_)
+                waitingForFirstLogin_ = false;
+            else
+                refused_ = false;
+            changed_ = true;
+        }
+        inspectLogin();
     }
 
     bool Account::enabled() const
@@ -142,8 +304,10 @@ namespace core::ach
             }
             changed_ = true;
         }
-        if (!on && opt_.server)
-            opt_.server->cancelPending();
+        if (on)
+            inspectLogin();
+        if (!on && hasServer())
+            server().cancelPending();
         writeSettings();
     }
 
@@ -161,11 +325,12 @@ namespace core::ach
             o.testOrigin = opt_.testOrigin;
             o.badgeCache = opt_.dir / "badges";
             ownServer_ = std::make_unique<HttpServer>(std::move(o));
+            guardLogin();
         }
         return *ownServer_;
     }
 
-    bool Account::signIn(const std::string &user, std::string &password)
+    bool Account::signIn(const std::string &user, std::string &password, bool share)
     {
         struct WipeOnExit
         {
@@ -176,6 +341,9 @@ namespace core::ach
             std::lock_guard<std::mutex> lk(mutex_);
             if (!(enabled_ || forced_) || signingIn_ || user.empty() || user.size() > 64 || password.empty() || password.size() > 256)
                 return false; // off: NOTHING is sent
+            if (share && (!sharing_.available() || (hasToken_ && !sharing_.linked())))
+                return false;
+            publish_ = share || sharing_.linked();
             signingIn_ = true;
             failure_ = Failure::None;
         }
@@ -210,19 +378,21 @@ namespace core::ach
             gen = generation_;
         }
         HttpServer &srv = server();
+        if (!shared())
+            srv.restrictSession({});
         srv.call(r, [this, gen](const Response &resp) {
             {
                 std::lock_guard<std::mutex> lk(mutex_);
                 if (gen != generation_) // signed out, or switched off, meanwhile: this answer is not wanted
                     return;
             }
-            finishSignIn(resp.httpStatus, resp.body);
+            finishSignIn(gen, resp.httpStatus, resp.body);
         });
         sa_https::wipe(r.postData);
         return true;
     }
 
-    void Account::finishSignIn(int status, const std::string &bodyIn)
+    void Account::finishSignIn(uint64_t generation, int status, const std::string &bodyIn)
     {
         std::string body = bodyIn; // the answer holds the token: this copy is wiped below (the caller's is the server's)
         Failure f = classifyAnswer(status, body, false);
@@ -253,32 +423,31 @@ namespace core::ach
             rc_api_destroy_login_response(&lr);
         }
         sa_https::wipe(body);
-        if (f == Failure::None && !store_->save(creds))
-            f = Failure::CannotKeep; // never kept in a weaker place than the store's own
-        wipeCredentials(creds);
         {
             std::lock_guard<std::mutex> lk(mutex_);
+            if (generation != generation_)
+            {
+                wipeCredentials(creds);
+                return;
+            }
+            if (f == Failure::None && !(publish_ ? sharing_.publish(*store_, creds) : store_->save(creds)))
+                f = Failure::CannotKeep;
             signingIn_ = false;
             failure_ = f;
             changed_ = true;
             if (f == Failure::None)
             {
                 refused_ = false;
+                guardLogin();
                 hasToken_ = true;
+                waitingForFirstLogin_ = false;
                 points_ = score;
+                user_ = creds.user;
             }
+            wipeCredentials(creds);
         }
         if (f == Failure::None)
-        {
-            Credentials c;
-            if (store_->load(c))
-            {
-                std::lock_guard<std::mutex> lk(mutex_);
-                user_ = c.user;
-                wipeCredentials(c);
-            }
             writeSettings();
-        }
     }
 
     bool Account::cancelSignIn()
@@ -299,14 +468,25 @@ namespace core::ach
         return true;
     }
 
-    void Account::signOut()
+    bool Account::signOut() { return clearLogin(false); }
+
+    bool Account::clearLogin(bool external)
     {
-        store_->erase();
         {
             std::lock_guard<std::mutex> lk(mutex_);
+            if (external && sharing_.current())
+                return false;
+            if (!external && !sharing_.revoke(*store_))
+                return false;
+            if (sharing_.linked())
+            {
+                sharing_ = sharing_.detached();
+                *store_ = TokenStore(opt_.dir, store_->kind());
+            }
             ++generation_;
             signingIn_ = false;
             hasToken_ = false;
+            waitingForFirstLogin_ = false;
             refused_ = false;
             user_.clear();
             failure_ = Failure::None;
@@ -317,10 +497,16 @@ namespace core::ach
             opt_.server->cancelPending();
         else if (ownServer_)
             ownServer_->cancelPending();
-        writeSettings();
+        if (!external)
+            writeSettings();
+        return true;
     }
 
-    bool Account::loadToken(Credentials &out) const { return store_->load(out); }
+    bool Account::loadToken(Credentials &out) const
+    {
+        std::lock_guard<std::mutex> lk(mutex_);
+        return hasToken_ && sharing_.current() && !(sharing_.linked() && (refused_ || sharing_.refused())) && store_->load(out);
+    }
 
     void Account::markTokenRefused()
     {
@@ -331,6 +517,11 @@ namespace core::ach
             refused_ = true;
             failure_ = Failure::TokenRefused;
             changed_ = true;
+            if (sharing_.linked())
+            {
+                sharing_.markRefused();
+                return;
+            }
         }
         writeSettings();
     }
@@ -343,6 +534,11 @@ namespace core::ach
 
     bool Account::poll()
     {
+        if (std::chrono::steady_clock::now() >= inspect_)
+        {
+            inspect_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            inspectLogin();
+        }
         if (opt_.server)
             opt_.server->poll();
         else if (ownServer_)

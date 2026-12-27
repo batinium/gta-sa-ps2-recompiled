@@ -19,6 +19,10 @@ void gsHwRegisterHostTextureMips(uint64_t key, uint32_t width, uint32_t height, 
 // True: the GPU's copy went too (the anisotropy was changed): the renderer asked for the replacement again and it must be registered
 // again. Any thread.
 bool gsHwHostTextureLost(uint64_t key);
+// [sa] The PS2's dithering of the 16-bit display frame (F2 > Graphics > Dithering): 0 = off (8 bits kept), 1 = PS2 pattern (the GS's 4x4
+// DIMX dither and the 5-bit truncation, one cell per PS2 pixel at any render scale), 2 = smooth (the same colours, the dither's mean:
+// no dots; the default). Live, from the next draw. SA_DISPLAY_DITHER in the environment wins. Any thread.
+void gsHwSetDither(int mode);
 // The game's frame rate is limited to 60 or less: one of the things that choose between one and two passes a draw (PS2X_HW_ONE_PASS). Any thread.
 void gsHwFewFrames(bool few);
 // Frame interpolation rests although the player has it on (a limit of 30 fps: a rate chosen to save work). Any thread.
@@ -50,3 +54,22 @@ void gsHwSetReplacementAnisotropy(int anisotropy);
 // (none: this renderer cannot, the caller mirrors the whole picture). Any thread.
 void gsHwSetMirrorScene(int flags);
 uint64_t gsHwMirroredScenes();
+// [bully] The game's HUD box for gsHwSetMirrorScene, in the frame's pixels (x0, y0, x1, y1; an empty box: none): a draw wholly inside it
+// is HUD (a radar map depth-tested against its mask), never taken for the 3D picture's last draw, so it is not mirrored. Any thread.
+void gsHwSetMirrorKeepOut(int x0, int y0, int x1, int y1);
+
+// [bully] DECALZ: a native draw (GSNativeDraw::VcsWorld / VcsLit) in the decal state - textured, blended, depth-tested GEQUAL or GREATER,
+// no depth write: what the GS path offsets by SA_SHADOW_ZBIAS - is brought `z24Units` nearer (1/16777216 of the depth range each; 0: off, the default). A poster or a patch of graffiti
+// lies in the plane of its wall: on the GS an equal depth passes GEQUAL, the GPU's float interpolation of two different meshes' depths
+// does not come out equal and the wall showed through in stripes. Any thread.
+void gsHwSetNativeDecalBias(float z24Units);
+// Native draws brought nearer so far (the decal state, or asked for by the submitter in kGsNativeNearerSlot)
+uint64_t gsHwNativeDecalDraws();
+// [bully] GSNativeDraw::constants[kGsNativeNearerSlot] > 0 (no native kind reads it): that many Z24 units nearer, whatever the state
+inline constexpr int kGsNativeNearerSlot = 119;
+// [bully] HOSTTEX: a host texture's GPU copy made ahead (on the texture helpers, from the moment gsHwRegisterHostTextureMips has it): true
+// once it is made or none is being made. A loader waits for its model's textures so their first draw does not wait for them. Any thread
+// but the main one.
+bool gsHwHostTextureReady(uint64_t key, int timeoutMs);
+// [bully] HOSTTEX: host textures queued to be made ahead so far, and those of them a draw took made
+void gsHwHostPremadeStats(uint64_t &queued, uint64_t &used);

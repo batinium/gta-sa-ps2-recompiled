@@ -110,6 +110,12 @@ def keys(tmp):
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=clean2)
     check(r.stdout.startswith("err there is no release key yet") and "keygen --auto" in r.stdout, "credentials(): no key -> the instruction, nothing created")
     check(not os.path.exists(os.path.join(tmp, "nokeys")), "credentials() created nothing")
+    import android_keys as keys
+    from unittest.mock import patch
+    selected = {keys.ENV_STORE: "test-store", keys.ENV_PASS: "test-pass", keys.ENV_ALIAS: "test-alias"}
+    with patch.object(keys, "credentials", return_value=selected):
+        check(keys.gradle_credentials() == {"SA_KEYSTORE": "test-store", "SA_KEYSTORE_PASS": "test-pass", "SA_KEY_ALIAS": "test-alias"},
+              "Gradle receives the selected game's signing credentials under its expected names")
 
 
 LICENCE_IDS = ("android-sdk-license", "android-sdk-preview-license", "mips-android-sysimage-license",
@@ -317,9 +323,36 @@ def tools_version(tmp):
         os.environ["PATH"] = old_path
 
 
+def freshness_descriptors(tmp):
+    import freshness
+    import games
+    ids = games.ids()
+    selected = "bully" if "bully" in ids else ids[0]
+    game = games.load(selected)
+    folder = os.path.join(tmp, "tools", "games")
+    os.makedirs(folder)
+    name = selected + ".json"
+    descriptor = os.path.join(folder, name)
+    with open(descriptor, "w", encoding="utf-8") as f:
+        f.write(read("tools/games/" + name))
+    isolated = games.load(selected, root=tmp)
+    inputs = freshness.apk_inputs(isolated)
+    check("tools/games/" + name in inputs and all(not p.startswith("tools/games/") or p == "tools/games/" + name for p in inputs),
+          "APK inputs use only the selected game's descriptor")
+    before = freshness.apk_hash(tmp, game)
+    os.makedirs(os.path.join(tmp, "android", ".gradle"))
+    with open(os.path.join(tmp, "android", ".gradle", "cache"), "w") as f:
+        f.write("local cache")
+    check(freshness.apk_hash(tmp, game) == before, "APK hash ignores local Gradle cache")
+    with open(descriptor, "a", encoding="utf-8") as f:
+        f.write("\n")
+    check(freshness.apk_hash(tmp, game) != before, "APK hash includes the selected descriptor in a single-game tree")
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         numbers()
+        freshness_descriptors(os.path.join(tmp, "freshness"))
         for name, fn in (("k", keys), ("l", licences), ("p", phone), ("t", tools_version)):
             os.makedirs(os.path.join(tmp, name))
             fn(os.path.join(tmp, name))

@@ -49,6 +49,10 @@ namespace update
     };
     HashCheck checkHash(const std::string &expectedHex, const std::string &actualHex);
 
+    // Match the exact length and SHA-256 of a regular staged or local base file.
+    bool matchesArchive(const std::filesystem::path &file, uintmax_t bytes, const std::string &sha256);
+    bool validArchiveDigest(const std::string &sha256);
+
     // --- where from ----------------------------------------------------------------------------------------------
     // https://api.github.com/repos/<owner>/<repo>/tarball/<ref> for a tag ("v1.2.3") or "main"; "" when `ref` is not a
     // plain name ([A-Za-z0-9._-], not starting with - or ., no "..", at most 100 characters)
@@ -101,11 +105,15 @@ namespace update
         std::string error;
         std::vector<Op> ops;                  // all the parks, then all the installs
         std::vector<std::string> skippedNew;  // entries of the new tree that are protected: not installed
+        std::vector<std::string> localRoots;  // configured player data and build paths relative to the install
     };
     std::filesystem::path stagingDir(const std::filesystem::path &install); // <install>.update (a sibling)
+    std::filesystem::path updateCacheDir(const std::filesystem::path &install); // verified source archive and the updater lock
+    bool prepareUpdateCache(const std::filesystem::path &cache);
     std::filesystem::path prevDir(const std::filesystem::path &install);    // <install>.prev (a sibling)
     // `staged`: the unpacked tree (the folder inside the tarball's root). The old tree is only read.
-    Plan planSwap(const std::filesystem::path &install, const std::filesystem::path &staged);
+    Plan planSwap(const std::filesystem::path &install, const std::filesystem::path &staged,
+                  const std::vector<std::filesystem::path> &playerPaths = std::vector<std::filesystem::path>());
     // Does the new tree look like this project and is it the release asked for? `expected` not ok: only the shape is checked.
     // Also refuses a symlink that points outside the tree. "" when fine, else one line.
     std::string checkStaged(const std::filesystem::path &staged, const Version &expected);
@@ -117,6 +125,8 @@ namespace update
     bool rollbackSwap(const std::filesystem::path &install, const std::filesystem::path &prev, std::string &error);
     // "swapping" (the swap did not finish: the launcher was closed or the power went), "swapped", or "" (no journal)
     std::string journalState(const std::filesystem::path &prev);
+    // Confirm that a completed backup contains only paths recorded by its journal.
+    bool ownedPreviousSwap(const std::filesystem::path &prev);
     // the journal's "from" version ("" when there is none): what rollback would return to
     std::string journalFromVersion(const std::filesystem::path &prev);
 

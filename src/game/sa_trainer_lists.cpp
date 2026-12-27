@@ -2,6 +2,7 @@
 #include "game/sa_trainer_lists.h"
 
 #include "game/sa_newids.h"
+#include "game/sa_newweapons.h"
 
 #include <deque>
 #include <mutex>
@@ -190,7 +191,7 @@ namespace gtasa::trainer::lists
         // dup-ok: a data table (id, name rows), not copied code
         static const std::vector<Item> v = {{0, "Melee", "", ""}, {1, "Novelty", "", ""}, {2, "Thrown", "", ""}, {3, "Handguns", "", ""},
                                             {4, "Shotguns", "", ""}, {5, "Submachine guns", "", ""}, {6, "Assault rifles", "", ""},
-                                            {7, "Rifles", "", ""}, {8, "Heavy", "", ""}, {9, "Equipment", "", ""}};
+                                            {7, "Rifles", "", ""}, {8, "Heavy", "", ""}, {9, "Equipment", "", ""}, {10, "Mod weapons", "", ""}};
         return v;
     }
     const std::vector<Item> &pedCategories()
@@ -218,14 +219,30 @@ namespace gtasa::trainer::lists
             {41, "Spray Can", "", ""}, {42, "Fire Extinguisher", "", ""}, {43, "Camera", "", ""}, {44, "Night Vision", "", ""},
             {45, "Thermal Goggles", "", ""}, {46, "Parachute", "", ""},
         };
-        static const std::vector<Item> v = [] {
+        // [sa] + the mods' new weapons (sa_newweapons.h), rebuilt when that list changes (as vehicles() above)
+        static std::mutex m;
+        static std::deque<std::vector<Item>> built;
+        static std::deque<std::string> names;
+        static std::vector<std::string> builtFor;
+        std::vector<std::string> now;
+        for (const gtasa::newweapons::Type &t : gtasa::newweapons::types())
+            now.push_back(t.name);
+        std::lock_guard<std::mutex> lock(m);
+        if (built.empty() || now != builtFor)
+        {
             std::vector<Item> out = base;
             for (Item &it : out)
                 it.cat = weaponCategory(it.id);
+            for (size_t i = 0; i < now.size(); ++i)
+            {
+                names.push_back(now[i]);
+                out.push_back({gtasa::newweapons::kFirstTrainerId + static_cast<int>(i), names.back().c_str(), "Mod weapons", "a mod's new weapon"});
+            }
             sortByName(out);
-            return out;
-        }();
-        return v;
+            built.push_back(std::move(out));
+            builtFor = std::move(now);
+        }
+        return built.back();
     }
 
     const std::vector<Item> &weather()

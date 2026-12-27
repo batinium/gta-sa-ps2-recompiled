@@ -63,6 +63,18 @@ fi
 unset LD_PRELOAD LD_LIBRARY_PATH PYTHONHOME PYTHONPATH PYTHONSTARTUP PYTHONUSERBASE PYTHONEXECUTABLE PYTHONINSPECT PYTHONOPTIMIZE
 export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTHONUTF8=1
 
+# opened by hand in the folder RecompLauncher unpacked it to: its data folder, noted there by its two steps
+NOTE=$APPDIR/recomplauncher-data.txt
+if [ -n "$RECOMPLAUNCHER_DATA" ]; then
+    case "$1" in prepare|play) { printf '%s\n' "$RECOMPLAUNCHER_DATA" >"$NOTE"; } 2>/dev/null || : ;; esac
+elif [ -z "$SA_HOME" ] && [ -f "$NOTE" ]; then
+    NOTED=$(cat "$NOTE")
+    if [ -d "$NOTED" ]; then
+        RECOMPLAUNCHER_DATA=$NOTED RECOMPLAUNCHER=1
+        export RECOMPLAUNCHER_DATA RECOMPLAUNCHER
+    fi
+fi
+
 # RecompLauncher's data folder: the data home is {data}/h (as recomplauncher.sh)
 if [ -z "$SA_HOME" ] && [ -n "$RECOMPLAUNCHER_DATA" ]; then
     SA_HOME=$RECOMPLAUNCHER_DATA/h
@@ -107,9 +119,27 @@ SRC=$HOME_DIR/source
 
 tool_path() { if [ -f "$SRC/$APP_TOOLS/$1" ]; then echo "$SRC/$APP_TOOLS/$1"; else echo "$SRC/tools/$1"; fi; }
 
+# Which launcher opens. The one the AppImage carries was built with this toolchain; only an image packed with --no-launcher has
+# none (empty then). After the launcher's Update the new one is built into the source; it is used until a newer AppImage replaces
+# that source (sync-source writes the stamp then, and only then).
+own_launcher() {
+    SA_OWN_LAUNCHER=
+    if [ -x "$SRC/$APP_LAUNCHER" ] && [ "$SRC/$APP_LAUNCHER" -nt "$SRC/.sa-source-stamp" ]; then
+        SA_OWN_LAUNCHER=$SRC/$APP_LAUNCHER
+    elif [ -x "$LAUNCHER_REAL" ]; then
+        SA_OWN_LAUNCHER=$LAUNCHER_REAL
+        [ "$APP_DATA_HOME" = 1 ] && return
+        # it looks for its tools and the built game around itself: a copy in the source folder
+        cp "$LAUNCHER_REAL" "$SRC/$APP_LAUNCHER.new" && mv -f "$SRC/$APP_LAUNCHER.new" "$SRC/$APP_LAUNCHER" || { echo "AppRun: could not copy the launcher into $SRC (is the drive full?)"; exit 1; }
+        SA_OWN_LAUNCHER=$SRC/$APP_LAUNCHER
+    fi
+}
+
 case "$1" in
     prepare|play)
         [ "$APP_RECOMPLAUNCHER" = 1 ] || { echo "AppRun: start $APP_NAME without \"$1\": it opens its launcher"; exit 2; }
+        own_launcher
+        export SA_OWN_LAUNCHER
         exec "$PY" -I -B "$SRC/tools/recomplauncher.py" "$@" ;;
     --check-deps)
         exec "$PY" -I -B "$SRC/tools/build.py" --check-deps ;;
@@ -128,19 +158,11 @@ case "$1" in
         sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
-# no argument: the project's launcher. The one the AppImage carries was built with this toolchain; only an image packed with
-# --no-launcher has none: then it is built now (a few minutes, once, without a window: the same step as start.sh)
-# After the launcher's Update the new one is built into the source; it is used until a newer AppImage replaces that source
-# (sync-source writes the stamp then, and only then).
-if [ -x "$SRC/$APP_LAUNCHER" ] && [ "$SRC/$APP_LAUNCHER" -nt "$SRC/.sa-source-stamp" ]; then
-    exec "$SRC/$APP_LAUNCHER" "$@"
-fi
-if [ -x "$LAUNCHER_REAL" ]; then
-    [ "$APP_DATA_HOME" = 1 ] && exec "$LAUNCHER_REAL" "$@"
-    # it looks for its tools and the built game around itself: a copy in the source folder
-    cp "$LAUNCHER_REAL" "$SRC/$APP_LAUNCHER.new" && mv -f "$SRC/$APP_LAUNCHER.new" "$SRC/$APP_LAUNCHER" || { echo "AppRun: could not copy the launcher into $SRC (is the drive full?)"; exit 1; }
-    exec "$SRC/$APP_LAUNCHER" "$@"
-fi
+# no argument: the project's launcher, in RecompLauncher's folders when it set the game up. None in the image: it is built now (a few
+# minutes, once, without a window: the same step as start.sh)
+[ -n "$RECOMPLAUNCHER_DATA" ] && [ "$APP_RECOMPLAUNCHER" = 1 ] && eval "$("$PY" -I -B "$SRC/tools/recomplauncher.py" env --shell)"
+own_launcher
+[ -n "$SA_OWN_LAUNCHER" ] && exec "$SA_OWN_LAUNCHER" "$@"
 cd "$SRC" || exit 1
 "$PY" -I -B $APP_BUILD || exit $?
 exec "$SRC/$APP_LAUNCHER" "$@"

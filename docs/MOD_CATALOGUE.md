@@ -10,12 +10,15 @@ player downloads there. Players get new and changed entries with the page's **Re
 Bully's in `games/bully/launcher/data/mods/` (where each game keeps them: `catalogue` in `tools/games/<game>.json`). For another
 game, add `--game bully` to the `tools/mod_packs.py` and `tools/mod_packs_check.py` commands below, and name the mod in that
 game's mods page (Bully: the "Tried" table of [Bully's MODS.md](https://github.com/batinium/bully-ps2-recompiled/blob/main/games/bully/docs/MODS.md)) instead of MOD_INDEX.md.
-Bully has no website yet, so its list is built into the launcher and changes with a release (no **Refresh catalogue** button).
+GTA Stories' entries are in `games/stories/launcher/data/mods/` (none yet); its commands are those of
+[its launcher page](https://github.com/batinium/gta-stories-recompiled/blob/main/games/stories/docs/LAUNCHER.md#mods).
+**Refresh catalogue** is in every launcher; [each game publishes its own list](MOD_PACKS.md#the-online-list-refresh-catalogue).
 
 ## Rules
 
 - **Never commit or host anything of the mod**: no files, no pieces, no screenshots of the game. The player gets it from the author.
-- **Write only what you saw.** Not run means `untested`. A platform nobody ran it on is `untested`.
+- **Write only what you saw.** Not run means `untested`. Every platform runs the same game code, so a state seen on macOS or
+  Windows holds for Linux, Android and iOS too; a phone stays `limited` only for a real phone limit (memory, password archives).
 - **A mod's file is untrusted.** Unpack it into an empty scratch folder; run nothing from it.
 - **Fix for everyone, not for one mod.** When a mod shows a fault, fix the installer or the loader so that every mod doing the
   same thing works. No code that looks for a mod's name.
@@ -27,10 +30,13 @@ The keys are those of a [mod pack recipe](MOD_PACKS.md#the-format-format-1). The
 
 | The mod needs | Write |
 |---|---|
+| A place on the page (every entry) | `"category"`: the section it stands in, such as `"maps"` ([the list](MOD_PACKS.md#the-format-format-1)) |
 | To be recognised however the player installs it | `"recognise": {"inside": [...]}`: two or three files that only this mod has, lower case (`cleo/tumpod.cs`) |
 | The player to know what is wrong with it | `"known_issues"`: short lines, shown on the card before the install and after it |
 | A file of it not installed, because it breaks something | `"steps": [{"do": "leave_out", "file": "bad.cs"}]` (every file of that name) |
+| The mod's own whole-game archive (a PC `gta3.img` with its repairs and new models inside) | `"steps": [{"do": "whole_archive"}]`: `img_full=1` in every part's mod.ini; without it the game leaves an archive of over 2000 entries out. In a pack of several mods add `"part": "Proper Fixes"`: only the parts whose name holds it (from launcher 0.1.3) |
 | A part switched off | that part with `"status": "not_yet"` and `"leave_off": true` |
+| A part that works but is only for use beside another mod | that part with `"status": "works"`, `"leave_off": true` and `"only_with": "Proper Fixes"` (the other mod's name); `"untested"` when it was not run beside that mod |
 | A load order, or to take the place of another install | `"priority"` on the part, `"replaces"` |
 | A newer launcher than the released one | `"needs_launcher": "0.1.4"` ([below](#how-an-entry-reaches-players)) |
 | A hint where the download is on the page | `page_note` (300 characters) |
@@ -75,14 +81,15 @@ python3 tools/i18n.py check
 9. **Press the page once** with the real file (`--screen mods:catalogue` in a hidden `--screenshot` run): found, recognised,
    installed. Look at the picture, in the desktop and the phone layout.
 
-10. **Send it**: commit the JSON file, the translations, `site/catalogue.json` and `launcher/model/mod_packs_data.h` in one pull
+10. **Send it**: commit the JSON file, the translations, the published list (`site/catalogue.json`) and `launcher/model/mod_packs_data.h` in one pull
     request ([CONTRIBUTING.md](../CONTRIBUTING.md#pull-requests)). Never edit the last two by hand. If they conflict because
     another entry went in first, take either side, run `publish` again and commit what it writes.
 
 ## How an entry reaches players
 
-A merged change goes live when a maintainer pushes the public repository: the website publishes `site/catalogue.json`, and
-**Refresh catalogue** fetches it. Launchers from before that button get the entry with the next release. The list is data only: a
+A merged change goes live when a maintainer pushes the game's public repository, and **Refresh catalogue** fetches it: San
+Andreas' website publishes `site/catalogue.json`; Bully's and GTA Stories' lists are read out of the repository itself
+(`catalogue.json`, `catalogue.json`), up to five minutes after the push. Launchers from before that button get the entry with the next release. The list is data only: a
 new kind of step or any other new install behaviour still needs a release.
 
 **When an entry needs a newer launcher**, add `"needs_launcher": "0.1.4"` (the release that brings what it needs; the number in

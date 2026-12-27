@@ -21,8 +21,21 @@ namespace ui::overlay
         bool back = false;  // Escape's twin on a pad: B / Circle (one level up)
         bool start = false; // the pad's Start: out of the whole screen
         bool esc = false;   // Escape (also the Android Back key)
+        bool backspace = false; // a separate text-editing key, used as Back outside text fields
         bool close() const { return esc || start; }
         bool any() const { return back || start || esc; }
+    };
+
+    // Keep the held state across overlay transitions, even when swallow() consumes the edge.
+    struct ButtonEdge
+    {
+        bool down = false;
+        bool read(bool held)
+        {
+            const bool edge = held && !down;
+            down = held;
+            return edge;
+        }
     };
 
     // Once per host frame, first thing (settings_menu.cpp's draw): reads the buttons, merges the injected ones.
@@ -37,7 +50,7 @@ namespace ui::overlay
     bool holdsInput();
     // [sa] The open menu was opened by a finger on the second screen: the keys, the pad and the game's input stay the game's, the
     // menu is worked by touch alone (no Back, Close or D-pad from the pad). A menu opened with the pad or a key owns them as
-    // everywhere. sa_screen2.cpp sets it and takes it back when the menu closes. Main thread.
+    // everywhere. second_screen_page.cpp sets it and takes it back when the menu closes. Main thread.
     void setTouchOwned(bool on);
     bool touchOwned();
 

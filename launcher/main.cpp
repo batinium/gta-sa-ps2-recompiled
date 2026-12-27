@@ -30,7 +30,7 @@
 //   GTASALauncher --offline-test [--offline-full] [--offline-classify CODE MESSAGE LOG]   the Manual setup page's rows (id, state, folder) and
 //                                              what a failed download is about, without a window (model/offline.h; tools/launcher_offline_check.py)
 //   GTASALauncher --modpacks-test [PATH...] [--downloads FOLDER]   the Mod packs page's recipes and which one each PATH (a .zip or folder) is, without
-//                                              a window (model/mod_packs.h; tools/mod_packs_check.py): "recipe: id badge", "match: id sure|likely|no path", "downloads: path"
+//                                              a window (model/mod_packs.h; tools/mod_packs_check.py): "recipe: id badge", "category: id key", "match: id sure|likely|no path", "downloads: path"
 //   GTASALauncher --clean-build DIR [--dry-run]   what "Delete build files" does to the build folder DIR, as one JSON line, no window (model/build_clean.h;
 //                                              tools/launcher_buildclean_check.py)
 //   ... --out FILE                             the output to a file instead (scripts, CI)
@@ -49,7 +49,8 @@
 //   ... --touch-script "d:X,Y@T;m:X,Y@T;u:X,Y@T"   a finger's path in a screenshot run (dp, seconds on its clock);
 //                                              "t:TEXT@T" types TEXT (printable ASCII, no ';') into the field that has the focus,
 //                                              "k:VK@T" presses one key (its Windows key number: 84 is T, 27 is Esc),
-//                                              "f:PATH@T" drops a file or folder on the window
+//                                              "f:PATH@T" drops a file or folder on the window,
+//                                              "w:X,Y,N@T" turns the mouse wheel N notches over (X, Y) (up positive)
 //   GTASALauncher --screenshot F.png           the window rendered offscreen and saved (tests, docs; never a window):
 //       [--screen S] [--demo D] [--mobile-fixture F.json]                what is shown (screens/screens.h: setup:disc, home, task, sheet:saves,
 //                                              mods[:cleo|conflicts|inbox|log|selected] (with --demo mods), sheet:logs, sheet:android, sheet:game:display, dialog:quit,
@@ -84,10 +85,12 @@
 #include "core/text.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "model/caps.h"
+#include "model/catalogue_view.h"
 #ifdef __ANDROID__
 #include "model/android_bridge.h"
 #endif
 #include "model/achievements.h"
+#include "model/auto_start.h"
 #include "model/build_clean.h"
 #include "model/disc_check.h"
 #include "model/disc_shrink.h"
@@ -105,10 +108,13 @@
 #include "model/netplay.h"
 #include "model/mod_packs.h"
 #include "model/os.h"
+#include "model/recomp_play.h"
 #include "model/release.h"
 #include "model/report_plan.h"
 #include "model/system.h"
+#include "model/library.h"
 #include "model/tasks.h"
+#include "platform/pad.h"
 #include "platform/platform.h"
 #ifdef SA_LAUNCHER_SDL3
 #include "platform/platform_sdl3.h"
@@ -117,7 +123,9 @@
 #include "render/font.h"
 #include "render/renderer.h"
 #include "screens/file_picker.h"
+#include "screens/game_window.h"
 #include "screens/screens.h"
+#include "screens/shell.h"
 #include "ui/text_field.h"
 #include "ui/theme.h"
 #include "ui/ui.h"
@@ -136,6 +144,25 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+// Only a normal opening may auto-start. Commands, captures and the return from a game never do.
+static bool g_allowAutoStart = false;
+static bool g_libraryConfigure = false;
+static bool g_openLibrary = false;
+static std::string g_libraryGame;
+
+static bool takeLibraryConfigure()
+{
+    const bool requested = sa_env::is1("SA_LIBRARY_CONFIGURE");
+    if (requested) // A one-start request must not follow the game or its next launcher.
+    {
+#ifdef _WIN32
+        _putenv_s("SA_LIBRARY_CONFIGURE", "");
+#else
+        unsetenv("SA_LIBRARY_CONFIGURE");
+#endif
+    }
+    return requested;
+}
 using namespace launcher;
 
 namespace
@@ -184,8 +211,9 @@ namespace
         struct Step
         {
             double t;
-            char kind; // d(own), m(ove), u(p), t(ext), f(ile dropped)
+            char kind; // d(own), m(ove), u(p), t(ext), f(ile dropped), w(heel)
             float x, y;
+            float wheel; // kind w: notches, up positive
             std::string text; // kinds t and f
         };
         std::vector<Step> script;
@@ -250,8 +278,14 @@ namespace
                 continue;
             }
             char kind = 0;
-            float x = 0, y = 0;
+            float x = 0, y = 0, n = 0;
             double t = 0;
+            if (std::sscanf(part.c_str(), " w:%f,%f,%f@%lf", &x, &y, &n, &t) == 4)
+            { // the mouse wheel over (x, y): n notches, up positive
+                s.t = t, s.kind = 'w', s.x = x, s.y = y, s.wheel = n;
+                steps.push_back(s);
+                continue;
+            }
             if (std::sscanf(part.c_str(), " %c:%f,%f@%lf", &kind, &x, &y, &t) == 4 && (kind == 'd' || kind == 'm' || kind == 'u'))
             {
                 s.t = t, s.kind = kind, s.x = x, s.y = y;
@@ -349,7 +383,9 @@ namespace
             in.mouseMoved = true;
             in.mouseX = step.x * s;
             in.mouseY = step.y * s;
-            if (step.kind == 'd')
+            if (step.kind == 'w')
+                in.wheel += step.wheel;
+            else if (step.kind == 'd')
                 in.pressed[platform::kMouseLeft] = in.down[platform::kMouseLeft] = true;
             else if (step.kind == 'u')
             {
@@ -553,7 +589,7 @@ namespace
                     int(plan.recordings.size()));
         std::printf("summary: %s\n", rp::summary(folders).c_str());
         std::printf("estimate: %llu\n", static_cast<unsigned long long>(plan.estimate()));
-        std::printf("issue-url: %s\n", rp::issueUrl().c_str());
+        std::printf("issue-url: %s\n", rp::issueUrl(app).c_str());
         if (j["only_summary"].boolean())
             return 0;
         if (native || !caps().runsTools)
@@ -684,6 +720,15 @@ namespace
                 std::printf("recipe-problem: %s\n", p.c_str());
             for (const mp::Recipe &r : mp::recipes())
                 std::printf("recipe: %s %s\n", r.id.c_str(), mp::recipeBadge(r).c_str());
+            for (const mp::Recipe &r : mp::recipes())
+                std::printf("category: %s %s\n", r.id.c_str(), core::modmeta::categoryKey(launcher::catview::categoryOf(r.category)));
+            for (const mp::Recipe &r : mp::recipes())
+                for (const std::string &t : r.titles)
+                    std::printf("title: %s %s\n", r.id.c_str(), t.c_str());
+            for (const mp::Recipe &r : mp::recipes())
+                for (const mp::Part &p : r.parts)
+                    if (!p.onlyWith.empty())
+                        std::printf("only-with: %s|%s|%s|%s\n", r.id.c_str(), p.match.c_str(), p.status.c_str(), p.onlyWith.c_str());
             const std::string downloads = argValue(args, "--downloads");
             for (size_t i = 0; i < args.size(); ++i)
             {
@@ -832,6 +877,13 @@ namespace
                 std::fprintf(stderr, "error: no disc: %s\n", app.disc.message.c_str());
                 return 2;
             }
+            if (recomp_play::active && !fs::is_regular_file(app.gameProgram()))
+            {
+                std::fprintf(stderr, "The game isn't built yet: press Set Up again.\n");
+                return recomp_play::kExitNotBuilt;
+            }
+            if (recomp_play::active)
+                recomp_play::catchSignals();
             if (!app.play(error))
             {
                 std::fprintf(stderr, "error: %s\n", error.c_str());
@@ -867,12 +919,16 @@ namespace
             }
             while (app.gameRunning) // as the window: App::update sees the end and judges it (checkGameEnd)
             {
+                if (recomp_play::asked && !app.gameStopping())
+                    app.stopGame();
                 app.update(platform::now());
                 platform::sleepFor(0.1);
             }
             std::printf("game ended (exit code %d)%s%s\n", app.gameExit, app.abnormalAsk ? "; unexpectedly: " : "",
                         app.abnormalAsk ? app.abnormalReason.c_str() : "");
-            return app.gameExit;
+            if (recomp_play::active && app.gameExit != 0 && !recomp_play::asked)
+                app.keepGameEnd();
+            return recomp_play::asked ? 0 : app.gameExit;
         }
         if (hasArg(args, "--self-test"))
         {
@@ -964,6 +1020,20 @@ namespace
                       "data home: SA_HOME wins (" + envHome.mode + ")");
                 check(fresh.mode == "new" && fresh.build == tmp / "default", "data home: a new setup uses the default place");
             }
+            // Exercise the real disc settings writer and reader in a temporary data folder, across launcher instances.
+            {
+                const fs::path tmp = fs::temp_directory_path() / ("launcher-disc-settings-" + std::to_string(processId()));
+                std::error_code ec;
+                launcher::App first, reopened;
+                first.build = reopened.build = tmp;
+                bool saved = true;
+                for (const core::Title &t : core::kTitles)
+                    saved = first.rememberDisc(t, tmp / (std::string(t.id) + ".iso")) && saved;
+                for (const core::Title &t : core::kTitles)
+                    saved = reopened.savedIso(reopened.titleBuild(t), t) == tmp / (std::string(t.id) + ".iso") && saved;
+                check(saved, "disc settings: remembered after reopening, separately for each title");
+                fs::remove_all(tmp, ec);
+            }
             if (tools)
                 check(app.doctor["game"]["id"].str() == app.gameId, std::string("doctor's game: ") + app.title() + ", build folder " +
                                                                        pathText(app.gameBuild()));
@@ -1015,6 +1085,8 @@ namespace
                 // the source copy inside the app (build.py --bundle-source): its own rule
                 check(!isGameDerivedSource("Contents/Resources/source/src/disc/sa_disc_id.h") &&
                           !isGameDerivedSource("Contents/Resources/source/game/sa/sa.toml") &&
+                          !isGameDerivedSource("Contents/Resources/source/tools/generated_command.txt") &&
+                          isGameDerivedSource("Contents/Resources/source/generated/ee/out_0.cpp") &&
                           isGameDerivedSource("Contents/Resources/source/generated-sa/ee/out_0.cpp") &&
                           isGameDerivedSource("Contents/Resources/source/build/elf/SLUS_209.46") &&
                           isGameDerivedSource("Contents/Resources/source/x/game.iso"),
@@ -1291,7 +1363,7 @@ namespace
             // they took (it did: the same fixture gave a different picture each run). Single pictures only.
             const Shots &sh = *L.shots;
             const bool single = sh.action.empty() && sh.frames == 0 && sh.every <= 0 && g_display.shotTimes.empty();
-            const bool realTime = L.app && (!L.app->doctorDone || L.app->doctorRunning || (L.app->busy() && L.app->task->process) ||
+            const bool realTime = L.app && (!L.app->doctorDone || L.app->doctorRunning || L.app->catalogueRefreshing() || (L.app->busy() && L.app->task->process) || screens::multiplayerAsking() || screens::libraryDownloadsPending() ||
                                             achievements::isBusy()); // a sign-in or a list on its way takes real time too
             if (L.realStart <= 0)
                 L.realStart = start;
@@ -1331,6 +1403,8 @@ namespace
             render::rendererSimulateDeviceLoss(); // Ctrl+Shift+F10: as after a driver reset
         if (L.shots)
         {
+            platform::input.padActivate = false;
+            platform::pad::playTestScript(L.fixedTime); // deterministic offscreen controller input
             applyViews(g_display.origin < 0 ? 0.0 : L.fixedTime - g_display.origin);
 #ifdef SA_LAUNCHER_SDL3
             if (platform::sdl3::testScriptActive())
@@ -1350,11 +1424,13 @@ namespace
         }
 #endif
         platform::touchFrame();
+        ui::routePadTyping();
         auto layoutPass = [&](float step) {
             render::fontsBeginFrame();
             render::beginFrame(float(platform::window.width), float(platform::window.height));
             ui::beginFrame(step, wall);
             screens::frame(*L.app);
+            ui::drawPadTyping();
             if (L.stats)
                 drawStats();
             ui::endFrame();
@@ -1364,10 +1440,12 @@ namespace
         {
             // the window changed shape and something (a scrolled list) only knew once it was laid out: draw the frame
             // again for the new shape, with the input of this frame already used and no time passing
+            platform::pad::endPadFrame();
             platform::endFrame();
             platform::input.touches.clear();
             layoutPass(0.0f);
         }
+        platform::pad::endPadFrame();
         platform::endFrame();
         render::endFrame();
         const double renderStart = platform::now();
@@ -1381,6 +1459,8 @@ namespace
         L.cpuMaxMs = std::max(L.cpuMaxMs, double(L.cpuMs));
     }
 
+    constexpr double kPadWait = 0.03; // seconds between two looks at the gamepads (platform/pad.h)
+
     bool wantsFrame()
     {
         const double now = g_loop.shots ? g_loop.fixedTime : platform::now();
@@ -1388,14 +1468,17 @@ namespace
                (ui::state.wakeAt > 0 && now >= ui::state.wakeAt);
     }
 
-#if defined(__linux__) && !defined(__ANDROID__) && !defined(SA_LAUNCHER_SDL3)
+#if !defined(__ANDROID__) && !defined(SA_LAUNCHER_SDL3)
     // the launcher's own file dialog (screens/file_picker.h): the frames and the sleeping of launcherMain's loop until it closes
     bool ownPicker(const platform::PickRequest &request, std::filesystem::path &out)
     {
+        platform::input.padActivate = false;
         screens::openFilePicker(request);
         while (screens::filePickerOpen())
         {
             platform::pumpEvents();
+            const bool pad = platform::window.focused && !platform::window.minimized && !g_loop.app->gameRunning;
+            platform::pad::feedPads(platform::now(), pad, true);
             if (platform::window.quitRequested) // stays set: the main loop asks and closes
                 screens::cancelFilePicker();
             else if (platform::window.minimized || !wantsFrame())
@@ -1403,9 +1486,9 @@ namespace
                 double timeout = 1.0; // a tool's clock, a build's progress behind the dialog
                 if (ui::state.wakeAt > 0 && !platform::window.minimized)
                     timeout = std::clamp(ui::state.wakeAt - platform::now(), 0.0, timeout);
-                platform::waitForEvents(timeout);
+                platform::waitForEvents(pad ? std::min(timeout, kPadWait) : timeout);
                 g_loop.resumed = true;
-                g_loop.timedWake = !platform::window.minimized;
+                g_loop.timedWake = !platform::window.minimized && (!pad || platform::now() - g_loop.lastTime >= timeout);
             }
             else
             {
@@ -1465,11 +1548,13 @@ namespace
             std::fprintf(stderr, "error: can't write %s\n", file.c_str());
     }
 
-    // The window / Dock icon from the player's own disc (model/disc_icon.h): when a disc is chosen or changed (and at start,
-    // when one is already set), read on a thread and handed to the platform. A disc that cannot be read leaves the icon the
-    // app was built with.
+    // [sa] Keep the DiscTailor icon when a disc is selected. The optional old desktop
+    // behaviour reads the disc on a worker and only changes the live window icon.
     void updateDiscIcon(const App &app)
     {
+        static const bool enabled = sa_env::flag("SA_LAUNCHER_DISC_ICON", !core::kGame.transitionToLibrary);
+        if (!enabled || phone::libraryHost())
+            return;
         static fs::path started;
         static std::future<std::vector<uint32_t>> job;
         if (job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
@@ -1494,26 +1579,72 @@ namespace
         });
     }
 
-    int gui(const Shots *shots, bool stats, bool hidden = false, double quitAfter = -1)
+    constexpr int kNoWindow = -1; // gui() under recomp_play: the launcher window could not open
+
+    int gui(const Shots *shots, bool stats, bool hidden = false, double quitAfter = -1, const std::string &iso = {})
     {
+        // an error before the window is there: a box, unless RecompLauncher's Play waits for a game
+        const auto cannotOpen = [&](const std::string &text) {
+            if (shots || recomp_play::active)
+                std::fprintf(stderr, "error: %s\n", text.c_str());
+            else
+                platform::errorBox(text);
+            return recomp_play::active ? kNoWindow : 1;
+        };
         App app;
         const bool keep = shots && !sa_env::is1("SA_LAUNCHER_SAVE_SETTINGS"); // a check with a data home of its own may write it
         app.keepSettings = keep; // a screenshot (its game, its theme) never writes launcher.ini
         std::string error;
         if (!app.init(error))
         {
-            if (shots)
-                std::fprintf(stderr, "error: %s\n", error.c_str());
+#if defined(__APPLE__) && !defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
+            // On a clean Mac, even /usr/bin/python3 can be Apple's installer stub. Offer recovery before any Python runs.
+            if (!shots && !hidden && !recomp_play::active && !std::getenv("SA_LAUNCHER_NO_DIALOGS") && caps().runsTools &&
+                (!app.root.empty() || !app.bundledSource.empty()) && !launcher::macCommandLineTools())
+            {
+                i18n::init("system", "", launcher::systemLanguage());
+                if (!launcher::recoverMacCommandLineTools())
+                    return 1;
+                if (!app.init(error))
+                    return cannotOpen(error);
+            }
             else
-                platform::errorBox(error);
-            return 1;
+#endif
+                return cannotOpen(error);
         }
         if (!openAskedTitle(app))
             return 2;
-        if (!shots && !hidden)
+        if (!iso.empty())
+            app.chooseDisc(pathFrom(iso));
+        if (recomp_play::active && !fs::is_regular_file(app.gameProgram()))
         {
-            app.checkNews();             // "New in X.Y.Z" once after an update (docs/LAUNCHER.md)
-            app.startUpdateCheck(false); // at most once a day, in the background, never blocks (docs/LAUNCHER.md)
+            std::fprintf(stderr, "The game isn't built yet: press Set Up again.\n");
+            return recomp_play::kExitNotBuilt;
+        }
+        if (!shots && caps().spawnsGame && !sa_env::isNonEmpty("DT_BOOTSTRAP"))
+            app.takeGameEnd();
+        if (!shots && !hidden)
+            app.checkAnnouncements(false);
+        if (!shots && !hidden && !phone::libraryHost())
+        {
+            if (!sa_env::isNonEmpty("DT_BOOTSTRAP"))
+                app.checkNews();             // "New in X.Y.Z" once after an update (docs/LAUNCHER.md)
+            // Only persistent desktop packages may advertise their own location.
+            // Do not claim development worktrees, translocated apps or mounted AppImages.
+            if (caps().runsTools && !recomp_play::active && !app.bundledSource.empty() &&
+                !sa_env::isNonEmpty("APPIMAGE") && pathText(exePath()).find("/AppTranslocation/") == std::string::npos)
+                for (const auto &entry : core::library::titles)
+                    if (std::string_view(entry.id) == core::openTitle().id && library::registered(entry).empty())
+                    {
+                        std::string ignored;
+                        library::registerLauncher(entry, exePath(), ignored);
+                        break;
+                    }
+            if (!sa_env::isNonEmpty("DT_BOOTSTRAP") && !recomp_play::active)
+                library::discoverCompanions(app.root);
+            screens::startLauncherCheck(app);
+            if (!sa_env::isNonEmpty("DT_BOOTSTRAP"))
+                app.startUpdateCheck(false); // at most once a day, in the background, never blocks (docs/LAUNCHER.md)
         }
         g_loop.app = &app;
         g_loop.shots = shots;
@@ -1538,18 +1669,18 @@ namespace
                 return 1;
             }
         }
-        else if (!platform::init(core::kGame.name, g_display.viewW > 0 ? g_display.viewW : kWidth,
+        else if (!platform::init("DiscTailor", g_display.viewW > 0 ? g_display.viewW : kWidth,
                                  g_display.viewH > 0 ? g_display.viewH : kHeight,
                                  g_display.viewW > 0 ? std::min(kMinWidth, g_display.viewW) : kMinWidth,
                                  g_display.viewH > 0 ? std::min(kMinHeight, g_display.viewH) : kMinHeight, error))
-        {
-            platform::errorBox(error);
-            return 1;
-        }
+            return cannotOpen(error);
+        if (recomp_play::active && hidden && sa_env::is1("SA_LAUNCHER_TEST_NO_WINDOW")) // a test: as without a display
+            return platform::shutdown(), kNoWindow;
         // Linux: a hidden run draws offscreen - presenting to a window that is never shown can block forever (Wayland's
         // FIFO waits for a frame callback that never comes); Windows presents to its hidden window as before
 #ifdef _WIN32
-        void *target = shots ? nullptr : platform::nativeHandle();
+        // (a scripted test may run where no screen is, as a service: no swap chain there)
+        void *target = shots || (hidden && sa_env::isNonEmpty("SA_PLAY_SCRIPT")) ? nullptr : platform::nativeHandle();
 #else
         void *target = shots || hidden ? nullptr : platform::nativeHandle();
 #endif
@@ -1557,16 +1688,17 @@ namespace
                                   platform::window.height, error) ||
             !render::fontsInit(error))
         {
-            if (shots)
-                std::fprintf(stderr, "error: %s\n", error.c_str());
-            else
-                platform::errorBox(error);
-            return 1;
+            const int code = cannotOpen(error);
+            if (recomp_play::active)
+                platform::shutdown();
+            return code;
         }
+        bool graphicsUp = true;
         Process::setWakeHook(platform::wake);
         platform::setModalFrame(modalFrame);
-#if defined(__linux__) && !defined(__ANDROID__) && !defined(SA_LAUNCHER_SDL3)
-        platform::setOwnPicker(ownPicker);
+#if !defined(__ANDROID__) && !defined(SA_LAUNCHER_SDL3)
+        if (!hidden && !shots)
+            platform::setOwnPicker(ownPicker);
 #endif
         ui::state.scale = screens::interfaceScale(app);
         ui::recordHits(shots && !shots->hits.empty());
@@ -1590,6 +1722,10 @@ namespace
         });
         ui::setSecretsMasked(shots != nullptr);
         screens::init(app, options);
+        if (g_libraryConfigure && !shots && !hidden)
+            screens::openSheet(screens::Sheet::Settings);
+        else if (g_openLibrary && (!shots || shots->screen.empty()))
+            screens::openLibraryCard(g_libraryGame);
 
         // the first frame is drawn before the window appears: it never flashes empty
         g_loop.lastTime = platform::now();
@@ -1598,6 +1734,44 @@ namespace
         render::rendererPresent(true);
         if (!shots && !hidden)
             platform::show();
+        screens::gamewindow::noWindow = hidden;
+        // behind the game the launcher needs no graphics card: its device, its fonts and their atlas go, and come back with a frame drawn
+        screens::gamewindow::graphics = [&](bool on) {
+            if (on == graphicsUp)
+                return true;
+            if (!on)
+            {
+                render::fontsShutdown();
+                render::rendererShutdown();
+                return !(graphicsUp = false);
+            }
+            std::string why;
+            if (!render::rendererInit(target, platform::window.width, platform::window.height, why) || !render::fontsInit(why))
+            {
+                std::fprintf(stderr, "the launcher's graphics did not come back: %s\n", why.c_str());
+                render::fontsShutdown();
+                render::rendererShutdown();
+                return false;
+            }
+            graphicsUp = true;
+            g_loop.resumed = true;
+            render::rendererWaitForFrame();
+            runFrame();
+            render::rendererPresent(true);
+            return true;
+        };
+        if (recomp_play::active)
+        {
+            recomp_play::noteWindow("open");
+            recomp_play::catchSignals();
+            if (!hidden && sa_env::strOr("RECOMPLAUNCHER_MODE") == "bigpicture" && !platform::window.maximized)
+                platform::toggleMaximize();
+        }
+        if (shots)
+            platform::pad::setTestScript(sa_env::strOr("SA_LAUNCHER_PAD_SCRIPT"));
+        else if (hidden)
+            platform::pad::setTestScript(sa_env::strOr("SA_PLAY_SCRIPT"));
+        double scriptTime = 0, scriptNow = platform::now(); // stands still while the game, a task or the first check runs
         const double cpuAtStart = processCpuSeconds(), timeAtStart = platform::now();
         const long long framesAtStart = g_loop.frames;
 
@@ -1606,8 +1780,19 @@ namespace
         int shotIndex = 0, framesSaved = 0;
         int thumbsIdle = 0; // frames since the thumbnail worker last had a read (--async-thumbs: the picture waits for them)
         double lastShot = -1e9, framesFrom = 0;
+        launcher::autostart::Once autoStart;
         while (!screens::closing())
         {
+            const bool enabled = app.settings.autoStart[&core::openTitle() - core::kTitles];
+            const bool allowed = !g_openLibrary && g_allowAutoStart && !screens::libraryPage(screens::shell.sheet) &&
+                                 !hidden && !shots && !app.partTab &&
+                                 app.updateNote.empty() && !sa_env::is1("SA_UPDATE_JUST_UPDATED") &&
+                                 !sa_env::is1("PS2X_HIDDEN") && !sa_env::isNonEmpty("SA_PLAY_SCRIPT") &&
+                                 !sa_env::is1("SA_KEEP_SETTINGS");
+            const bool checking = app.busy() || app.doctorRunning || (caps().runsTools && (!app.doctorDone || app.doctorCached));
+            const bool ready = app.disc.ok && app.next() == "play" && app.missingFix().second <= app.settings.playedWithoutFix;
+            if (autoStart.consider(allowed, enabled, checking, ready) == launcher::autostart::Action::Play)
+                screens::play(app, nullptr, 0, true); // warnings remain; never run optional preparation automatically
             if (shots)
             {
                 const double t = g_loop.fixedTime;
@@ -1673,7 +1858,7 @@ namespace
                     }
                     continue;
                 }
-                const bool settled = app.doctorDone && !app.doctorRunning && !screens::gameSettingsLoading() && now >= shots->wait && (shots->then.empty() || switched) &&
+                const bool settled = app.doctorDone && !app.doctorRunning && !app.catalogueRefreshing() && !screens::gameSettingsLoading() && !screens::multiplayerAsking() && !screens::libraryDownloadsPending() && now >= shots->wait && (shots->then.empty() || switched) &&
                                      (shots->fakeTask.empty() || fakeDismissed) && thumbsIdle >= 3 &&
                                      !(app.busy() && (app.task->process || app.nativeJobRuns())); // the sheets' lists (mods.py, backup.py); a demo task has neither
                 const bool actionDone = shots->action.empty() ? settled : startedAction && !app.busy() && settled;
@@ -1686,6 +1871,7 @@ namespace
                     if (shots->printState)
                     {
                         std::printf("state: %s\n", screens::state().c_str());
+                        std::printf("catalogue: serial=%ld entries=%zu status=%s\n", launcher::modpacks::serial(), launcher::modpacks::recipes().size(), app.catalogueStatus.c_str());
                         const launcher::thumbs::Stats ts = launcher::thumbs::cacheStats();
                         std::printf("thumbs: entries=%zu reads=%zu evicted=%zu segs=%zu busy=%d\n", ts.entries, ts.reads, ts.evicted, ts.segs,
                                     int(launcher::thumbs::busy()));
@@ -1707,6 +1893,21 @@ namespace
             if (quitAfter > 0 && platform::now() - timeAtStart >= quitAfter)
                 break;
             platform::pumpEvents();
+            screens::gamewindow::followGame(app);
+            if (screens::closing())
+                break;
+            if (hidden && !shots)
+            {
+                const double now = platform::now();
+                scriptTime += app.gameRunning || app.busy() || !app.doctorDone || app.doctorCached ? 0 : now - scriptNow;
+                scriptNow = now;
+                if (platform::pad::playTestScript(scriptTime))
+                    screens::gamewindow::pressPlay(app);
+            }
+            const bool pad = !hidden && !shots && graphicsUp && platform::window.focused &&
+                             !platform::window.minimized && !app.gameRunning;
+            if (!hidden && !shots)
+                platform::pad::feedPads(platform::now(), pad, false);
             if (!shots && !hidden)
                 updateDiscIcon(app);
             if (platform::window.quitRequested)
@@ -1716,13 +1917,13 @@ namespace
                 if (screens::closing())
                     break;
             }
-            if (platform::window.minimized || !wantsFrame())
+            if (platform::window.minimized || !graphicsUp || !wantsFrame())
             {
                 // sleep until input, a tool's output, or a frame asked for at a time
                 double timeout = -1;
                 // (minimized, a frame asked for is drawn on restore: a time already past would wake this at once,
                 // again and again - the playing clock while the game runs)
-                if (ui::state.wakeAt > 0 && !platform::window.minimized)
+                if (ui::state.wakeAt > 0 && !platform::window.minimized && graphicsUp)
                     timeout = std::max(ui::state.wakeAt - platform::now(), 0.0);
                 if (app.doctorRunning || app.busy() || app.gameRunning)
                     timeout = timeout < 0 ? 1.0 : std::min(timeout, 1.0); // clocks on screen; a tool's grace after exit
@@ -1731,9 +1932,13 @@ namespace
                     const double left = std::max(0.0, quitAfter - (platform::now() - timeAtStart));
                     timeout = timeout < 0 ? left : std::min(timeout, left);
                 }
-                platform::waitForEvents(timeout);
+                // a gamepad and a stop asked by a signal wake nothing: looked at often, without drawing a frame for it
+                // ... and what the game writes for us (screens/game_window.cpp)
+                const double every = std::min((pad || recomp_play::active) ? kPadWait : 1e9, screens::gamewindow::lookEvery());
+                const bool look = every < 1e9 && (timeout < 0 || timeout > every);
+                platform::waitForEvents(look ? every : timeout);
                 g_loop.resumed = true;
-                if (timeout >= 0 && !platform::window.minimized)
+                if (timeout >= 0 && !platform::window.minimized && (!look || platform::now() - g_loop.lastTime >= timeout))
                     g_loop.timedWake = true;
                 continue;
             }
@@ -1754,6 +1959,7 @@ namespace
             runFrame();
             render::rendererPresent(true);
             screens::runPending(); // file dialogs: between frames, never inside one
+            platform::input.padActivate = false;
         }
 
         if (quitAfter > 0)
@@ -1765,21 +1971,45 @@ namespace
                         g_loop.renderTotalMs / double(std::max(g_loop.frames, 1LL)), g_loop.cpuMaxMs,
                         (processCpuSeconds() - cpuAtStart) * 1000.0, app.doctorCached ? "on" : "to the end");
         }
-        const int code = shots && app.task && app.task->finished && !app.task->ok() ? 1 : 0;
+        const int failed = shots && app.task && app.task->finished && !app.task->ok() ? 1 : 0;
         app.task.reset(); // a task cancelled on the way out: its job ends the tree
         achievements::shutdown(); // pending requests are dropped; a running curl is killed within 50 ms, nothing is waited for
         Process::setWakeHook(nullptr);
-        render::fontsShutdown();
-        render::rendererShutdown();
+        if (graphicsUp)
+        {
+            render::fontsShutdown();
+            render::rendererShutdown();
+        }
         if (!shots)
             platform::shutdown();
-        return code;
+        if (!shots)
+            screens::gamewindow::windowGone(app);
+        return failed ? failed : screens::gamewindow::exitCode();
     }
+}
+
+// RecompLauncher's Play uses our window and the same per-title auto-start setting.
+// SA_PLAY_NOTE tells the caller when the window opens and when Play starts the game.
+static int playWindow(std::vector<std::string> args)
+{
+    attachParentConsole();
+    // The same launcher preference governs ordinary starts and RecompLauncher's Play.
+    // A scripted check or an explicit return always opens the window without starting a game.
+    g_allowAutoStart = !g_libraryConfigure && !sa_env::is1("PS2X_HIDDEN") && !sa_env::isNonEmpty("SA_PLAY_SCRIPT");
+    const int code = gui(nullptr, false, sa_env::is1("PS2X_HIDDEN"), -1, argValue(args, "--iso"));
+    return code == kNoWindow ? 1 : code;
 }
 
 int launcherMain(const std::vector<std::string> &argsIn)
 {
+    g_libraryConfigure = takeLibraryConfigure();
+    g_allowAutoStart = !g_libraryConfigure &&
+                       (argsIn.empty() || (argsIn.size() == 2 && argsIn[0] == "--game") ||
+                        (argsIn.size() == 1 && argsIn[0].rfind("--game=", 0) == 0));
     std::vector<std::string> args = argsIn;
+    g_libraryGame = takeArg(args, "--library-game");
+    g_openLibrary = takeFlag(args, "--library") || !g_libraryGame.empty();
+    takeFlag(args, "--return-to-launcher"); // suppress auto-start on a game's return
     if (core::kGame.updateRepo)
         update::setDefaultRepo(core::kGame.updateRepo); // this game's releases (src/util/update_check.h)
     if (core::kTitleCount > 1)
@@ -1798,7 +2028,8 @@ int launcherMain(const std::vector<std::string> &argsIn)
     // phone's feature set. --caps / SA_LAUNCHER_CAPS below still win (a test over adb).
     launcher::android::install();
     setCaps(Caps::mobile());
-    launcher::android::importPushedPacks();
+    if (!launcher::phone::libraryHost())
+        launcher::android::importPushedPacks();
 #endif
     if (const int demo = sa_env::intOr("SA_LAUNCHER_DEVICE_DEMO", -1); demo >= 0 && demo <= 4)
         launcher::phone::installDemoDevice(demo); // a device check's answer for screenshots (model/phone_hooks.h)
@@ -1908,6 +2139,11 @@ int launcherMain(const std::vector<std::string> &argsIn)
 #endif
         }
     }
+    const bool window = takeFlag(args, "--play-window");
+    recomp_play::active = window || (hasArg(args, "--play") && sa_env::is1("RECOMPLAUNCHER"));
+    if (window)
+        return playWindow(args);
+    recomp_play::windowless = recomp_play::active;
     if (hasArg(args, "--screenshot"))
     {
         if (const std::string out = argValue(args, "--out"); !out.empty())

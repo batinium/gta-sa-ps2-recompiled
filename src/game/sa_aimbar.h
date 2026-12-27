@@ -29,7 +29,8 @@ namespace gtasa::aimbar
     // The ped the crosshair points at while aiming on foot with a firearm: the nearest ped to the aim ray inside a small cone
     // that scales with distance, alive, within the weapon's range. `sx`, `sy`: its head's place on the picture, 0..1 (false:
     // nothing / behind the camera). Needs no setting and no aim button: the caller decides when to ask.
-    bool findTarget(PedInfo &out, float &sx, float &sy);
+    // For a group command, use the live camera and allow empty hands at short range.
+    bool findTarget(PedInfo &out, float &sx, float &sy, bool interaction = false);
 
     // Main thread: the `aimbar` control command.
     void install();

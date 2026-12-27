@@ -8,6 +8,8 @@
 //   piece blend: 0x103080 against animBlend    - the same
 //
 // A case where the C++ version says "not done" must leave registers and memory as they were; those are counted as fallbacks.
+#include "runtime/ps2_big_angle.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -298,8 +300,11 @@ namespace ps2_stubs
         constexpr float kPi = 3.14159265358979323846f;
         constexpr float kHalfPi = kPi * 0.5f;
         constexpr float kInvHalfPi = 2.0f / kPi;
-        const int32_t n = static_cast<int32_t>(std::nearbyintf(x * kInvHalfPi));
-        const float y0 = x - (static_cast<float>(n) * kHalfPi);
+        float rest = 0.0f;
+        const bool big = ps2AngleIsBig(x);
+        const int32_t bigTurns = big ? ps2ReduceBigAngle(x, rest) : 0;
+        const int32_t n = big ? bigTurns : static_cast<int32_t>(std::nearbyintf(x * kInvHalfPi));
+        const float y0 = big ? rest : x - (static_cast<float>(n) * kHalfPi);
         const float y1 = 0.0f;
 
         const uint32_t yOutAddr = getRegU32(ctx, 4);

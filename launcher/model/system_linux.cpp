@@ -232,7 +232,9 @@ namespace launcher
     bool createShortcut(const fs::path &link, const fs::path &target, const fs::path &workingDir,
                         const std::string &description, std::string &error)
     {
-        const fs::path icon = workingDir / "launcher" / "launcher.png";
+        // [sa] The shared launcher icon is DiscTailor. Standalone ports have their own artwork.
+        const fs::path port = pathFrom(core::kGame.versionFile).parent_path();
+        const fs::path icon = workingDir / (port.empty() ? fs::path("launcher") : port / "res") / "launcher.png";
         std::string entry = "[Desktop Entry]\n"
                             "Type=Application\n"
                             "Name=" + std::string(core::kTitleCount > 1 ? core::kGame.name : core::kTitles[0].discName) + "\n"
@@ -245,30 +247,20 @@ namespace launcher
         entry += "Terminal=false\n"
                  "Categories=Game;\n"
                  "StartupWMClass=" + std::string(core::kGame.launcher) + "\n";
-        // the Desktop (the link asked for) and the applications menu
-        const fs::path menu = knownFolder(Folder::LocalAppData) / "applications" / link.filename();
-        bool wrote = false;
-        for (const fs::path &file : {link, menu})
+        // Only create the shortcut the player requested.
+        fs::create_directories(link.parent_path(), ec);
+        std::ofstream out(link, std::ios::binary);
+        out << entry;
+        out.close();
+        if (!out)
         {
-            fs::create_directories(file.parent_path(), ec);
-            std::ofstream out(file, std::ios::binary | std::ios::trunc);
-            out << entry;
-            out.close();
-            if (!out)
-            {
-                if (file == link)
-                {
-                    error = "cannot write " + pathText(file);
-                    return false;
-                }
-                continue;
-            }
-            ::chmod(pathText(file).c_str(), 0755);
-            wrote = true;
+            error = "cannot write " + pathText(link);
+            return false;
         }
+        ::chmod(pathText(link).c_str(), 0755);
         // GNOME / XFCE ask before running a launcher on the Desktop unless it is marked trusted
         spawnDetached({"gio", "set", pathText(link), "metadata::trusted", "true"});
-        return wrote;
+        return true;
     }
 
     void openTerminal(const std::string &command)

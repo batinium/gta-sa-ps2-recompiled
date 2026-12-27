@@ -1,6 +1,6 @@
 // See look.h.
 #include "settings/look.h"
-#include "settings/profiles.h" // parseIni, setKeys, needsDefaultsMark, keepsLegacyDefault
+#include "settings/profiles.h" // parseIni, setKeys, classifyDefaults, keepsLegacyDefault
 #include "settings/settings.h" // Spec
 #include "util/env.h"
 #include "util/str.h" // sa_util::lower
@@ -8,17 +8,33 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <memory>
 
 namespace settings::look
 {
+    namespace
+    {
+        std::unique_ptr<GameLooks> &gameLooksSlot()
+        {
+            static std::unique_ptr<GameLooks> g;
+            return g;
+        }
+    }
+
+    void useGameLooks(GameLooks looks) { gameLooksSlot() = std::make_unique<GameLooks>(std::move(looks)); }
+    const GameLooks *gameLooks() { return gameLooksSlot().get(); }
+
     const std::vector<Setting> &lookTable()
     {
+        if (const GameLooks *g = gameLooks())
+            return g->table; // [bully]
         static const std::vector<Setting> t = {
             // key, env, default, phone default, legacy default, changed in defaults.version
             {"graphics.motion_blur", "SA_MOTION_BLUR", 0, 0},
             {"graphics.heat_haze", "SA_HEAT_HAZE", 1, 1},
             {"graphics.glow", "SA_GLOW", 1, 1},
             {"graphics.film_grain", "SA_FILM_GRAIN", 1, 1},
+            {"graphics.dither", "SA_DISPLAY_DITHER", 2, 2}, // 0 off, 1 PS2 pattern, 2 smooth (the dither's mean)
             {"display.aniso", "PS2X_HW_ANISO", 8, 0, 0, 3}, // 2 until 0.1.3: smeared the roads of HD texture packs
             {"display.msaa", "PS2X_HW_MSAA", 1, 1},
             {"graphics.lod_distance", "SA_LOD_DIST", 125, 100, 100, 3},
@@ -30,12 +46,16 @@ namespace settings::look
         return t;
     }
 
+    // dup-ok: the Look row's rule list; sa_net's rules() is the multiplayer host's rule bits
     std::vector<Rule> rules(Look look, const Machine &m)
     {
+        if (const GameLooks *g = gameLooks()) // [bully]
+            return look == kOwn || !g->rules ? std::vector<Rule>{} : g->rules(look, m);
         if (look == kPs2)
             return {
                 {"graphics.motion_blur", 1, false},     {"graphics.heat_haze", 1, false},
                 {"graphics.glow", 1, false},            {"graphics.film_grain", 1, false},
+                {"graphics.dither", 1, false},
                 {"display.aniso", 0, false},            {"display.msaa", 1, false}, // bilinear, off
                 {"graphics.lod_distance", 100, false},  {"graphics.view_distance", 100, false},
                 {"graphics.foliage_distance", 100, false}, {"graphics.light_distance", 100, false},
@@ -195,8 +215,10 @@ namespace settings::look
 
     IniState fromIni(const std::string &text, bool card, const Locked &locked)
     {
+        const auto keys = profiles::parseIni(text);
+        const auto defaults = profiles::classifyDefaults(keys);
         std::map<std::string, std::string> lines;
-        for (const auto &[k, v] : profiles::parseIni(text))
+        for (const auto &[k, v] : keys)
             lines[k] = v;
         IniState st;
         st.machine.card = card;
@@ -204,15 +226,14 @@ namespace settings::look
             st.machine.card = it->second == "1";
         if (const auto it = lines.find(kOwnLine); it != lines.end())
             st.own = parseOwn(it->second);
-        const bool fresh = profiles::needsDefaultsMark(text);
-        const auto mark = lines.find("defaults.version");
-        const int version = mark == lines.end() ? 0 : std::atoi(mark->second.c_str());
+        const bool fresh = defaults.firstInstall();
+        const int version = defaults.legacyVersion();
         for (const Setting &s : lookTable())
         {
             const auto it = lines.find(s.key);
             if (it != lines.end() && !it->second.empty())
                 st.now[s.key] = std::atoi(it->second.c_str());
-            else if (!fresh && !kPhone && profiles::keepsLegacyDefault(s.legacy, s.changedIn, version))
+            else if (version >= 0 && !kPhone && profiles::keepsLegacyDefault(s.legacy, s.changedIn, version))
                 st.now[s.key] = s.legacy;
             else
                 st.now[s.key] = defaultOf(s, kPhone);
@@ -236,7 +257,7 @@ namespace settings::look
             keys.push_back({kOwnLine, ownText(c.own)});
         keys.push_back({kCardLine, card ? "1" : "0"});
         if (profiles::needsDefaultsMark(text)) // a new sa.ini: the game's first-install mark (profiles.h)
-            keys.push_back({"defaults.version", std::to_string(profiles::kDefaultsVersion)});
+            keys.push_back({profiles::kDefaultsVersionKey, std::to_string(profiles::kDefaultsVersion)});
         return profiles::setKeys(text, keys);
     }
 }

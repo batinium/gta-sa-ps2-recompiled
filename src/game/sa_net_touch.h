@@ -35,6 +35,8 @@ namespace gtasa::net::touch
     // is loose, the caller leaves its place and speed alone. `push` is filled and `told` set when the owner has to hear of something.
     bool guide(Soft &s, uint32_t entity, sa_net::PlayerState &to, double now, double lagMs, bool person, Push &push, bool &told);
     void wasPlaced(Soft &s, uint32_t entity); // after the caller wrote it
+    // Did another game's news say in the last 0.1 s where this is? Then this game's own physics has no say in how it moves (sa_timing_physics.cpp)
+    bool isLed(uint32_t entity);
 
     // the owner: a push from another game. False: that player's copy has hit it here too, once is enough
     bool give(uint32_t entity, const Push &p, bool driven, double now);

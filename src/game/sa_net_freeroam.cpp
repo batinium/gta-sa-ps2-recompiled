@@ -6,6 +6,7 @@
 #include "core/guest/hook.h"
 #include "game/sa_loading.h" // secondsSinceStart
 #include "game/sa_net.h"
+#include "game/sa_net_create.h"
 #include "game/sa_net_world.h"
 #include "game/sa_trainer.h"
 #include "runtime/ps2_control.h"
@@ -61,6 +62,7 @@ namespace gtasa::net::freeroam
         Place g_place;
         double g_readyAt = 0; // seconds since the program started
         double g_quietUntil = 0;
+        bool g_tell = false; // a new world: that it has its own saves is still to be said
         bool g_toHost = false; // a guest still has to go to the host
         double g_toHostUntil = 0, g_toHostAgain = 0;
         std::string g_went = "no";
@@ -189,11 +191,17 @@ namespace gtasa::net::freeroam
                 g_readyAt = loading::secondsSinceStart();
                 freeroamLog(fmt<128>("in the world after %.1f s", g_readyAt));
                 settleIn();
+                create::newWorld();
+                g_tell = true;
+            }
+            if (g_tell && !create::creating())
+            {
+                g_tell = false;
                 trainer::showToast(ui::gametext::trs("Free roam has its own saves. Save in a house, such as CJ's in Grove Street, and go on from there next time."), 12.0f);
             }
             if (now < g_quietUntil)
                 run(0x03E6, {}); // CLEAR_HELP: the game's hint about respect, set off by the numbers a new game begins with
-            if (g_toHost)
+            if (g_toHost && !create::creating())
                 goToHost(now);
         }
     }

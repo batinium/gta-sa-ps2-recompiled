@@ -28,6 +28,8 @@ namespace gtasa::unfocused
         int g_mode = Run;    // main thread: what is in force
         int g_testAway = -1; // main thread: `focus lost` 1, `focus back` 0, -1 the real window
 
+        std::atomic<bool> g_sceneMuted{false}; // muteScene
+
         bool anotherInFront()
         {
             if (g_testAway >= 0)
@@ -52,16 +54,22 @@ namespace gtasa::unfocused
     }
 
     void setBehaviour(int choice) { g_choice = choice; }
+    void muteScene(bool on) { g_sceneMuted.store(on, std::memory_order_relaxed); }
 
     void frame()
     {
         int mode = anotherInFront() && !platform::quitRequested() ? g_choice.load() : Run;
         if (mode == Pause && net::sessionOn())
             mode = Mute;
+        static bool scene = false;
+        const bool nowScene = g_sceneMuted.load(std::memory_order_relaxed);
+        if (mode == g_mode && nowScene == scene)
+            return;
+        scene = nowScene;
+        ps2AudioSetMuted(mode != Run || scene);
         if (mode == g_mode)
             return;
         g_mode = mode;
-        ps2AudioSetMuted(mode != Run);
         g_hold = mode == Pause;
         std::fprintf(stderr, "[focus] the game is %s\n", kNames[mode]);
     }

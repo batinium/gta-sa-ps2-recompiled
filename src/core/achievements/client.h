@@ -67,20 +67,23 @@ namespace core::ach
         std::vector<MovedRange> ranges_;
     };
 
-    // ---- the session lock (casual rule, DECIDED 2026-12-12) ----------------------------------------------------------
-    // From the first cheatUsed() until the process ends, no unlock is processed (the trigger runtime stops) or sent (the
-    // award request is refused before it reaches the server interface). Loading a save does not lift it; nothing does.
+    // ---- local session eligibility --------------------------------------------------------------------------------
+    // Record the first change. Strict local eligibility pauses frames and awards until the process ends.
+    // Casual eligibility retains the reason and allows the normal client evaluation.
     class SessionLock
     {
     public:
         void cheatUsed(const char *reason); // any thread; the first reason is kept, later calls only count
-        bool locked() const { return locked_.load(std::memory_order_acquire); }
+        bool locked() const { return strict_.load(std::memory_order_acquire) && locked_.load(std::memory_order_acquire); }
+        // Select once at game startup. Hits are retained even in casual eligibility mode.
+        void setStrict(bool strict) { strict_.store(strict, std::memory_order_release); }
         std::string reason() const;         // the first reason ("" while unlocked)
         uint32_t calls() const { return calls_.load(); }
         void setObserver(std::function<void(const std::string &reason)> fn); // called once, on the thread of the first cheatUsed
         void resetForTest();                // tests only
 
     private:
+        std::atomic<bool> strict_{true}; // tests and standalone clients retain the strict policy until configured
         std::atomic<bool> locked_{false};
         std::atomic<uint32_t> calls_{0};
         mutable std::mutex mutex_;

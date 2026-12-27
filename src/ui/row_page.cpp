@@ -5,6 +5,7 @@
 #include "runtime/ps2_control.h"
 #include "ui/gametext.h"
 #include "ui/list_scroll.h"
+#include "ui/menu_fit.h"
 #include "ui/menu_host.h" // returnToTab: the game's F5 menu
 #include "ui/overlay_exit.h"
 #include "ui/pad_nav.h"
@@ -94,7 +95,7 @@ namespace ui::rowpage
             leave();
         const bool isUp = m_open.load(), fresh = isUp && !m_wasOpen;
         m_wasOpen = isUp;
-        if (!isUp || ui::settingsMenuOpen())
+        if (!isUp || ui::pagesCovered())
             return;
         if (fresh)
         {
@@ -119,19 +120,25 @@ namespace ui::rowpage
             if (to == rows.end())
                 to = std::find_if(rows.begin(), rows.end(), does);
             m_sel = to == rows.end() ? 0 : static_cast<int>(to - rows.begin());
+            if (m_view != 0 && content.start >= 0)
+                m_sel = std::min(content.start, static_cast<int>(rows.size()) - 1);
             m_selLabel = rows[static_cast<size_t>(m_sel)].label;
         }
         if (const int n = m_cmdSel.exchange(-1); n >= 0)
-            m_sel = n;
+            m_sel = n, follow = true;
         else if (!fresh && (m_sel >= static_cast<int>(rows.size()) || rows[static_cast<size_t>(m_sel)].label != m_selLabel)) // rows came or went: the same one stays selected
         {
-            const auto same = std::find_if(rows.begin(), rows.end(), [&](const Row &r) { return pickable(r) && r.label == m_selLabel; });
+            auto same = std::find_if(rows.begin(), rows.end(), [&](const Row &r) { return m_lone && pickable(r) && r.answer; });
+            if (same == rows.end())
+                same = std::find_if(rows.begin(), rows.end(), [&](const Row &r) { return pickable(r) && r.label == m_selLabel; });
             if (follow = same != rows.end() || content.question; follow)
                 m_sel = static_cast<int>((same != rows.end() ? same : rows.end() - 1) - rows.begin());
         }
         m_sel = std::clamp(m_sel, 0, static_cast<int>(rows.size()) - 1);
         if (!pickable(rows[static_cast<size_t>(m_sel)]))
             m_sel = moved(rows, m_sel, 1);
+
+        m_lone = std::count_if(rows.begin(), rows.end(), pickable) == 1;
 
         const bool hidden = ps2control::hiddenMode(), form = ui::textform::blocksKeys(), touchy = tm::touchMode();
         ui::padnav::Tracker &pad = ui::padnav::tracker();
@@ -160,9 +167,21 @@ namespace ui::rowpage
         const th::Metrics &M = th::metrics();
         const th::Palette &P = th::palette();
         const float fs = M.small, body = M.body, line = th::lineAdvance(fs), inset = fs * 0.7f, margin = std::max(8.0f, fs * 0.6f);
-        const float full = M.x1 - M.x0 - 2 * margin, width = touchy ? full : std::min(full, 48.0f * fs);
-        const float x0 = (M.x0 + M.x1 - width) * 0.5f, x1 = x0 + width;
-        const float y0 = std::max(M.y0, ImGui::GetMainViewport()->Pos.y + tm::topInset()) + margin, y1 = M.y1 - margin;
+        const float full = M.x1 - M.x0 - 2 * margin;
+        const bool under = content.aside && M.y1 - M.y0 > (M.x1 - M.x0) * 1.1f; // [sa] beside the picture, on an upright screen under it
+        const float width = under ? full : content.aside ? std::min(full * 0.5f, (touchy ? 40.0f : 34.0f) * fs) : touchy ? full : std::min(full, 48.0f * fs);
+        const float x0 = content.aside ? M.x0 + margin : (M.x0 + M.x1 - width) * 0.5f, x1 = x0 + width, y1 = M.y1 - margin;
+        float y0 = std::max(M.y0, ImGui::GetMainViewport()->Pos.y + tm::topInset()) + margin;
+        m_freeMiddle = 0.0f;
+        if (content.aside)
+        {
+            const ui::menufit::Screen all = ui::menufit::screenNow();
+            if (under)
+                y0 = std::max(y0, std::clamp(all.picY1 + margin, M.y1 - (M.y1 - M.y0) * 0.72f, M.y1 - (M.y1 - M.y0) * 0.45f));
+            else
+                m_freeMiddle = ui::menufit::freeCentreNdc({}, x1, all.picX0, all.picX1);
+        }
+        m_box = {x0, y0, x1, y1};
         ImGui::SetNextWindowPos(ImVec2(x0, y0), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(x1 - x0, y1 - y0), ImGuiCond_Always);
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::ColorConvertU32ToFloat4(th::withAlpha(P.panel, 0.96f)));
@@ -174,7 +193,7 @@ namespace ui::rowpage
         {
             ImDrawList *dl = ImGui::GetWindowDrawList();
             const float ix0 = x0 + inset, ix1 = x1 - inset;
-            const float headH = touchy ? tm::targetSize() * 0.8f : body * 2.0f;
+            const float headH = touchy ? tm::targetSize() + 8.0f : body * 2.0f; // headerRects takes 6 off: the A- A+ X keep a full finger size
             tm::Rect back, shut;
             tm::headerButtons(x0, y0 + inset * 0.5f, x1, headH, static_cast<bool>(content.back), P.accent, back, shut);
             th::bold(dl, body, content.back ? back.x1 + inset * 0.5f : ix0, y0 + inset * 0.5f + (headH - body) * 0.5f, P.accent, content.title ? content.title : m_title);
@@ -201,7 +220,20 @@ namespace ui::rowpage
             view.clamp();
             if (tapped && area.contains(m_gesture.downX(), m_gesture.downY()))
                 if (const int hit = view.itemAt(m_gesture.downX(), m_gesture.downY()); hit >= 0 && pickable(rows[static_cast<size_t>(hit)]))
-                    m_sel = hit, go = true;
+                {
+                    // [sa] beside the picture: left and right by finger, on the arrows; the first tap there only picks the row, which shows them
+                    const Row &r = rows[static_cast<size_t>(hit)];
+                    const float mid = area.x0 + (area.x1 - area.x0) * 0.58f, x = m_gesture.downX();
+                    if (content.aside && r.kind == Row::Choice && r.turn && x > mid)
+                    {
+                        const std::string shown = "<  " + gametext::trs(r.value) + "  >";
+                        const float vw = std::max(th::font()->CalcTextSizeA(body, FLT_MAX, 0.0f, shown.c_str()).x, tm::targetSize());
+                        turn = hit != m_sel ? 0 : x < area.x1 - fs * 1.2f - vw * 0.5f ? -1 : 1;
+                        m_sel = hit;
+                    }
+                    else
+                        m_sel = hit, go = true;
+                }
             int first = 0, last = -1;
             view.visible(first, last);
             dl->PushClipRect(ImVec2(area.x0, area.y0), ImVec2(area.x1, area.y1), true);
@@ -272,7 +304,7 @@ namespace ui::rowpage
         ImGui::PopStyleVar(2);
         ImGui::PopStyleColor(2);
         const Row &r = rows[static_cast<size_t>(m_sel)];
-        m_selLabel = r.label;
+        m_selLabel = r.label, m_picked = r.id;
         if (turn && r.turn)
             m_notice.clear(), r.turn(turn);
         else if (go && r.go)

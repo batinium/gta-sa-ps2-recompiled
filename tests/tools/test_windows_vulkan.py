@@ -74,15 +74,18 @@ class Libraries(unittest.TestCase):
 class OfflineBundle(unittest.TestCase):
     def test_a_bundle_without_the_vulkan_libraries_still_lets_a_vulkan_build_download_them(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for n in ("fmt", "SDL3"):
-                os.makedirs(os.path.join(tmp, n))
+            needed = [d["name"] for d in deps.declared()[0]]
+            for n in needed[1:]:
+                os.makedirs(os.path.join(tmp, n), exist_ok=True)
             with open(os.path.join(tmp, "manifest.json"), "w") as f:
                 f.write("{}")
+            self.assertIn("-DFETCHCONTENT_FULLY_DISCONNECTED=OFF", tc.deps_defines(tmp))  # updated since: the source needs one library more
+            os.makedirs(os.path.join(tmp, needed[0]))
             plain = tc.deps_defines(tmp)
             self.assertIn("-DFETCHCONTENT_FULLY_DISCONNECTED=ON", plain)  # a Direct3D 11 build: nothing is downloaded, as before
             self.assertNotIn("-DFETCHCONTENT_FULLY_DISCONNECTED=ON", tc.deps_defines(tmp, vulkan=True))
             for n in VULKAN:
-                os.makedirs(os.path.join(tmp, n))
+                os.makedirs(os.path.join(tmp, n), exist_ok=True)
             self.assertIn("-DFETCHCONTENT_FULLY_DISCONNECTED=ON", tc.deps_defines(tmp, vulkan=True))  # complete with --vulkan
             self.assertTrue(any("FETCHCONTENT_SOURCE_DIR_GLSLANG" in d for d in tc.deps_defines(tmp, vulkan=True)))
 

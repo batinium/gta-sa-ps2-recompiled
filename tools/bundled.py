@@ -15,12 +15,15 @@ newer pin has another number too, so an old archive is never taken for a new ver
 Used by tools/toolchain.py (CMake, Ninja: into <build>/build-tools; the libraries: into <build>/libs, given to
 CMake as FETCHCONTENT_SOURCE_DIR_<NAME>). Standard library only.
 """
+import glob
 import json
 import os
 import re
 import shutil
 import sys
 import tarfile
+import time
+from contextlib import contextmanager
 from hashlib import sha256
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -119,21 +122,23 @@ def unpack_tree(tar, dest, drop=None, strip=0):
     return contents_hash(entries)
 
 
-def _place(tmp, target):
+def _place(tmp, target, atomic_only=False):
     """The finished folder to its name; a virus scanner can hold a program just written for a moment."""
-    import time
-    shutil.rmtree(target, ignore_errors=True)
+    if not atomic_only:
+        shutil.rmtree(target, ignore_errors=True)
     for attempt in range(6):
         try:
             os.replace(tmp, target)
             return
         except PermissionError:
             time.sleep(0.5 * (attempt + 1))
+    if atomic_only:
+        raise PermissionError("could not publish the verified tree atomically")
     shutil.copytree(tmp, target, symlinks=True)
     shutil.rmtree(tmp, ignore_errors=True)
 
 
-def unpack_checked(item, target, opened, strip=0, drop=None):
+def unpack_checked(item, target, opened, strip=0, drop=None, marker=None):
     """`opened()` (a tarfile) into the folder `target`, when its contents are the lock's. True when it is there."""
     tmp = target + ".unpack"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -143,7 +148,11 @@ def unpack_checked(item, target, opened, strip=0, drop=None):
             got = unpack_tree(tar, tmp, drop, strip)
         if got != item["tree"]:
             raise Bad("its contents are not the pinned ones (%s, expected %s)" % (got[:16], item["tree"][:16]))
-        _place(tmp, target)
+        if marker is not None:
+            # Publish the marker with the complete tree in one rename.
+            with open(os.path.join(tmp, ".sa-ok"), "w", encoding="utf-8") as f:
+                f.write(marker + "\n")
+        _place(tmp, target, atomic_only=marker is not None)
         return True
     except (Bad, OSError, EOFError, tarfile.TarError) as e:  # damaged, cut short, a Python without lzma
         print("[bundled] %s not used: %s" % (item["id"], e))
@@ -168,12 +177,15 @@ def unpack_tool(item, target):
     return unpack_checked(item, target, lambda: tarfile.open(archive(item["id"]), "r:xz"))
 
 
-def file_item(name):
-    """A file the package carries as it is (FFmpeg's source, which CMake unpacks itself): its path when it is the pinned one."""
+def file_item(name, expected=None):
+    """A package's original archive, when its hash matches the lock and any current build pin."""
     import filehash
     for item in items().values():
         path = os.path.join(DIR, name)
         if item.get("file") == name and os.path.isfile(path):
+            if expected and item["sha256"] != expected:
+                print("[bundled] %s not used: the package pin is out of date" % name)
+                return None
             if filehash.file_hash(path) == item["sha256"]:
                 return path
             print("[bundled] %s not used: its SHA-256 is not the pinned one" % name)
@@ -187,41 +199,90 @@ def library_item(name, tag):
     return item if item and item.get("tag") == tag else None
 
 
+def _library_ready(path, tree):
+    """An eight-character directory name alone cannot establish the pinned identity."""
+    try:
+        with open(os.path.join(path, ".sa-ok"), encoding="utf-8") as f:
+            return f.read().strip() == tree
+    except (OSError, UnicodeError):
+        return False
+
+
 def library_dir(item, libs):
-    return os.path.join(libs, "%s-%s" % (item["name"], item["tree"][:8]))
+    # Keep a matching warm CMake source path. New trees use the entire digest
+    # so different pins sharing a short prefix can coexist.
+    old = os.path.join(libs, "%s-%s" % (item["name"], item["tree"][:8]))
+    if _library_ready(old, item["tree"]):
+        return old
+    return os.path.join(libs, "%s-%s" % (item["name"], item["tree"]))
+
+
+def _library_matches(path, item, libs):
+    if not item or not _library_ready(path, item["tree"]):
+        return False
+    return os.path.normcase(os.path.abspath(path)) in {
+        os.path.normcase(os.path.abspath(os.path.join(libs, "%s-%s" % (item["name"], digest))))
+        for digest in (item["tree"][:8], item["tree"])
+    }
+
+
+@contextmanager
+def _library_lock(libs, item):
+    """A persistent lock file serializes publishers; the OS releases it on process exit."""
+    from slots import fcntl  # portable flock, including the Windows implementation
+    os.makedirs(libs, exist_ok=True)
+    path = os.path.join(libs, ".%s-%s.lock" % (item["name"], item["tree"]))
+    with open(path, "a+") as f:
+        deadline = time.monotonic() + 600
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("another process is still preparing this library") from None
+                time.sleep(0.1)
+        yield
 
 
 def library_source(item, libs, download=False):
     """The library's unpacked source below `libs` (made now when the package has it, or with download=True from the
     project's own archive: no git needed), None when neither."""
     import toolchain as tc
-    target = library_dir(item, libs)
-    if os.path.isfile(os.path.join(target, ".sa-ok")):
-        return target
-    if not archive(item["id"]) and not download:
+    if not re.fullmatch(r"[0-9a-f]{64}", item["tree"]) or not re.fullmatch(r"[A-Za-z0-9_-]+", item["name"]):
         return None
-    os.makedirs(libs, exist_ok=True)
-    done = False
-    if archive(item["id"]):
-        print("[bundled] %s %s: unpacking the package's copy" % (item["name"], item["tag"]))
-        done = unpack_checked(item, tc.long_path(target), lambda: tarfile.open(archive(item["id"]), "r:xz"))
-    if not done and download:
-        done = _download_library(item, tc.long_path(target))
-    if not done:
+    try:
+        with _library_lock(libs, item):
+            target = library_dir(item, libs)
+            if _library_ready(target, item["tree"]):
+                return target
+            if os.path.exists(target):
+                print("[bundled] %s: unrecognized cache folder left untouched: %s" % (item["name"], target))
+                return None
+            if not archive(item["id"]) and not download:
+                return None
+            done = False
+            if archive(item["id"]):
+                print("[bundled] %s %s: unpacking the package's copy" % (item["name"], item["tag"]))
+                done = unpack_checked(item, tc.long_path(target), lambda: tarfile.open(archive(item["id"]), "r:xz"),
+                                      marker=item["tree"])
+            if not done and download:
+                done = download_library(item, tc.long_path(target))
+            return target if done else None
+    except OSError as e:
+        print("[bundled] %s: %s" % (item["name"], e))
         return None
-    with open(os.path.join(target, ".sa-ok"), "w", encoding="utf-8") as f:
-        f.write(item["tree"] + "\n")
-    return target
 
 
-def _download_library(item, target):
+def download_library(item, target):
+    """The project's own archive into `target`, when its contents are the lock's. True when it is there."""
     import fetch_url
     part = target + ".download"
     print("[bundled] %s %s: downloading %s" % (item["name"], item["tag"], item["url"]))
     try:
         with fetch_url.open_url(item["url"]) as r, open(part, "wb") as f:
             shutil.copyfileobj(r, f, 1 << 20)
-        return unpack_checked(item, target, lambda: tarfile.open(part), strip=1, drop=item.get("drop"))
+        return unpack_checked(item, target, lambda: tarfile.open(part), strip=1, drop=item.get("drop"), marker=item["tree"])
     except (OSError, ValueError) as e:
         print("[bundled] %s: %s" % (item["name"], e))
         return False
@@ -234,23 +295,34 @@ def _cached_dir(tc, build_dir, name):
     return tc.cached_value(build_dir, "FETCHCONTENT_SOURCE_DIR_" + name.upper()) or "" if build_dir else ""
 
 
+def _cloned(build_dir, name):
+    """Has CMake a finished clone of the library in this tree? The stamp is the last thing its clone script writes; a download that was
+    cut off leaves half a folder without it, which CMake would fetch again (and fail offline) while a checked copy lies here."""
+    deps_dir = os.path.join(build_dir, "_deps", name.lower())
+    return os.path.isdir(deps_dir + "-src") and bool(glob.glob(os.path.join(glob.escape(deps_dir + "-subbuild"), "**", "*-gitclone-lastrun.txt"), recursive=True))
+
+
 def _ours(path, libs):
     return bool(path) and os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(os.path.abspath(libs)) + os.sep)
 
 
 def outdated(build_dir, libs):
-    """Was the build tree set up with a library that is gone, or with one from here that this source pins at another version?"""
+    """Was the build tree set up with a library that is gone, with one from here that this source pins at another version, or
+    from a complete package (CMake may fetch nothing) before this source needed one more library?"""
     import deps
     import toolchain as tc
     if not os.path.isfile(os.path.join(build_dir, "CMakeCache.txt")):
         return False
+    on = {n for n in ("FETCHCONTENT_FULLY_DISCONNECTED", "SA_RHI_VULKAN") if (tc.cached_value(build_dir, n) or "").upper() == "ON"}
+    needed = {d["name"] for d in deps.declared(vulkan=tc.IS_WINDOWS and "SA_RHI_VULKAN" in on)[0]} if "FETCHCONTENT_FULLY_DISCONNECTED" in on else ()
     for d in deps.declared(vulkan=tc.IS_WINDOWS)[0]:
         path = _cached_dir(tc, build_dir, d["name"])
         if not path:
+            if d["name"] in needed and not _cloned(build_dir, d["name"]):
+                return True
             continue
         item = library_item(d["name"], d["tag"])
-        if not os.path.isdir(path) or (_ours(path, libs) and not (
-                item and os.path.basename(path) == os.path.basename(library_dir(item, libs)))):
+        if not os.path.isdir(path) or (_ours(path, libs) and not _library_matches(path, item, libs)):
             return True
     return False
 
@@ -272,7 +344,7 @@ def library_defines(build_dir, libs, deps_dir, vulkan=False):
             continue
         cached = _cached_dir(tc, build_dir, d["name"])
         stale = bool(cached) and (_ours(cached, libs) or not os.path.isdir(cached))
-        cloned = build_dir and os.path.isdir(os.path.join(build_dir, "_deps", d["name"].lower() + "-src"))
+        cloned = build_dir and _cloned(build_dir, d["name"])
         item = library_item(d["name"], d["tag"])
         if item and not (cloned and not cached and git):
             path = library_source(item, libs, download=stale or not git)
@@ -288,6 +360,15 @@ def library_defines(build_dir, libs, deps_dir, vulkan=False):
         fetched = build_dir and os.path.isfile(os.path.join(build_dir, "ThirdParty", "ffmpeg-prefix", "src", ffmpeg["file"]))
         path = file_item(ffmpeg["file"])
         if path and (cached or not fetched):  # a tree that downloaded its own keeps it: another address builds FFmpeg again
+            defines.append("-D%s=%s" % (variable, path.replace(os.sep, "/")))
+        elif cached and (not path or not os.path.isfile(cached)):
+            defines.append("-D%s=" % variable)
+    if ffmpeg and ffmpeg["file"].endswith(".zip") and not os.path.isfile(os.path.join(deps_dir, ffmpeg["file"])):
+        variable = "FFMPEG_PREBUILT_URL"  # Windows: the prebuilt archive
+        cached = tc.cached_value(build_dir, variable) or "" if build_dir else ""
+        fetched = build_dir and os.path.isdir(os.path.join(build_dir, "ThirdParty", "ffmpeg-prefix", "src", "ffmpeg_external"))
+        path = file_item(ffmpeg["file"], deps.HASHES[ffmpeg["file"]])
+        if path and (cached or not fetched):
             defines.append("-D%s=%s" % (variable, path.replace(os.sep, "/")))
         elif cached and (not path or not os.path.isfile(cached)):
             defines.append("-D%s=" % variable)

@@ -4,11 +4,14 @@
 #include "game/sa_addr.h"
 #include "core/guest/hook.h"
 #include "game/sa_net_crowd.h"
+#include "game/sa_net_keep.h"
 #include "game/sa_net_world.h"
 #include "game/sa_trainer.h"
+#include "util/clock.h"
 #include "util/strfmt.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -23,7 +26,7 @@ namespace gtasa::net::boom
     namespace
     {
         constexpr size_t kMostCopies = 8, kAllCopies = 24; // of one player at a time, and of all together: the game has room for 32, the rest is this player's own
-        constexpr float kFromHand = 25.0f, kMostAway = 400.0f, kHearWithin = 300.0f;
+        constexpr float kHearWithin = 300.0f, kSpareWithin = 25.0f;
         constexpr double kPathEveryMs = 100.0, kAgainMs = 5000.0, kWaitMs = 3000.0, kSilentMs = 17000.0;
 
         struct Slot // one of the game's 32
@@ -42,9 +45,17 @@ namespace gtasa::net::boom
         Slot g_slots[n::kProjectileCount];
         uint32_t g_own = 0, g_nextNumber = 1, g_launch = 0, g_picture = 0;
         bool g_harmless = false; // the explosion being made is a picture
+        std::vector<std::pair<uint32_t, double>> g_quietCars; // address, until when: this car blows up without an explosion (wreckQuietly)
+        struct Spared // its explosion is a picture when this player is that near by then (spare, blowUpHarmlessly)
+        {
+            uint32_t car;
+            double until;
+            float within;
+        };
+        std::vector<Spared> g_sparedCars;
         double g_nextPath = 0;
         std::vector<ModEvent> g_out;
-        Budget g_throws[sa_net::kMaxPlayers], g_booms[sa_net::kMaxPlayers];
+        Budget g_throws[sa_net::kMaxPlayers], g_booms[sa_net::kMaxPlayers], g_wrecks[sa_net::kMaxPlayers];
         struct Late // news of a thing that is not here yet, or that comes again after its end
         {
             int from;
@@ -55,7 +66,7 @@ namespace gtasa::net::boom
         std::vector<Late> g_late;
         std::vector<std::pair<float, float>> g_pictureBooms; // the same for the explosions: what they do after their first frame
         std::vector<std::pair<float, float>> g_pictureFires; // where; a real one never starts at exactly the same place
-        PS2Runtime::RecompiledFunction g_add = nullptr, g_explode = nullptr, g_blast = nullptr, g_gas = nullptr, g_startFire = nullptr, g_fireFrame = nullptr, g_burnPeople = nullptr, g_burnCars = nullptr,
+        PS2Runtime::RecompiledFunction g_add = nullptr, g_explode = nullptr, g_blast = nullptr, g_gas = nullptr, g_startFire = nullptr, g_burnEntity = nullptr, g_fireFrame = nullptr, g_burnPeople = nullptr, g_burnCars = nullptr,
                                         g_burnThings = nullptr;
 
         uint32_t recordOf(uint32_t k) { return n::kProjectiles + k * n::kProjectileSize; }
@@ -104,6 +115,20 @@ namespace gtasa::net::boom
             return g_slots[k].number;
         }
 
+        bool quietCar(uint32_t car)
+        {
+            return car && std::any_of(g_quietCars.begin(), g_quietCars.end(), [car, now = sa_clock::nowMsF()](const auto &q) { return q.first == car && now < q.second; });
+        }
+        bool sparedCar(uint32_t car) // now, by where this player is
+        {
+            const uint32_t me = rd32(a::kPlayersPed);
+            const auto q = std::find_if(g_sparedCars.begin(), g_sparedCars.end(), [car, now = sa_clock::nowMsF()](const Spared &c) { return c.car == car && now < c.until; });
+            if (!car || q == g_sparedCars.end() || !sa_guest::inRam(me, n::kPedPoolStride))
+                return false;
+            float at[3], mine[3];
+            entityPosition(car, at), entityPosition(me, mine);
+            return metresApart(at, mine) < q->within;
+        }
         void leaveOut(R5900Context *ctx)
         {
             SET_GPR_U32(ctx, 2, 0);
@@ -124,10 +149,16 @@ namespace gtasa::net::boom
             if (ctx->pc != n::kFnAddExplosion) // it goes on after a pause
                 return g_explode(rdram, ctx, runtime);
             const uint32_t from = getRegU32(ctx, 31), at = getRegU32(ctx, 7);
-            g_harmless = g_picture && at == g_picture;
+            if (quietCar(getRegU32(ctx, 4))) // every kind of vehicle names itself here when it blows up. This one did long ago: only the wreck, no blast, no flames around it
+                return leaveOut(ctx);
+            const bool spared = sparedCar(getRegU32(ctx, 4));
+            g_harmless = spared || (g_picture && at == g_picture);
             if (g_harmless)
             {
-                g_picture = 0;
+                if (spared)
+                    SET_GPR_U32(ctx, 5, 0); // nobody's, as every picture (byPicture)
+                else
+                    g_picture = 0;
                 g_pictureBooms.emplace_back(rdf(at), rdf(at + 4));
                 if (g_pictureBooms.size() > 2 * n::kExplosionCount)
                     g_pictureBooms.erase(g_pictureBooms.begin());
@@ -196,6 +227,13 @@ namespace gtasa::net::boom
             }
             g_startFire(rdram, ctx, runtime);
         }
+        // the fire a wreck burns with for seven seconds: this one is out long ago
+        PS2_GUEST_CC void burnEntityHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc == n::kFnBurnEntity && (quietCar(getRegU32(ctx, 5)) || sparedCar(getRegU32(ctx, 5))))
+                return leaveOut(ctx);
+            g_burnEntity(rdram, ctx, runtime);
+        }
         PS2_GUEST_CC void fireFrameHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             if (ctx->pc == n::kFnFireFrame && !g_pictureFires.empty())
@@ -240,6 +278,18 @@ namespace gtasa::net::boom
         bool over(int from, uint32_t number)
         {
             return std::any_of(g_late.begin(), g_late.end(), [&](const Late &l) { return l.from == from && l.thing.number == number && (l.say == Say::Boom || l.say == Say::Gone); });
+        }
+        void blowUp(int32_t car, uint32_t entity)
+        {
+            if (const uint32_t me = rd32(a::kPlayersPed); sa_guest::inRam(me, n::kPedPoolStride) && vehicleOf(me) == entity)
+                putBeside(me, entity); // the game kills whoever sits in a car that blows up
+            run(kCarProofs, {i(car), i(0), i(0), i(0), i(0), i(0)});
+            run(kExplodeCar, {i(car)});
+        }
+        void spareCar(uint32_t car, double now, double until, float within)
+        {
+            std::erase_if(g_sparedCars, [car, now](const Spared &q) { return now >= q.until || q.car == car; });
+            g_sparedCars.push_back({car, until, within});
         }
         void launch(int from, int32_t handle, const Thing &t, double now)
         {
@@ -289,7 +339,7 @@ namespace gtasa::net::boom
             });
         }
         // one frame of a copy that sticks to something
-        void holdCopy(uint32_t k, const Names &names, double now)
+        void holdCopy(uint32_t k, const Names &names, const Thrower &who, double now)
         {
             Slot &c = g_slots[k];
             const uint32_t entity = c.on.what == static_cast<uint32_t>(Stuck::World) ? 0 : names.find(c.on), has = rd32(c.thing + n::kAttachedTo);
@@ -300,7 +350,13 @@ namespace gtasa::net::boom
             static const float kStill[3] = {};
             writeVec(c.thing + n::kMoveSpeed, kStill), writeVec(c.thing + n::kTurnSpeed, kStill);
             if (entity && now >= c.next)
-                c.next = now + 300.0, attach(k, entity, c.on);
+            {
+                float place[3];
+                entityPosition(entity, place);
+                c.next = now + 300.0;
+                if (inReach(Say::Stuck, c.on.what, metresApart(place, who.pos)))
+                    attach(k, entity, c.on);
+            }
             else if (const uint32_t m = rd32(c.thing + n::kEntMatrix); m && c.on.what == static_cast<uint32_t>(Stuck::World))
             {
                 float r[3][3];
@@ -400,6 +456,7 @@ namespace gtasa::net::boom
         core::hook::replace(runtime, n::kFnBlast, &blastHook, g_blast, "net");
         core::hook::replace(runtime, n::kFnTearGas, &gasHook, g_gas, "net");
         core::hook::replace(runtime, n::kFnStartFire, &startFireHook, g_startFire, "net");
+        core::hook::replace(runtime, n::kFnBurnEntity, &burnEntityHook, g_burnEntity, "net");
         core::hook::replace(runtime, n::kFnFireFrame, &fireFrameHook, g_fireFrame, "net");
         core::hook::replace(runtime, n::kFnBurnPeople, &burnHook<n::kFnBurnPeople, &g_burnPeople>, g_burnPeople, "net");
         core::hook::replace(runtime, n::kFnBurnCars, &burnHook<n::kFnBurnCars, &g_burnCars>, g_burnCars, "net");
@@ -437,9 +494,6 @@ namespace gtasa::net::boom
 
     void showTheirs(const Thrower from[sa_net::kMaxPlayers], const std::vector<ModEvent> &events, const Names &names, const float me[3], double now)
     {
-        for (uint32_t k = 0; k < n::kProjectileCount; ++k) // nobody is left to blow it up, or they loaded another game and it is gone there
-            if (isCopy(k) && (!from[g_slots[k].from].here || now - g_slots[k].heard > kSilentMs))
-                end(k);
         const size_t throwers = static_cast<size_t>(std::count_if(from, from + sa_net::kMaxPlayers, [](const Thrower &t) { return t.here; }));
         const size_t most = std::min(kMostCopies, kAllCopies / std::max<size_t>(throwers, 1)); // three for each of seven
         for (const ModEvent &e : events)
@@ -448,6 +502,15 @@ namespace gtasa::net::boom
             Thing t;
             if (e.from >= sa_net::kMaxPlayers || !unpackThing(say, e, t))
                 continue;
+            const bool late = keeping::isLate(e, now); // it came during this player's pause
+            if (late && (say == Say::Boom || say == Say::Gone))
+            {
+                end(copyOf(e.from, t.number)); // nothing is left to see of it
+                continue;
+            }
+            const auto endsLater = [&](const ModEvent &o) { return (o.id == crowd::kEventBoom || o.id == crowd::kEventGone) && o.from == e.from && o.value[0] >> 8 == t.number; };
+            if (late && std::any_of(events.begin(), events.end(), endsLater))
+                continue; // a satchel that was laid and blown up meanwhile
             const Thrower &who = from[e.from];
             const float away = who.here ? metresApart(t.at, who.pos) : 1e9f, near = metresApart(t.at, me);
             if (say == Say::Thrown)
@@ -460,16 +523,21 @@ namespace gtasa::net::boom
                 size_t has = 0;
                 for (uint32_t k = 0; k < n::kProjectileCount; ++k)
                     has += isCopy(k) && g_slots[k].from == e.from;
-                if (who.ped && away < (t.what == kSatchel ? kMostAway : kFromHand) && near < kHearWithin && !over(e.from, t.number) &&
+                if (who.ped && inReach(say, t.what, away) && near < kHearWithin && !over(e.from, t.number) &&
                     has < most && g_throws[e.from].take(now, 8, 4))
                     launch(e.from, who.ped, t, now);
                 continue;
             }
-            if (say == Say::Boom && away < kMostAway && near < kHearWithin && g_booms[e.from].take(now, 16, 6))
+            if ((say == Say::Path || (say == Say::Stuck && t.what == static_cast<uint32_t>(Stuck::World))) && !inReach(say, t.what, away))
+                continue; // (what it sticks to is looked up in holdCopy)
+            if (say == Say::Boom && inReach(say, t.what, away) && near < kHearWithin && g_booms[e.from].take(now, 16, 6))
                 showBoom(t.what, t.at);
             if (t.number && g_late.size() < 256)
                 g_late.push_back({e.from, say, t, now + (say == Say::Path ? 300.0 : kWaitMs)});
         }
+        for (uint32_t k = 0; k < n::kProjectileCount; ++k) // nobody is left to blow it up, or they loaded another game and it is gone there. After the messages: a pause is as long as that
+            if (isCopy(k) && (!from[g_slots[k].from].here || now - g_slots[k].heard > kSilentMs))
+                end(k);
         for (const Late &l : g_late)
         {
             const uint32_t k = copyOf(l.from, l.thing.number);
@@ -486,9 +554,29 @@ namespace gtasa::net::boom
         std::erase_if(g_late, [&](const Late &l) { return now > l.until || ((l.say == Say::Stuck || l.say == Say::Path) && copyOf(l.from, l.thing.number) != n::kProjectileCount); });
         for (uint32_t k = 0; k < n::kProjectileCount; ++k)
             if (isCopy(k) && g_slots[k].stuck)
-                holdCopy(k, names, now);
+                holdCopy(k, names, from[g_slots[k].from], now);
     }
 
+    void wreckQuietly(int32_t car, double now)
+    {
+        const uint32_t entity = carOf(car);
+        std::erase_if(g_quietCars, [now](const auto &q) { return now >= q.second; });
+        if (!entity || quietCar(entity)) // told twice
+            return;
+        g_quietCars.emplace_back(entity, now + 3000.0); // the commands below run within a frame or two
+        blowUp(car, entity);
+    }
+    void blowUpHarmlessly(int32_t car, double now)
+    {
+        const uint32_t entity = carOf(car);
+        if (!entity)
+            return;
+        spareCar(entity, now, now + 3000.0, FLT_MAX);
+        blowUp(car, entity);
+    }
+    void spare(uint32_t car, double now) { spareCar(car, now, now + 15000.0, kSpareWithin); } // it may burn for a while first
+    bool tooMany(int from, double now) { return !g_wrecks[from].take(now, 16, 4); }
+    bool wreckedQuietly(uint32_t car) { return quietCar(car); }
     bool anyCopies()
     {
         for (uint32_t k = 0; k < n::kProjectileCount; ++k)
@@ -499,7 +587,7 @@ namespace gtasa::net::boom
     void forgetThings()
     {
         std::fill(std::begin(g_slots), std::end(g_slots), Slot{});
-        g_out.clear(), g_late.clear(), g_pictureFires.clear(), g_pictureBooms.clear();
+        g_out.clear(), g_late.clear(), g_pictureFires.clear(), g_pictureBooms.clear(), g_quietCars.clear(), g_sparedCars.clear();
         g_own = g_launch = g_picture = 0, g_harmless = false;
     }
 

@@ -1,6 +1,8 @@
 // The launcher's OS pieces on macOS (docs/LAUNCHER.md "macOS"): Finder through NSWorkspace, the user's folders, an
 // IOKit power assertion while a build runs, Terminal through AppleScript. Objective-C++ with ARC.
 #include "system.h"
+#include "process.h"
+#include "core/i18n.h"
 #include "core/game.h"
 #include "system_posix.h" // attachParentConsole / lastErrorText / redirectOutput / freeBytes / processCpuSeconds / processId /
                            // closeInheritedFdsOnExec
@@ -36,6 +38,46 @@ namespace launcher
         }
 
         NSURL *fileUrl(const fs::path &p) { return [NSURL fileURLWithPath:[NSString stringWithUTF8String:pathText(p).c_str()]]; }
+    }
+
+    bool macCommandLineTools()
+    {
+        Process p;
+        Process::Options options;
+        std::string ignored;
+        return p.start({"/usr/bin/xcode-select", "-p"}, options, ignored) && p.wait() == 0;
+    }
+
+    bool recoverMacCommandLineTools()
+    {
+        @autoreleasepool
+        {
+            [NSApplication sharedApplication];
+            const char *status = "";
+            while (!macCommandLineTools())
+            {
+                NSAlert *alert = [NSAlert new];
+                [alert setMessageText:[NSString stringWithUTF8String:tr("Apple's Command Line Tools are needed").c_str()]];
+                const std::string body = *status ? tr(status) : tr("Install Apple's tools to build the game, then check again.");
+                [alert setInformativeText:[NSString stringWithUTF8String:body.c_str()]];
+                [alert addButtonWithTitle:[NSString stringWithUTF8String:tr("Install the Command Line Tools").c_str()]];
+                [alert addButtonWithTitle:[NSString stringWithUTF8String:tr("Check again").c_str()]];
+                [alert addButtonWithTitle:[NSString stringWithUTF8String:tr("Cancel").c_str()]];
+                const NSModalResponse choice = [alert runModal];
+                if (choice != NSAlertFirstButtonReturn && choice != NSAlertSecondButtonReturn)
+                    return false;
+                if (choice == NSAlertFirstButtonReturn)
+                {
+                    Process installer;
+                    Process::Options options;
+                    std::string error;
+                    const bool opened = installer.start({"/usr/bin/xcode-select", "--install"}, options, error) && installer.wait() == 0;
+                    status = opened ? TR_NOOP("Finish Apple's installation, then check again.")
+                                    : TR_NOOP("Apple's installer did not open. If it is already running, finish it and check again.");
+                }
+            }
+            return true;
+        }
     }
 
     fs::path exePath()
@@ -131,7 +173,6 @@ namespace launcher
     bool createShortcut(const fs::path &link, const fs::path &target, const fs::path &, const std::string &, std::string &error)
     {
         std::error_code ec;
-        fs::remove(link, ec);
         fs::create_symlink(target, link, ec);
         if (ec)
         {

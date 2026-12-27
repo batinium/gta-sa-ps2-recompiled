@@ -49,7 +49,7 @@ namespace ps2x::iop::detail
         [[nodiscard]] bool dispatchSifManImport(uint16_t ordinal, IopCpuState &cpu);
         [[nodiscard]] bool dispatchSifCmdImport(uint16_t ordinal, IopCpuState &cpu);
         [[nodiscard]] RpcResult handleRpc(const RpcRequest &request, IopGuestExecutor &executor);
-        void onSifTransfer(const SifTransfer &transfer);
+        void onSifTransfer(const SifTransfer &transfer, IopGuestExecutor &executor); // [gta-recomp]
         void removeServersInRange(uint32_t base, uint32_t size);
 
         [[nodiscard]] bool hasServer(uint32_t sid) const noexcept;
@@ -71,6 +71,12 @@ namespace ps2x::iop::detail
             uint32_t queue = 0;
         };
 
+        // [gta-recomp] SIF commands are separate from RPC service registrations.
+        struct CommandHandler
+        {
+            uint32_t function, argument, gp;
+        };
+        std::unordered_map<uint32_t, CommandHandler> m_commandHandlers;
         IopHost &m_host;
         IopMemory &m_memory;
         IopKernel &m_kernel;

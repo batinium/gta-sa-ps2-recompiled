@@ -31,6 +31,7 @@ namespace launcher
         std::vector<std::pair<std::string, std::string>> env; // added to the game's environment (the data home, the native paths)
         std::filesystem::path outputFile;             // the game's stdout and stderr (spawn)
         std::filesystem::path disc;                   // the disc image
+        bool inOurGroup = false;                      // spawn: stays in our process group (model/recomp_play.h)
         std::filesystem::path packDir;                // the imported game pack's folder (a phone), empty on a desktop
     };
 
@@ -68,4 +69,5 @@ namespace launcher
     };
     void setHandoverHooks(HandoverHooks hooks);
     bool hasHandoverHooks();
+    bool handoverGameAlive(); // the game's own process runs, also one that an earlier launcher started (Android); false where nobody can say
 }

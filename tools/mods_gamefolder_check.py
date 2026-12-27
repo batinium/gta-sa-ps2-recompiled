@@ -8,6 +8,8 @@ no .asi / .dll / .exe, and the install says what it left out. Synthetic files on
 
 Exits non-zero on a failure.
 """
+import shutil
+import atexit
 import os
 import sys
 import tempfile
@@ -77,6 +79,7 @@ def files_below(root):
 def installed(files, wrapper, as_zip):
     """Installs the synthetic game folder as a zip or a folder into a fresh mods folder; returns (root, mods made, notes)."""
     work = tempfile.mkdtemp(prefix="gamefolder_")
+    atexit.register(shutil.rmtree, work, True)
     root = os.path.join(work, "mods")
     os.environ["SA_MODS_DIR"] = root
     src = os.path.join(work, "src")

@@ -19,4 +19,6 @@ namespace core::keypictures
     KeyPicture drawKey(int key);                        // platform::Key
     KeyPicture drawMoveKeys(const std::array<int, 4> &keys); // forward, left, back, right; without forward and back: two keys in a row
     KeyPicture drawMouseMove();
+    // A touch button as the screen has it: dark glass, a ring of `rgb` and the picture on it (alpha, size x size); arrow: -1 / 1 a small one at that side.
+    KeyPicture drawTouchButton(const std::vector<uint8_t> &alpha, int size, uint32_t rgb, int arrow = 0);
 }

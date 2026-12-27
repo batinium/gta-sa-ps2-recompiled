@@ -7,9 +7,9 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your disc image (.iso) of GTA San Andreas for the PlayStation 2, USA version 1.03 (SLUS-20946).",
-      "formats": [{ "type": "file", "extensions": ["iso"] }],
-      "check": { "iso9660": "SLUS_209.46" },
+      "label": "Your disc image (.iso or .chd) of GTA San Andreas for the PlayStation 2, USA version 1.03 (SLUS-20946).",
+      "formats": [{ "type": "file", "extensions": ["iso", "chd"] }],
+      "check": { "ids": ["SLUS-20946"] },
       "dumps": [{ "name": "USA v1.03", "size": 4499767296, "crc32": "1c5e0eee" }]
     }
   ],
@@ -53,7 +53,8 @@
   "exit_codes": {
     "2": "The game could not find your disc image. Choose it again on the game's page.",
     "3": "The game could not read your disc image. Check the file, or choose it again.",
-    "4": "That disc is not supported: the game needs GTA San Andreas, PS2, USA version 1.03 (SLUS-20946).",
+    "4": "That disc is not supported: the game needs GTA San Andreas, PS2, USA version 1.03 (SLUS-20946), as an .iso or .chd.",
+    "5": "The game's window could not start. Update your graphics driver, then try again.",
     "64": "The game isn't built yet. Press Set Up again."
   }
 }

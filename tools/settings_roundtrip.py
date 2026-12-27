@@ -48,12 +48,7 @@ PAGES = ["off", "perf", "target", "info", "boxes"]
 # (chosen in sa.ini, exclusive both ways) by tools/framegen_check.py.
 EXCLUSIVE_LEFT_OUT = {"display.framegen"}
 TRANSIENT = {"debug.overlay_page", "graphics.look", "graphics.draw_distance"}  # never saved or loaded (Spec.transient); overlay_page is driven in its own step, the look in tools/look_check.py
-DEFAULTS_VERSION = 5  # the mark this build writes (settings::profiles::kDefaultsVersion, src/settings/profiles.h)
-
-
-def desktop_ram_default():
-    """game.ram_mb on a new install (sa_limits.cpp defaultRamMb): 256 MB on every device."""
-    return 256
+DEFAULTS_VERSION = 6  # the mark this build writes (settings::profiles::kDefaultsVersion, src/settings/profiles.h)
 
 
 def registry(exe, ini, env):
@@ -154,8 +149,8 @@ def main():
     skipped = [s["key"] for s in specs if s["key"] not in want]
     print("%d settings in the registry, %d with a value to test, %d skipped (%s)" % (len(specs), len(want), len(skipped), ", ".join(skipped[:8])))
 
-    # A: ini -> game. The file carries this build's mark, like every sa.ini the game writes: without it the file is from
-    # before defaults.version 4 (the ram default changed there), and its game.ram_mb=128 (the value A picks) is dropped as the old pinned default.
+    # A: ini -> game. The file carries this build's mark, like every sa.ini the game writes: without it an old default
+    # that A happens to pick is dropped (Spec::staleDefault).
     with open(ini_a, "w") as f:
         f.write("defaults.version=%d\n" % DEFAULTS_VERSION)
         for k, v in want.items():
@@ -296,8 +291,9 @@ def main():
             findings.append(("D", k, "legacy value %d lost on save (sa.ini has %s)" % (v, ini.get(k, "no line"))))
 
     # E / F (registry dumps load the file the way the game does; no game needed)
-    new_desktop = {"display.frame_cap": 0, "display.vsync": 1, "display.scale": 2, "display.aniso": 8, "display.msaa": 1,
-                   "graphics.lod_distance": 125, "graphics.view_distance": 125, "graphics.model_memory_auto": 1, "game.ram_mb": desktop_ram_default(), "graphics.model_memory": 24,
+    new_desktop = {"display.frame_cap": 1,  # 1: as fast as the screen (since 0.1.3)
+                    "display.vsync": 1, "display.scale": 2, "display.aniso": 8, "display.msaa": 1,
+                   "graphics.lod_distance": 125, "graphics.view_distance": 125, "graphics.model_memory_auto": 1,
                    "display.skip_intro": 1, "display.aspect": 0, "display.hud": 2, "graphics.motion_blur": 0,
                    "game.realistic_spawning": 0, "controls.auto_lock": 0}
     if sys.platform.startswith("win") or sys.platform in ("darwin",) or sys.platform.startswith("linux"):
@@ -320,8 +316,9 @@ def main():
             exp = s["legacyDefault"] if s.get("changedIn", 2) > 2 and s["legacyDefault"] >= 0 else s["default"]
             if s["value"] != exp:
                 findings.append(("F", k, "version-2 file: starts at %d, expected %d" % (s["value"], exp)))
-        if reg_f["game.ram_mb"]["value"] != 64:
-            findings.append(("F", "game.ram_mb", "a version-2 file did not keep 64 MB"))
+        for k in ("game.ram_mb", "game.limits"):
+            if k in reg_f:
+                findings.append(("F", k, "is a setting again (0.1.3: everybody has the most)"))
         if reg_f["display.frame_cap"]["value"] != 30 or reg_f["display.scale"]["value"] != 1:
             findings.append(("F", "display.frame_cap", "a version-2 file did not keep 30 fps / 1x"))
         # H: an sa.ini that only holds the disc path is a new install too (the phone's launcher writes it before the first run)

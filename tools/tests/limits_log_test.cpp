@@ -1,11 +1,11 @@
-// Full-pool reports (src/game/sa_limits.h): how many of a flood are written, and when a toast is due.
-#include "../../src/game/sa_limits.h"
+// Full-pool reports (src/core/limits/limits.h): how many of a flood are written, and when a toast is due.
+#include "../../src/core/limits/limits.h"
 
 #include <cstdio>
 
 int main()
 {
-    using namespace gtasa::limits;
+    using namespace core::limits;
     int bad = 0;
     auto check = [&bad](bool ok, const char *what) {
         std::printf("%s: %s\n", what, ok ? "ok" : "FAILED");

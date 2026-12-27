@@ -7,6 +7,7 @@ package io.github.batinium.sarecomp;
 
 import android.os.Build;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -14,6 +15,11 @@ import android.os.ResultReceiver;
 import android.util.Log;
 
 public class ProbeService extends Service {
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(ProjectApplication.scoped(base));
+    }
+
     static final String EXTRA_RECEIVER = "receiver";
     static final String EXTRA_DRIVER_DIR = "driverDir";
     static final String EXTRA_DRIVER_LIB = "driverLib";
@@ -34,7 +40,7 @@ public class ProbeService extends Service {
         new Thread(() -> {
             String json;
             try {
-                System.loadLibrary("saprobe");
+                System.loadLibrary(ProjectRuntime.STORIES ? "stories_saprobe" : "saprobe");
                 java.io.File tmp = new java.io.File(getCacheDir(), "adrenotools");
                 tmp.mkdirs();
                 json = nativeProbe(dir, lib, getApplicationInfo().nativeLibraryDir, tmp.getAbsolutePath());

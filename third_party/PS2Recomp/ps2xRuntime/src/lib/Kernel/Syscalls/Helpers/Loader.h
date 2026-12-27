@@ -216,8 +216,7 @@ namespace
             return false;
         }
 
-        file.read(reinterpret_cast<char *>(dst), static_cast<std::streamsize>(byteCount));
-        return file.gcount() == static_cast<std::streamsize>(byteCount);
+        return ps2_guest_read::stream(dst, byteCount, file) == byteCount; // [sa]
     }
 
     bool tryExtractElfGpValue(std::ifstream &file, const Elf32Header &header, uint32_t &gpOut)

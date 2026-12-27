@@ -36,6 +36,7 @@
 #include "game/sa_ramview.h"
 #include "game/sa_rwcheck.h"
 #include "core/guest/hook.h" // [sa] core::hook::replace
+#include "core/guest/whole_call.h"
 #include "game/sa_guest.h" // [sa] bugs3: inSpan / load / store
 #include "game/sa_wideids.h" // kStreamingInfo, kTxdBase
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
@@ -79,6 +80,10 @@ namespace gtasa::rwcheck
 
         gtasa::RamPtr g_ram; // game/sa_ramview.h
         bool g_sharedGuard = true, g_loopGuard = true, g_check = false, g_debug = false;
+        // hookcut: the call through a pointer is the entity's own Add: into the lists of its sectors, nothing drawn or freed
+        core::hook::WholeSite g_addSite{"entity into the world"};
+        core::hook::WholeSite g_atomicSite{"atomic destroyed", core::hook::WholeSite::Kind::Watch}; // the end of its textures can wait for the DMA
+        core::hook::WholeSite g_clumpSite{"clump destroyed", core::hook::WholeSite::Kind::Watch};
         PS2Runtime::RecompiledFunction g_origSync = nullptr, g_origAdd = nullptr, g_origAtomic = nullptr, g_origClump = nullptr;
         std::atomic<uint32_t> g_kept{0}, g_saved{0}, g_full{0}, g_loops{0}, g_stale{0}, g_destroys{0};
         int g_keptLog = 5, g_staleLog = 40;
@@ -176,9 +181,11 @@ namespace gtasa::rwcheck
                                      describe(firstE).c_str(), firstE == entity ? " = the entity" : "", describe(entity).c_str(), GPR_U32(ctx, 31));
                 }
             }
-            g_origAdd(rdram, ctx, runtime);
+            const bool added = core::hook::callWhole(g_addSite, g_origAdd, rdram, ctx, runtime); // finished: the marks stay until the game has chosen
             for (int i = 0; i < nKept; ++i)
                 u8(kept[i] + 0x1D) &= static_cast<uint8_t>(~kKeepBit);
+            if (!added)
+                return;
             if (nKept)
                 g_kept.fetch_add(1, std::memory_order_relaxed);
             if (victim)
@@ -286,7 +293,8 @@ namespace gtasa::rwcheck
             const uint32_t atomic = GPR_U32(ctx, 4), ra = GPR_U32(ctx, 31);
             const uint32_t deleter = ra == kRaEntityDeleteAtomic ? GPR_U32(ctx, 16) : 0u;
             const std::string who = callers(ctx);
-            g_origAtomic(rdram, ctx, runtime);
+            if (!core::hook::callWhole(g_atomicSite, g_origAtomic, rdram, ctx, runtime))
+                return;
             afterDestroy("atomic", atomic, deleter, who, ra);
         }
 
@@ -295,7 +303,8 @@ namespace gtasa::rwcheck
             const uint32_t clump = GPR_U32(ctx, 4), ra = GPR_U32(ctx, 31);
             const uint32_t deleter = ra == kRaEntityDeleteClump ? GPR_U32(ctx, 16) : 0u;
             const std::string who = callers(ctx);
-            g_origClump(rdram, ctx, runtime);
+            if (!core::hook::callWhole(g_clumpSite, g_origClump, rdram, ctx, runtime))
+                return;
             afterDestroy("clump", clump, deleter, who, ra);
         }
 

@@ -3,8 +3,10 @@
 # Without an argument it is ./start.sh. Never asks anything.
 cd "$(dirname "$0")" || exit 1
 if [ $# -eq 0 ]; then
-    # Easy Setup turned off: our own launcher, its data still in RecompLauncher's folder
-    [ -z "$RECOMPLAUNCHER_DATA" ] || export SA_HOME="$RECOMPLAUNCHER_DATA/h"
+    # Easy Setup turned off: our own launcher, its data still in RecompLauncher's folder (which folders: tools/recomplauncher.py env)
+    if [ -n "$RECOMPLAUNCHER_DATA" ] && command -v python3 >/dev/null 2>&1; then
+        eval "$(python3 -I tools/recomplauncher.py env --shell)"
+    fi
     exec ./start.sh
 fi
 if [ "$(uname)" = "Darwin" ] && ! xcode-select -p >/dev/null 2>&1; then

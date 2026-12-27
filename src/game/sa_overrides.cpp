@@ -10,6 +10,9 @@
 #include "core/guest/hook.h" // [sa] core::hook::replace
 #include "game/sa_limits.h"
 #include "game/sa_mapsave.h"
+#include "game/sa_clothes_colors.h"
+#include "game/sa_newids.h"
+#include "game/sa_newweapons.h"
 #include "game/sa_quicksave.h"
 #include "game/sa_overlays.h"
 #include "game_overrides.h"
@@ -85,7 +88,10 @@ namespace
         sa_overlays::setActiveByName(name);
         noteActiveOverlay(name);
         gtasa::mapsave::overlayLoaded(*runtime, name); // [sa] the memory card code's hooks (sa_mapsave.h)
+        gtasa::newids::hookEffectLoader(*runtime, name); // [sa] the `2dfx` lines of the IDE files (sa_newids.h)
+        gtasa::newweapons::cardCodeLoaded(*runtime, name); // [sa] the mark of a mod's weapon in a save
         gtasa::quicksave::cardOverlayLoaded(*runtime, name);
+        gtasa::clothescolors::clothesOverlayLoaded(*runtime, name); // [sa] sa_clothes_colors.cpp
         std::fprintf(stderr, "[sa-overlay] load %s\n", name);
         ps2GameFunction<kLoadOverlay>(rdram, ctx, runtime);
     }

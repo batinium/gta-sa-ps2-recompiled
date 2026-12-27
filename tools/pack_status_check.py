@@ -162,7 +162,8 @@ def launcher_flow(work, packs):
     # a tap with a refused pack changes nothing
     bad = make_pack(os.path.join(packs, "flow_bad.sapack"), library(1024, 8), info_for(library(1024, 8), abi="other"))
     shutil.rmtree(os.path.join(work, "app-pack"), ignore_errors=True)
-    shot("flow_refused", "setup:pack", script="d:195,646@0.6;u:195,646@0.7", wait="3", extra_env={"SA_LAUNCHER_PICK_PACK": bad})
+    refused = shot("flow_refused", "setup:pack", script="d:195,646@0.6;u:195,646@0.7", wait="9", extra_env={"SA_LAUNCHER_PICK_PACK": bad})
+    check(refused not in (None, before), "what is wrong and what to do stays on the step, also when the short line at the bottom has gone")
     check(not os.path.exists(os.path.join(work, "app-pack", "libsa_game.so")), "a pack made for another version is not imported by the tap")
 
 
@@ -201,6 +202,38 @@ def host_calls():
         m = re.search(r'extern "C"[^;{(]*\b%s\(([^)]*)\)\s*\{' % name, sources)
         check(bool(m) and count(m.group(1)) in counts,
               "%s: defined in src/ with C linkage, %s parameter(s), called with %s" % (name, count(m.group(1)) if m else "?", sorted(counts)))
+
+
+def half_done_swaps(exe, work, new_pack, old_lib, new_lib):
+    """The app was killed while a new pack was changed over (launcher/model/pack_status.cpp readArchive): every state between two of its
+    renames. The next look at the folder (inspect) has a whole pack: the old one until both new files are in place, then the new one."""
+    files = {"lib": "libsa_game.so", "info": "pack.json"}
+    old = {"lib": old_lib, "info": json.dumps(info_for(old_lib)).encode()}
+    new = {"lib": new_lib, "info": json.dumps(info_for(new_lib)).encode()}
+    steps = [("lib", "", ".old"), ("info", "", ".old"), ("lib", ".part", ""), ("info", ".part", ""), ("lib", ".old", None), ("info", ".old", None)]
+    for done in range(len(steps) + 1):
+        for then in ("inspect", "import"):
+            folder = os.path.join(work, "half_%d_%s" % (done, then))
+            os.makedirs(folder)
+            path = lambda what, ending: os.path.join(folder, files[what] + ending)  # noqa: E731
+            for what in files:
+                for ending, content in (("", old), (".part", new)):
+                    with open(path(what, ending), "wb") as f:
+                        f.write(content[what])
+            for what, a, b in steps[:done]:
+                os.remove(path(what, a)) if b is None else os.replace(path(what, a), path(what, b))
+            said = "%d of %d steps of the change done, then %s" % (done, len(steps), then)
+            if then == "import":  # over the leftovers, and with a pack that is refused: what was there is still whole
+                broken = os.path.join(work, "half_broken.sapack")
+                with open(new_pack, "rb") as f, open(broken, "wb") as g:
+                    g.write(f.read()[:-400])
+                check(not run(exe, "import", broken, folder)["ok"], said + " of a pack that is cut short: refused")
+            want = new if done >= 4 else old
+            check(run(exe, "inspect", folder, "deep")["verified"], said + ": the pack is whole")
+            got = {what: open(path(what, ""), "rb").read() for what in files}
+            check(got == want, "...and it is the %s one" % ("new" if want is new else "old"))
+            check(run(exe, "import", new_pack, folder)["ok"] and sorted(os.listdir(folder)) == sorted(files.values()), "...the next import works and leaves nothing beside it")
+            shutil.rmtree(folder)
 
 
 def main():
@@ -244,7 +277,9 @@ def main():
         check(r["state"] == "ready" and r["size"] == len(lib1) and r["line"].startswith("Ready: 3 MB"), "inspect: ready, \"%s\"" % r["line"])
         check(run(exe, "inspect", dest, "deep")["verified"], "inspect deep: the library's SHA-256 matches pack.json's")
         r = run(exe, "inspect", dest, abi="ffff")
-        check(r["state"] == "old" and r["line"] == "Made for another version", "another interface id on the app side: old")
+        check(r["state"] == "old" and r["line"] == "Made for another version: make it again", "another interface id on the app side: old")
+        check(all(w in r["help"] for w in ("another version of the app", "Make it again on a computer", "(Mobile > Prepare game pack)", ".sapack file here")),
+              "...and what to do, with the page and the button: \"%s\"" % r["help"])
         check(run(exe, "inspect", dest, abi="")["state"] == "ready", "an app that does not know its id calls no pack old")
         # The commit never decides (0.1.2: every new app version used to refuse every pack). What is compared is the content id
         # (tools/pack_content.py); a different one only says "a newer pack is available", the pack still plays.
@@ -356,7 +391,28 @@ def main():
         check(not r["ok"] and r["code"] == "not_pack", "import refused: not a zip")
         r = run(exe, "import", os.path.join(packs, "missing.sapack"), dest)
         check(not r["ok"] and r["code"] == "unreadable", "import refused: no such file")
-        check(snapshot(dest) == before, "after eleven refusals the installed pack is byte for byte what it was")
+        whole = open(goodz, "rb").read()  # the player's file, cut short or with too much in it: the installed pack stays
+        for name, data in (("cut in its library", whole[:len(whole) // 2]), ("cut in its last bytes", whole[:-30])):
+            open(junk, "wb").write(data)
+            r = run(exe, "import", junk, dest)
+            check(not r["ok"] and snapshot(dest) == before, "import refused: %s (%s), the installed pack is untouched" % (name, r["code"]))
+        r = run(exe, "import", make_pack(os.path.join(packs, "big.sapack"), lib2 + b"more" * 1000, info_for(lib2), deflate=True), dest)
+        check(not r["ok"] and r["code"] == "damaged" and snapshot(dest) == before, "import refused: a library longer than pack.json says, the installed pack is untouched")
+        for name in ("../libsa_game.so", "/tmp/x", "lib/x.so", "..\\x"):  # a pack is two plain names
+            odd = make_pack(os.path.join(packs, "odd.sapack"), lib2)
+            with zipfile.ZipFile(odd, "a") as z:
+                z.writestr(name, b"x")
+            r = run(exe, "import", odd, dest)
+            check(not r["ok"] and r["code"] == "not_pack", "import refused: it also holds %r" % name)
+        # the swap fails half way (folders in the way that cannot be moved over): the installed pack comes back
+        for blocked, code in (("pack.json.part", "no_space"), ("libsa_game.so.old", "store"), ("pack.json.old", "store")):
+            os.makedirs(os.path.join(dest, blocked, "full"))
+            r = run(exe, "import", make_pack(os.path.join(packs, "swap.sapack"), lib2), dest)
+            check(not r["ok"] and r["code"] == code, "import refused: %s cannot be written (%s)" % (blocked, r["code"]))
+            shutil.rmtree(os.path.join(dest, blocked))
+            check(snapshot(dest) == before and not os.stat(lib_path).st_mode & stat.S_IWUSR, "...and the pack from before is in place, read-only")
+        half_done_swaps(exe, work, make_pack(os.path.join(packs, "swap2.sapack"), lib2), lib1, lib2)
+        check(snapshot(dest) == before, "after all refusals the installed pack is byte for byte what it was")
         check(not [n for n in os.listdir(dest) if n.endswith(".part")], "...with no .part left")
 
         # a descriptor, and a new pack replaces the old one in place

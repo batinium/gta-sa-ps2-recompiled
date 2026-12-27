@@ -30,6 +30,7 @@
 #include "tasks_update_job.h"
 
 #include <deque>
+#include <functional>
 #include <future>
 #include <mutex>
 #include <filesystem>
@@ -58,6 +59,8 @@ namespace launcher
         double lastStep = 0; // when the step count last moved (a stage starting counts): tells a slow file from a stuck build
         std::string note;
         Json progress; // the last progress event as it came: tools/mods.py adds bytes_done, bytes_total, mods_done, mods_total, mod
+        int item = 0, items = 0; // several files in one mods install: the one going (from 1) of how many; 0 when just one
+        std::string itemName;
         std::deque<std::string> log;
         std::string errorCode, errorMessage, errorLog;
         // mod_password (tools/mods.py): what the archive's comment offers as its password, and whether the one given did not fit
@@ -86,21 +89,30 @@ namespace launcher
 
     struct Settings
     {
-        std::string afterLaunch = "minimize"; // minimize, close, stay
+        std::string afterLaunch = "minimize"; // minimize (the game takes our place: screens/game_window.cpp), close, stay
         bool reduceMotion = false;            // the launcher's animations off; this alone decides (off until set)
         std::string language = "system";      // system (the OS's), or a code from launcher/lang (core/i18n.h)
         std::string theme = "system";         // system (the OS's appearance), light, dark
+        bool setupBoth = false;               // Setup was asked for every title: the next one is offered when this one is ready (a phone)
         int uiSize = 100;                     // "Interface size", percent (theme::kUiSizes)
         bool mpOwnSave = false;               // the Multiplayer page: the player's story save instead of free roam
         bool mpWithoutMods = false;           // the Multiplayer page's "Start without mods": its own starts only, never Play
         std::string askedFirewall;            // the game's program whose start as a host has brought up Windows' firewall question: once for each
         int playedWithoutFix = 0;             // "Play anyway" was pressed for a build or pack without this fix (model/fixes.h): not asked again
-        std::string discOffer;                // the one question "Make the disc image smaller?": "" never due, "due" after the first build, "done" asked
+        bool chipWarning = true;              // Play asks first on a phone whose chip nobody here has tested (phone::DeviceState::untested)
+        std::string discOffer[core::kTitleCount]; // for each title's disc, the one question "Make the disc image smaller?": "" never due, "due" after the first build, "done" asked
+        bool autoStart[core::kTitleCount] = {}; // explicitly chosen per title; off until enabled
+        std::string libraryPalette = "ocean", libraryMotion = "symbols";
         bool skipIntro = true;                // Play sets SA_SKIP_MOVIES: the Rockstar logos and the intro movie are skipped
+        std::string compat;                   // [stories] the compatibility switches that are on (model/compat.h)
+        bool reportCardInterest = false;
+        bool autoCatalogue = true;
+        bool checkLauncherUpdates = true;    // the independent DiscTailor feed
         bool checkUpdates = true;             // once a day, a plain GET of the latest release (docs/LAUNCHER.md, Update check)
         bool updatePrerelease = false;        // also offer pre-releases
         std::string updateChannel = "releases"; // "releases" (published releases) or "main" (the newest commit; for testers)
         std::vector<std::string> openPacks;     // the Mods page's packs that are open (their keys)
+        std::vector<std::string> foldedCategories; // the Catalogue's sections that are folded (core::modmeta::categoryKey)
     };
 
     class App
@@ -109,7 +121,7 @@ namespace launcher
         bool init(std::string &error);
         void update(double now); // polls the processes; call every frame
 
-        // Mods > "Refresh catalogue": fetches the published list (site/catalogue.json) on a thread, only on that press. A newer
+        // Mods > "Refresh catalogue": fetches the published list (core::Game::catalogueUrl) on a thread, only on that press. A newer
         // list is kept in <build>/catalogue.json and read again at the next start (model/mod_packs.h useFetchedCatalogue).
         void refreshCatalogue();
         bool catalogueRefreshing() const { return m_catalogueGet != nullptr; }
@@ -133,7 +145,26 @@ namespace launcher
         bool selectPartTab();
         // the disc of a title as its settings file names it (launcher.ini's neighbour), checked once per path; empty: none chosen
         std::filesystem::path knownDisc(const core::Title &title);
+        // a launcher with several titles: that one can be played (its disc is known and its program or game pack is there). Looked
+        // up again every few seconds. A title that is not set up is a choice, never a fault: one disc is enough
+        bool titleSetUp(const core::Title &title);
+        bool titleBuilt(const core::Title &title); // ... its program or game pack alone
+        // [Compiled game] the program that was built, of these titles, into one file in `folder`, and back (tools/game_backup.py). The answer is
+        // gameCopyNote / gameCopyError. gameRestored: a restore went well (Setup goes on to its last step and clears it)
+        void startGameCopy(bool back, const std::filesystem::path &where, const std::vector<const core::Title *> &titles); // where: the folder, the file
+        std::string gameCopyNote, gameCopyError;
+        bool gameRestored = false;
+        // a phone: a title's game pack, also of one that is not shown
+        struct TitlePack
+        {
+            std::filesystem::path folder;
+            pack::Expect expect;
+            std::string file; // its name as a file of its own
+        };
+        TitlePack titlePack(const core::Title &title) const;
+        bool importPackOf(const core::Title &title, const pack::PackSource &source, std::string &message);
         bool rememberDisc(const core::Title &title, const std::filesystem::path &path); // a good disc of a title that is not open; false: said why
+        std::filesystem::path savedIso(const std::filesystem::path &folder, const core::Title &title) const;
         std::filesystem::path titleBuild(const core::Title &title) const;
         std::filesystem::path titleData(const core::Title &title) const;
         std::filesystem::path gameBuild() const { return titleBuild(core::openTitle()); } // the game, its settings file and logs
@@ -168,16 +199,29 @@ namespace launcher
         std::vector<std::filesystem::path> appOwnedFolders() const;
         bool discDeletable() const;       // the chosen disc is a file inside those folders
         bool deleteChosenDisc();          // removes it and forgets it; says why when it can't
-        // "Make the disc image smaller" (model/disc_shrink.h): a .chd next to the .iso, checked, then used. The .iso is never deleted.
-        bool discShrinkable() const; // a computer, and the chosen disc is an .iso
+        // "Make the disc image smaller (CHD)" (model/disc_shrink.h): a .chd, checked, then used. A computer writes it next to the .iso; a
+        // phone into the app's own storage (paths.disc: the .iso may be a picked document). The .iso is deleted only on a yes (shrunkIso).
+        bool discShrinkable() const; // caps().hasDiscShrink, and the chosen disc is an .iso
+        std::filesystem::path shrinkTarget() const; // where the .chd goes
+        uint64_t chosenDiscBytes() const;           // the chosen disc's size (a picked document's too); 0 unknown
+        std::string shrinkSpaceProblem() const;     // "" or how much space is missing where the .chd goes
         void startShrinkDisc();
+        // after a copy was made: the .iso it came from, when the app may delete it (inside appOwnedFolders); the UI asks, then
+        // deleteShrunkIso() or clears it. Empty otherwise (a picked document or the player's own folder: they delete it themselves).
+        std::filesystem::path shrunkIso;
+        bool deleteShrunkIso();
         // The same, offered once after the first setup (screens/overlays.cpp): due, and it would work here and now (an .iso, room for the
         // copy, none there yet). Never in a folder RecompLauncher set up: it only takes the .iso. Looks at the disk: not for every frame.
         bool shrinkOfferDue() const;
+        bool shrinkOfferWaits() const { return settings.discOffer[&core::openTitle() - core::kTitles] == "due"; } // the open title's disc has not been asked about
         void shrinkOfferShown(); // kept in launcher.ini: never asked again, whatever the answer
 
         std::unique_ptr<Task> task; // the one long thing running (or finished, until dismissed)
         bool busy() const { return task && !task->finished; }
+        // The launcher reads the mods and the card again by itself (after its checks, when the folder changed). What the person presses in that
+        // moment waits for the list (afterReading) and is not lost: a button of these pages is on while takes(), not only while !busy().
+        bool reading() const { return busy() && (task->kind == "mods_list" || task->kind == "backup_list"); }
+        bool takes() const { return !busy() || (reading() && !m_afterReading); }
         bool nativeJobRuns() const { return m_modsJob != nullptr; } // the running task is work in this process, not a tool
         void startBuild();
         void startBuildOf(const core::Title &title); // that title's, from the disc it is known to have
@@ -198,6 +242,9 @@ namespace launcher
         void startSavesExportQuick(const std::string &file, const std::filesystem::path &dest = {}); // a quick save or autosave
         void deleteQuickSave(const std::string &file);
         void startSavesExportCard(const std::filesystem::path &dest = {});
+        // every title's saves in one file, and back (savesnative::exportTitles); only a launcher with several titles
+        void startSavesExportAll(const std::filesystem::path &dest = {});
+        void startSavesRestoreAll(const std::filesystem::path &file);
         std::string savesNote, savesError;
         bool nativeSaves() const;
         void startSavesExportJob(const std::string &title, std::vector<std::string> args, const std::filesystem::path &chosen);
@@ -218,6 +265,9 @@ namespace launcher
         bool abnormalAsk = false;
         double gameStartWall = 0;
         void checkGameEnd(bool stoppedByLauncher);
+        // the launcher that ends together with a game that failed (model/recomp_play.h) leaves the reason for its next start
+        void keepGameEnd() const;
+        void takeGameEnd();
         // copy the last report to a folder (Desktop, or one chosen): the copy's path, or "" (error in `error`)
         std::filesystem::path exportReport(const std::filesystem::path &folder, std::string &error) const;
         void startRipList();
@@ -225,8 +275,13 @@ namespace launcher
         void startBuildDirCheck(const std::filesystem::path &path);
         // one tool as the task (args: its path, then its arguments); nothing while another runs
         void runTool(const std::string &kind, const std::string &title, const std::vector<std::string> &args);
+        // [bully] public: one native job on a thread as the task (the mods' and the saves' commands, a game part's own work, where no tool runs too):
+        // `work` reports through the sink as a tool's `@sa` lines do; `command` is what the task's log says it ran
+        void runNativeJob(const std::string &kind, const std::string &title, const std::string &command,
+                          std::function<modsnative::Outcome(const modsnative::Sink *)> work);
         // a tool of the open title: "--game <id>" goes along when the launcher has several titles
         std::vector<std::string> titleTool(const char *name, const std::vector<std::string> &args = {}) const;
+        std::vector<std::string> iosTool(const std::vector<std::string> &args) const;
         void startBuildDirSet(const std::filesystem::path &path);
         Json buildDirCheck; // the last check's answer, for the confirmation
         bool buildCustom() const;
@@ -242,6 +297,7 @@ namespace launcher
         // Only a launcher with caps().hasPackImport reads it; Play waits for a pack that is ready.
         pack::Status packStatus;
         bool packDemo = false;                           // --demo pack:...: packStatus is the demo's, never read from disk
+        pack::Status packRefused;                        // the last pick that was not taken, for the pack step (code "none": nothing)
         std::filesystem::path packFolder() const;        // SA_PACK_DIR, else <build>/pack (a phone: the app's files/pack)
         void refreshPack(bool deep = false);             // read the folder again
         bool importPack(const pack::PackSource &source, std::string &message); // message: what to tell the player
@@ -295,7 +351,21 @@ namespace launcher
         bool iosAppBuilt() const;           // build/ios/out[-nolto]/GTASARecompiled.app is there
         // without Xcode, on any computer (kGame.iosShell): the release's app without a game + a pack made here = the player's own .ipa
         std::filesystem::path iosShellFile, iosOwnFile;
-        void startIosFile();        // ios.py insert --shell iosShellFile
+        std::vector<std::filesystem::path> iosPackFiles;
+        bool iosUsePacks = false;  // choose prebuilt code packs instead of compiling from the disc
+        bool iosSourceReady() const
+        {
+            std::error_code ec;
+            if (!iosUsePacks)
+                return disc.ok && std::filesystem::is_regular_file(iso, ec);
+            if (iosPackFiles.empty())
+                return false;
+            for (const auto &p : iosPackFiles)
+                if (!std::filesystem::is_regular_file(p, ec))
+                    return false;
+            return true;
+        }
+        void startIosFile();        // ios.py insert --shell, with a disc or one or more code packs
         void startIosStatus();
         void startIosProvision();   // setup --provision: registers the app id (and device) with the player's team
         void startIosBuild();       // iosOpt: "" (the tool's default, ThinLTO), "lto" or "quick" (--opt)
@@ -343,6 +413,8 @@ namespace launcher
         Json modsResult;           // the last mods command's answer (the Mod packs page's result card); null after a failure
         std::string modsErrorCode; // the failure's code (no_space, mod_unsafe, ...) of the last mods command
         bool modsCancelled = false; // the last mods command was stopped by the person
+        std::vector<std::string> modsArgs; // the last mods command started, as it runs (an install: the Mods page's progress card)
+        int modsRun = 0;                   // counts the mods commands started: a new one is told from the one before
         // a copy with a password (mod_password): the box under the Mods page's title. `text` is what is typed (a secret: wiped when the
         // box closes); the install is run again with it in the environment of tools/mods.py (SA_MOD_PASSWORD), never as an argument
         struct ModsPassword
@@ -372,6 +444,7 @@ namespace launcher
         // the game
         std::unique_ptr<GameLauncher> game; // how Play started it (model/game_launcher.h): a process, or a handover
         bool gameRunning = false, gameEnded = false;
+        std::string windowLink; // the next game's SA_LAUNCHER_LINK (screens/game_window.cpp); empty: none
         int gameExit = 0;
         double gameStart = 0, gameEnd = 0;
         // Stop game: asks the game to close like a player's Cmd+Q / Alt+F4, then ends it if it is still there
@@ -484,6 +557,7 @@ namespace launcher
         std::vector<std::pair<std::string, std::string>> gameIniPairs;
         bool gameIniLegacy = false;
         uint64_t played = 0; // playedSeconds(), read again every few seconds
+        std::filesystem::path playedFolder;
         std::chrono::steady_clock::time_point playedRead{};
         std::filesystem::file_time_type toolKeysStamp{};
         bool toolKeysRead = false;
@@ -505,6 +579,7 @@ namespace launcher
         std::string lookKept; // keepSettings: the sa.ini text of this run's choice (nothing written)
         bool gfxKept = false; // keepSettings: the choice of this run (nothing written)
         graphics::Choices gfxKeptChoices;
+        std::filesystem::path keysFile() const; // the file they are in
         bool writeGameKeys(std::vector<std::pair<std::string, std::string>> keys); // ... with these lines changed
         bool writeGameIni(const std::string &text); // the game's sa.ini replaced (a temporary file, then a rename)
 
@@ -517,6 +592,8 @@ namespace launcher
         // Home's banner (update::bannerFor): stays until the player has updated, from the saved state with no connection; a phone
         // only for a release with a newer APK. "Check for updates" off silences it.
         update::Banner updateBannerInfo() const;
+        const char *feedbackRepository() const;
+        void openDiscord() const;
         bool updateBanner() const { return updateBannerInfo().show; }
         // the game pack's fate for this release, on a phone with a pack (Unknown: say nothing)
         update::PackAdvice updatePackAdvice(const update::Release &release) const;
@@ -525,6 +602,11 @@ namespace launcher
         std::string newsText; // the sentence that ships with the build (NEWS), set only when it is due
         bool newsOpen = false;
         void checkNews();
+        void checkAnnouncements(bool manual);
+        update::Announcement announcement;
+        bool announcementPending() const { return m_announcementGet != nullptr; }
+        const std::string &announcementText() const;
+        void dismissAnnouncement();
         std::string newsSentenceText() const; // NEWS of the source folder, else the one the app was built with, for the installed version
         update::Channel updateChannelValue() const { return update::channelFromText(settings.updateChannel); }
         void setUpdateChannel(const std::string &channel); // "releases" / "main": forgets the offer, asks again
@@ -569,6 +651,7 @@ namespace launcher
 
         bool shortcut(std::string &error);
         std::filesystem::path quickSavesFolder() const;
+        void readQuickSaves(); // into quickSaves, as the open title's game writes them
         std::filesystem::path savesFolder() const; // the game's data folder (the memory card, mods, backups)
         std::string next() const; // doctor's "next" with the launcher's own disc check over it; "recheck" when it failed
         // what is built (the pack, on a phone) was converted before a fix every player should have: {its number, the number wanted};
@@ -576,7 +659,9 @@ namespace launcher
         std::pair<int, int> missingFix() const;
 
     private:
+        std::map<std::string, std::string> m_librarySnapshot; // effective preferences at last load/save
         std::unique_ptr<Process> m_doctor;
+        std::chrono::steady_clock::time_point m_doctorSince; // when it started: a check that hangs is ended (tasks_core.cpp)
         std::unique_ptr<Process> m_update; // curl, one plain GET
         // a phone's check: the platform's HTTPS hook (phone::UpdateHooks) on a thread
         struct PhoneGet
@@ -604,7 +689,8 @@ namespace launcher
                     thread.join();
             }
         };
-        std::unique_ptr<CatalogueGet> m_catalogueGet;
+        std::unique_ptr<CatalogueGet> m_catalogueGet, m_announcementGet;
+        std::string m_dismissedAnnouncement;
         bool m_catalogueLoaded = false; // the kept list was read
         void pollCatalogue();
         void finishUpdateCheck(int status, const std::string &body); // the answer of either kind of request
@@ -653,17 +739,21 @@ namespace launcher
             }
         };
         std::unique_ptr<ModsJob> m_modsJob;
+        std::function<void()> m_afterReading; // pressed while a list was read: started as soon as that is done
+        bool afterReading(std::function<void()> work);
         void runModsNative(const std::string &kind, const std::string &title, const std::vector<std::string> &args);
-        // one native job on a thread (the mods' and the saves' commands): `command` is what the task's log says it ran
-        void runNativeJob(const std::string &kind, const std::string &title, const std::string &command,
-                          std::function<modsnative::Outcome(const modsnative::Sink *)> work);
         void runSavesNative(const std::string &kind, const std::string &title, const std::vector<std::string> &args);
         std::filesystem::path m_updateBody;
         std::vector<std::string> m_doctorOut;
+        struct SetUp
+        {
+            bool built = false, ready = false;
+            std::chrono::steady_clock::time_point next{};
+        };
+        std::map<std::string, SetUp> m_setUp; // titleSetUp()'s answers
         std::map<std::string, std::filesystem::path> m_knownDiscs; // knownDisc()'s answers by title
         bool m_titleChosen = false; // launcher.ini named the tab, or the player did (else the first disc found decides)
         std::string isoKey(const core::Title &title) const;
-        std::filesystem::path savedIso(const std::filesystem::path &folder, const core::Title &title) const;
         void bringSettings(const std::filesystem::path &to) const;
         double m_now = 0;
         bool findPython(std::string &error);        // tasks_tools.cpp: the interpreter the tools run with
@@ -680,5 +770,9 @@ namespace launcher
         void loadFolder();
         bool writeIsoToIni(const std::filesystem::path &path, const core::Title &title);
         const core::Title *m_lastBuild = nullptr;
+        bool m_firstBuild = false; // its program was not there when that build started
+        std::string &discOffer(const core::Title &t) { return settings.discOffer[&t - core::kTitles]; }
+        static std::string discOfferKey(const core::Title &t);
+        static const core::Title *discOfferTitle(std::string_view key);
     };
 }

@@ -19,6 +19,7 @@ namespace sa_net::things
     enum class Stuck : uint32_t { World, PlayersCar, Player, Crowd, Count }; // the place is in the world, or on a player's car or body, or on a car or person of a player's streets
     constexpr uint32_t kLastKind = 3;        // grenade, Molotov, rocket, a weak rocket
     constexpr float kMostSpeed = 150.0f, kMostOffset = 20.0f;
+    constexpr float kFromHand = 25.0f, kMostAway = 400.0f; // metres: from the thrower to where it is thrown; to where it can be later
     inline bool isThrown(uint32_t type) { return (type >= kGrenade && type <= kSeeker) || type == kSatchel; }
 
     struct Thing
@@ -66,6 +67,9 @@ namespace sa_net::things
         for (float v : t.at)
             if (!inRange(v, -kMaxXY, kMaxXY))
                 return false;
+        for (float v : t.speed) // each by itself first: hypot of three with a NaN between two zeros is 0 in libstdc++ (Linux)
+            if (!inRange(v, -kMostSpeed, kMostSpeed))
+                return false;
         if (!inRange(std::hypot(t.speed[0], t.speed[1], t.speed[2]), 0.0f, kMostSpeed))
             return false;
         if (say == Say::Stuck)
@@ -86,6 +90,9 @@ namespace sa_net::things
         }
         return say == Say::Thrown ? isThrown(t.what) : say == Say::Boom ? t.what <= kLastKind : true;
     }
+
+    // `away`: from the thrower to the place that is told
+    inline bool inReach(Say say, uint32_t what, float away) { return away < (say == Say::Thrown && what != kSatchel ? kFromHand : kMostAway); }
 
     // The numbers of a push between two cars (src/game/sa_net_touch.cpp). That they are finite is not enough: two huge ones times a speed are
     // infinity, and the car's speed would be no number.

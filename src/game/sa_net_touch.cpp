@@ -30,6 +30,7 @@ namespace gtasa::net::touch
         };
         std::unordered_map<uint32_t, Hit> g_loose; // what this player has hit: what that hits moves at once too
 
+        std::unordered_map<uint32_t, uint32_t> g_led; // what the others' news have placed, when (the game's own ms)
         std::unordered_map<uint32_t, double> g_byGhost; // what another player's car has touched here, when
 
         uint32_t touching(uint32_t entity) { return rd32(entity + n::kPhysTouched); }
@@ -64,6 +65,14 @@ namespace gtasa::net::touch
             g_movedAt = now;
         std::erase_if(g_loose, [&](const auto &e) { return now >= e.second.until; });
         std::erase_if(g_byGhost, [&](const auto &e) { return now - e.second > 300.0; });
+        std::erase_if(g_led, [](const auto &e) { return !isLed(e.first); });
+    }
+    bool isLed(uint32_t entity)
+    {
+        if (g_led.empty())
+            return false;
+        const auto it = g_led.find(entity);
+        return it != g_led.end() && rd32(a::kTimerMs) - it->second <= 100u;
     }
 
     bool guide(Soft &s, uint32_t entity, sa_net::PlayerState &to, double now, double lagMs, bool person, Push &push, bool &told)
@@ -142,7 +151,11 @@ namespace gtasa::net::touch
         }
         return false;
     }
-    void wasPlaced(Soft &s, uint32_t entity) { readVec(entity + n::kMoveSpeed, s.move), readVec(entity + n::kTurnSpeed, s.turn); }
+    void wasPlaced(Soft &s, uint32_t entity)
+    {
+        readVec(entity + n::kMoveSpeed, s.move), readVec(entity + n::kTurnSpeed, s.turn);
+        g_led[entity] = rd32(a::kTimerMs);
+    }
 
     sa_net::ModEvent message(uint8_t to, uint32_t number, const Push &p)
     {

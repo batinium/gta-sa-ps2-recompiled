@@ -983,7 +983,7 @@ HOMES = [
     ("src/game/sa_modscript.h", "what the CLEO and Lua script hosts share: answer-once replies, keys the game may read", "once keysForGame"),
     ("src/core/vu1/vu1_window.h", "VU1 world / vehicle / ped setup: VU data rows, window-matrix fold, strip det / ADC bridging, VcsWorld constants",
      "vuRow foldWindow windowFromData homXYW stripDet det3d bridgeStrip transientStrip windowTex colourScaled colourFinal clipRowsZW primOf helperProgram"),
-    ("src/game/sa_camview.h", "camera view + world-to-screen projection", "worldToScreen project camView"),
+    ("src/util/picture_view.h", "a camera view, world-to-screen projection, the game frames around the picture on screen and their blend", "worldToScreen project toCamera bracket"),
     ("src/ui/key_repeat.h", "the overlay menus' key tracker: ui::KeyRepeat (now / prev, edge, auto-repeat after 0.38 s every 60 ms)",
      "KeyRepeat keyRepeat autoRepeat"),
     ("src/game/sa_model_origin.h", "where a model comes from for the overlays: modelorigin::originOf(kind, model, imgToo) (name + disc / mod source, 2 s cache)",

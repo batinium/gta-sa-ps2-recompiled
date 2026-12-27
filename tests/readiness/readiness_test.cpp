@@ -51,9 +51,9 @@ int main()
 
     in = good;
     in.packReady = false;
-    in.packProblem = "Made for another version";
+    in.packProblem = "Made for another version: make it again";
     v = check(in);
-    check(v.blocksPlay && v.line.rfind("Made for another version. ", 0) == 0, "a pack that is not ready blocks Play and says why");
+    check(v.blocksPlay && v.line.rfind("Made for another version: make it again. ", 0) == 0, "a pack that is not ready blocks Play and says why");
     in.needsPack = false;
     check(!check(in).blocksPlay, "a build that carries the game asks for no pack");
 
@@ -109,12 +109,13 @@ int main()
     level = 2;
     t += std::chrono::seconds(10);
     check(deviceState(t).slow && deviceState(t).level == 2, "level 2 on a Mali-G52 MC2: the slow note");
+    check(deviceState(t).untested, "a Mali: the not-tested note");
     level = 1;
     t += std::chrono::seconds(10);
     check(deviceState(t).slow, "level 1 on a Mali-G52 MC2: the slow note");
     level = 3;
     t += std::chrono::seconds(10);
-    check(!deviceState(t).slow && deviceState(t).reason == "why", "level 3: the red words, no slow note (level 3 wins)");
+    check(!deviceState(t).untested && !deviceState(t).slow && deviceState(t).reason == "why", "level 3: the red words, no slow note (level 3 wins)");
     level = 0;
     t += std::chrono::seconds(10);
     check(!deviceState(t).slow, "not checked yet: nothing");
@@ -124,7 +125,21 @@ int main()
         gpu = name;
         t += std::chrono::seconds(10);
         check(!deviceState(t).slow, (std::string("no slow note for '") + name + "'").c_str());
+        check(deviceState(t).untested == (std::string(name) == "Mali-G715"), (std::string("the not-tested note for '") + name + "'").c_str());
     }
+    gpu = "Some New GPU";
+    t += std::chrono::seconds(10);
+    check(deviceState(t).unknown, "unidentified GPU does not receive a pass");
+    gpu = "Adreno (TM) 740";
+    hooks.unsupportedChip = [] { return true; };
+    setDeviceHooks(hooks);
+    t += std::chrono::seconds(10);
+    check(deviceState(t).untested && !deviceState(t).unknown, "SoC verdict overrides the reported driver name");
+    level = 3;
+    t += std::chrono::seconds(10);
+    check(deviceState(t).level == 3 && !deviceState(t).untested, "failed requirements take priority over family");
+    level = 2;
+    hooks.unsupportedChip = nullptr;
     hooks.gpuName = nullptr;
     setDeviceHooks(hooks);
     gpu = "Mali-G52 MC2";

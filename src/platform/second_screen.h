@@ -1,6 +1,6 @@
 // [sa] A second display beside the game's window (docs/ANDROID.md "A second screen"): two-screen handhelds. This file is the part every
 // platform shares: what the system's side says (a display is there, its window's surface came or went, a finger on it) and the
-// Dear ImGui side (menus drawn there). The picture itself: render/second_screen.h; what is on it: game/sa_screen2.h.
+// Dear ImGui side (menus drawn there). The picture itself: render/second_screen.h; what is on it: ui/second_screen_page.h.
 //
 // The system's side: android/second_screen.cpp (SecondScreen.java's Presentation window), or tests: SA_SECOND_SCREEN=WxH[@dpi]
 // stands for a display without a window (render/second_screen.h draws it into a texture), `screen2 plug|unplug` at run time.
@@ -84,5 +84,9 @@ namespace platform::second
     };
     bool inScope();
     UiScreen outputUiScreen(); // the second screen as the menus size themselves on it
+    // The part of its width the menus have (pixels from its left edge); 0, 0: all of it
+    void setMenuArea(float left, float right);
+    // The menus' text size there for the player's Menu size (ui.scale, percent): a little larger, the screen lies lower and is all theirs
+    int menuScale(int percent);
     float outputUiUnit();      // touch::uiUnit there
 }

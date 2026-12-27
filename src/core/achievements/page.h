@@ -29,7 +29,7 @@ namespace ui::achpage
     void draw();
     bool pageShown();          // the page has the keyboard, the pad and the mouse (the game gets no input)
     bool typing();          // a field of the sign-in box has the keyboard: letters are text, the tool keys stay quiet
-    void showAchievements(bool fromSettingsMenu); // closing goes back to F2's first page when true
+    void showAchievements(bool fromSettingsMenu); // closing restores the F2 page or search results when true
     void showAchievementsFromTab(const std::string &tab); // F5: closing opens that tab again
     void hideAchievements();
     settings::Spec settingsRow(); // the settings menu's row that opens it

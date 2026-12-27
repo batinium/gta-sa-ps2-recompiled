@@ -117,6 +117,10 @@ def main():
         check(sv.get(10) is not None and sv.get(10) == sv.get(11) and 0 <= sv.get(10) <= 23, "hour = the game's own hour (%s / %s)" % (sv.get(10), sv.get(11)))
         check(sv.get(12) == 1 and sv.get(13, 0) == 0, "random percent 100 / 0 (%s, %s)" % (sv.get(12), sv.get(13, 0)))
         check(sv.get(14) == 1, "camera is within 1 m of its own place (%s)" % sv.get(14))
+        check(sv.get(16) == 42 and sv.get(17) == 7, "text files: 0AD8 / 0AD9 written, 0AD7 / 0ADA read back (%s, %s)" % (sv.get(16), sv.get(17)))
+        check(sv.get(18) == 1 and sv.get(19, 0) == 0, "text files: 0AD6 at the end, 0AD5 back to the start (%s, %s)" % (sv.get(18), sv.get(19, 0)))
+        check(sv.get(20) == -1, "0B1E: 0xFF from one byte is -1 (%s)" % sv.get(20))
+        check(sv.get(21) == 5, "0E6F: the thread from a label got its argument (%s)" % sv.get(21))
         mine = [x for x in lst.split(" ;; ") if "plus.cs" in x]
         check(bool(mine) and "stopped" not in mine[0], "plus.cs ended without a stop (%s)" % (mine[0][:200] if mine else "not listed"))
         if a.script:

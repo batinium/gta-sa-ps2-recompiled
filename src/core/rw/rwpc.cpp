@@ -30,9 +30,14 @@ namespace core::rw::pc
             kSkin = 0x116,
             kHAnim = 0x11E,
             kMatFx = 0x120,
+            kUvAnimDict = 0x2B,
+            kAnimAnimation = 0x1B,
+            kUvAnimPlugin = 0x135,
             kBinMesh = 0x50E,
             kNativeData = 0x510,
             kNightColors = 0x253F2F9,
+            kSpecMat = 0x253F2F6, // [sa] CARSHINE: specularity (float), then a texture name
+            kReflMat = 0x253F2FC, // [sa] PCLOOK: env scale x / y, offset x / y, intensity (floats), a texture slot (int)
             kFrameName = 0x253F2FE,
         };
 
@@ -170,17 +175,80 @@ namespace core::rw::pc
                 else if (c.type == kExtension)
                 {
                     for (const auto &e : children(r, c.body, c.end))
-                        if (e.type == kMatFx && e.size >= 4)
+                        if (e.type == kUvAnimPlugin) // [sa] the UV animation plugin: struct (set mask, a 32-byte name per set bit)
+                        {
+                            for (const auto &us : children(r, e.body, e.end))
+                                if (us.type == kStruct && us.size >= 4)
+                                {
+                                    const uint32_t mask = r.u32(us.body);
+                                    size_t p = us.body + 4;
+                                    for (int set = 0; set < 8; ++set)
+                                        if (mask & (1u << set))
+                                        {
+                                            if (p + 32 > us.end)
+                                                break;
+                                            if (set < 2)
+                                                m.uvAnimName[set] = lower(cstr(r.d + p, 32));
+                                            p += 32;
+                                        }
+                                    break;
+                                }
+                        }
+                        else if (e.type == kSpecMat && e.size >= 4) // [sa] CARSHINE
+                        {
+                            const float v = r.f32(e.body);
+                            if (std::isfinite(v) && v >= 0.0f)
+                                m.specLevel = v;
+                        }
+                        else if (e.type == kReflMat && e.size >= 20) // [sa] PCLOOK
+                        {
+                            float v[5];
+                            for (int k = 0; k < 5; ++k)
+                                v[k] = r.f32(e.body + size_t(k) * 4);
+                            if (std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]) && std::isfinite(v[3]) && std::isfinite(v[4]))
+                            {
+                                m.reflScale[0] = v[0];
+                                m.reflScale[1] = v[1];
+                                m.reflOffset[0] = v[2];
+                                m.reflOffset[1] = v[3];
+                                m.reflIntensity = std::clamp(v[4], 0.0f, 1.0f);
+                            }
+                        }
+                        else if (e.type == kMatFx && e.size >= 4)
                         {
                             // effect type, then per effect slot: id + data; env map = 2: coefficient, frame buffer alpha, texture
                             const uint32_t type = r.u32(e.body);
+                            if (type == 5 || type == 6) // [sa] UV transform (dual): the matrix of the material's UV animation
+                                m.uvTransform = true;
                             if (type == 2 || type == 4 || type == 5) // ENVMAP, BUMPENVMAP, DUAL? (2: env)
                             {
                                 size_t p = e.body + 4;
+                                // [sa] PCLOOK: a texture slot (flag, then the texture chunk when set) passed over
+                                auto skipTexture = [&](size_t &q) {
+                                    if (q + 4 > e.end)
+                                        return false;
+                                    const bool has = r.u32(q) != 0;
+                                    q += 4;
+                                    if (!has)
+                                        return true;
+                                    if (q + 12 > e.end || r.u32(q + 4) > e.end - q - 12)
+                                        return false;
+                                    q += 12 + r.u32(q + 4);
+                                    return true;
+                                };
                                 for (int slot = 0; slot < 2 && p + 4 <= e.end; ++slot)
                                 {
                                     const uint32_t id = r.u32(p);
                                     p += 4;
+                                    if (id == 0) // [sa] PCLOOK: an empty slot carries no data
+                                        continue;
+                                    if (id == 1) // [sa] PCLOOK: the bump slot of BUMPENVMAP (coefficient, two texture slots): the env slot follows
+                                    {
+                                        p += 4;
+                                        if (p <= e.end && skipTexture(p) && skipTexture(p))
+                                            continue;
+                                        break;
+                                    }
                                     if (id == 2 && p + 8 <= e.end)
                                     {
                                         m.envMap = true;
@@ -597,6 +665,92 @@ namespace core::rw::pc
         return o;
     }
 
+    namespace
+    {
+        // [sa] the UV animation dictionaries in [0, end): per animation (chunk 0x1B) a header (version, type, key count, flags,
+        // duration), 4 unused bytes, the name (32 bytes), 8 node-to-UV-set words, then 32-byte keys (time, six numbers, previous)
+        std::vector<UvAnim> parseUvAnims(const uint8_t *data, size_t end)
+        {
+            std::vector<UvAnim> out;
+            Reader r{data, end};
+            for (const Chunk &d : children(r, 0, end))
+            {
+                if (d.type != kUvAnimDict)
+                    continue;
+                for (const Chunk &a : children(r, d.body, d.end))
+                {
+                    if (a.type != kAnimAnimation || a.size < 88)
+                        continue;
+                    UvAnim ua;
+                    ua.type = r.u32(a.body + 4);
+                    const uint32_t count = r.u32(a.body + 8);
+                    ua.duration = r.f32(a.body + 16);
+                    ua.name = lower(cstr(r.d + a.body + 24, 32));
+                    if ((ua.type != 0x1C0u && ua.type != 0x1C1u) || count > (a.size - 88) / 32 || !(ua.duration > 0.0f) || !std::isfinite(ua.duration))
+                        continue;
+                    bool finite = true;
+                    for (uint32_t k = 0; k < count; ++k)
+                    {
+                        const size_t o = a.body + 88 + size_t(k) * 32;
+                        UvAnim::Key key;
+                        key.time = r.f32(o);
+                        for (int i = 0; i < 6; ++i)
+                            key.p[i] = r.f32(o + 4 + size_t(i) * 4);
+                        finite = finite && std::isfinite(key.time);
+                        for (float v : key.p)
+                            finite = finite && std::isfinite(v);
+                        ua.keys.push_back(key);
+                    }
+                    if (!finite || !r.ok)
+                        continue;
+                    std::stable_sort(ua.keys.begin(), ua.keys.end(), [](const UvAnim::Key &x, const UvAnim::Key &y) { return x.time < y.time; });
+                    out.push_back(std::move(ua));
+                }
+            }
+            return out;
+        }
+    }
+
+    bool uvAnimMatrix(const UvAnim &a, double seconds, float m[6])
+    {
+        m[0] = 1; m[1] = 0; m[2] = 0; m[3] = 1; m[4] = 0; m[5] = 0;
+        if (a.keys.empty())
+            return false;
+        const double dur = a.duration > 0.0f ? a.duration : 1.0;
+        double t = std::fmod(seconds, dur);
+        if (t < 0)
+            t += dur;
+        // the last key at or before t and the next one: linear between them (a step is two keys a moment apart)
+        size_t i = 0;
+        while (i + 1 < a.keys.size() && a.keys[i + 1].time <= t)
+            ++i;
+        float p[6];
+        const UvAnim::Key &k0 = a.keys[i];
+        if (i + 1 < a.keys.size() && a.keys[i + 1].time > k0.time)
+        {
+            const UvAnim::Key &k1 = a.keys[i + 1];
+            const float f = static_cast<float>((t - k0.time) / (k1.time - k0.time));
+            for (int c = 0; c < 6; ++c)
+                p[c] = k0.p[c] + (k1.p[c] - k0.p[c]) * std::clamp(f, 0.0f, 1.0f);
+        }
+        else
+            std::memcpy(p, k0.p, sizeof p);
+        if (a.type == 0x1C0u) // the matrix itself: right (a, b), up (c, d), position (x, y)
+        {
+            std::memcpy(m, p, sizeof p);
+            return true;
+        }
+        // rotation theta, scale (s0, s1), skew, position: scale, then skew, then rotation, then the position
+        const float c = std::cos(p[0]), s = std::sin(p[0]), s0 = p[1], s1 = p[2], k = p[3];
+        m[0] = c * s0;
+        m[1] = s * s0;
+        m[2] = c * k * s0 - s * s1;
+        m[3] = s * k * s0 + c * s1;
+        m[4] = p[4];
+        m[5] = p[5];
+        return true;
+    }
+
     // dup-ok: looks a frame up by name in a clump; the others look up touch and tab ids
     int Clump::findFrame(const std::string &lowerName) const
     {
@@ -606,11 +760,33 @@ namespace core::rw::pc
         return -1;
     }
 
+    bool parseMaterialChunk(const uint8_t *data, size_t size, Material &out) // [sa] PCLOOK: for the test
+    {
+        Reader r{data, size};
+        const std::vector<Chunk> cs = children(r, 0, size);
+        return r.ok && cs.size() == 1 && cs[0].type == 7 && parseMaterial(r, cs[0], out) && r.ok;
+    }
+
     bool parseDff(const uint8_t *data, size_t size, Clump &out, std::string &err)
     {
         out = Clump{};
-        if (const size_t at = clumpStart(data, size); at > 0 && at < size) // a UV animation dictionary first: its textures stand still here
-            return parseDff(data + at, size - at, out, err);
+        if (const size_t at = clumpStart(data, size); at > 0 && at < size) // a UV animation dictionary first ([sa] read: moving textures)
+        {
+            std::vector<UvAnim> anims = parseUvAnims(data, at);
+            if (!parseDff(data + at, size - at, out, err))
+                return false;
+            out.uvAnims = std::move(anims);
+            for (Geometry &g : out.geometries)
+                for (Material &m : g.materials)
+                    if (!m.uvAnimName[0].empty())
+                        for (size_t i = 0; i < out.uvAnims.size(); ++i)
+                            if (out.uvAnims[i].name == m.uvAnimName[0])
+                            {
+                                m.uvAnim = static_cast<int>(i);
+                                break;
+                            }
+            return true;
+        }
         Reader r{data, size};
         if (size < 12 || r.u32(0) != kClump)
         {

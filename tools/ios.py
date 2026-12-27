@@ -19,7 +19,7 @@
                                                   is found inside (docs/IOS.md "The game pack")
     python3 tools/ios.py pack [--out FOLDER]      your game's pack alone (.iospack), built with Xcode's compiler, to put into the shell
                                                   (tools/ios_pack.py builds one without Xcode, on any computer)
-    python3 tools/ios.py insert --shell FILE.ipa  puts your game's pack into that shell and writes a new, unsigned .ipa. Windows, Linux or
+    python3 tools/ios.py insert --shell FILE.ipa [--pack FILE.iospack] [DISC]  puts your game's pack into that shell and writes a new, unsigned .ipa. Windows, Linux or
                                                   a Mac, no Xcode (tools/ios_pack.py)
     python3 tools/ios.py install                  installs the signed app on the device (devicectl)
     python3 tools/ios.py run [--console]          starts it on the device (--console: its output here until it ends)
@@ -71,7 +71,6 @@ GAMES = {"sa": {"name": "San Andreas"}}
 SPECS = {}      # their ios_pack.json (use_game)
 GENERATED = {}  # game: its recompiled code in another folder (--generated)
 RECOMPILE = "python3 tools/build.py --game sa --recompile /path/to/sa.iso"
-DISC_PICTURE = True  # the app's icon is the picture tools/make_icon.py makes from the player's disc
 SDL_DIR = os.path.join(OUT, "deps", "SDL-" + SDL_TAG)
 PROFILE_DIRS = ("~/Library/Developer/Xcode/UserData/Provisioning Profiles", "~/Library/MobileDevice/Provisioning Profiles")
 # what the app asks for beyond the basics, when the profile allows it (docs/IOS.md "Memory")
@@ -556,6 +555,7 @@ def run_cmake(tree, defines, log):
     import toolchain as tc
     tools = programs()
     defines = dict(defines, CMAKE_MAKE_PROGRAM=tools["ninja"])
+    tc.drop_foreign_cache(tree, ROOT)  # the source folder was renamed; `defines` holds every setting
     cmd = [tools["cmake"], "-S", ROOT, "-B", tree, "-G", "Ninja"] + ["-D%s=%s" % kv for kv in defines.items()]
     cmd += [d for d in bundled.library_defines(tree, tc.LIBS_DIR, tc.DEPS_DIR) if "_SDL3=" not in d]  # what the macOS package carries
     print("+ " + " ".join(cmd), flush=True)
@@ -579,7 +579,7 @@ def build_library(game, simulator, bundle):
     tree = configure(simulator, bundle, game)
     stage("build-game", "Compiling %s's game code (recompiled from your disc)" % GAMES[game]["name"])
     ninja(tree, os.path.join(OUT, "%s-lib-%s-build.log" % (game, variant(simulator))), "ps2GameLibrary")
-    lib = os.path.join(tree, "lib", ios_ipa.library_name(game))
+    lib = os.path.join(tree, "lib", ios_ipa.framework_name(game))
     if not os.path.isfile(lib):
         die("the build made no %s" % os.path.relpath(lib, ROOT), "build_failed")
     return lib
@@ -614,19 +614,8 @@ ICON_SIZES = (("AppIcon60x60@2x", 120), ("AppIcon60x60@3x", 180), ("AppIcon76x76
 ICON_SCENE = None  # a game's own drawing: a function giving launcher/make_icon.py's shapes; None: the launcher's picture
 
 
-def flat_icon(size, own_art=False):
-    """The launcher's icon (launcher/make_icon.py draws it, our own art) as an opaque PNG: iOS rounds the corners
-    itself and refuses transparency. The player's own disc's picture when tools/make_icon.py has made it, never with own_art."""
-    made = os.path.join(ROOT, "build", "icon", "icon_1024.png")
-    if not own_art and DISC_PICTURE and not ICON_SCENE and os.path.isfile(made):
-        try:
-            import io
-            from PIL import Image
-            buf = io.BytesIO()
-            Image.open(made).convert("RGB").resize((size, size), Image.LANCZOS).save(buf, "PNG")
-            return buf.getvalue()
-        except ImportError:
-            pass
+def flat_icon(size):
+    """Opaque application artwork. iOS applies its own corner mask."""
     import make_icon
     px = make_icon.render(size, pixels_only=True, shapes=ICON_SCENE() if ICON_SCENE else None)
     o = (size // 10 * size + size // 2) * 4
@@ -641,14 +630,14 @@ def flat_icon(size, own_art=False):
     return pngio.encode(size, size, rows, colour=2)
 
 
-def write_icons(folder, own_art=False):
+def write_icons(folder):
     """Every size of ICON_SIZES into `folder`; the file bases (no @2x) Info.plist lists, iPhone first."""
     sys.path.insert(0, os.path.join(ROOT, "launcher"))
     os.makedirs(folder, exist_ok=True)
     cache, bases = {}, []
     for name, size in ICON_SIZES:
         if size not in cache:
-            cache[size] = flat_icon(size, own_art)
+            cache[size] = flat_icon(size)
         with open(os.path.join(folder, name + ".png"), "wb") as f:
             f.write(cache[size])
         base = name.split("@")[0]
@@ -657,10 +646,10 @@ def write_icons(folder, own_art=False):
     return bases
 
 
-def app_icons(app, own_art=False):
+def app_icons(app):
     """The icon at the sizes iOS asks for, named in Info.plist."""
     try:
-        bases = write_icons(app, own_art)
+        bases = write_icons(app)
     except ImportError:
         return
     info_path = os.path.join(app, "Info.plist")
@@ -701,7 +690,7 @@ def sign(app, cfg, udid):
     ent_path = os.path.join(OUT, "app.entitlements")
     with open(ent_path, "wb") as f:
         plistlib.dump(ents, f)
-    for lib in sorted(glob.glob(os.path.join(app, "Frameworks", "*.dylib"))):  # game packs first, signed by the same identity as the app
+    for lib in sorted(glob.glob(os.path.join(app, "Frameworks", "*.framework"))):  # game frameworks first, signed by the same identity as the app
         run(["codesign", "--force", "--sign", ident, "--timestamp=none", lib])
     run(["codesign", "--force", "--sign", ident, "--entitlements", ent_path, "--timestamp=none",
          "--generate-entitlement-der", app])
@@ -733,7 +722,7 @@ def copy_app(tree, app):
 def sign_finished_app(app, a, cfg, started):
     """Signs the finished app (not with --no-sign) and says what it is."""
     if a.simulator:  # the simulator takes an ad-hoc signature
-        for path in sorted(glob.glob(os.path.join(app, "Frameworks", "*.dylib"))) + [app]:
+        for path in sorted(glob.glob(os.path.join(app, "Frameworks", "*.framework"))) + [app]:
             run(["codesign", "--force", "--sign", "-", "--timestamp=none", path])
     elif not a.no_sign:
         stage("sign", "Signing")
@@ -797,12 +786,12 @@ def make_app(a, games, bundle):
     libraries = [build_library(g, a.simulator, bundle) for g in games]
     app = app_folder(a.simulator)
     copy_app(tree, app)
-    if DISC_PICTURE:  # the player's own disc's picture, when there is a disc
-        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_icon.py")], check=False)
     app_icons(app)
     os.makedirs(os.path.join(app, "Frameworks"))
     for lib in libraries:
-        shutil.copyfile(lib, os.path.join(app, "Frameworks", os.path.basename(lib)))
+        game = os.path.basename(lib)[len("RecompGame_"):]
+        with open(lib, "rb") as f:
+            ios_ipa.write_framework(os.path.join(app, "Frameworks"), game, f.read(), MIN_IOS, a.simulator)
     size = sign_finished_app(app, a, cfg, started)
     print("It holds code recompiled from your own disc: for your own devices only, never share it.")
     event(result="ok", path=app.replace(os.sep, "/"), size=size, games=sorted(games))
@@ -814,42 +803,118 @@ def app_bundle(a):
 
 
 def build(a):
+    if a.iso:
+        refresh_disc_code(next(iter(GAMES)), a.iso)
     make_app(a, list(GAMES), app_bundle(a))
 
 
 def shell(a):
     app = os.path.join(OUT, "shell", APP_NAME)
     copy_app(build_app(False, DEFAULT_BUNDLE), app)
-    app_icons(app, own_art=True)
+    app_icons(app)
     write_shell(app, a.out or os.path.join(OUT, "shell", EXECUTABLE + "-shell.ipa"))
 
 
 def write_game_pack(a, game):
     """One game's library, built with Xcode, as an .iospack."""
     out = os.path.join(a.out or os.path.join(OUT, "out"), "%s-%s%s" % (EXECUTABLE, game, ios_ipa.PACK_SUFFIX))
-    info = ios_ipa.write_ios_pack(build_library(game, False, DEFAULT_BUNDLE), out, MIN_IOS)
+    if not a.overwrite:
+        out = ios_ipa.unused_output(out)
+    info = ios_ipa.write_ios_pack(build_library(game, False, DEFAULT_BUNDLE), out, MIN_IOS, a.overwrite)
     print("[ios] %s: %s, interface %d. It holds code recompiled from your own disc: never share it." % (out, GAMES[game]["name"], info["abi"]))
     event(result="ok", path=out.replace(os.sep, "/"), size=os.path.getsize(out), game=game)
+
+
+def compose_ios(a, packs, from_disc=False):
+    """Insert already compiled packs without a disc, generated code or Xcode."""
+    import ios_pack
+    if not a.shell or not os.path.isfile(a.shell):
+        die("choose the app without a game first (--shell FILE.ipa)", "no_app_file")
+    if a.iso and not from_disc:
+        die("choose either a disc or --pack, not both", "app_file")
+    stage("validate", "Checking the app and game packs")
+    last_percent = [-1]
+
+    def progress_copy(done, total):
+        percent = int(100 * done / max(total, 1))
+        if percent != last_percent[0]:
+            last_percent[0] = percent
+            event(progress=done, total=total)
+
+    try:
+        out = a.out or ios_ipa.unused_output(os.path.join(OUT, "out", EXECUTABLE + "-personal.ipa"))
+        out = ios_pack.insert(a.shell, packs, out,
+                              overwrite=a.overwrite, on_stage=lambda: stage("ipa", "Putting your game into the app"),
+                              on_progress=progress_copy)
+    except (ios_pack.PackError, OSError, ValueError) as e:
+        die(str(e), "app_file")
+    event(result="ok", path=out.replace(os.sep, "/"), size=os.path.getsize(out))
+
+
+def refresh_disc_code(game, iso):
+    """Validate the selected disc, then reuse its current conversion when possible."""
+    iso = os.path.abspath(iso)
+    if not os.path.isfile(iso):
+        die("the disc image was not found: " + iso, "disc_not_found")
+    if game == "sa":
+        script = os.path.join(ROOT, "tools", "recompile.py")
+        disc_tool = os.path.join(ROOT, "tools", "sa_disc.py")
+        generated = generated_dir(game, required=False)
+        out = os.path.dirname(generated) if generated else GENERATED.get(game) or os.path.join(ROOT, SPECS[game]["generated"])
+        if os.path.basename(os.path.normpath(out)) == "ee":
+            out = os.path.dirname(out)
+        args = ["--out", out]
+    elif game == "bully":
+        script = os.path.join(ROOT, "games", "bully", "tools", "recompile.py")
+        disc_tool = os.path.join(ROOT, "games", "bully", "tools", "bully_disc.py")
+        if GENERATED.get(game):
+            die("Bully's disc conversion uses generated-bully; omit --generated when giving a disc", "app_file")
+        args = []
+    else:
+        die("no disc converter for " + game, "app_file")
+    # Check the supported executable first, then tie the generated code to the entire selected disc.
+    checked = subprocess.run([sys.executable, "-X", "utf8", disc_tool, "check", iso, "--json"],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        disc = json.loads(checked.stdout)
+    except ValueError:
+        die("could not check the disc: " + (checked.stderr.strip() or "unreadable image"), "wrong_disc")
+    if checked.returncode or not disc.get("ok") or disc.get("game") != game:
+        die(disc.get("message") or "the disc is not for " + GAMES[game]["name"], "wrong_disc")
+    current = subprocess.run([sys.executable, "-X", "utf8", script, "--check", *args, iso],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if current.returncode == 0:
+        print("[ios] %s: the recompiled code is current" % GAMES[game]["name"], flush=True)
+        return
+    stage("recompile", "Recompiling %s from your disc" % GAMES[game]["name"])
+    if subprocess.run([sys.executable, "-X", "utf8", script, *args, iso], cwd=ROOT).returncode:
+        die("recompiling %s failed (see the output above)" % GAMES[game]["name"], "recompiler_failed")
 
 
 def insert_games(a, choose=None):
     """The shell with the player's own packs, without Xcode (tools/ios_pack.py). `choose(takes)`: the games to put in, their converted
     code made; every game of the app without it."""
     import ios_pack
+    if a.pack:
+        return compose_ios(a, a.pack)
     if not a.shell or not os.path.isfile(a.shell):
         die("choose the app without a game first (--shell FILE.ipa)", "no_app_file")
     try:
         takes = ios_pack.shell_takes(a.shell)
         packs = []
+        if not choose:
+            for g in GAMES:
+                check_app_takes(takes, g)
+                if a.iso:
+                    refresh_disc_code(g, a.iso if isinstance(a.iso, str) else a.iso[0])
         for g in choose(takes) if choose else list(GAMES):
             check_app_takes(takes, g)
             stage("pack-" + g, "Compiling %s for iPhone and iPad" % GAMES[g]["name"])
             packs.append(ios_pack.build_ios_pack(g, os.path.dirname(generated_dir(g)), on_progress=lambda n, of: event(progress=n, total=of)))
-        stage("ipa", "Putting your game into the app")
-        out = ios_pack.insert(a.shell, packs, a.out or os.path.join(OUT, "out", EXECUTABLE + "-personal.ipa"))
+        compose_ios(a, packs, from_disc=True)
+        return
     except ios_pack.PackError as e:
         die(str(e), "app_file")
-    event(result="ok", path=out.replace(os.sep, "/"), size=os.path.getsize(out))
 
 
 def check_app_takes(takes, game):
@@ -862,6 +927,8 @@ def check_app_takes(takes, game):
 
 def pack(a):
     for game in GAMES:
+        if a.iso:
+            refresh_disc_code(game, a.iso)
         write_game_pack(a, game)
 
 
@@ -960,7 +1027,7 @@ def list_devices(a):
 
 def use_game(game):
     """The app of `game`: its ios_pack.json, whose "app" is what differs from San Andreas' app."""
-    global OUT, LOCAL, EXECUTABLE, APP_NAME, DEFAULT_BUNDLE, GAMES, RECOMPILE, DISC_PICTURE
+    global OUT, LOCAL, EXECUTABLE, APP_NAME, DEFAULT_BUNDLE, GAMES, RECOMPILE
     import ios_pack
     try:
         SPECS[game] = ios_pack.game_spec(game)
@@ -970,7 +1037,7 @@ def use_game(game):
     if app:
         OUT, EXECUTABLE, DEFAULT_BUNDLE = os.path.join(ROOT, *app["out"].split("/")), app["executable"], app["bundle"]
         LOCAL, APP_NAME = os.path.join(OUT, "local.json"), EXECUTABLE + ".app"
-        GAMES, RECOMPILE, DISC_PICTURE = {game: {"name": app["name"]}}, app["recompile"], False
+        GAMES, RECOMPILE = {game: {"name": app["name"]}}, app["recompile"]
 
 
 def ios_parser(description, more=(), discs="?"):
@@ -979,7 +1046,9 @@ def ios_parser(description, more=(), discs="?"):
     ap.add_argument("command", choices=["setup", "build", "ipa", "shell", "insert", "install", "run", "log", "push-disc", "devices", "icons", "pack", *more])
     ap.add_argument("--out", help="icons: the folder for the icon files; ipa / shell / insert: the .ipa to write")
     ap.add_argument("--shell", metavar="FILE.ipa", help="insert: the app without game code")
-    ap.add_argument("iso", nargs=discs, help="push-disc: your disc image" if discs == "?" else "build / ipa: your disc images, one a game; push-disc: the disc image")
+    ap.add_argument("--pack", action="append", metavar="FILE.iospack", help="insert: an existing pack (repeat for multiple games)")
+    ap.add_argument("--overwrite", action="store_true", help="insert: replace an existing output file")
+    ap.add_argument("iso", nargs=discs, help="build / ipa / insert / pack / push-disc: your disc image" if discs == "?" else "build / ipa: your disc images, one a game; push-disc: the disc image")
     ap.add_argument("--device", help="the device: its id (UDID) or name")
     ap.add_argument("--json", action="store_true", help="devices: a JSON list (the launcher)")
     ap.add_argument("--simulators", action="store_true", help="devices: also this Mac's simulators (hidden by default)")

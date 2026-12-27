@@ -1,6 +1,9 @@
 // See theme.h.
 #include "ui/theme.h"
 #include "ui/theme_size.h"
+#include "ui/theme_colors.h"
+#include "core/host.h"
+#include "util/env.h"
 #include "ui/menu_fit.h"
 #include "ui/gametext.h"
 
@@ -9,6 +12,7 @@
 #include "settings/settings.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cfloat>
 #include <cmath>
@@ -32,7 +36,7 @@ namespace ui::theme
         // the launcher's dark sunset palette (launcher/ui/theme.h kDarkPalette)
         const Palette kSunset = {
             /*fps*/ hex(0xFFB45C),
-            /*panel*/ hex(0x120E16), /*header*/ hex(0x1B1520), /*surface*/ hex(0x19141E), /*control*/ hex(0x2A2231),
+            /*panel*/ hex(kOverlayPanelRgb), /*header*/ hex(0x1B1520), /*surface*/ hex(0x19141E), /*control*/ hex(kOverlayControlRgb),
             /*controlLine*/ hex(0x4A3E52),
             /*text*/ hex(0xF7F2EC), /*textSel*/ hex(0xFFFFFF), /*dim*/ hex(0xB0A69F), /*faint*/ hex(0x857A7A), /*help*/ hex(0xD9D0C8),
             /*accent*/ hex(0xFF8A2A), /*accentHi*/ hex(0xFFB45C), /*onAccent*/ hex(0x1E0F04), /*green*/ hex(0x4CC27A),
@@ -59,11 +63,11 @@ namespace ui::theme
             m.y0 = vp->Pos.y + scr.insetT;
             m.x1 = vp->Pos.x + vp->Size.x - scr.insetR;
             m.y1 = vp->Pos.y + vp->Size.y - scr.insetB;
-            if (m.x1 - m.x0 < vp->Size.x * 0.5f || m.y1 - m.y0 < vp->Size.y * 0.5f) // a nonsense safe area: the whole viewport
+            if (!platform::second::inScope() && (m.x1 - m.x0 < vp->Size.x * 0.5f || m.y1 - m.y0 < vp->Size.y * 0.5f)) // a nonsense safe area: the whole viewport
             {
                 m.x0 = vp->Pos.x, m.y0 = vp->Pos.y, m.x1 = vp->Pos.x + vp->Size.x, m.y1 = vp->Pos.y + vp->Size.y;
             }
-            const Sizes sz = chooseSizes({m.y1 - m.y0, scr.dpi, m.touchDevice, settings::value("ui.scale"), m.px}); // ui/theme_size.h
+            const Sizes sz = chooseSizes({m.y1 - m.y0, scr.dpi, m.touchDevice, platform::second::inScope() ? platform::second::menuScale(settings::value("ui.scale")) : settings::value("ui.scale"), m.px}); // ui/theme_size.h
             m.body = sz.body;
             m.small = sz.small;
             m.title = sz.title;
@@ -82,7 +86,27 @@ namespace ui::theme
         }
     } // namespace
 
-    const Palette &palette() { return kSunset; }
+    const Palette &palette()
+    {
+        // [shared] Stories selects its title after boot, so resolve the host on each call.
+        static const bool titleColors = sa_env::defaultOn("PS2X_MENU_TITLE_COLORS");
+        if (!titleColors)
+            return kSunset;
+        static const auto palettes = [] {
+            std::array<Palette, std::size(kTitleAccents)> result{};
+            for (std::size_t i = 0; i < result.size(); ++i)
+            {
+                result[i] = kSunset;
+                const auto &colors = kTitleAccents[i];
+                result[i].accent = hex(colors.accent);
+                result[i].accentHi = hex(colors.highlight);
+                result[i].onAccent = hex(colors.onAccent);
+                result[i].fps = result[i].section = hex(colors.highlight);
+            }
+            return result;
+        }();
+        return palettes[titleAccentIndex(core::host::game().id)];
+    }
 
     const Metrics &metrics()
     {

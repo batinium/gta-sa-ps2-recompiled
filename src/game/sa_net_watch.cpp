@@ -24,7 +24,6 @@ namespace gtasa::net::watch
             kCharVisible = 0x0337, kCarVisible = 0x0338, kFreezeChar = 0x04D7, kFreezeCar = 0x0519, kCharTo = 0x00A1, kCarTo = 0x00AB, kLoadScene = 0x03CB, kGroundZ = 0x02CE,
             kNeedGround = 0x04E4, kCameraBack = 0x02EB, kCameraBehind = 0x0373, kCarInAir = 0x01F3, kCarInWater = 0x02BF, kCharInWater = 0x04AD, kAreaTaken = 0x0339, kClearArea = 0x0395,
         };
-        constexpr uint8_t kEntVisible = 0x80u; // in kEntFlags, what kCharVisible and kCarVisible change
         constexpr float kAbove = 25.0f;        // metres over the one watched: out of the reach of pickups and of water
         constexpr float kFar = 150.0f;         // a jump this long: the streets there are loaded at once
         constexpr double kGroundMs = 6000.0, kNobodyMs = 5000.0;
@@ -72,11 +71,6 @@ namespace gtasa::net::watch
             return s;
         }
         float spotHeading(const Spot &s) { return 2.0f * std::atan2(s.quat[2], s.quat[3]); }
-        void setFlag(uint32_t entity, uint8_t bit, bool on)
-        {
-            const uint8_t flags = sa_guest::rd8(entity + n::kEntFlags);
-            sa_guest::wr8(entity + n::kEntFlags, static_cast<uint8_t>(on ? flags | bit : flags & ~bit));
-        }
 
         // a ghost drives about: where did it last stand on its wheels, not in the water
         void noteSpot(double now)
@@ -119,7 +113,7 @@ namespace gtasa::net::watch
             for (const uint32_t e : {pedOf(g_ped), carOf(g_car)})
                 if (e)
                 {
-                    setFlag(e, n::kEntCollides, false), setFlag(e, kEntVisible, false); // (who sits in a car is made visible again by the game)
+                    setEntityFlag(e, n::kEntCollides, false), setEntityFlag(e, n::kEntVisible, false); // (who sits in a car is made visible again by the game)
                     sa_guest::wr8(e + a::kPhysProofs, static_cast<uint8_t>(sa_guest::rd8(e + a::kPhysProofs) | a::kPhysProofsAll));
                     writeVec(e + n::kMoveSpeed, still), writeVec(e + n::kTurnSpeed, still);
                 }
@@ -175,7 +169,7 @@ namespace gtasa::net::watch
             if (car)
             {
                 placeCar(car, g_spot.pos, still, g_spot.quat);
-                setFlag(car, n::kEntCollides, true);
+                setEntityFlag(car, n::kEntCollides, true);
                 sa_guest::wr8(car + a::kPhysProofs, static_cast<uint8_t>((sa_guest::rd8(car + a::kPhysProofs) & ~a::kPhysProofsAll) | g_proofs[1]));
             }
             if (ped)
@@ -183,7 +177,7 @@ namespace gtasa::net::watch
                 const bool foot = !(rd32(ped + n::kPedFlags) & n::kPedInVehicle);
                 if (foot)
                     turnPerson(ped, spotHeading(g_spot)), placeEntity(ped, g_spot.pos, still);
-                setFlag(ped, n::kEntCollides, foot); // (who sits in a car touches nothing)
+                setEntityFlag(ped, n::kEntCollides, foot); // (who sits in a car touches nothing)
                 sa_guest::wr8(ped + a::kPhysProofs, static_cast<uint8_t>((sa_guest::rd8(ped + a::kPhysProofs) & ~a::kPhysProofsAll) | g_proofs[0]));
                 run(kCharVisible, {i(g_ped), i(1)}), run(kFreezeChar, {i(g_ped), i(0)});
                 if (foot)
@@ -291,7 +285,7 @@ namespace gtasa::net::watch
             g_world = at.world;
         }
         const uint32_t ped = pedOf(g_ped);
-        const bool other = at.world != g_world && ped && sa_guest::rd8(ped + n::kEntFlags) & kEntVisible;
+        const bool other = at.world != g_world && ped && sa_guest::rd8(ped + n::kEntFlags) & n::kEntVisible;
         g_world = at.world;
         if (!ped || ped != me() || other) // another game was loaded: all of this went with the old one
         {
@@ -375,7 +369,7 @@ namespace gtasa::net::watch
     std::string report()
     {
         const uint32_t ped = me(), car = ped ? vehicleOf(ped) : 0;
-        const auto bits = [](uint32_t e) { return e ? (sa_guest::rd8(e + n::kEntFlags) & n::kEntCollides ? 1 : 0) + (sa_guest::rd8(e + n::kEntFlags) & kEntVisible ? 2 : 0) : -1; };
+        const auto bits = [](uint32_t e) { return e ? (sa_guest::rd8(e + n::kEntFlags) & n::kEntCollides ? 1 : 0) + (sa_guest::rd8(e + n::kEntFlags) & n::kEntVisible ? 2 : 0) : -1; };
         // watch=phase,who,ghost; mine: the person's and the car's "touches 1, is drawn 2" (-1: none); spot: where they come back to
         return sa_str::fmt<128>(" watch=%d,%d,%d mine=%d,%d spot=%.1f,%.1f,%.1f", static_cast<int>(g_phase.load()), watched(), g_ghost ? 1 : 0, bits(ped), bits(car), g_spot.pos[0], g_spot.pos[1], g_spot.pos[2]);
     }

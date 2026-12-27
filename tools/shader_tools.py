@@ -65,6 +65,8 @@ def ensure(env, rebuild=False):
     if rebuild:
         shutil.rmtree(build, ignore_errors=True)
     os.makedirs(build, exist_ok=True)
+    tc.drop_foreign_cache(build, SOURCE)  # the folder was moved or renamed since: CMake refuses a cache made at another path
+    before = os.path.isfile(os.path.join(build, "CMakeCache.txt"))
     tools = tc.build_tools(env)
     cmd = ["cmake", "-S", SOURCE, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
            "-DCMAKE_MAKE_PROGRAM=" + tools["ninja"].replace(os.sep, "/")]
@@ -76,7 +78,12 @@ def ensure(env, rebuild=False):
         cmd += tc.bundled_defines(tc.bundled_tools())
     cmd += tc.deps_defines(vulkan=tc.IS_WINDOWS, build_dir=build)
     log = os.path.join(OUT, "configure.log")
-    if tc.run_with_progress(cmd, log, "[shader-tools] configure", env=env) != 0:
+    failed = tc.run_with_progress(cmd, log, "[shader-tools] configure", env=env) != 0
+    if failed and before:  # an old or half-made one can be the reason
+        print("[shader-tools] setting them up once more without the old CMake cache")
+        tc.reset_cache(build)
+        failed = tc.run_with_progress(cmd, log, "[shader-tools] configure", env=env) != 0
+    if failed:
         print(tc.tail(log, 30))
         tc.fail("configuring the shader compilers failed (full log: %s)" % tc.show(log), tc.configure_failure(log), log)
     log = os.path.join(OUT, "build.log")

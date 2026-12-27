@@ -118,4 +118,5 @@ if __name__ == "__main__":
         sys.exit(1 if found else 0)
     code = subprocess.call([sys.executable, os.path.abspath(__file__), "--texts"])
     headless.run_check(__doc__, "keymap_check", ["tests/keymap/keymap_check.cpp", "src/game/sa_keymap_core.cpp"],
-                       label="keymap-check", deps=["src/game/sa_keymap_core.h", "src/platform/platform.h"])
+                       label="keymap-check", deps=["src/game/sa_keymap_core.h", "src/platform/platform.h",
+                                                  "src/core/mods/control_keys.h", "src/core/input/modern_keys.h"])

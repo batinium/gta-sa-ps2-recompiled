@@ -1,4 +1,4 @@
-// The automation rig (docs/NATIVE_PORT_ROADMAP.md milestone 1): control-channel commands that look into and drive
+// The automation rig: control-channel commands that look into and drive
 // the running game - memory peek / poke / search / dump, traces and renderer switches (the VCS-era script, player and
 // cruise commands were removed 2026-11-29). Needs the control channel (PS2X_CONTROL=1, tools/run.py --control).
 //

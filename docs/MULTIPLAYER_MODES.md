@@ -131,7 +131,7 @@ Something is wrong? The game shows the first line of an error; all of it is in t
 **With git:** put the folder into `modes/`, run the check, open a pull request. Add `?template=multiplayer_mode.md` to the address of the new pull request: it
 asks the right questions.
 
-**Without git:** open an [issue](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new?template=multiplayer_mode.yml) "Suggest or submit a multiplayer mode" and
+**Without git:** open "Suggest or submit a multiplayer mode" on [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new?template=multiplayer_mode.yml) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/issues/new?template=multiplayer_mode.yml) and
 drop a zip of your folder into it. Only an idea and no script? The same form.
 
 Then the owner reads every line of the script, tries it, and tells you what is missing. Small things they may change themselves. When it is accepted, it comes with the next

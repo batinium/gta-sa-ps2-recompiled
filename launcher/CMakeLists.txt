@@ -1,4 +1,4 @@
-# The launcher (docs/LAUNCHER.md): "GTA San Andreas Recompiled". Finds and checks your disc, runs tools/build.py with a
+# DiscTailor (docs/LAUNCHER.md). Finds and checks your disc, runs tools/build.py with a
 # progress bar, starts the game, and keeps mods, settings, saves and logs at hand. A project of its own - no generated
 # code, no disc, no third-party code - built with:
 #   python3 tools/build.py --launcher        (build/launcher; GTASALauncher.app / GTASALauncher[.exe] in the repository root)
@@ -12,6 +12,7 @@ project(sa_launcher LANGUAGES C CXX)
 # stories: GTAStoriesLauncher, with the files of games/stories/launcher (model/game_part.h)
 set(LAUNCHER_GAME "sa" CACHE STRING "the game: sa, bully or stories")
 set_property(CACHE LAUNCHER_GAME PROPERTY STRINGS sa bully stories)
+set(SA_LAUNCHER_NAME "DiscTailor")
 set(SA_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
 set(SA_ICON_ART "") # make_icon.py's options, and what it reads besides itself
 set(SA_ICON_FILES "")
@@ -22,12 +23,10 @@ set(SA_CATALOGUE_HEADER "") # the game's Mods > Catalogue entries (tools/games/<
 if(LAUNCHER_GAME STREQUAL "sa")
     set(SA_LAUNCHER GTASALauncher)
     set(SA_CATALOGUE_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/model/mod_packs_data.h")
-    set(SA_GAME_NAME "GTA San Andreas Recompiled")
     set(SA_GAME_OWNED "Grand Theft Auto")
     set(SA_BUNDLE_ID "io.github.gta-sa-recomp.launcher")
 elseif(LAUNCHER_GAME STREQUAL "bully")
     set(SA_LAUNCHER BullyLauncher)
-    set(SA_GAME_NAME "Bully Recompiled")
     set(SA_GAME_OWNED "Bully")
     set(SA_BUNDLE_ID "io.github.gta-sa-recomp.bully-launcher")
     set(_part "${CMAKE_CURRENT_SOURCE_DIR}/../games/bully")
@@ -36,11 +35,10 @@ elseif(LAUNCHER_GAME STREQUAL "bully")
     set(SA_ICON_FILES "${_part}/launcher/icon.py")
     set(SA_ICON_ART --art "${SA_ICON_FILES}")
     set(SA_ICON_ICO "${_part}/res/launcher.ico")
-    set(SA_GAME_PART_SOURCES "${_part}/launcher/campus.cpp")
+    set(SA_GAME_PART_SOURCES "${_part}/launcher/campus.cpp" "${_part}/launcher/se_pack.cpp" "${_part}/launcher/se_pack_page.cpp")
     set(SA_CATALOGUE_HEADER "${_part}/launcher/mod_packs_data.h")
-elseif(LAUNCHER_GAME STREQUAL "stories" AND NOT IOS)
+elseif(LAUNCHER_GAME STREQUAL "stories")
     set(SA_LAUNCHER GTAStoriesLauncher)
-    set(SA_GAME_NAME "GTA Stories Recompiled")
     set(SA_GAME_OWNED "Grand Theft Auto")
     set(SA_BUNDLE_ID "io.github.batinium.gtastories.launcher")
     set(_part "${CMAKE_CURRENT_SOURCE_DIR}/../games/stories")
@@ -55,8 +53,12 @@ elseif(LAUNCHER_GAME STREQUAL "stories" AND NOT IOS)
         "${_part}/launcher/screens/logo.cpp"
         "${_part}/launcher/screens/mods.cpp"
         "${_part}/launcher/screens/stories.cpp")
+    if(IOS)
+        list(APPEND SA_GAME_PART_SOURCES "${_part}/common/mods_store.cpp" "${_part}/common/mod_import.cpp")
+    endif()
+    set(SA_CATALOGUE_HEADER "${_part}/launcher/mod_packs_data.h")
 else()
-    message(FATAL_ERROR "LAUNCHER_GAME is sa, bully or stories (not on iOS); not '${LAUNCHER_GAME}' here")
+    message(FATAL_ERROR "LAUNCHER_GAME is sa, bully or stories; not '${LAUNCHER_GAME}' here")
 endif()
 if(ANDROID)
     # the Android app's launcher is a library, libsa_launcher.so, which LauncherActivity (an SDLActivity) loads and whose
@@ -67,6 +69,7 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(SA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+include("${CMAKE_CURRENT_SOURCE_DIR}/core/library_catalog.cmake")
 set(SA_LAUNCHER_SHADERS "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${SA_LAUNCHER_SHADERS}")
 set(SA_UI_HLSL "${CMAKE_CURRENT_SOURCE_DIR}/render/d3d11/ui.hlsl")
@@ -135,11 +138,13 @@ if(LAUNCHER_BACKEND STREQUAL "sdl3")
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
-    # what the launcher never uses: no sound, camera, GPU API, 2D renderer, gamepads, haptics (the renderers are its own).
+    # what the launcher never uses: no sound, camera, GPU API, 2D renderer, haptics (the renderers are its own).
     # Not on Android: SDLActivity's Java side calls the native audio, controller and haptic entry points of SDL_android.c
     # at start, and the game's own SDL (src/platform/CMakeLists.txt) is the default one there
     if(NOT ANDROID)
-        foreach(_sa_sdl_off SDL_AUDIO SDL_CAMERA SDL_GPU SDL_RENDER SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_SENSOR SDL_OPENGL
+        set(SDL_JOYSTICK ON CACHE BOOL "" FORCE)
+        set(SDL_HIDAPI ON CACHE BOOL "" FORCE)
+        foreach(_sa_sdl_off SDL_AUDIO SDL_CAMERA SDL_GPU SDL_RENDER SDL_HAPTIC SDL_SENSOR SDL_OPENGL
                 SDL_OPENGLES SDL_VULKAN)
             set(${_sa_sdl_off} OFF CACHE BOOL "" FORCE)
         endforeach()
@@ -179,14 +184,31 @@ if(LAUNCHER_BUNDLED_FONT)
     set(SA_LAUNCHER_FONT_SOURCES "${SA_LAUNCHER_FONT_INC}")
 endif()
 
+# Only the reviewed gallery files travel with the launcher. No network or
+# access to a game's files is needed when browsing a preview.
+set(SA_GALLERY_IMAGES)
+foreach(_photo IN ITEMS bully/campus bully/gate_disc bully/gate_hd_pack)
+    set(_image "${CMAKE_CURRENT_SOURCE_DIR}/data/gallery/${_photo}.jpg")
+    string(REPLACE "/" "_" _symbol "${_photo}")
+    set(_output "${SA_LAUNCHER_SHADERS}/gallery_${_symbol}.inc")
+    add_custom_command(OUTPUT "${_output}"
+        COMMAND "${CMAKE_COMMAND}" "-DIN=${_image}" "-DOUT=${_output}" "-DNAME=${_symbol}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/core/embed_photo.cmake"
+        DEPENDS "${_image}" "${CMAKE_CURRENT_SOURCE_DIR}/core/embed_photo.cmake"
+        VERBATIM)
+    list(APPEND SA_GALLERY_IMAGES "${_output}")
+endforeach()
+
 set(SA_LAUNCHER_COMMON
     main.cpp
     ${SA_GAME_PART_SOURCES}
     core/png.cpp
     core/bundled_font.cpp
     ${SA_LAUNCHER_FONT_SOURCES}
+    ${SA_GALLERY_IMAGES}
     core/i18n.cpp
     platform/touch.cpp
+    platform/pad.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/lang_data.cpp"
     render/draw.cpp
     render/font.cpp
@@ -196,20 +218,31 @@ set(SA_LAUNCHER_COMMON
     ui/text_field.cpp
     screens/screens.cpp
     screens/kit.cpp
+    model/library.cpp
+    model/library_covers.cpp
+    model/image_decode.cpp
+    model/library_catalog.cpp
+    screens/library.cpp
+    screens/other_games.cpp
+    screens/game_backup.cpp
     screens/backdrop.cpp
     screens/titlebar.cpp
     screens/setup.cpp
     screens/home.cpp
+    screens/release_notes.cpp
     screens/task.cpp
     screens/sheets.cpp
     screens/mobile.cpp
     screens/mods.cpp
     screens/mod_profiles.cpp
     screens/mod_packs.cpp
+    screens/mod_widgets.cpp
     screens/mod_keys.cpp
     screens/overlays.cpp
     screens/file_picker.cpp
+    screens/game_window.cpp
     screens/gallery.cpp
+    screens/library_gallery.cpp
     screens/report.cpp
     screens/media_page.cpp
     screens/offline_page.cpp
@@ -219,6 +252,7 @@ set(SA_LAUNCHER_COMMON
     model/media.cpp
     model/offline.cpp
     model/thumbs.cpp
+    model/notes_images.cpp                      # the release notes' pictures (stb_image from third_party/stb, https.h)
     model/report_plan.cpp
     model/report_make.cpp
     model/report_share.cpp
@@ -249,6 +283,7 @@ set(SA_LAUNCHER_COMMON
     model/tasklog.cpp
     model/mods_native.cpp
     model/mod_packs.cpp
+    model/catalogue_view.cpp
     model/saves_native.cpp
     model/saves_formats.cpp
     model/save_convert.cpp
@@ -355,15 +390,10 @@ elseif(APPLE)
     endforeach()
     # the app's icon, drawn by make_icon.py
     set(SA_ICNS "${SA_LAUNCHER_SHADERS}/launcher.icns")
-    # the picture tools/make_icon.py made from the player's own disc, when there is one
-    set(SA_MADE_ICON "")
-    if(LAUNCHER_GAME STREQUAL "sa" AND EXISTS "${CMAKE_SOURCE_DIR}/build/icon/icon_1024.png")
-        set(SA_MADE_ICON "${CMAKE_SOURCE_DIR}/build/icon/icon_1024.png")
-    endif()
     add_custom_command(
         OUTPUT "${SA_ICNS}"
         COMMAND "${Python3_EXECUTABLE}" -I -X utf8 "${CMAKE_CURRENT_SOURCE_DIR}/make_icon.py" ${SA_ICON_ART} --icns "${SA_ICNS}"
-        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/make_icon.py" ${SA_ICON_FILES} ${SA_MADE_ICON}
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/make_icon.py" ${SA_ICON_FILES}
         COMMENT "make_icon.py --icns"
         VERBATIM)
     set_source_files_properties("${SA_ICNS}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
@@ -371,7 +401,7 @@ elseif(APPLE)
     if(LAUNCHER_BACKEND STREQUAL "sdl3")
         set(_sa_platform_src platform/platform_sdl3.cpp)
     else()
-        set(_sa_platform_src platform/platform_macos.mm)
+        set(_sa_platform_src platform/platform_macos.mm platform/pad_macos.mm)
         set(_sa_platform_objcxx ${_sa_platform_src})
     endif()
     set(_vcs_objcxx
@@ -412,7 +442,7 @@ elseif(APPLE)
     endif()
     if(NOT IOS)
         target_link_libraries(${SA_LAUNCHER} PRIVATE "-framework AppKit" "-framework Metal" "-framework QuartzCore"
-                              "-framework CoreText" "-framework CoreGraphics" "-framework IOKit"
+                              "-framework CoreText" "-framework CoreGraphics" "-framework IOKit" "-framework GameController"
                               "-framework UniformTypeIdentifiers" "-framework Carbon")
         target_link_options(${SA_LAUNCHER} PRIVATE $<$<CONFIG:Release>:-Wl,-dead_strip>)
         set_property(TARGET ${SA_LAUNCHER} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
@@ -764,6 +794,7 @@ endif()
 
 # the version (VERSION in the repository root, the one number of a release; a game with releases of its own has its own file) in the exe's
 # version information
+get_filename_component(SA_VERSION_FILE "${SA_VERSION_FILE}" ABSOLUTE) # no ../: in an app the game depends on the same file, and Ninja takes two spellings for two files
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SA_VERSION_FILE}")
 file(STRINGS "${SA_VERSION_FILE}" SA_VERSION LIMIT_COUNT 1)
 string(REGEX MATCH "^([0-9]+)\\.([0-9]+)\\.([0-9]+)" _sa_version_numbers "${SA_VERSION}")
@@ -789,18 +820,21 @@ if(ANDROID)
 endif()
 # the text from a header: a quoted define on the command line loses its quotes in llvm-windres (llvm-mingw)
 file(CONFIGURE OUTPUT "${SA_LAUNCHER_SHADERS}/launcher_version.h" CONTENT "#define SA_VERSION_TEXT \"${SA_VERSION}\"
-#define SA_GAME_NAME \"${SA_GAME_NAME}\"
-#define SA_GAME_DESCRIPTION \"${SA_GAME_NAME} launcher\"
+#define SA_LAUNCHER_NAME \"${SA_LAUNCHER_NAME}\"
 #define SA_GAME_COPYRIGHT \"GPL-3.0. Unofficial; ${SA_GAME_OWNED} is property of Rockstar Games / Take-Two Interactive\"
 #define SA_LAUNCHER_FILE \"${SA_LAUNCHER}.exe\"
 #define SA_LAUNCHER_ICON \"${SA_ICON_ICO}\"
 ")
 
-target_include_directories(${SA_LAUNCHER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SA_ROOT}/src" "${SA_LAUNCHER_SHADERS}")
+target_include_directories(${SA_LAUNCHER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}" "${SA_ROOT}/src" "${SA_LAUNCHER_SHADERS}")
+# as seen from the file that includes it: CMake leaves out a definition with a # in it, and in a folder named "Games #2" the
+# launcher of every game would be San Andreas'
 if(SA_GAME_HEADER)
+    file(RELATIVE_PATH SA_GAME_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/core" "${SA_GAME_HEADER}")
     target_compile_definitions(${SA_LAUNCHER} PRIVATE "SA_LAUNCHER_GAME_HEADER=\"${SA_GAME_HEADER}\"")
 endif()
 if(SA_CATALOGUE_HEADER)
+    file(RELATIVE_PATH SA_CATALOGUE_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/model" "${SA_CATALOGUE_HEADER}")
     target_compile_definitions(${SA_LAUNCHER} PRIVATE "SA_LAUNCHER_CATALOGUE_HEADER=\"${SA_CATALOGUE_HEADER}\"")
 endif()
 if(SA_GAME_PART_SOURCES)

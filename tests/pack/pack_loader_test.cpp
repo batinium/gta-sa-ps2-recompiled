@@ -15,6 +15,7 @@
 
 Ps2xGameTable g_ps2xGameTable;
 
+// dup-ok: this Android pack-loader host fixture supplies the runtime attachment symbol in its own test executable.
 void ps2xAttachGameTable(PS2Runtime::RecompiledFunction *table, uint32_t base, uint32_t end, uint32_t slotCount)
 {
     g_ps2xGameTable = {table, base, end, slotCount};

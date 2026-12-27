@@ -16,6 +16,7 @@ namespace launcher
         bool runsTools = true;        // can spawn the Python tools: doctor, build, recompile, prepare (tasks_tools.cpp)
         bool hasSetupPipeline = true; // the four-step Setup (folder, disc, build tools, game); off: the disc step alone
         bool hasDiscInstall = true;   // copy the disc into the data home, copy it from a DVD drive, the data home's place
+        bool hasDiscShrink = true;    // "Make the disc image smaller (CHD)": a checked .chd made in this process (model/disc_shrink.h); a phone writes it into the app's storage
         bool hasDataHome = true;      // the player's data is in one folder the launcher can choose, move and copy the disc into (src/util/sa_home.h)
         bool hasDataChoice = false;   // the saves are in a folder of the game's own, and the player can choose another one (tools/data_dir.py)
         bool hasPackImport = false;   // the game's code arrives as a prepared pack that is imported (a phone); the desktop makes it
@@ -25,14 +26,15 @@ namespace launcher
         bool hasReportPanel = true;   // the "Report a problem" page: every platform (a phone makes the zip in C++ and shares it)
         bool hasPhoneInstall = true;  // the Mobile page: install the app and the pack on a connected phone
         bool spawnsGame = true;       // Play starts the game as a process of its own and the launcher steps aside (minimize / close)
-        bool hasUpdateCheck = true;   // the update check and its banner (a phone's app has it through the platform's HTTPS hook; iOS: off)
+        bool hasUpdateCheck = true;   // the update check and its banner (a phone uses its platform HTTPS hook)
         bool apkUpdates = false;      // the update is an APK: the banner is offered only for a release whose notes carry a newer one
         bool nativeMods = false;      // the Mods page runs in C++ (model/mods_native.h) instead of tools/mods.py; a phone has no Python
         bool hasMedia = true;         // the Media page: the game's screenshots, videos and bug captures on this computer (a phone keeps its own gallery)
         bool hasFileManager = true;   // the system has a file manager the launcher can open at a folder (a phone: no "Open folder" buttons)
         bool hasSaveTransfer = true;  // Saves: a PS2 save brought in, the saves taken out (model/saves_native.h knows the game's files)
         bool hasGamePages = true;     // San Andreas' own: Multiplayer, the game's language, keys, graphics and profiles
-        bool hasAchievements = core::kGame.achievementsHash != nullptr; // the Achievements page (RetroAchievements)
+        bool hasAchievements = core::achievementsHashOf(core::kTitles[0]) != nullptr; // the Achievements page (RetroAchievements)
+        bool hasMultiplayer = core::kGame.netPlayers > 0; // the Multiplayer page and Home's button
         bool touchFirst = false;      // finger input first: the one switch that is off on the desktop (touch UI, next phase)
 
         // the desktop: every feature (what the launcher has always been)
@@ -45,7 +47,7 @@ namespace launcher
             c.hasDataChoice = core::kGame.dataFolder != nullptr;
             c.hasModsPage = core::kGame.mods;
             c.nativeMods = !core::kGame.modsInTools;
-            c.hasSaveTransfer = core::kGame.saveFile != nullptr;
+            c.hasSaveTransfer = core::kGame.saveFile || core::kTitles[0].saveFile; // [stories] or each title's own
             c.hasPhoneInstall = core::kGame.phoneApp;
             return c;
         }
@@ -69,15 +71,14 @@ namespace launcher
             c.touchFirst = true;
             return c;
         }
-        // an iPhone or iPad: a phone's set, but the game's pack is inside the app (iOS runs only code signed with the app: there
-        // is no pack to import), so Play needs the disc and nothing else
+        // An iPhone or iPad runs its signed game pack inside the app. The shared native pages still manage
+        // mods, saves and reports in the app's documents folder.
         static Caps ios()
         {
             Caps c = mobile();
             c.hasPackImport = false;
-            c.hasUpdateCheck = c.apkUpdates = false; // an iPhone app is built by its player: no check yet (the code is the same shape, add the hook)
-            if (core::kGame.phonePlayOnly) // the disc and Play; the rest is in the game
-                c.hasModsPage = c.nativeMods = c.hasBackup = c.hasSaveTransfer = c.hasReportPanel = c.hasGamePages = c.hasAchievements = false;
+            c.hasDiscShrink = false; // not tried on an iPhone yet (Files, the app's sandbox): Android only for now
+            c.apkUpdates = false; // an iPhone app opens the release page for a manual update
             return c;
         }
     };

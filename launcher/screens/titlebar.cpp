@@ -1,9 +1,10 @@
-// The title bar the launcher draws itself: the mark and the name, the sheets (Mods, Saves, Settings, Logs) and on
+// The title bar the launcher draws itself: the mark and the name, the current navigation and on
 // Windows / Linux the window's buttons. It tells the platform where the caption is, so dragging, double-click, snapping
 // and the system menu stay the OS's own. macOS: its own traffic lights stay (top left), so none are drawn here.
 #include "shell.h"
 
 #include "model/game_part.h"
+#include "model/phone_hooks.h"
 #include "core/i18n.h"
 #include "platform/platform.h"
 
@@ -39,7 +40,8 @@ namespace screens
                 w.t = active ? 1.0f : 0.0f;
             ui::animate(w.t, active ? 1.0f : 0.0f, 16);
             const Rect pillRect = r.inset(0, px(7));
-            rect(pillRect, theme::ink(0.06f * w.hover + 0.09f * w.t), px(8));
+            rect(pillRect, theme::ink(0.08f * w.hover), px(14));
+            rect(pillRect, withAlpha(theme::kPink, .16f * w.t), px(14));
             const Color c = mix(mix(theme::kDim, theme::kText, w.hover), theme::kText, w.t);
             const float iconX = compact ? r.cx() : r.x + px(19); // compact: the icon alone, when the words do not fit
             drawIcon(kFontIcons, px(13), iconX, r.cy(), c, icon);
@@ -66,33 +68,66 @@ namespace screens
         return setup && !c.hasSetupPipeline && !c.hasPackImport ? TR_NOOP("Disc") : text;
     }
 
-    // the mark: a low sun, cut by two thin bands of haze, sinking behind a ridge in Grove green (make_icon.py's scene,
-    // reduced to what reads at 16 px)
-    void sunLogo(float cx, float cy, float r)
+    void discMark(float cx, float cy, float radius)
     {
-        const Rect disc{cx - r, cy - r, r * 2, r * 2};
-        const float ground = cy + r * 0.42f;
-        shadow(disc.inset(-r * 0.25f), withAlpha(theme::kPink, 0.25f), r * 0.5f, r);
-        pushClip({disc.x - r, disc.y - r, disc.w + 2 * r, ground - disc.y + r});
-        gradient(disc, theme::kPinkHi, theme::kPink, r);
-        popClip();
-        rect({disc.x, cy - r * 0.05f, disc.w, std::max(1.0f, r * 0.10f)}, withAlpha(theme::kNight, 0.55f));
-        rect({disc.x, cy + r * 0.20f, disc.w, std::max(1.0f, r * 0.08f)}, withAlpha(theme::kNight, 0.45f));
-        const float pts[8] = {cx - r * 1.35f, ground + r * 0.2f, cx - r * 0.2f, ground - r * 0.22f, cx + r * 1.35f,
-                              ground + r * 0.05f, cx + r * 1.35f, ground + r * 0.45f};
-        const float base[8] = {pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[4], ground + r * 0.6f};
-        quad(base, theme::kNight);
-        line(pts[0], pts[1], pts[2], pts[3], std::max(1.0f, r * 0.16f), theme::kTeal);
-        line(pts[2], pts[3], pts[4], pts[5], std::max(1.0f, r * 0.16f), theme::kTeal);
+        circle(cx, cy, radius, theme::kPink);
+        circle(cx, cy, radius * .44f, theme::kBase);
+        circle(cx, cy, radius * .17f, theme::kPink);
+        line(cx + radius * .22f, cy - radius * .22f, cx + radius * .78f, cy - radius * .78f,
+             radius * .17f, theme::kBase);
     }
 
-    // The phone's navigation, in place of the title bar: tabs along the bottom, where a thumb rests, each at least
-    // 48 dp wide and the strip 60 dp high above the gesture bar. The first is the game itself (Play: Home, or Setup
-    // while there is no disc), the others are the sheets the caps allow. No hover, no keyboard hint: an icon over a name.
+    // The same home destination on every page. Keep the visual gear small inside a full-size touch target.
+    float drawTouchHeader(Rect content)
+    {
+        const float h = px(theme::tap(phoneSideways() ? 44 : 52));
+        const Rect bar{content.x, content.y, content.w, h};
+        ui::beginLayer(kLayerSheet, false);
+        const Layer old = setLayer(Layer::Overlay);
+        rect({0, 0, layout.window.w, bar.bottom()}, withAlpha(theme::kBase, .98f));
+        rect({0, bar.bottom() - ui::hairline(), layout.window.w, ui::hairline()}, theme::ink(.08f));
+        const float size = px(17), side = px(theme::tap(44));
+        const float width = measure(kFontSemibold, size, "DiscTailor") + px(44);
+        const bool library = shell.sheet == Sheet::Library;
+        const float actions = library && core::kGame.discord ? 2 * side + px(4) : side;
+        const Rect brand{bar.x + px(8), bar.y, std::min(width, bar.w - actions - px(20)), h};
+        const auto home = ui::interact(ui::id("#brand"), brand, true);
+        rect(brand.inset(0, px(4)), theme::ink(.08f * home.w->press), px(12));
+        ui::focusRing(brand.inset(0, px(4)), home.w->focus, px(12));
+        discMark(brand.x + px(17), bar.cy(), px(11));
+        label(kFontSemibold, size, {brand.x + px(36), bar.y, brand.w - px(36), h}, theme::kText, "DiscTailor");
+        if (home.clicked)
+            openSheet(Sheet::Library);
+        if (library)
+        {
+            const Rect gear{bar.right() - actions - px(8), bar.cy() - side * .5f, side, side};
+            circle(gear.cx(), gear.cy(), px(18), theme::kSurfaceHi);
+            if (ui::iconButton("#launcher-settings", theme::icon::kSettings, gear, tr("Launcher settings")))
+                openSheet(Sheet::LibraryOptions);
+            if (core::kGame.discord)
+            {
+                const auto chat = gear.offset(side + px(4), 0);
+                circle(chat.cx(), chat.cy(), px(18), theme::kSurfaceHi);
+                if (ui::iconButton("#library-discord", theme::icon::kDiscord, chat, "Discord", true, px(18)))
+                    shell.app->openDiscord();
+            }
+        }
+        else if (!libraryPage(shell.sheet) && shell.sheet != Sheet::None)
+        {
+            const Rect title{brand.right() + px(8), bar.y, bar.right() - brand.right() - px(26), h};
+            if (title.w > px(36))
+                label(kFontBody, px(13), title, theme::kDim, shell.app->title(), ui::Align::Right);
+        }
+        setLayer(old);
+        ui::endLayer();
+        return h;
+    }
+
+    // The library has its own header. Only a selected game has a bottom tool strip.
     void drawTabStrip(Rect window)
     {
         App &app = *shell.app;
-        if (layout.tabs <= 0)
+        if (layout.tabs <= 0 || libraryPage(shell.sheet))
             return;
         const platform::Insets &safe = platform::window.safeArea;
         const Rect bar{window.x, window.bottom() - layout.tabs, window.w, layout.tabs};
@@ -111,18 +146,16 @@ namespace screens
             char32_t icon;
             Sheet sheet;
         };
-        const Tab all[] = {{TR_NOOP("Play"), theme::icon::kPlay, Sheet::None},
-                           {TR_NOOP("Mods"), theme::icon::kList, Sheet::Mods},
-                           {TR_NOOP("Saves"), theme::icon::kSave, Sheet::Saves},
-                           {TR_NOOP("Trophies"), theme::icon::kTrophy, Sheet::Achievements}, // the page is "Achievements": a phone's strip needs a short word
-                           {TR_NOOP("Logs"), theme::icon::kDocument, Sheet::Logs},
-                           {TR_NOOP("Report"), theme::icon::kBug, Sheet::Report}, // a phone has no Logs page: this is its way in
-                           {TR_NOOP("Mobile"), theme::icon::kChip, Sheet::Mobile},
-                           {TR_NOOP("Settings"), theme::icon::kSettings, Sheet::Settings}};
-        std::vector<Tab> tabs;
-        for (const Tab &t : all)
-            if (t.sheet == Sheet::None || sheetAvailable(t.sheet))
-                tabs.push_back(t);
+        std::vector<Tab> tabs{{TR_NOOP("Library"), theme::icon::kDisc, Sheet::Library}};
+        {
+            tabs.push_back({TR_NOOP("Play"), theme::icon::kPlay, Sheet::None});
+            for (const Tab &t : {Tab{TR_NOOP("Mods"), theme::icon::kList, Sheet::Mods},
+                                 Tab{TR_NOOP("Saves"), theme::icon::kSave, Sheet::Saves},
+                                 Tab{TR_NOOP("Trophies"), theme::icon::kTrophy, Sheet::Achievements}})
+                if (sheetAvailable(t.sheet))
+                    tabs.push_back(t);
+            tabs.push_back({TR_NOOP("Settings"), theme::icon::kSettings, Sheet::Settings});
+        }
         const bool side = phoneSideways();
         const Rect row{bar.x + safe.left, bar.y, bar.w - safe.left - safe.right, px(theme::tap(side ? theme::kTabStripShort : theme::kTabStrip))};
         const float cell = row.w / float(tabs.size());
@@ -130,7 +163,9 @@ namespace screens
         {
             const Tab &t = tabs[i];
             const Rect r{row.x + cell * float(i), row.y, cell, row.h};
-            const bool active = shell.sheet == t.sheet;
+            const bool active = shell.sheet == t.sheet ||
+                (t.sheet == Sheet::Library && (shell.sheet == Sheet::LibraryDetail || shell.sheet == Sheet::LibraryRequest)) ||
+                (t.sheet == Sheet::Settings && shell.sheet == Sheet::GameSettings);
             const ui::Interaction in = ui::interact(ui::id(t.text, int(i)), r, true);
             ui::Widget &w = *in.w;
             if (w.fresh)
@@ -153,13 +188,13 @@ namespace screens
             label(w.t > 0.5f ? kFontSemibold : kFontBody, tabSize,
                   side ? Rect{pillRect.x + px(36), pillRect.y, nameW, pillRect.h} : Rect{r.x + px(2), r.y + px(38), r.w - px(4), px(16)},
                   mix(theme::kDim, theme::kText, w.t), name, side ? ui::Align::Left : ui::Align::Centre);
-            if ((t.sheet == Sheet::Logs || t.sheet == Sheet::Report) && app.task && app.task->finished && !app.task->ok() && !app.task->cancelled)
+            if (t.sheet == Sheet::Settings && app.task && app.task->finished && !app.task->ok() && !app.task->cancelled)
             {
                 circle(iconX + px(12), pillRect.y + px(5), px(4.5f), theme::kBase);
                 circle(iconX + px(12), pillRect.y + px(5), px(3.5f), theme::kPink);
             }
             if (in.clicked)
-                openSheet(shell.sheet == t.sheet ? Sheet::None : t.sheet);
+                openSheet(t.sheet);
         }
         setLayer(previous);
     }
@@ -177,7 +212,8 @@ namespace screens
         std::vector<TitleTab> titleTabs(const App &app)
         {
             std::vector<TitleTab> out;
-            if (!app.hasTabs())
+            const auto *host = launcher::phone::appHooks();
+            if (!app.hasTabs() || (host && host->returnToLibrary))
                 return out;
             for (const core::Title &t : core::kTitles)
                 out.push_back({t.title, &t, 0});
@@ -249,6 +285,7 @@ namespace screens
         {
             ~EndLayer() { ui::endLayer(); }
         } endLayer;
+        rect(bar, withAlpha(theme::kBase, .97f));
         // a hairline under it once something scrolls or a sheet covers the content
         rect({bar.x, bar.bottom() - 1, bar.w, 1}, theme::ink(0.04f));
 
@@ -270,23 +307,25 @@ namespace screens
             bool setup = false; // Setup: a mode of its own, not a sheet (Home has no Setup card)
         };
         // right to left, the sheets this launcher has (caps), and Setup
-        const Nav navs[] = {{TR_NOOP("Mobile"), theme::icon::kChip, Sheet::Mobile},
-                            {TR_NOOP("Logs"), theme::icon::kDocument, Sheet::Logs},
-                            {TR_NOOP("Setup"), theme::icon::kRepair, Sheet::None, true},
-                            {TR_NOOP("Language"), theme::icon::kGlobe, Sheet::Language},
-                            {TR_NOOP("Settings"), theme::icon::kSettings, Sheet::Settings},
-                            {TR_NOOP("Saves"), theme::icon::kSave, Sheet::Saves},
-                            {TR_NOOP("Media"), theme::icon::kImage, Sheet::Media},
-                            {TR_NOOP("Achievements"), theme::icon::kTrophy, Sheet::Achievements},
-                            {TR_NOOP("Mods"), theme::icon::kList, Sheet::Mods}};
-        // What fits, from most to least room: every name and the version; every name; icons with Media still named (the
-        // page people look for); icons alone; icons alone without the brand's words (a very narrow window: the mark stays).
-        const char *name = core::kGame.name;
-        const std::vector<TitleTab> tabs = titleTabs(app); // in place of the name, when there is more than one title
+        const bool browsing = libraryPage(shell.sheet);
+        const std::vector<Nav> navs = browsing ? std::vector<Nav>{
+            {TR_NOOP("Launcher settings"), theme::icon::kSettings, Sheet::LibraryOptions},
+            {TR_NOOP("Library"), theme::icon::kDisc, Sheet::Library}
+        } : std::vector<Nav>{
+            {TR_NOOP("Manage game"), theme::icon::kSettings, Sheet::Settings},
+            {TR_NOOP("Setup"), theme::icon::kRepair, Sheet::None, true},
+            {TR_NOOP("Saves"), theme::icon::kSave, Sheet::Saves},
+            {TR_NOOP("Media"), theme::icon::kImage, Sheet::Media},
+            {TR_NOOP("Achievements"), theme::icon::kTrophy, Sheet::Achievements},
+            {TR_NOOP("Mods"), theme::icon::kList, Sheet::Mods},
+            {TR_NOOP("Library"), theme::icon::kDisc, Sheet::Library}
+        };
+        const char *name = "DiscTailor";
+        const std::vector<TitleTab> tabs = browsing ? std::vector<TitleTab>{} : titleTabs(app);
         float tabsW = 0;
         for (const TitleTab &t : tabs)
             tabsW += t.width;
-        const float nameW = tabs.empty() ? measure(kFontSemibold, px(12.5f), name) : tabsW;
+        const float nameW = measure(kFontSemibold, px(12.5f), name);
 #if defined(__APPLE__)
         const float rightLimit = bar.right() - px(10);
 #else
@@ -302,43 +341,41 @@ namespace screens
                 if (n.sheet == Sheet::Media)
                     mediaW = wl - px(38);
             }
-        const float room = rightLimit - left.x - px(24);
+        const bool showDiscord = browsing && core::kGame.discord;
+        const float room = rightLimit - left.x - px(24) - (showDiscord ? px(42) : 0);
         const float brandFull = px(26) + nameW + px(12);
-        const bool showVersion = window.w > px(1040) && brandFull + px(260) + fullW <= room;
-        const bool compact = brandFull + fullW > room;
-        const bool mediaNamed = !compact || brandFull + iconsW + mediaW <= room;
-        const bool showName = !tabs.empty() || brandFull + iconsW <= room; // the tabs are never left out
+        const bool titledPage = shell.sheet == Sheet::Settings || shell.sheet == Sheet::GameSettings ||
+            shell.sheet == Sheet::Saves || shell.sheet == Sheet::Achievements || shell.sheet == Sheet::Media;
+        const bool showTitle = !browsing && !titledPage && tabs.empty() && brandFull + px(164) + fullW <= room;
+        const bool compact = brandFull + tabsW + fullW > room;
+        const bool mediaNamed = !compact || brandFull + tabsW + iconsW + mediaW <= room;
         {
-            const bool focused = platform::window.focused;
-            const float w = showName && tabs.empty() ? nameW : -px(20);
-            // the logo and the name are the way home: they close any page and show the game (or Setup, while it is needed)
+
+            const float w = nameW;
+            // The shared brand always opens the catalogue, regardless of the hosting title.
             const Rect brand{left.x - px(6), bar.y + px(7), px(26) + w + px(20), h - px(14)};
             hits.push_back(brand);
             const ui::Interaction home = ui::interact(ui::id("#brand"), brand, true);
             rect(brand, theme::ink(0.07f * home.w->hover), px(8));
+            ui::focusRing(brand, home.w->focus, px(8));
             if (home.clicked)
-            {
-                shell.sheet = Sheet::None;
-                shell.setupOpen = false;
-                shell.pinnedStep = -1;
-            }
-            if (!launcher::gamePart().drawLogo({left.x, bar.cy() - px(9), px(18), px(18)}))
-                sunLogo(left.x + px(9), bar.cy() - px(1), px(8));
+                openSheet(Sheet::Library);
+            const float cx = left.x + px(9);
+            discMark(cx, bar.cy(), px(9));
             core::cutLeft(left, px(26));
+            label(kFontSemibold, px(12.5f), {left.x, bar.y, w + px(4), h}, theme::kText, name);
+            core::cutLeft(left, w + px(12));
             if (!tabs.empty())
             {
-                titleTabRow(app, tabs, left, &hits);
-                core::cutLeft(left, px(12));
+                auto visible = tabs;
+                const float available = std::max(0.f, room - brandFull - (compact ? iconsW : fullW));
+                for (auto &tab : visible)
+                    tab.width *= std::min(1.f, available / tabsW);
+                if (available >= px(50) * visible.size())
+                    titleTabRow(app, visible, left, &hits);
             }
-            else if (showName)
-            {
-                label(kFontSemibold, px(12.5f), {left.x, bar.y, w + px(4), h}, focused ? theme::kText : theme::kDim, name);
-                core::cutLeft(left, w + px(12));
-            }
-            else
-                ui::tooltip(ui::id("#brand"), brand, name);
-            if (showVersion) // room for it next to the sheets' buttons
-                label(kFontBody, px(12.5f), {left.x, bar.y, px(260), h}, theme::kFaint, app.sourceVersion);
+            if (showTitle)
+                label(kFontBody, px(12.5f), {left.x, bar.y, px(164), h}, theme::kDim, app.title());
         }
 
         Rect right = bar;
@@ -361,6 +398,14 @@ namespace screens
         core::cutRight(right, px(10));
 #endif
 
+        if (showDiscord)
+        {
+            const Rect chat = core::cutRight(right, px(38)).inset(0, px(4));
+            hits.push_back(chat);
+            if (ui::iconButton("#library-discord", theme::icon::kDiscord, chat, "Discord", true, px(16)))
+                app.openDiscord();
+            core::cutRight(right, px(4));
+        }
         for (const Nav &n : navs)
         {
             if (!sheetAvailable(n.sheet))
@@ -369,7 +414,7 @@ namespace screens
             const bool iconOnly = compact && !(n.sheet == Sheet::Media && mediaNamed);
             const float w = iconOnly ? px(38) : measure(kFontBody, px(theme::smallText()), text) + px(46);
             const Rect r = core::cutRight(right, w);
-            const bool dot = n.sheet == Sheet::Logs && app.task && app.task->finished && !app.task->ok() && !app.task->cancelled;
+            const bool dot = n.sheet == Sheet::Settings && app.task && app.task->finished && !app.task->ok() && !app.task->cancelled;
             if (n.setup)
             {
                 // open while setup is needed too (then Setup is what shows anyway); a second click goes back Home
@@ -382,8 +427,10 @@ namespace screens
                         openSetup(-1);
                 }
             }
-            else if (navButton(text, n.icon, r, shell.sheet == n.sheet, dot, hits, iconOnly))
-                openSheet(shell.sheet == n.sheet ? Sheet::None : n.sheet);
+            else if (navButton(text, n.icon, r, shell.sheet == n.sheet ||
+                               (browsing && sheetBehind(shell.sheet) == n.sheet && shell.sheet != Sheet::LibraryOptions),
+                               dot, hits, iconOnly))
+                openSheet(shell.sheet == n.sheet && n.sheet != Sheet::Library ? sheetBehind(n.sheet) : n.sheet);
             core::cutRight(right, px(4));
         }
 

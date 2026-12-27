@@ -3,6 +3,8 @@
 #pragma once
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #ifdef __OBJC__
 @class NSURL;
@@ -50,6 +52,10 @@ namespace sa_ios
     // (video); the launcher's window is gone when this returns, and the game makes its own. `discEnv`: the variable that names a disc for
     // the launcher; `blocked`: said when Play is pressed, and the launcher stays (null: Play goes on to the game).
     bool runLauncher(std::string &discPath, const char *discEnv, const char *blocked = nullptr);
+    // Each title has its own disc environment variable and bookmark. Play checks its own pack.
+    bool runLauncherForTitles(const std::vector<std::pair<std::string, std::string>> &titles,
+                              const std::string &initial, bool autoplay, const char *blocked,
+                              std::string &title, std::string &discPath);
 
 #if SA_IOS_LEGACY_LAUNCHER
     // RETIRED (ios_launcher_legacy.mm): the UIKit launcher, and its Mods button (ios_mods.mm): install from the document

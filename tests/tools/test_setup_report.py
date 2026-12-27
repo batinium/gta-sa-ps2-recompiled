@@ -11,6 +11,7 @@ import contextlib
 import getpass
 import io
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,17 @@ FAILED: b.o
 1 error generated.
 ninja: build stopped: subcommand failed.
 """
+
+
+class SetupIssuePage(unittest.TestCase):
+    def test_only_public_setup_projects_have_a_report_link(self):
+        self.assertEqual(sr.public_setup_issue_pages(REPO, "sa"),
+                         ("https://github.com/batinium/DiscTailor/issues/new/choose",
+                          "https://github.com/batinium/gta-sa-ps2-recompiled/issues/new/choose"))
+        self.assertEqual(sr.public_setup_issue_pages(REPO, "stories"),
+                         ("https://github.com/batinium/gta-stories-recompiled/issues/new/choose",))
+        self.assertEqual(sr.public_setup_issue_pages(REPO, "bully"), ())
+        self.assertEqual(sr.public_setup_issue_pages(REPO, "unknown"), ())
 
 
 class FirstError(unittest.TestCase):
@@ -131,8 +143,9 @@ class FailedCMake(unittest.TestCase):
         self.assertNotIn("unrelated", out.getvalue())
         self.assertTrue(tc._INTERESTING.search("CMake Error at x.cmake:3:"))
 
-    def configure(self, codes, set_up_before):
-        """configure() of a scratch tree whose cmake runs end with `codes`: (the command lines, stopped with an error)."""
+    def configure(self, codes, set_up_before, half=False):
+        """configure() of a scratch tree whose cmake runs end with `codes`: (the command lines, stopped with an error).
+        `half`: the set-up before was stopped, before CMake wrote rules.ninja."""
         commands = []
 
         def run(cmd, log, title, env=None):
@@ -140,6 +153,9 @@ class FailedCMake(unittest.TestCase):
             return codes[len(commands) - 1]
         with tempfile.TemporaryDirectory() as d:
             if set_up_before:
+                if not half:
+                    os.mkdir(os.path.join(d, "CMakeFiles"))
+                    open(os.path.join(d, "CMakeFiles", "rules.ninja"), "w").close()
                 for name, text in (("build.ninja", ""), ("CMakeCache.txt", "SA_GENERATED_DIR:PATH=/gen\n"
                                    "PS2X_LTO:STRING=THIN\nOTHER_LIB:PATH=/old\n")):
                     with open(os.path.join(d, name), "w") as f:
@@ -166,6 +182,11 @@ class FailedCMake(unittest.TestCase):
         self.assertNotIn("-DOTHER_LIB=/old", commands[1])
         self.assertEqual([len(r[0]) for r in (self.configure([1, 1], True), self.configure([1], False))], [2, 1])
 
+    def test_a_half_made_tree_is_tried_again_without_its_cache_too(self):
+        commands, stopped = self.configure([1, 0], True, half=True)
+        self.assertEqual((len(commands), stopped), (2, False))
+        self.assertIn("-DSA_GENERATED_DIR=/gen", commands[1])
+
     def test_a_failed_rerun_inside_the_build_sets_the_tree_up_and_builds_again(self):
         with tempfile.TemporaryDirectory() as d:
             mark = os.path.join(d, "ran")
@@ -177,7 +198,108 @@ class FailedCMake(unittest.TestCase):
         configure.assert_called_once_with(None, build_dir=tc.BUILD_DIR, afresh=True)
 
 
+@unittest.skipIf(os.name == "nt", "sudo")
+class Sudo(unittest.TestCase):
+    """start.sh with sudo, and a normal start after one. Nobody is root here: `id` is a stand-in, and so is the owner of the files."""
+
+    def start(self, uid, sudo_user, folder="it's (1)", find=""):
+        """start.sh in a folder with nothing else in it: (exit code, what it says). `find`: what the stand-in for find prints."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree, programs = os.path.join(tmp, folder), os.path.join(tmp, "bin")
+            os.makedirs(tree)
+            os.makedirs(programs)
+            shutil.copy2(os.path.join(REPO, "start.sh"), tree)
+            for name, does in (("id", "echo %d" % uid), ("find", "echo '%s'" % find if find else ":"), ("python3", "echo went on; exit 1"),
+                               ("xcode-select", ":")):
+                with open(os.path.join(programs, name), "w") as f:
+                    f.write("#!/bin/sh\n%s\n" % does)
+                os.chmod(os.path.join(programs, name), 0o755)
+            env = {k: v for k, v in os.environ.items() if k != "SUDO_USER"}
+            env.update({"PATH": programs + os.pathsep + env["PATH"]}, **({"SUDO_USER": sudo_user} if sudo_user else {}))
+            run = subprocess.run(["sh", "start.sh"], cwd=tree, env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(sorted(os.listdir(tree)), ["start.sh"])
+            return run.returncode, run.stdout + run.stderr
+
+    def test_sudo_stops_and_a_real_root_goes_on(self):
+        code, out = self.start(0, "bo")
+        self.assertEqual((code, "without sudo" in out, "chown" in out, "went on" in out), (1, True, False, False), out)
+        for uid, sudo_user in ((0, ""), (0, "root"), (501, ""), (501, "bo")):
+            out = self.start(uid, sudo_user)[1]
+            self.assertTrue("went on" in out and "sudo:" not in out, (uid, sudo_user, out))
+
+    def test_the_command_gives_this_folder_back(self):
+        out = self.start(0, "bo", find="./build")[1]
+        command = [line for line in out.splitlines() if "chown" in line][0]
+        words = shlex.split(command)
+        self.assertEqual(words[:4], ["sudo", "chown", "-R", "bo"])
+        self.assertEqual((len(words), os.path.basename(words[4])), (5, "it's (1)"))
+
+    def normal(self, foreign, build="build"):
+        """check_owner() with the files named in `foreign` root's: the folders its command names."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = os.path.realpath(tmp)
+            for d in ("src/build/launcher", "saves/mc0", "else where"):
+                os.makedirs(os.path.join(tmp, d))
+            open(os.path.join(tmp, "src/build/launcher/a.o"), "w").close()
+            with mock.patch.object(sr, "roots", lambda p: os.path.relpath(p, tmp) in foreign), \
+                    mock.patch.object(sr.tc, "ROOT", os.path.join(tmp, "src")), mock.patch.object(sr.tc, "BUILD", os.path.join(tmp, "src", build)), \
+                    mock.patch.dict(sr.tc.PATHS, home=os.path.join(tmp, "saves")), mock.patch.object(os, "geteuid", lambda: 501):
+                text = sr.check_owner()
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    code = sr.main(["--check-platform"])
+                self.assertEqual((code, bool(out.getvalue())), (3, True) if text else (0, False))
+            return [os.path.relpath(w, tmp) for w in shlex.split(text.splitlines()[-1])[4:]] if text else []
+
+    def test_a_normal_start_names_the_folders_root_took(self):
+        self.assertEqual(self.normal(()), [])
+        self.assertEqual(self.normal(("src/build/launcher/a.o",)), ["src"])
+        self.assertEqual(self.normal(("saves/mc0", "src/build")), ["src", "saves"])
+        self.assertEqual(self.normal(("else where",), build="../else where"), ["else where"])
+        # a drive that is not plugged in: never the folder above it
+        self.assertEqual(self.normal((".",), build="../not there/build"), [])
+
+
+class FailedDownload(unittest.TestCase):
+    def test_ffmpeg_in_the_game_build(self):
+        """FFmpeg is fetched during the game's build, not by the configure: without a network the launcher says so."""
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "build.log")
+            for text, code in (("Each download failed!\n  error: downloading 'https://example.org/ffmpeg.zip' failed\n", "download_failed"),
+                               ("-- SHA256 hash of\n    x.zip\n  does not match expected value\n-- Hash mismatch, removing...\n", "download_failed"),
+                               ("src/a.cpp:1:1: error: expected expression\n", "build_failed")):
+                with open(log, "w", encoding="utf-8") as f:
+                    f.write(text + "ninja: build stopped: subcommand failed.\n")
+                self.assertEqual(tc.build_failure(log), code)
+
+    def test_ffmpeg_has_one_checksum(self):
+        """The two places that fetch the Windows archive (CMake, tools/deps.py for bundled copies) want the same file."""
+        import deps
+        name = deps.declared("windows")[1]["file"]
+        with open(os.path.join(tc.ROOT, deps.FFMPEG_CMAKE), encoding="utf-8") as f:
+            self.assertIn("URL_HASH SHA256=" + deps.HASHES[name], f.read())
+
+
 class Scripts(unittest.TestCase):
+    def test_windows_first_start_reports_only_missing_tools(self):
+        import bundled
+        import doctor
+
+        with tempfile.TemporaryDirectory() as build, mock.patch.object(tc, "BUILD", build), \
+                mock.patch.object(tc, "IS_WINDOWS", True), mock.patch.object(bundled, "DIR", build), \
+                mock.patch.object(tc, "llvm_mingw_bin", return_value=None), \
+                mock.patch.object(tc, "build_tools", return_value={"cmake": None, "ninja": None}):
+            self.assertEqual(doctor.check_llvm_mingw()["download"], ["llvm-mingw", "CMake", "Ninja"])
+            Path(build, "contents.json").write_text("{}")
+            for pins, expected in ((tc.LLVM_MINGW_DOWNLOADS, ["CMake", "Ninja"]),
+                                   (tc.CMAKE_DOWNLOADS, ["Ninja"]), (tc.NINJA_DOWNLOADS, [])):
+                Path(build, pins["windows"][0].rsplit("/", 1)[-1]).touch()
+                self.assertEqual(doctor.check_llvm_mingw()["download"], expected)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(sr.main(["--first-start"]), 0)
+            self.assertIn("included tools and libraries", out.getvalue())
+            self.assertNotIn("1 GB", out.getvalue())
+
     def test_steamos_stops_with_the_recipe_only_without_a_compiler(self):
         def check(text, compiler):
             with tempfile.TemporaryDirectory() as tmp:

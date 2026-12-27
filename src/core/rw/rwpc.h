@@ -66,7 +66,34 @@ namespace core::rw::pc
         bool envMap = false;  // MatFX environment map effect
         float envCoef = 0;    // its strength
         std::string envTexture; // [sa] its own texture (lowercase, "" = none)
+        // [sa] moving textures: the MatFX UV transform effect (5, or 6 dual) and the UV animation plugin's names (per texture
+        // coordinate set, lowercase, "" = none); uvAnim: index into Clump::uvAnims of set 0's animation, -1 none (resolved by parseDff)
+        bool uvTransform = false;
+        std::string uvAnimName[2];
+        int uvAnim = -1;
+        float specLevel = -1; // [sa] CARSHINE: San Andreas' specular material plugin (0x253F2F6) level, -1 = the file has none
+        // [sa] PCLOOK: San Andreas' reflection material plugin (0x253F2FC): env map scale x / y, offset x / y, intensity (-1 = the
+        // file has none). Read for MatFX ENVMAP and BUMPENVMAP alike (the env slot behind a bump slot is walked too)
+        float reflScale[2] = {1, 1}, reflOffset[2] = {0, 0};
+        float reflIntensity = -1;
     };
+    // [sa] PCLOOK: one material chunk (type 7, at data[0]) on its own, as parseDff reads it (exposed for the test)
+    bool parseMaterialChunk(const uint8_t *data, size_t size, Material &out);
+
+    // [sa] a UV animation of the file's animation dictionary (chunk 0x2B in front of the clump): key frames of a 2 x 3 matrix
+    // that moves a material's texture coordinates. Type 0x1C0: the six numbers are the matrix (a b c d x y, see uvAnimMatrix);
+    // 0x1C1: rotation, scale u, scale v, skew, x, y
+    struct UvAnim
+    {
+        std::string name; // lowercase
+        uint32_t type = 0;
+        float duration = 0;
+        struct Key { float time; float p[6]; };
+        std::vector<Key> keys; // by time
+    };
+    // The matrix of `a` at `seconds` (wrapped by its duration, key frames interpolated): u' = m[0] u + m[2] v + m[4],
+    // v' = m[1] u + m[3] v + m[5]. false (m = identity) when it has no key frames.
+    bool uvAnimMatrix(const UvAnim &a, double seconds, float m[6]);
 
     struct Mesh
     {
@@ -109,6 +136,7 @@ namespace core::rw::pc
         std::vector<Geometry> geometries;
         std::vector<Atomic> atomics;
         std::vector<int> hanimNodes; // the HAnim hierarchy's node ids in node order (= skin bone order), empty: none
+        std::vector<UvAnim> uvAnims; // [sa] the file's UV animation dictionaries (moving textures)
         int findFrame(const std::string &lowerName) const;
     };
 
@@ -129,6 +157,20 @@ namespace core::rw::pc
             o += 12 + static_cast<size_t>(bytes);
         }
         return size;
+    }
+
+    // The bytes of a .dff or .txd in an archive entry of `entry` bytes (whole sectors), from the entry's first `size` bytes: without the
+    // padding behind its first chunk. When a sector or more would go, a model file holds more than one clump (CJ's clothes: thin, fat and
+    // muscular in a row) and is kept whole.
+    inline uint64_t entryBytes(const uint8_t *data, size_t size, uint64_t entry, bool model)
+    {
+        const size_t at = model ? clumpStart(data, size) : 0;
+        if (at + 12 > size)
+            return entry;
+        uint32_t chunk;
+        std::memcpy(&chunk, data + at + 4, 4);
+        const uint64_t own = uint64_t(at) + chunk + 12u;
+        return own <= entry && (!model || entry - own < 2048u) ? own : entry;
     }
 
     // false + err on a malformed file. Normals are made from the triangles when the file has none.

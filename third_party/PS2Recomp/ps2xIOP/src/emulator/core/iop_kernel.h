@@ -61,6 +61,7 @@ namespace ps2x::iop::detail
         [[nodiscard]] bool setInternalEventFlag(int id, uint32_t bits);
 
         void sleepCurrent(IopCpuState &cpu);
+        [[nodiscard]] const IopThread *currentThread() const noexcept { return m_currentThread; } // [gta-recomp]
         [[nodiscard]] bool isThreadCpu(const IopCpuState &cpu) const noexcept { return m_currentThread && &m_currentThread->cpu == &cpu; } // [gta-recomp]
         void setCallContextWait(std::function<void(uint64_t)> wait) { m_callContextWait = std::move(wait); } // [gta-recomp]
         void delayCurrentUntil(uint64_t wakeCycle, IopCpuState &cpu);

@@ -413,10 +413,10 @@ namespace launcher::mobile
         return f;
     }
 
-    Wizard iosFileWizard(bool discOk, const std::string &shell, const std::string &made)
+    Wizard iosFileWizard(bool sourceOk, const std::string &shell, const std::string &made)
     {
         Wizard w;
-        w.steps.push_back({"disc", tr("Your disc"), discOk ? tr("Taken care of") : tr("Not chosen yet."), discOk});
+        w.steps.push_back({"disc", tr("Game source"), sourceOk ? tr("Taken care of") : tr("Not chosen yet."), sourceOk});
         w.steps.push_back({"shell", tr("The app"), shell.empty() ? tr("Not chosen yet.") : shell, !shell.empty()});
         w.steps.push_back({"file", tr("Your own app"), made.empty() ? tr("Not made yet.") : made, !made.empty()});
         w.steps.push_back({"sideload", tr("Install"), tr("With a sideload tool and your Apple ID"), false});

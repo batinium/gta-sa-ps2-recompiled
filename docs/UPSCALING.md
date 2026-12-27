@@ -17,7 +17,7 @@ Everything here is **off by default**. With the defaults the picture is drawn ex
 | Upscaler | `display.upscaler` | `SA_UPSCALE=0\|1\|2\|3\|10` | 0 Off (bilinear, as before), 1 FSR 1 (EASU + RCAS), 2 MetalFX spatial, 3 MetalFX temporal (Apple only), 10 DLSS (Windows + Vulkan builds with `SA_STREAMLINE`; takes effect at the next start) |
 | Upscaler sharpness | `display.upscale_sharpness` | `SA_UPSCALE_SHARP=0..100` | default 80 %; the RCAS pass after either upscaler, 0 = none |
 | Render resolution | `display.render_pct` | `SA_RENDER_PCT=50..100` | default 100 %; only with Render scale "Match window" (greyed otherwise) |
-| Frame generation (F2 Display > Frame rate) | `display.framegen` | `SA_FRAMEGEN=0\|2\|3\|4` | default 0 Off; 2 = MetalFX 2x (macOS 26+, Metal) or DLSS 2x, 3 / 4 = DLSS 3x / 4x (Windows + Vulkan + `SA_STREAMLINE`); with any upscaler; see "MetalFX Frame Generation" and "DLSS Frame Generation" |
+| Frame generation (F2 Display > Window) | `display.framegen` | `SA_FRAMEGEN=0\|2\|3\|4` | default 0 Off; 2 = MetalFX 2x (macOS 26+, Metal) or DLSS 2x, 3 / 4 = DLSS 3x / 4x (Windows + Vulkan + `SA_STREAMLINE`); with any upscaler; see "MetalFX Frame Generation" and "DLSS Frame Generation" |
 | NVIDIA Reflex / Low latency / Auto off below N real fps | `display.reflex`, `display.low_latency`, `display.framegen_min_fps` | `SA_REFLEX`, `SA_LOWLATENCY`, `SA_FG_MIN_FPS` | see "Frame generation, the way shipping games do it" |
 
 The console command `upscale` reports what runs: `kind` (asked for), `running` (what ran last frame in the window),
@@ -340,9 +340,9 @@ Streamline is not loaded, the `upscale` reply's `fg_why` says "restart needed".
   already freed them: `VK_ERROR_DEVICE_LOST`.
 * **Hidden runs** draw off-screen (no swapchain): frame generation is not loaded and says why ("no swapchain: the window is
   hidden").
-* **FPS counter** (Display > Frame rate): "FPS counter text" Simple = the frames the screen shows (with frame generation:
-  `numFramesActuallyPresented` per second, the DLSS-G guide's section 13), Detailed = "240 fps (DLSS FG 2x, 120 real)"; "FPS
-  counter size" Small / Medium / Large. Without frame generation both say what they said before. The game's own timers are
+* **Show frame rate** (Display > Frame rate): Simple = the frames the screen shows (with frame generation:
+  `numFramesActuallyPresented` per second, the DLSS-G guide's section 13), Detailed = "240 fps 120 real, DLSS FG 2x, 240 Hz" and the
+  frame times, or "FG paused: low frame rate" ([SETTINGS.md](SETTINGS.md#frame-rate-strip)). The game's own timers are
   untouched (frame generation runs after the present).
 * **Exclusive**: turning frame generation on turns the game's Frame interpolation (`display.frame_interp`) and the MetalFX check
   (`upscale fg`) off; turning Frame interpolation or the check on turns frame generation off; the `upscale` reply's `fg_why`
@@ -463,20 +463,20 @@ time (nothing is loaded at the start).
   game's own cost), a smaller window lowers the interpolation's. Nothing is changed by itself: with frame generation turned on at a window
   2500 px or wider and Render resolution at 100 %, a one-time message says so, the Frame generation row's help carries the same words, and
   the row "Match window and 67 %" (`display.render_suggest`, Display > Upscaling) sets Render scale to Match window and Render resolution
-  to 67 % in one step. Render resolution is greyed unless Render scale (Graphics > Quality) is Match window: its help says so and names that
+  to 67 % in one step. Render resolution is greyed unless Render scale (Graphics > Quality and speed) is Match window (on a phone: Match the screen): its help says so and names that
   row. Interpolating at a lower size and enlarging the result was not built (it needs a scaling pass for the generated picture and the UI
   at full size; quality unverified).
 * **Visible window check**: `python3 tools/framegen_window_check.py ...` opens a real 1280 x 896 window (display.window=0) and checks that
   frame generation runs there and that the presenter handed every 3D frame's inputs over (`fg_diag` in the `upscale` reply: `ok`,
   `no_picture` = menu / loading frames, `no_inputs`, `no_textures`). Frame generation is also checked headless by `framegen_check.py`.
-* **Frame cap = what the screen shows**: the real frames are held to `cap / 2` by a wait at the end of `present()` (`setFrameLimitUs`,
-  the same `applyFrameLimit` as DLSS-G's Reflex limit). Unlimited: no limit. **Below 60** no limit is
+* **Frame cap = real frames**, as with DLSS (`SA_FG_CAP_REAL=0`: what the screen shows, so `cap / 2` real ones): the real frames are held to
+  the cap by a wait at the end of `present()` (`setFrameLimitUs`, the same `applyFrameLimit` as DLSS-G's Reflex limit). Unlimited: no limit. **Below 60** no limit is
   set: a sleep in `present()` holds the host loop that drives the game (measured: cap 30 -> 8 real fps, game at 22 fps), so the real
   frames stay at the game's own cap (30) and the screen shows 60 (`fg_why` says so). With `SA_TIMING_PACE=vblank` the game draws every other VBlank; the
   GS renderer used to take each drawn-nothing frame for a camera cut (no frame generation, a temporal upscaler reset every frame): a
   frame that drew nothing is now skipped by the pairing (`gs_hw.cpp frameDrewNothing`, `SA_MOTION_BLANK=0` = the old rule), and
   cap 30 gives 30 real / 60 shown with MetalFX temporal at 0 resets in 91 runs.
-* **FPS counter**: "FPS counter text" Detailed reads `240 fps (MetalFX FG 2x, 120 real)`; Simple shows the shown rate.
+* **Frame rate strip**: Detailed reads `240 fps  120 real  MetalFX FG 2x`; Simple shows the shown rate.
 * **Exclusive** with the game's Frame interpolation (`SA_INTERP`) and with the check `upscale fg`, both ways, as DLSS-G.
 * **Switching safety** (the DLSS crash fix, 2ce9ede1): the depth and motion are only ever this frame's (`render/upscaler.cpp
   frameGenInputs`; the device uses them in the same `present()` and clears them), so changing the upscaler or the render resolution

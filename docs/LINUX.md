@@ -103,12 +103,17 @@ name) is used through a link without one in `~/.local/share/gta-sa-recompiled-li
 The image can be moved, renamed or replaced by a newer one at any time: `AppRun` keeps a link
 `~/.local/share/gta-sa-recompiled/appimage-tools` to the tools of the image that is running, and builds only ever name that
 link. A mount path such as `/tmp/.mount_xxxx` is never written into the game (it is built with no RPATH, and the shaders
-are compiled into it), and a newer image rebuilds only what changed in the source. Environment variables the parent sets
+are compiled into it), and a newer image rebuilds only what changed in the source.
+
+**Updates.** Since 0.1.3 the AppImage updates itself: the launcher says when a new version is out, and **Update** (Settings > Updates)
+downloads it into your data folder, builds the new launcher there and starts that one from then on. It downloads with the computer's
+`curl`, which most systems have. A newer AppImage put in its place works as well. Environment variables the parent sets
 (`LD_LIBRARY_PATH` and `LD_PRELOAD` from Steam, a `PYTHONHOME`) are not passed to the tools; the game gets `LD_PRELOAD`, Steam's overlay, back.
 
 **With RecompLauncher.** The image holds `recomplauncher.json` at its root (the repository's, naming the AppImage as the
 program), and `AppRun prepare` / `AppRun play` are its two steps. RecompLauncher unpacks the image into a plain folder and runs
-`AppRun` there; nothing depends on `$APPIMAGE`, and the player's data stays in RecompLauncher's data folder (`{data}/h`),
+`AppRun` there; Play opens the launcher, with a gamepad too ([LAUNCHER.md](LAUNCHER.md) "Started by RecompLauncher"); opened by hand from
+that folder, `AppRun` follows the note its two steps left (`recomplauncher-data.txt`). Nothing depends on `$APPIMAGE`, and the player's data stays in RecompLauncher's data folder (`{data}/h`),
 outside the folder an update replaces.
 
 ### Add it to Steam (Game Mode)
@@ -119,7 +124,7 @@ outside the folder an update replaces.
    the AppImage, "Add Selected Programs". (Or in Dolphin right-click the file, "Add to Steam".)
 3. Right-click the new entry, Properties: leave Compatibility alone (the game is native Linux; Proton must not be forced), no
    launch options needed.
-4. Back in Game Mode, it is under Non-Steam games. The launcher has no controller support: it takes the touch screen, a mouse and a
+4. Back in Game Mode, it is under Non-Steam games. The launcher has no controller support when Steam starts it (only from RecompLauncher): it takes the touch screen, a mouse and a
    keyboard (arrows, Enter, Tab, Escape). For the right trackpad as the mouse, choose the "Gamepad with Mouse Trackpad" layout for the
    entry. Building once in Desktop Mode first is easier; then only Play is left to press.
 5. The game itself reads the Deck's pad as a gamepad.
@@ -150,7 +155,8 @@ headers in `/usr/include`. The containers below had neither condition; `containe
 
 ### What was proven (2026-12-12, on a Mac, x86-64 by Rosetta in Docker)
 
-`python3 tools/appimage_check.py IMAGE.AppImage [--distro arch|debian]` (Docker; `tools/appimage/container_checks.sh` runs inside)
+`python3 tools/appimage_check.py IMAGE.AppImage [--distro arch|debian|ubuntu]` (Docker, or
+`--rootfs DIR` with bubblewrap where there is none; `--iso DISC --steps loads,game,run` builds and starts the game; `tools/appimage/container_checks.sh` runs inside)
 unpacks the image with `--appimage-extract` (no FUSE) into a bare `linux/amd64` container (no compiler, no Python, no
 development files; the image's folder is mounted read-only) and checks, with Arch Linux standing in for SteamOS and Debian 12:
 

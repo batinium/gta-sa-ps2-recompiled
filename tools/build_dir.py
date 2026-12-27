@@ -49,7 +49,7 @@ def resolve(path):
         return path, ""
     inside = norm(path) == norm(tc.ROOT) or norm(path).startswith(norm(tc.ROOT) + os.sep)
     if inside:
-        return path, ("it is inside the game's source folder; choose a folder elsewhere (or build/, the default)")
+        return path, "it is inside the game's source folder; choose a folder elsewhere (or %s, the default)" % os.path.relpath(tc.DEFAULT_BUILD, tc.ROOT)
     if os.path.isfile(path):
         return path, "it is a file, not a folder"
     if os.path.isdir(path) and os.listdir(path) and not is_build_folder(path):

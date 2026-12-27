@@ -196,7 +196,7 @@ namespace launcher::android
         }
 
         // ---- "Save a copy" of the game pack: LauncherBridge.savePack(folder, library, sha256, name) -> the name in Downloads ---
-        std::string savePack(const fs::path &packDir, const std::string &library, const std::string &sha256)
+        std::string savePack(const fs::path &packDir, const std::string &library, const std::string &sha256, const std::string &name)
         {
             JNIEnv *e = env();
             if (!e || !g_bridge)
@@ -206,7 +206,7 @@ namespace launcher::android
             if (!m)
                 return {};
             jobject r = e->CallStaticObjectMethod(g_bridge, m, e->NewStringUTF(packDir.c_str()), e->NewStringUTF(library.c_str()),
-                                                  e->NewStringUTF(sha256.c_str()), e->NewStringUTF(core::packFileName()));
+                                                  e->NewStringUTF(sha256.c_str()), e->NewStringUTF(name.c_str()));
             return failed(e) ? std::string() : text(e, static_cast<jstring>(r));
         }
 
@@ -230,6 +230,32 @@ namespace launcher::android
             status = std::atoi(answer.substr(0, cut).c_str());
             body = answer.substr(cut + 1);
             return status != 0;
+        }
+
+        bool downloadApk(const std::string &url, int64_t size)
+        {
+            JNIEnv *e = env();
+            if (!e || !g_bridge)
+                return false;
+            Frame frame(e);
+            jmethodID m = method(e, "downloadApk", "(Ljava/lang/String;J)Z");
+            if (!m)
+                return false;
+            const jboolean ok = e->CallStaticBooleanMethod(g_bridge, m, e->NewStringUTF(url.c_str()), jlong(size));
+            return !failed(e) && ok;
+        }
+
+        int installApk()
+        {
+            JNIEnv *e = env();
+            if (!e || !g_bridge)
+                return 0;
+            Frame frame(e);
+            jmethodID m = method(e, "installApk", "()I");
+            if (!m)
+                return 0;
+            const jint result = e->CallStaticIntMethod(g_bridge, m);
+            return failed(e) ? 0 : result;
         }
 
         // ---- documents --------------------------------------------------------------------------------------------
@@ -430,6 +456,7 @@ namespace launcher::android
         device.summary = [] { return callText("deviceSummary"); };
         device.level = [] { return callInt("deviceLevel"); };
         device.gpuName = [] { return callText("deviceGpuName"); };
+        device.unsupportedChip = [] { return callBool("deviceUnsupportedChip"); };
         device.blocker = [] { return callText("deviceBlocker"); };
         device.driverLine = [] { return callText("driverLine"); };
         device.check = [] { callAction(0); };
@@ -437,10 +464,36 @@ namespace launcher::android
         device.problem = [] { callAction(2); };
         device.storageLine = [] { return callText("storageLine"); };
         device.storage = [] { callAction(3); };
+        device.background = [] { return callBool("inBackground"); };
+        device.battery = [] { return callInt("battery"); };
         phone::setDeviceHooks(std::move(device));
+
+        phone::AppHooks apps;
+        apps.installed = [](const std::string &id) { return !callText("otherApp", id).empty(); };
+        apps.open = [](const std::string &id, const std::string &title) {
+            JNIEnv *e = env();
+            if (!e || !g_bridge)
+                return false;
+            Frame frame(e);
+            jmethodID m = method(e, "openOtherApp", "(Ljava/lang/String;Ljava/lang/String;)Z");
+            if (!m)
+                return false;
+            const jboolean result = e->CallStaticBooleanMethod(g_bridge, m, e->NewStringUTF(id.c_str()), e->NewStringUTF(title.c_str()));
+            return !failed(e) && result == JNI_TRUE;
+        };
+        if (callBool("libraryHost"))
+            apps.libraryCommand = [](const std::string &command) { return callText("libraryCommand", command); };
+        else if (callBool("unifiedLibrary"))
+        {
+            apps.returnToLibrary = [](bool settings) { callVoid(settings ? "librarySettings" : "returnToLibrary"); };
+            apps.libraryAccount = [] { callVoid("libraryAccount"); };
+        }
+        phone::setAppHooks(std::move(apps));
 
         phone::UpdateHooks updates;
         updates.get = updateGet;
+        updates.downloadApk = downloadApk;
+        updates.installApk = installApk;
         phone::setUpdateHooks(std::move(updates));
 
         share::setHook(shareFiles); // "Report a problem" > Share: the system's sheet
@@ -550,5 +603,38 @@ extern "C"
         answer(chars);
         if (chars)
             env->ReleaseStringUTFChars(result, chars);
+    }
+}
+
+// The private transfer activity shares the library process. Its only input is
+// a bounded copy of an Android picker result, never a URI or an intent path.
+#include "saves_native.h"
+#include "json.h"
+
+extern "C" JNIEXPORT jstring JNICALL Java_io_github_batinium_sarecomp_LegacySaves_nativeImportSavesOnly(
+    JNIEnv *env, jclass, jstring staged, jboolean install)
+{
+    if (!staged)
+        return nullptr;
+    const char *chars = env->GetStringUTFChars(staged, nullptr);
+    if (!chars)
+        return nullptr;
+    try
+    {
+        const std::filesystem::path file(chars);
+        env->ReleaseStringUTFChars(staged, chars);
+        chars = nullptr;
+        if (!file.is_absolute() || file.filename().string().rfind(".picked-saves-", 0) != 0 || file.extension() != ".zip")
+            return nullptr;
+        const auto result = launcher::savesnative::importSavesOnly(file.parent_path() / "projects", file, install == JNI_TRUE);
+        if (!result.ok)
+            return result.errorCode == "occupied" ? env->NewStringUTF("") : nullptr;
+        return env->NewStringUTF(launcher::Json::parse(result.json)["message"].str().c_str());
+    }
+    catch (...)
+    {
+        if (chars)
+            env->ReleaseStringUTFChars(staged, chars);
+        return nullptr;
     }
 }

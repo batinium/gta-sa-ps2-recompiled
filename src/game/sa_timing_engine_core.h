@@ -5,6 +5,13 @@
 
 namespace gtasa::timing
 {
+    // How much of the PS2's 30 fps frame a frame of `step` is (ms_fTimeStep, 1 = 20 ms); 1 at that step and above: nothing to correct
+    inline float ps2FramePart(float step)
+    {
+        constexpr float kRefStep = 50.0f / 30.0f;
+        return !(step > 0.0f) || step >= kRefStep * 0.999f ? 1.0f : step / kRefStep;
+    }
+
     // Says in which game frames a thing that the PS2 does once per (30 fps) frame is due, from the game time of each frame
     class Ps2FrameTick
     {

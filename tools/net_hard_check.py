@@ -168,6 +168,8 @@ def explosion(p):
     p.drive(560)
     if not p.say(p.board(), "the guest sits in the host's car"):
         return
+    p.host.send("net rules 6")  # players hurt each other: without that rule a friend's car hurts nobody
+    waitFor(lambda: "rules=6" in p.guest.send("net"), 5)
     for g in p.games:
         g.send("trainer god 0")
     p.host.send("native 020B %d" % p.vehicle(p.host))
@@ -175,6 +177,7 @@ def explosion(p):
     p.say(waitFor(lambda: all(p.how(g) == "foot" and float(p.status(g, "hp") or 0) > 50 for g in p.games), 40), "both wake up at the hospital")
     for g in p.games:
         g.send("trainer god 1")
+    p.host.send("net rules 4")
 
 
 def death(p):
@@ -386,14 +389,19 @@ def pause(p):
     closeMenu(p.guest)
 
 
-def load(p):
-    """the guest loads a save from the pause menu: another place in the same session"""
-    p.guest.send("press Escape 100")
-    waitFor(lambda: inMenu(p.guest), 5)
+def loadFirst(g):
+    """the first save, from the pause menu"""
+    g.send("press Escape 100")
+    waitFor(lambda: inMenu(g), 5)
     time.sleep(1)
     for key in ("Left", "Left", "Return", "Return", "Return", "Up", "Return"):  # Game > Load game > the first one > Yes
-        p.guest.send("press %s 120" % key)
+        g.send("press %s 120" % key)
         time.sleep(1.5)
+
+
+def load(p):
+    """the guest loads a save from the pause menu: another place in the same session"""
+    loadFirst(p.guest)
     x = parse_net(p.host.send("net"))["me"][1]
     p.say(waitFor(lambda: not inMenu(p.guest) and p.how(p.guest) == "foot" and abs(parse_net(p.guest.send("net"))["me"][1] - x) > 100, 60), "the guest is where the save was made")
     p.say("joined" in p.guest.send("net") and "players=3" in p.host.send("net"), "and still connected")

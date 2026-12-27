@@ -5,6 +5,7 @@
 #include "game/sa_portkeys.h"
 #include "game/sa_trainer.h"
 #include "runtime/ps2_control.h"
+#include "settings/settings.h"
 
 #include <atomic>
 #include <chrono>
@@ -22,6 +23,12 @@ namespace gtasa::modscript
     {
         return !ps2control::gameInputBlocked() && !trainer::locksGame() && !modmgr::blocksInput() && !trainer::menuTakesKey(k) &&
                !portkeys::hiddenFromMods(k);
+    }
+
+    // The same for a letter that is typed as part of a word: the map key counts (it opens the map all the same).
+    inline bool typedForGame(int k)
+    {
+        return keysForGame(k) || (k > 0 && k == settings::value("controls.map_key") && keysForGame(0));
     }
 
     // Answer once: from the game thread, or from the timer when the game thread does not get to it in `timeoutMs`.

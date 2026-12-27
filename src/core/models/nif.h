@@ -3,8 +3,8 @@
 // texture coordinates, vertex colours, triangles, and per mesh its base texture's file name and alpha flags.
 //
 // Read: NiNode (the transforms below the model's top node), NiTriShape / NiTriStrips with NiTriShapeData / NiTriStripsData,
-// NiTexturingProperty (base texture only), NiSourceTexture, NiAlphaProperty. Skinned meshes (NiSkinInstance) and hidden ones are
-// left out and counted. Format reference: niftools' nif.xml (public, read only).
+// NiTexturingProperty (base texture only), NiSourceTexture, NiAlphaProperty. Skinned meshes (NiSkinInstance) are left out and counted,
+// or read in their bind pose (Read::skinned: the shape's own transform, as for a static mesh); hidden ones are left out and counted. Format reference: niftools' nif.xml (public, read only).
 #pragma once
 
 #include <cstddef>
@@ -27,6 +27,7 @@ namespace core::nif
         bool blend = false;          // NiAlphaProperty: alpha blending on
         bool alphaTest = false;      // NiAlphaProperty: alpha test on, with `alphaRef` (0..255)
         uint8_t alphaRef = 0;
+        bool skinned = false;        // moved by bones (NiSkinInstance): positions are its bind pose (read only with Read::skinned)
     };
 
     struct Model
@@ -34,8 +35,15 @@ namespace core::nif
         std::vector<Mesh> meshes;
         int skinned = 0, hidden = 0, unread = 0; // meshes left out
         float radius = 0.0f;                     // of all positions around the model's origin
+        // the file's text table as written: the names of its nodes, meshes, materials and pictures. A model joined from others
+        // keeps their names there ("Other_Model", "Other_Model:12"), also when its parts were renamed
+        std::vector<std::string> names;
     };
 
+    struct Read
+    {
+        bool skinned = false; // skinned meshes too, in their bind pose (otherwise left out and counted in Model::skinned)
+    };
     // false + why when it is not a Gamebryo 20.3.0.9 file or its blocks do not fit together
-    bool readModel(const uint8_t *data, size_t size, Model &out, std::string &why);
+    bool readModel(const uint8_t *data, size_t size, Model &out, std::string &why, Read how = Read());
 }

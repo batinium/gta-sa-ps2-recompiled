@@ -5,7 +5,6 @@
 
 #include "util/quicksave_file.h"
 
-#include <array>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -22,9 +21,14 @@ namespace ui::savespage
         std::function<void()> lookAgain;           // the files are looked up anew
         std::function<void(const std::filesystem::path &)> load;
         std::function<std::vector<sa_util::quicksave::Info>()> quickSaves; // newest first
-        // Only a game that has the player's own eight slots (San Andreas): saves in slot 1..8, and what is in them
+        std::function<std::string(const std::string &)> placeName;          // how a saved place is shown; without it as saved
+        // Only a game that can save into the slots of its own load screen: saves in slot 1, 2 ..., and what is in them ([0] is slot 1, an
+        // empty path: free; `place`, when it is given, stands in the row in place of the title)
         std::function<void(int)> saveTo;
-        std::function<std::array<sa_util::quicksave::Info, sa_util::quicksave::kSlots>()> slots;
+        std::function<std::vector<sa_util::quicksave::Info>()> slots;
+        std::function<bool()> slotsOffered;                // null: always; false: the rows that save in a slot are not there now
+        const char *slotsHeading = nullptr, *slotsKept = nullptr; // the two sentences that count them; null: eight
+        const char *slotNote = nullptr;                    // more of the help of a slot's rows
         bool beforeMission = false; // the game also has the setting "Save before a mission"
     };
 

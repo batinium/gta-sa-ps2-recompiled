@@ -18,6 +18,9 @@
 //    CDraw's FOV (0x664B80) is put back right after; the LOD distances (70 / FOV) do not change.
 // At 4:3 nothing changes (the menu's Widescreen still gives its anamorphic 16:9 view, as on the PS2).
 // SA_HORPLUS=0 / `horplus 0`: the game's view as before (stretched).
+// The cinematic bars (Display > Cutscene black bars, SA_CUTSCENE_BARS, off by default): CCamera::DrawBordersForWideScreen
+// (0x21A800, while the camera's kCameraBars is set) fills 0..45 and 367..448 black over a finished full picture. Off leaves out
+// the two fills only: the flag, the 5:4 view above and everything else that asks for the flag stay as they are.
 // The CameraSize and CalculateDerivedValues hooks are shared with Bully: src/core/rw/widescreen (Width::Display, the addresses
 // handed in below). CalculateAspectRatio, the switch and the `horplus` command are San Andreas' own and stay here.
 #include "game/sa_display.h"
@@ -48,7 +51,9 @@ namespace gtasa::display
         using ::gtasa::addr::kDrawAspect; // CDraw's aspect ($gp + 0xFC)
 
         PS2Runtime::RecompiledFunction g_origAspect = nullptr;
+        PS2Runtime::RecompiledFunction g_origBorders = nullptr;
         std::atomic<bool> g_on{true};
+        std::atomic<bool> g_bars{false};
         std::atomic<uint32_t> g_menuWide{0};
 
         float rdf(const uint8_t *rdram, uint32_t a)
@@ -81,10 +86,31 @@ namespace gtasa::display
                 g_menuWide.fetch_add(1, std::memory_order_relaxed);
             }
         }
+
+        // CCamera::DrawBordersForWideScreen(camera a0)
+        PS2_GUEST_CC void drawBorders(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (g_bars.load(std::memory_order_relaxed))
+            {
+                g_origBorders(rdram, ctx, runtime);
+                return;
+            }
+            // what it does besides the bars: the camera's blur strength of a scene
+            const uint32_t camera = GPR_U32(ctx, 4);
+            const uint32_t kind = FAST_READ32(camera + kCameraBlurType);
+            if (kind == 0u || kind == 2u)
+                FAST_WRITE32(camera + kCameraBlurAlpha, 80u);
+            ctx->pc = GPR_U32(ctx, 31);
+        }
     }
+
+    void setCutsceneBars(bool on) { g_bars.store(on, std::memory_order_relaxed); }
 
     void install(PS2Runtime &runtime)
     {
+        g_origBorders = runtime.lookupFunction(kFnDrawBorders);
+        if (!g_origBorders || !runtime.replaceFunction(kFnDrawBorders, &drawBorders))
+            std::fprintf(stderr, "[display] cutscene black bars: not hooked, always drawn\n");
         if (sa_env::off("SA_HORPLUS"))
             g_on = false;
         g_origAspect = runtime.lookupFunction(kFnCalcAspect);

@@ -8,9 +8,13 @@
 #include "game/sa_lua.h"
 #include "game/sa_net.h"
 #include "game/sa_net_map.h"
+#include "game/sa_trainer.h"
 #include "game/sa_net_freeroam.h"
+#include "game/sa_net_stats.h"
 #include "game/sa_wideids.h"
 #include "runtime/ps2_overlay_table.h"
+#include "util/bytes.h"
+#include "util/env.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -166,6 +170,7 @@ namespace gtasa::mapsave
             if (ctx->pc != kFnBufWrite || GPR_U32(ctx, 31) != kRaTagCount || !g_bufRead)
             {
                 ::gtasa::net::beforeSave();
+                ::gtasa::trainer::starsBeforeSave();
                 if (ctx->pc == kFnBufWrite && GPR_U32(ctx, 31) == kRaIplByte && ::gtasa::net::wholemap::standsInSave(GPR_U32(ctx, 16)))
                     sa_guest::writeIn(rdram, GPR_U32(ctx, 4), uint8_t{1});
                 ::gtasa::lua::hideBlipsForSave();
@@ -228,13 +233,40 @@ namespace gtasa::mapsave
             g_loadFailed(rdram, ctx, runtime);
         }
 
+        // [sa] A save keeps a pickup's model id. A weapon or object of a mod that is no longer there has no model info, and the game makes the
+        // pickup's object from it without a look (0x2DF940): such pickups are taken out before the first frame. What the player carries
+        // is kept as weapon types and ammunition, which are the game's own. SA_MAPSAVE_PICKUPS=0: left as loaded.
+        void dropPickupsWithoutModel(uint8_t *rdram)
+        {
+            using namespace ::gtasa::addr::byfile;
+            namespace ax = cleoext;
+            if (!sa_env::defaultOn("SA_MAPSAVE_PICKUPS"))
+                return;
+            int gone = 0;
+            for (uint32_t i = 0; i < ax::kPickupCount; ++i)
+            {
+                uint8_t *p = rdram + coop::kPickups + i * ax::kPickupBytes;
+                const uint32_t id = sa_util::le16(p + ax::kPickupModel);
+                if (!p[ax::kPickupType] || (id < wideids::kModelSlots && sa_util::le32(rdram + wideids::kModelInfoPtrs + 4u * id)))
+                    continue;
+                std::memset(p + 4, 0, 4); // as CPickups::Init leaves an empty place: no object, no type
+                p[ax::kPickupType] = 0;
+                ++gone;
+            }
+            if (gone)
+                std::fprintf(stderr, "[mapsave] %d pickup(s) of a model that is not there any more (a mod taken out) removed\n", gone);
+        }
+
         PS2_GUEST_CC void saveLoadedHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             if (ctx->pc == kFnSaveLoaded)
             {
                 std::fprintf(stderr, "\n[mapsave] SAVE LOADED: all 28 blocks read\n");
+                dropPickupsWithoutModel(rdram);
+                ::gtasa::trainer::starsAfterLoad();
                 ::gtasa::net::wholemap::otherWorld();
                 ::gtasa::net::freeroam::saveLoaded();
+                ::gtasa::net::stats::forgetLent();
             }
             g_saveLoaded(rdram, ctx, runtime);
         }

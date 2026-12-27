@@ -53,7 +53,7 @@ namespace ui::achcard
     void sanitizeCard(Card &card);
 
     // The exact text of the locked card (the achievements core and this layer agree on one string).
-    inline const char *lockedText() { return "Cheats used: achievements are off until you restart the game"; }
+    inline const char *lockedText() { return "Strict eligibility paused achievements for this session"; }
     // Ready cards for the kinds the achievements core does not fill itself.
     Card lockedCard();
     Card signedInCard(const std::string &user, int unlocked, int total);

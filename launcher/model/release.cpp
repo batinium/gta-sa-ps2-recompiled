@@ -81,7 +81,13 @@ namespace launcher
     {
         const std::string path = lower(pathIn);
         const std::string name = path.substr(path.rfind('/') == std::string::npos ? 0 : path.rfind('/') + 1);
-        for (const char *dir : {"/generated", "/mc0/", "/mc1/", "/gamefiles/", "/overlays_recomp/"})
+        // Match generated directories only. The source also contains tools/generated_command.txt, a
+        // project-owned list of compiler flags, which is not translated game code.
+        const std::string rooted = "/" + path;
+        const size_t generated = rooted.find("/generated");
+        if (generated != std::string::npos && rooted.find('/', generated + 1) != std::string::npos)
+            return true;
+        for (const char *dir : {"/mc0/", "/mc1/", "/gamefiles/", "/overlays_recomp/"})
             if (("/" + path).find(dir) != std::string::npos)
                 return true;
         for (const char *p : kPrefixes)

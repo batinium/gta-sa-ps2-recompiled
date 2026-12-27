@@ -85,7 +85,20 @@ namespace platform
         if (page > 0 && pages > 0)
             m.totalBytes = uint64_t(pages) * uint64_t(page);
         if (page > 0 && avail > 0)
-            m.availableBytes = uint64_t(avail) * uint64_t(page);
+            m.availableBytes = uint64_t(avail) * uint64_t(page); // untouched RAM only: a few hundred MB on any system that has run for a while
+        if (std::FILE *f = std::fopen("/proc/meminfo", "r")) // the kernel's own count, with the caches it gives back when asked (Linux 3.14 and later)
+        {
+            char line[128];
+            unsigned long long kb = 0;
+            while (std::fgets(line, sizeof line, f))
+                if (std::sscanf(line, "MemAvailable: %llu", &kb) == 1)
+                {
+                    if (kb)
+                        m.availableBytes = uint64_t(kb) << 10;
+                    break;
+                }
+            std::fclose(f);
+        }
         if (std::FILE *f = std::fopen("/proc/self/statm", "r")) // Linux and Android: size and resident, in pages
         {
             unsigned long long size = 0, resident = 0;
@@ -107,13 +120,23 @@ namespace platform
         if (!m.phone)
             return c; // desktop: no cap unless the player sets SA_TEX_CAP_MB / SA_MESH_CAP_MB
         // a phone: what the system lets the app hold is far below its RAM. iOS reports the app's own limit (what is left
-        // plus what it holds now); Android: the RAM. At least 256 / 96 MB.
+        // plus what it holds now); Android: the RAM, and not more than the same share of what is free now. At least 256 / 96 MB.
+#if defined(__ANDROID__)
+        const bool ios = false;
+#else
         const bool ios = m.availableBytes && m.processBytes;
+#endif
         const uint64_t base = ios ? m.availableBytes + m.processBytes : m.totalBytes;
         if (!base)
             return c;
         c.textureBytes = ios ? base / 100 * 30 : base / 100 * 15;
         c.meshBytes = ios ? base / 100 * 8 : base / 100 * 6;
+        if (!ios && m.availableBytes)
+        {
+            const uint64_t room = m.availableBytes + m.processBytes;
+            c.textureBytes = std::min(c.textureBytes, room / 100 * 30);
+            c.meshBytes = std::min(c.meshBytes, room / 100 * 8);
+        }
         c.textureBytes = std::max<uint64_t>(c.textureBytes, 256ull << 20);
         c.meshBytes = std::max<uint64_t>(c.meshBytes, 96ull << 20);
         return c;

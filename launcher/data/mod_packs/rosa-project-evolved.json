@@ -2,6 +2,7 @@
   "format": 1,
   "id": "rosa-project-evolved",
   "name": "RoSA Project Evolved",
+  "category": "maps",
   "version": null,
   "authors": ["Jéssica Natália (Firefly)"],
   "page": "https://www.patreon.com/jessica_natalia/posts/rosa-september-169173678",
@@ -20,9 +21,9 @@
     "size_mb_max": null
   },
   "platforms": {
-    "windows": "works_in_part",
+    "windows": "works",
     "macos": "works",
-    "linux": "untested",
+    "linux": "works",
     "android": "limited",
     "ios": "limited"
   },

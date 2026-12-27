@@ -70,7 +70,7 @@ if __name__ == "__main__":
     src = source_dir()
     exe = headless.build_test(
         "achievements_check", ["tests/achievements/check.cpp", "src/core/achievements/client.cpp", "src/core/achievements/journal.cpp"],
-        deps=["src/core/achievements/*.h", "src/game/sa_achievements_*.h", "src/game/sa_wideids.h"], libs=objects(src) + ["-lpthread"],
+        deps=["src/core/achievements/*.h", "src/game/sa_achievements_*.h", "src/game/sa_wideids.h", "games/stories/common/*achievements*.h"], libs=objects(src) + ["-lpthread"],
         includes=[os.path.relpath(os.path.join(src, "include"), ROOT)], label="achievements-check",
         flags=headless.FLAGS + ("-Wno-sign-compare",), incremental=False)
     sys.exit(subprocess.call([exe]))

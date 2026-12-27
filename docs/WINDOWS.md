@@ -67,7 +67,7 @@ Older setups and git clones can differ: a clone keeps the build in its own `buil
 - **"Python was installed, but this window cannot see it yet"** (git clones): close the window and start the script again.
 - **Unpacking a new version over the old folder:** close the launcher and the game first, or Windows keeps files that are in use.
 - **Setup stops before the launcher opens:** the window stays open and says why. `setup-report.txt` in the same folder has the details without
-  your user name; attach it to an [issue](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new/choose). Later problems:
+  your user name; attach it to an issue on [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new/choose) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/issues/new/choose). Later problems:
   [REPORTING.md](REPORTING.md).
 - **Friends cannot join your multiplayer game:** Windows' firewall may block it ([It does not connect](MULTIPLAYER.md#it-does-not-connect)).
 - **Recording shows "no ffmpeg found":** on Windows it needs an installed `ffmpeg` ([RECORDING.md](RECORDING.md)).

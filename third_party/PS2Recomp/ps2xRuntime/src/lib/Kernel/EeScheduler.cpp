@@ -1,9 +1,13 @@
+#include "runtime/ps2_video_mode.h"
 #include "runtime/ps2_perf.h" // [gta-recomp]
 #include <cstdio>
 #include "runtime/ee_scheduler.h"
 #include "runtime/ee_vblank_hook.h" // [gta-recomp]
 #include "runtime/ps2_side_executor.h" // [sa]
 #include "runtime/ps2_chain_async.h" // [sa] EeEventType::Dmac
+#include "runtime/ps2_deferred_leave.h" // [sa]
+#include "runtime/ps2_hold_bound.h" // [sa]
+#include "runtime/ps2_hook_return.h" // [sa]
 
 #include "ps2_log.h"
 #include "ps2_runtime_macros.h"
@@ -11,6 +15,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cassert>
+#include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -23,6 +29,41 @@ namespace
     {
         static const long ms = std::getenv("PS2X_WAIT_LOG") ? std::atol(std::getenv("PS2X_WAIT_LOG")) : 0;
         return ms;
+    }
+}
+
+// [sa] Game code leaves by a wait or a thread switch while a hook has checkpoints deferred (runtime/ps2_deferred_leave.h).
+namespace
+{
+    void noteDeferredLeave(uint32_t deferred, const char *how, const R5900Context &context)
+    {
+        if (deferred == 0u)
+            return;
+        const uint32_t n = g_ps2DeferredLeaves.fetch_add(1, std::memory_order_relaxed);
+        if (n < 8u)
+            std::fprintf(stderr, "[sched] a game call that a hook needs whole left by a %s (pc 0x%08x ra 0x%08x, #%u)\n", how, context.pc,
+                         static_cast<uint32_t>(getRegU32(&context, 31)), n + 1u);
+    }
+}
+
+// [sa] runtime/ps2_hold_bound.h. PS2X_HOLD_LIMIT_MS=<ms>, 3000 when not set; 0: no bound. EE executor thread only.
+namespace
+{
+    HoldBound g_holdBound;
+
+    bool stuckCall(const R5900Context *context)
+    {
+        static const std::chrono::milliseconds limit{std::getenv("PS2X_HOLD_LIMIT_MS") ? std::atol(std::getenv("PS2X_HOLD_LIMIT_MS")) : 3000};
+        const bool stuck = g_holdBound.refuse(context ? getRegU32(context, 29) : 0u, limit, [] { return ps2x::hostNow(); });
+        const auto ms = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(g_holdBound.held()).count());
+        if (ms > g_ps2LongestHoldMs.load(std::memory_order_relaxed))
+            g_ps2LongestHoldMs.store(ms, std::memory_order_relaxed);
+        if (!stuck)
+            return false;
+        if (g_ps2HoldsCut.fetch_add(1, std::memory_order_relaxed) < 8u && context)
+            std::fprintf(stderr, "[sched] a game call that a hook needs whole does not end: cut (pc 0x%08x ra 0x%08x)\n", context->pc,
+                         static_cast<uint32_t>(getRegU32(context, 31)));
+        return true;
     }
 }
 
@@ -116,7 +157,7 @@ namespace
     constexpr uint32_t WEF_OR = 0x01u;
     constexpr uint32_t WEF_CLEAR = 0x10u;
     constexpr uint32_t WEF_CLEAR_ALL = 0x20u;
-    constexpr auto kVBlankPeriod = std::chrono::microseconds(16667);
+    std::chrono::microseconds vblankPeriod() { return std::chrono::microseconds(ps2x::fieldMicroseconds()); } // [gta-recomp] 60 or 50 a second
     constexpr auto kVBlankDuration = std::chrono::microseconds(500);
     constexpr uint64_t kAlarmTickMicroseconds = 64u;
     constexpr uint32_t kDebugPublishDispatchInterval = 4096u;
@@ -135,7 +176,7 @@ namespace
         return std::chrono::seconds(wholeSeconds) + std::chrono::nanoseconds(remainingNanoseconds);
     }
 
-    constexpr uint64_t kVBlankPeriodCycles = microsecondsToEeCycles(16667u);
+    uint64_t vblankPeriodCycles() { return microsecondsToEeCycles(ps2x::fieldMicroseconds()); }
     constexpr uint64_t kVBlankDurationCycles = microsecondsToEeCycles(500u);
     constexpr uint64_t kAlarmTickCycles = microsecondsToEeCycles(kAlarmTickMicroseconds);
 
@@ -234,8 +275,8 @@ void EeScheduler::reset(uint8_t *rdram, const R5900Context &mainContext)
     main.status = EeThreadStatus::Ready;
     m_threads.emplace(main.id, std::move(main));
     m_readyQueues[0].push_back(kMainThreadId);
-    scheduleEvent(m_clock.cycle + kVBlankPeriodCycles,
-                  ps2x::hostNow() + kVBlankPeriod,
+    scheduleEvent(m_clock.cycle + vblankPeriodCycles(),
+                  ps2x::hostNow() + vblankPeriod(),
                   EeEvent{EeEventType::VBlankStart, 0, 0});
     publishSnapshot();
 }
@@ -385,7 +426,10 @@ void EeScheduler::run()
             m_insideInterrupt = !running->invocations.empty() && running->invocations.back().kind == GuestInvocationKind::Interrupt;
             m_guestExecuting.store(true, std::memory_order_release);
             ps2ClearCheckpointUnwind(); // [gta-recomp]
+            const uint32_t entry = context.pc;
             function(m_rdram, &context, &m_runtime);
+            if (ps2HookReturnEnabled() && context.pc == entry)
+                ps2SettleHookReturn(context, entry);
             m_guestExecuting.store(false, std::memory_order_release);
             if (SchedStat *stat = schedStat()) // [sa]
                 stat->returned(context.pc, g_checkpointUnwind);
@@ -465,9 +509,16 @@ bool EeScheduler::checkpointDue(uint32_t cycles) noexcept
             m_clock.pending = &g_nothingPending;
             m_clock.deadline = &g_noDeadline;
             m_clock.sliceEnd = std::max(m_clock.sliceEnd, m_clock.cycle + 2u * EeFastClock::kFeedCycles);
+            g_holdBound.ended(); // [sa] not held: put off
+        }
+        else if (m_checkpointPending.load(std::memory_order_relaxed)) // [sa] stuckCall
+        {
+            const GuestThread *held = currentThread();
+            return stuckCall(held ? &held->activeContext() : nullptr);
         }
         return false;
     }
+    g_holdBound.ended();
     if (m_clock.pending != &m_checkpointPending) [[unlikely]]
     {
         m_clock.pending = &m_checkpointPending;
@@ -548,6 +599,8 @@ void EeScheduler::syncToRealTime(uint64_t maxCycles) noexcept
 
 void EeScheduler::idleStep(bool realTime, uint32_t maxWaitUs) noexcept // [sa]
 {
+    if (ps2HookReturnEnabled())
+        g_ps2HookStays = true;
     const uint64_t maxCycles = static_cast<uint64_t>(maxWaitUs) * (kEeClockHz / 1000000u);
     if (realTime)
     {
@@ -990,6 +1043,7 @@ void EeScheduler::transferIfRequested(bool interruptSafe)
     {
         GuestThread *self = currentThread();
         assert(self != nullptr);
+        noteDeferredLeave(m_deferCheckpoints, "thread switch", self->activeContext()); // [sa]
         enqueueReady(*self, true);
         m_currentThreadId = 0;
     }
@@ -1897,6 +1951,7 @@ void EeScheduler::blockCurrent(EeWaitState wait)
 {
     GuestThread *self = currentThread();
     assert(self != nullptr);
+    noteDeferredLeave(m_deferCheckpoints, "wait", self->activeContext()); // [sa]
     self->wait = std::move(wait);
     self->status = self->suspendCount == 0 ? EeThreadStatus::Waiting : EeThreadStatus::WaitingSuspended;
     m_currentThreadId = 0;
@@ -2086,11 +2141,11 @@ void EeScheduler::processDueDeadlines()
                               EeEvent{EeEventType::VBlankEnd, 0, m_vsyncTick + 1u});
                 // [gta-recomp] Never fall more than one period behind the host clock: after a slow stretch
                 // (loading, a heavy scene) the old chained deadline let VBlanks race at ~80/s to catch up.
-                auto nextHostDeadline = scheduled.hostDeadline + kVBlankPeriod;
+                auto nextHostDeadline = scheduled.hostDeadline + vblankPeriod();
                 const auto hostNow = ps2x::hostNow();
-                if (nextHostDeadline + kVBlankPeriod < hostNow)
+                if (nextHostDeadline + vblankPeriod() < hostNow)
                     nextHostDeadline = hostNow;
-                scheduleEvent(scheduled.deadlineCycle + kVBlankPeriodCycles,
+                scheduleEvent(scheduled.deadlineCycle + vblankPeriodCycles(),
                               nextHostDeadline,
                               EeEvent{EeEventType::VBlankStart, 0, 0});
             }

@@ -50,7 +50,7 @@ ENV = lh.scratch_env(os.path.join(OUT, "scratch"))
 failures = []
 
 
-def shot(name, screen, extra, demo=None, wait="1.2", script=None, keyboard=None, hits=None, fails=False):
+def shot(name, screen, extra, demo=None, wait="1.2", script=None, keyboard=None, hits=None, fails=False, lang=""):
     """The picture's sha256 (None when the run failed). hits: a --hits file to write. fails: the demo ends with a failed
     task, so the run's exit code is 1 by design (launcher/main.cpp): only the picture counts."""
     path = os.path.join(OUT, name + ".png")
@@ -63,7 +63,7 @@ def shot(name, screen, extra, demo=None, wait="1.2", script=None, keyboard=None,
         cmd += ["--keyboard-height", str(keyboard)]
     if hits:
         cmd += ["--hits", hits]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=ENV)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=dict(ENV, SA_LANG=lang) if lang else ENV)
     if (r.returncode != 0 and not fails) or not os.path.isfile(path):
         failures.append(f"{name}: the launcher failed ({r.returncode}): {r.stderr.strip()[:200]}")
         return None
@@ -112,6 +112,25 @@ def home_cards():
           "a tap on the Report a problem card opens its page")
 
 
+def stop_button():
+    """Home while the game plays: "Stop game" is whole on the screen, over nothing, in every language"""
+    langs = sorted(n[:-5] for n in os.listdir(os.path.join(ROOT, "launcher", "lang")) if n.endswith(".lang"))
+    for size, extra in (("portrait", PORTRAIT), ("small", ["--viewport", "360x640", "--safe-area", "24,0,0,0"]), ("landscape", LANDSCAPE), ("tablet", TABLET)):
+        vw, bad = float(extra[1].split("x")[0]), []
+        for lang in langs:
+            with open(os.path.join(ROOT, "launcher", "lang", lang + ".lang"), encoding="utf-8") as f:
+                label = next((ln.rstrip("\n").split("\t")[1] for ln in f if ln.startswith("Stop game\t")), "") or "Stop game"
+            hits_file = os.path.join(OUT, f"stop-{size}-{lang}.hits")
+            shot(f"stop-{size}-{lang}", "home", extra, demo="playing", wait="0.8", hits=hits_file, lang=lang)
+            hits = lh.read_hits(hits_file) if os.path.isfile(hits_file) else []
+            b = lh.find_hit(hits, label)
+            if b is None or b.x < 0 or b.x + b.w > vw + 0.5 or b.h < 40:
+                bad.append(f"{lang}: {b}")
+            else:
+                bad += [f"{lang}: over {h.label}" for h in hits if h is not b and lh.hits_overlap(b, h)]
+        check(not bad, f"Stop game, {size}, {len(langs)} languages: whole on the screen, over nothing" + (f" ({'; '.join(bad)})" if bad else ""))
+
+
 def main():
     if not os.path.isfile(EXE):
         print("no launcher at", EXE, "(python3 tools/build.py --launcher)")
@@ -127,18 +146,27 @@ def main():
                 drawn += 1
     check(drawn == 3 * len(screens), f"{drawn} of {3 * len(screens)} phone screens drawn (3 sizes)")
 
-    # drag-to-scroll with inertia: the page is farther after the coast than just after the release
-    flick = "d:200,600@0.4;m:200,560@0.45;m:200,450@0.5;m:200,330@0.55;u:200,300@0.58"
-    still = shot("scroll-none", "mods", PORTRAIT, demo="mods", wait="3")
-    just = shot("scroll-just", "mods", PORTRAIT, demo="mods", wait="0.65", script=flick)
-    coast = shot("scroll-coast", "mods", PORTRAIT, demo="mods", wait="3", script=flick)
-    check(still and just and still != just, "a drag scrolls the list")
-    check(just and coast and just != coast, "a flick keeps going after the finger is up (inertia)")
-    # a slow drag that rests before it lets go stays where it is
-    rest = "d:200,600@0.4;m:200,500@0.45;m:200,330@0.5;u:200,330@1.2"
-    rest_early = shot("rest-a", "mods", PORTRAIT, demo="mods", wait="3.5", script=rest)  # (after the scroll bar has faded)
-    rest_late = shot("rest-b", "mods", PORTRAIT, demo="mods", wait="5", script=rest)
-    check(rest_early and rest_early == rest_late, "a drag that rests before it lets go does not coast")
+    # A shorter viewport leaves room for inertia. Compare actual list coordinates,
+    # not animated pixels in the tab bar or the scrollbar that fades out.
+    def row_y(name, wait, gesture=None):
+        path = os.path.join(OUT, name + ".hits")
+        if not shot(name, "mods", ["--viewport", "390x650", "--safe-area", "47,0,34,0"],
+                    demo="mods", wait=wait, script=gesture, hits=path):
+            return None
+        return next((h.y for h in lh.read_hits(path) if h.path == "#5003" and h.label == "#row"), None)
+
+    drag = "d:200,465@0.4;m:200,450@0.45;m:200,427@0.5;m:200,390@0.55;"
+    flick = drag + "u:200,370@0.58"
+    still = row_y("scroll-none", "3")
+    just = row_y("scroll-just", "0.65", flick)
+    coast = row_y("scroll-coast", "3", flick)
+    check(None not in (still, just) and just < still - 20, "a drag scrolls the list")
+    check(None not in (just, coast) and coast < just - 10, "a flick keeps going after the finger is up (inertia)")
+    rest = drag + "u:200,390@1.2"
+    held = row_y("rest-held", "1.1", rest)
+    late = row_y("rest-b", "3", rest)
+    check(None not in (still, held, late) and held < still - 20 and held == late,
+          "a drag that rests before it lets go does not coast")
 
     # taps: a tab opens its page; a finger that leaves the tab before it lets go is not a tap
     home = shot("tab-none", "home", PORTRAIT, demo="ready", wait="1.5")
@@ -163,6 +191,7 @@ def main():
     check(kb_land is not None, "the keyboard in landscape draws")
 
     home_cards()
+    stop_button()
 
     # the real frame loop with the phone's settings (hidden: never a window shown)
     r = subprocess.run([EXE, "--hidden", "--touch", "--caps", "mobile", "--viewport", "390x844", "--safe-area", "47,0,34,0",

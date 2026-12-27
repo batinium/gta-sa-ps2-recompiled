@@ -3,6 +3,7 @@
 //   update_apply --fixture DIR   write a swapped install (DIR/install, DIR/install.prev) for tools/update_check.py, which
 //                                rolls it back with tools/update_handoff.py and looks at the result
 #include "util/update_apply.h"
+#include "../../launcher/model/apk_update.h"
 #include "../test_files.h"
 #include "util/file_io.h"
 
@@ -78,6 +79,26 @@ static void makeStaged(const fs::path &staged)
 
 int main(int argc, char **argv)
 {
+    {
+        Release r;
+        r.apkVersion = parseVersion("1.2.3");
+        const std::string name = "Game-1.2.3.apk", hash(64, 'a');
+        r.assets.push_back({name, "https://github.com/owner/repo/releases/download/v1.2.3/" + name, 123});
+        r.rawNotes = hash + "  " + name + "\n";
+        CHECK(launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "owner/repo").valid());
+        r.rawNotes = "sha256: " + hash + "\n";
+        CHECK(!launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "owner/repo").valid());
+        r.rawNotes = "sha256: " + hash + "  " + name + "\n";
+        CHECK(launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "owner/repo").valid());
+        r.rawNotes = "sha256: " + hash + "  " + name + " \t\r\n";
+        CHECK(launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "owner/repo").sha == hash);
+        r.rawNotes += "sha256: " + std::string(64, 'b') + "  " + name + "\r\n";
+        CHECK(!launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "owner/repo").valid());
+        r.rawNotes = "sha256: " + hash + "  " + name + "\n";
+        CHECK(!launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "other/repo").valid());
+        r.assets.push_back(r.assets.front());
+        CHECK(!launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "owner/repo").valid());
+    }
     const fs::path tmp = fs::temp_directory_path() / "sa_update_apply_test";
     fs::remove_all(tmp);
     fs::create_directories(tmp);
@@ -229,13 +250,15 @@ int main(int argc, char **argv)
                           "GTASALauncher.exe", "BullyLauncher", "sa.ini", "launcher.ini", "mods/m/x.txt", "game.iso", "deep/dir/disc.ISO", "x/y/pack.sapack", "a/mc0/SLUS.ps2",
                           "third_party/parallel-gs", "third_party/parallel-gs/a.cpp", "generated-sa/x.cpp", "generated/y", "logs/a.log", "crashes/c",
                           "my.keystore", "x/release.jks", "./build/x", "build_launcher/x", "SLUS_209.46", "tools/__pycache__/x.pyc", "screenshots/a.png",
-                          "BUILD/x", "update_check.json", ".env", "deep/sub/sa.ini", "disc/game.bin", ".sa-source-stamp", ".sa-source-files"})
+                          "BUILD/x", "update_check.json", ".env", "deep/sub/sa.ini", "disc/game.bin", ".sa-source-stamp", ".sa-source-files",
+                          ".sa-build-dir", "games/bully/.bully-build-dir", "games/stories/.vcs-build-dir", "x/a.bullypack", "x/a.storiespack"})
     {
         if (!protectedPath(p))
             std::printf("FAIL protected expected: %s\n", p), ++g_fail;
     }
     for (const char *p : {"", "src/a.cpp", "tools/build.py", "launcher/screens/home.cpp", "docs/MODS.md", "third_party/lua/lua.c", "third_party/parallel-gs-notes.md",
-                          "VERSION", "README.md", "buildscripts/x", "tools/python/x", "modsx/a", "start.sh", "android/app/src/Main.java", "examples/mods/a/b.txt"})
+                          "VERSION", "README.md", "buildscripts/x", "tools/python/x", "modsx/a", "start.sh", "android/app/src/Main.java", "examples/mods/a/b.txt",
+                          "tools/build_dir.py", "tools/x-build-dir", "games/bully/.x-build-dirs"})
     {
         if (protectedPath(p))
             std::printf("FAIL not protected expected: %s\n", p), ++g_fail;

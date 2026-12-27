@@ -20,7 +20,7 @@ import java.util.Locale;
 
 public final class ShareProvider extends ContentProvider {
     /** The folders (under files/) whose files may be shared */
-    static final String[] ROOTS = {"share", "captures", "reports", "userdata/recordings", "userdata/captures"}; // reports: the launcher's problem report; recordings:
+    static final String[] ROOTS = {"share", "captures", "reports", "userdata/recordings", "userdata/captures", "userdata-lcs/recordings", "userdata-lcs/captures"}; // reports: the launcher's problem report; recordings:
             // shared by themselves; the captures of a game that keeps them in its data folder
 
     static String authority(Context c) {
@@ -28,7 +28,7 @@ public final class ShareProvider extends ContentProvider {
     }
 
     /** content://<authority>/<path of the file under files/>, or null when the file is not in a shareable folder */
-    static Uri uriFor(Context c, File f) {
+    public static Uri uriFor(Context c, File f) {
         String rel = relative(c, f);
         return rel == null ? null : new Uri.Builder().scheme("content").authority(authority(c)).path(rel).build();
     }
@@ -37,12 +37,20 @@ public final class ShareProvider extends ContentProvider {
     static String relative(Context c, File f) {
         try {
             File base = c.getFilesDir().getCanonicalFile();
+            // A project activity sees files/projects/<id>. The provider lives in the library process and sees files.
             String path = f.getCanonicalPath();
-            for (String root : ROOTS) {
-                String prefix = new File(base, root).getPath() + File.separator;
-                if (path.startsWith(prefix) && f.isFile())
-                    return path.substring(base.getPath().length() + 1).replace(File.separatorChar, '/');
-            }
+            if (!f.isFile() || !path.startsWith(base.getPath() + File.separator))
+                return null;
+            File parent = base.getParentFile();
+            if (parent != null && "projects".equals(parent.getName()) && ("sa".equals(base.getName()) || "stories".equals(base.getName())))
+                base = parent.getParentFile();
+            String rel = path.substring(base.getPath().length() + 1).replace(File.separatorChar, '/');
+            String local = rel;
+            if (rel.startsWith("projects/sa/") || rel.startsWith("projects/stories/"))
+                local = rel.substring(rel.indexOf('/', "projects/".length()) + 1);
+            for (String root : ROOTS)
+                if (local.startsWith(root + "/"))
+                    return rel;
         } catch (IOException ignored) {
         }
         return null;
@@ -55,7 +63,7 @@ public final class ShareProvider extends ContentProvider {
             throw new FileNotFoundException("no such file");
         File f = new File(c.getFilesDir(), rel.substring(1));
         String checked = relative(c, f);
-        if (checked == null)
+        if (checked == null || !checked.equals(rel.substring(1)))
             throw new FileNotFoundException("not a file that can be shared");
         return f;
     }
@@ -91,6 +99,8 @@ public final class ShareProvider extends ContentProvider {
     @Override
     public String getType(Uri uri) {
         String n = uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment().toLowerCase(Locale.ROOT);
+        if (n.endsWith(".apk"))
+            return "application/vnd.android.package-archive";
         if (n.endsWith(".zip"))
             return "application/zip";
         if (n.endsWith(".png"))

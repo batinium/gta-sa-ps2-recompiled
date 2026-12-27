@@ -38,6 +38,9 @@ set(_sa_ios_shell
 target_sources(ps2EntryRunner PRIVATE ${_sa_ios_shell})
 set_source_files_properties(${_sa_ios_shell} TARGET_DIRECTORY ps2EntryRunner PROPERTIES
                             COMPILE_OPTIONS "-fobjc-arc" SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+string(PREPEND SA_IOS_PLIST_EXTRA "
+    <!-- multiplayer, every game's (docs/MULTIPLAYER.md): iOS asks before an app may talk to the home network -->
+    <key>NSLocalNetworkUsageDescription</key><string>To play together with people in your network. Only used when you start or join a multiplayer game.</string>")
 set(RECOMP_PACK_LAYOUT "" CACHE STRING "iOS: where the recompiled code has the game's tables (tools/ios.py)")
 if(RECOMP_PACK_ABI)
     set(_sa_ios_layout "")
@@ -47,7 +50,7 @@ if(RECOMP_PACK_ABI)
     string(REPLACE ";" "</string><string>" _sa_ios_pack_games "${RECOMP_PACK_GAMES}")
     string(APPEND SA_IOS_PLIST_EXTRA
         "\n    <!-- what a game pack put into this app must be made for -->\n    <key>RecompGamePack</key>\n    <dict><key>format</key><integer>1</integer>"
-        "<key>abi</key><integer>${RECOMP_PACK_ABI}</integer><key>headers</key><string>${RECOMP_PACK_HEADERS}</string>${_sa_ios_layout}"
+        "<key>container</key><string>framework-v1</string><key>abi</key><integer>${RECOMP_PACK_ABI}</integer><key>headers</key><string>${RECOMP_PACK_HEADERS}</string>${_sa_ios_layout}"
         "<key>games</key><array><string>${_sa_ios_pack_games}</string></array></dict>")
     set(_sa_ios_pack "${CMAKE_SOURCE_DIR}/src/ios/game_pack.cpp")
     target_sources(ps2EntryRunner PRIVATE "${_sa_ios_pack}")
@@ -76,6 +79,7 @@ function(recomp_ios_pack_library game)
                      COMPILE_DEFINITIONS "RECOMP_PACK_LAYOUT=\"${RECOMP_PACK_LAYOUT}\"")
     endif()
     target_include_directories(ps2GameLibrary PRIVATE "${CMAKE_SOURCE_DIR}/src")
-    set_target_properties(ps2GameLibrary PROPERTIES OUTPUT_NAME "recomp_game_${game}"
-                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib" INSTALL_NAME_DIR "@rpath")
+    set_target_properties(ps2GameLibrary PROPERTIES OUTPUT_NAME "RecompGame_${game}" PREFIX "" SUFFIX ""
+                          LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+                          INSTALL_NAME_DIR "@rpath/RecompGame_${game}.framework" BUILD_WITH_INSTALL_NAME_DIR TRUE)
 endfunction()

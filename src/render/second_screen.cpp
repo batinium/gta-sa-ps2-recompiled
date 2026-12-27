@@ -25,6 +25,7 @@ namespace present::second
         bool g_hasWindow = false; // the device's second output is open
         bool g_fresh = false;     // the texture holds a picture not handed over yet
         Under g_under = nullptr;
+        bool (*g_whole)() = nullptr;
         double g_periodMs = 33.0;
         Clock::time_point g_last;
         Stats g_stats;
@@ -51,7 +52,7 @@ namespace present::second
 #endif
     }
 
-    void setUnder(Under under) { g_under = under; }
+    void setUnder(Under under, bool (*whole)()) { g_under = under, g_whole = whole; }
     void setPeriodMs(double ms) { g_periodMs = ms; }
     uint32_t lostCount() { return g_lost; }
     Stats outputStats() { return g_stats; }
@@ -97,13 +98,15 @@ namespace present::second
     {
         if (!g_texture || !ps::outputActive() || msSince(g_last) < g_periodMs - 4.0) // 4 ms: host frames do not come at exact times
             return;
+        if (g_whole && g_last != Clock::time_point{} && !g_whole()) // (a new display's texture holds nothing to keep)
+            return;
         const auto t0 = Clock::now();
         g_last = t0;
         rhi::Device &dev = *device();
         rhi::PassDesc pass;
         pass.color = g_texture.get();
         pass.clearColor = true;
-        pass.clearRgba[0] = pass.clearRgba[1] = pass.clearRgba[2] = 0.09f; // not black: the radar's black rim shows on it
+        pass.clearRgba[0] = 0x0F / 255.0f, pass.clearRgba[1] = 0x0C / 255.0f, pass.clearRgba[2] = 0x12 / 255.0f; // the menus' own darkest
         pass.name = "second screen";
         dev.beginPass(pass);
         dev.endPass();

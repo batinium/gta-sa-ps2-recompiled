@@ -22,8 +22,34 @@ import java.io.InputStream;
 final class PickedCopy {
     private PickedCopy() {}
 
+    // Library files are covers. Bound the copy before native decoding, and
+    // keep the one temporary image separate from a game's mod staging folder.
+    private static String cover(Activity activity, Uri uri) {
+        if (!"content".equals(uri.getScheme()))
+            return null;
+        File image = new File(activity.getCacheDir(), "library-cover.tmp");
+        try (InputStream input = activity.getContentResolver().openInputStream(uri);
+             java.io.OutputStream output = new java.io.FileOutputStream(image)) {
+            if (input == null) throw new IOException();
+            byte[] buffer = new byte[32768];
+            int total = 0;
+            for (int n; (n = input.read(buffer)) != -1;) {
+                total += n;
+                if (total > (8 << 20)) throw new IOException();
+                output.write(buffer, 0, n);
+            }
+            return image.getAbsolutePath();
+        } catch (IOException | RuntimeException failure) {
+            image.delete();
+            // The regular native error message explains the accepted file types and size.
+            return image.getAbsolutePath();
+        }
+    }
+
     /** A copy of the chosen file (kind 0) or folder (kind 1) in the app's cache, by name; its path, or null (the player is told why) */
     static String stage(Activity a, int kind, Uri uri) {
+        if (kind == 0 && a instanceof LauncherActivity && ((LauncherActivity)a).libraryHost())
+            return cover(a, uri);
         File dir = new File(a.getCacheDir(), "picked");
         GpuDrivers.deleteTree(dir);
         if (!dir.mkdirs())

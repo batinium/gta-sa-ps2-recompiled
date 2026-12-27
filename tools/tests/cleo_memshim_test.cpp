@@ -182,6 +182,20 @@ int main()
     check(!randomInSphere(G, s2, 'c', 100, 200, 10, 2, false, false, h), "nothing within 2 m except the player");
     check(randomInSphere(G, s2, 'v', 0, 0, 0, 1e6f, false, true, h) && h == 0x0009, "0AE2 finds the vehicle");
 
+    // [sa] main.scm variables at the PC's ScriptSpace (0xA49960) and its address inside the PC code (0x468D5E)
+    {
+        uint32_t off = 0;
+        std::string why;
+        check(read(G, st, ::gtasa::addr::pc::kScriptSpaceInCode, 4, v, w) == Res::Ok && v == ::gtasa::addr::pc::kScriptSpace, "0x468D5E reads as the PC's ScriptSpace", w);
+        check(scriptVariable(::gtasa::addr::pc::kScriptSpace + 4 * 409, 4, false, off, why) == Res::Ok && off == 4 * 409, "ONMISSION (409) the same", why);
+        check(scriptVariable(::gtasa::addr::pc::kScriptSpace + 4 * 5315, 4, false, off, why) == Res::Ok && off == 4 * 5314, "5315 one lower here", why);
+        check(scriptVariable(::gtasa::addr::pc::kScriptSpace + 4 * 5315, 4, true, off, why) == Res::Ok && off == 4 * 5315, "a replacement main.scm keeps PC numbers", why);
+        check(scriptVariable(::gtasa::addr::pc::kScriptSpace + 4 * 2629, 4, false, off, why) == Res::Refused, "2629 (PC only) refused", why);
+        check(scriptVariable(::gtasa::addr::pc::kScriptSpace + 4 * 9990, 4, false, off, why) != Res::Ok, "past 9470 not translated", why);
+        check(scriptVariable(::gtasa::addr::pc::kScriptSpace + 4 * 10 + 2, 4, false, off, why) == Res::Refused, "across two variables refused", why);
+        check(scriptVariable(::gtasa::addr::pc::kScriptSpace - 4u, 4, false, off, why) == Res::Unknown, "elsewhere: not a variable", why);
+    }
+
     std::printf("%d checks, %d failed\n", g_checks, g_fails);
     return g_fails ? 1 : 0;
 }

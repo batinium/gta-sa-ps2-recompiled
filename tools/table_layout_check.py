@@ -38,6 +38,16 @@ def fake_tree(folder, files):
 
 
 def standard_numbers(work):
+    # A moved or incomplete source block must fail closed instead of silently using guessed addresses.
+    bad_root = os.path.join(work, "incomplete")
+    os.makedirs(os.path.join(bad_root, "tools"))
+    with open(os.path.join(bad_root, "tools", "recompile.py"), "w", encoding="utf-8") as f:
+        f.write("def _convert_sa_sources():\n    default_tables = ''\n")
+    try:
+        tl.default_options(bad_root)
+        check(False, "an incomplete relocation block stops the build")
+    except tl.LayoutError:
+        check(True, "an incomplete relocation block stops the build")
     standard = tl.standard_layout()
     names = {n for pair in pack_content.TABLE_DEFINES.values() for n in pair if n} | {n for _, n in pack_content.EXTRAS}
     check(names <= {item.split("=")[0] for item in standard.split(",")}, "the standard numbers, all of them, without generated code or a disc")

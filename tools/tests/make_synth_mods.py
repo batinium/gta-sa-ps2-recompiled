@@ -11,13 +11,26 @@ Mods written (each a folder under <mods folder>):
                    standard colour tags: head, tail, brake, reverse, turn signals, car colour tags). Shows the drawer, the
                    lamps, turn signals, steering wheel, damage parts, colours and textures.
   synth-pc-car2    the same car for `bullet.dff` / `bullet.txd` in another body colour (a second model for A/B).
-  synth-newcar     a NEW vehicle (`synthcar.dff` + txd, id 3136 in vehicles.ide, handling line, carcols entry):
-                   exercises the new-ids layer (docs/MODS_IDS.md "New vehicles").
+  synth-newkinds   a NEW motorbike, boat and aircraft (`synthbike`, `synthboat`, `synthplane`) with their own handling lines
+  synth-newcar     a NEW vehicle (`synthcar.dff` + txd, id 3136 in vehicles.ide) with its own handling line and sound, in the traffic
+                   groups, and lines that must be refused: exercises the new-ids layer (docs/MODS_IDS.md "New vehicles").
+  synth-newped     a NEW pedestrian (id 3137 in peds.ide, in the walking groups), from a PC pedestrian model you name with --ped.
   synth-handling   handling.cfg + vehicles.ide + carcols.dat edits that differ from the disc's lines (merge check).
   synth-tex-a      loose PNG replacing a road / car texture by name (the PS2 original vs replaced texture A/B).
   synth-paintjob   PC-format sultan.dff whose body material has the remap texture `remapsultanbody256`, with paintjob
                    dictionaries sultan1.txd .. sultan3.txd (the disc's three), sultan4.txd and sultanpaintjob5.txd (a PC
                    mod's extra ones): each holds one texture of its own bright colour, so a screenshot tells them apart.
+  synth-weapon     PC-format m4.dff (a box gun) + m4.txd that also holds `m4icon`, a bright magenta / cyan striped HUD icon, as
+                   PC weapon packs keep it: the HUD weapon icon of a weapon pack (docs/MODS.md "PC dictionaries").
+  synth-animobjs   24 NEW animated map objects (`anim` lines: a yellow post with a turning cross, each at its own speed) with their
+                   own animation file, collision, texture dictionary each and one `2dfx` line each, on the runway of Los Santos:
+                   past the disc's room for animated objects (3 free), 2dfx effects (3 free) and, with SA_NEWIDS_TXD_SHARE=0,
+                   texture dictionaries (6 free). docs/MODS_MAPS.md "Animated objects".
+  synth-weapons    60 NEW weapon models (`weap` lines, 1 free on the disc), each with its HUD icon, and weapon.dat lines that give
+                   the M4 the first and the pistol the last of them (its id is one the disc uses, so it gets another), and two weapons
+                   with names of their own: SYNTHRAY (an AK47 with clip 90) and SYNTHBLADE (a knife). docs/MODS_IDS.md "New weapons".
+  synth-manytxd    620 NEW objects with a texture dictionary each: with SA_NEWIDS_TXD_SHARE=0 the last ones get slots past the PS2's
+                   3610. The last four stand as boxes on the runway of Los Santos, each in its own colour.
   synth-cleo       a tiny compiled CLEO script (tools/cleo_asm.py) that shows a message once.
 
 The car's texture names and sizes are made up; the bodies are boxes so they read in a screenshot from far away
@@ -199,7 +212,99 @@ SIG_RL, SIG_RR = (181, 255, 0, 255), (255, 56, 0, 255)
 SIG_SL, SIG_SR = (182, 255, 0, 255), (255, 57, 0, 255)
 
 
-def make_car(stripe=False, scale=1.0, body_tex=None):
+ALL_FACES = ("-x", "+x", "-y", "+y", "-z", "+z")
+
+
+def ifp(pack, anims):
+    """An ANP3 animation file. anims: [(name, [(part, [(seconds, (x, y, z, w))])])], rotations only (16-bit keys)."""
+    n24 = lambda n: n.encode().ljust(24, b"\0")
+    body = n24(pack) + struct.pack("<I", len(anims))
+    for name, parts in anims:
+        keys = [b"".join(struct.pack("<5h", *[round(v * 4096) for v in q], round(t * 60)) for t, q in k) for _, k in parts]
+        body += n24(name) + struct.pack("<III", len(parts), sum(map(len, keys)), 1)
+        for (part, k), data in zip(parts, keys):
+            body += n24(part) + struct.pack("<IIi", 3, len(k), -1) + data
+    return b"ANP3" + struct.pack("<I", len(body)) + body
+
+
+def box_col(name, lo, hi):
+    """One COL1 entry (COLL) with one box."""
+    c = [(a + b) / 2 for a, b in zip(lo, hi)]
+    body = name.encode().ljust(22, b"\0") + struct.pack("<H", 0) + struct.pack("<10f", math.dist(c, hi), *c, *lo, *hi)
+    body += struct.pack("<II", 0, 0) + struct.pack("<I", 1) + struct.pack("<6f4B", *lo, *hi, 0, 0, 0, 0) + struct.pack("<II", 0, 0)
+    return b"COLL" + struct.pack("<I", len(body)) + body
+
+
+ANIM_OBJS, ANIM_X, ANIM_Y, ANIM_Z = 24, 1600.0, -2500.0, 12.55  # 6 x 4, 8 m apart, on the runway
+WEAPONS = 60
+
+
+def make_anim_objs(folder):
+    ide, fx, inst, col, anims = [], [], [], b"", []
+    white = (255, 255, 255, 255)
+    for i in range(ANIM_OBJS):
+        n, pc = "synthspin%02d" % i, 18900 + i
+        post, cross = Mesh(), Mesh()
+        post.box(-0.15, -0.15, 0, 0.15, 0.15, 3.5, {k: 0 for k in ALL_FACES})
+        cross.box(-1.8, -0.4, -0.2, 1.8, -0.2, 0.2, {k: 0 for k in ALL_FACES})
+        cross.box(-0.2, -0.4, -1.0, 0.2, -0.2, 1.0, {k: 0 for k in ALL_FACES})
+        dff = clump([(n, -1, (0, 0, 0)), ("post", 0, (0, 0, 0)), ("cross", 0, (0, 0, 3.0))],
+                    [(1, geometry_chunk(post, [dict(color=(255, 230, 0, 255), tex=None)])), (2, geometry_chunk(cross, [dict(color=white, tex=n)]))])
+        write(f"{folder}/models/{n}.dff", dff)
+        write(f"{folder}/models/{n}.txd", txd([(n, 32, "paint%d" % (i % 5 + 1))]))
+        turn = 3.0 + i % 6  # seconds a turn
+        anims.append((n, [("cross", [(turn * k / 8, (0, math.sin(math.pi * k / 8), 0, math.cos(math.pi * k / 8))) for k in range(9)])]))
+        ide.append(f"{pc}, {n}, {n}, synthspin, 299, 0")
+        fx.append(f"{pc}, 0, 0, 3.6, 1, fire")
+        x, y = ANIM_X + 8 * (i % 6), ANIM_Y + 8 * (i // 6)
+        inst.append(f"{pc}, {n}, 0, {x}, {y}, {ANIM_Z}, 0, 0, 0, 1, -1")
+        col += box_col(n, (-0.15, -0.15, 0), (0.15, 0.15, 3.5))
+    write(f"{folder}/models/synthspin.ifp", ifp("synthspin", anims))
+    write(f"{folder}/data/maps/synthspin.col", col)
+    write(f"{folder}/data/maps/synthspin.ide", "anim\n" + "\n".join(ide) + "\nend\n2dfx\n" + "\n".join(fx) + "\nend\n")
+    write(f"{folder}/data/maps/synthspin.ipl", "inst\n" + "\n".join(inst) + "\nend\n")
+    write(f"{folder}/mod.ini", "name=Synthetic animated objects\nauthor=test generator\ncategory=map\n")
+
+
+def make_many_txd(folder, count=620):
+    ide, inst, col = [], [], b""
+    for i in range(count):
+        n, pc, last = "synthtxd%03d" % i, 17000 + i, count - 1 - i
+        box, w = Mesh(), 1.5 if last < 4 else 0.2
+        box.box(-w, -w, 0, w, w, 2 * w, {k: 0 for k in ALL_FACES})
+        write(f"{folder}/models/{n}.dff", clump([(n, -1, (0, 0, 0))], [(0, geometry_chunk(box, [dict(color=(255, 255, 255, 255), tex=n)]))]))
+        write(f"{folder}/models/{n}.txd", txd([(n, 32, "paint%d" % (i % 5 + 1))]))
+        ide.append(f"{pc}, {n}, {n}, 299, 0")
+        if last < 4:
+            inst.append(f"{pc}, {n}, 0, {ANIM_X + 14 + 5 * last}, {ANIM_Y - 6}, {ANIM_Z}, 0, 0, 0, 1, -1")
+        col += box_col(n, (-w, -w, 0), (w, w, 2 * w))
+    write(f"{folder}/data/maps/synthtxd.col", col)
+    write(f"{folder}/data/maps/synthtxd.ide", "objs\n" + "\n".join(ide) + "\nend\n")
+    write(f"{folder}/data/maps/synthtxd.ipl", "inst\n" + "\n".join(inst) + "\nend\n")
+    write(f"{folder}/mod.ini", "name=Synthetic objects with many dictionaries\nauthor=test generator\ncategory=map\n")
+
+
+def make_weapons(folder):
+    ide = []
+    for i in range(WEAPONS):
+        n = "synthgun%02d" % i
+        gun = Mesh()
+        gun.box(-0.03, -0.05, -0.04, 0.03, 0.35 + 0.01 * i, 0.04, {k: 0 for k in ALL_FACES})  # longer from one to the next
+        gun.box(-0.03, -0.05, -0.18, 0.03, 0.05, -0.04, {k: 0 for k in ALL_FACES})
+        write(f"{folder}/{n}.dff", clump([(n, -1, (0, 0, 0))], [(0, geometry_chunk(gun, [dict(color=(255, 255, 255, 255), tex="synthgun")]))]))
+        write(f"{folder}/{n}.txd", txd([("synthgun", 32, "paint%d" % (i % 5 + 1)), (n + "icon", 64, "stripe" if i == 0 else "paint%d" % (i % 5 + 1))]))
+        ide.append("%d, %s, %s, %s, 1, 50, 0" % (400 if i == WEAPONS - 1 else 19000 + i, n, n, "rifle" if i % 2 == 0 else "colt45"))
+    write(f"{folder}/synthguns.ide", "weap\n" + "\n".join(ide) + "\nend\n")
+    gun = "$ %s INSTANT_HIT 45.0 80.0 %d -1 %d %s %d %d 0.6 0.0 0.1 %d %d 1.0 1.0 6 10 7 6 10 7 99 %s\n"
+    write(f"{folder}/data/weapon.dat",
+          ("".join(gun % ("M4", 19000, 5, "rifle", 50, 30, lv, need, "7011") for lv, need in ((0, 0), (1, 200), (2, 999))) +
+          "".join(gun % ("PISTOL", 400, 2, "colt45", 17, 25, lv, need, "3033") for lv, need in ((0, 0), (1, 40), (2, 999), (3, 5000))) +
+          "".join(gun % ("SYNTHRAY", 19010, 5, "rifle", 77, 90 + lv, lv, need, "7011") for lv, need in ((0, 0), (1, 200), (2, 999))) +  # names the game does not have
+          "\u00a3 SYNTHBLADE MELEE 2.5 1.6 19012 -1 1 KNIFE 1 1 null\n").encode("latin-1"))
+    write(f"{folder}/mod.ini", "name=Synthetic new weapons\nauthor=test generator\ncategory=weapon\n")
+
+
+def make_car(stripe=False, scale=1.0, body_tex=None, hull="chassis"):
     """Returns (dff bytes, txd bytes) for a box car of about 4.4 x 1.9 x 1.3 m, y forward."""
     s = scale
     mats = [
@@ -253,11 +358,11 @@ def make_car(stripe=False, scale=1.0, body_tex=None):
     ch.box(0.80 * s, -2.04 * s, 0.64, 0.95 * s, -2.0 * s, 0.72, M(**{k: 15 for k in allm}))   # signal rear R
     ch.box(-0.97 * s, 1.2 * s, 0.50, -0.95 * s, 1.35 * s, 0.58, M(**{k: 16 for k in allm}))   # side repeater L
     ch.box(0.95 * s, 1.2 * s, 0.50, 0.97 * s, 1.35 * s, 0.58, M(**{k: 17 for k in allm}))     # side repeater R
-    add("chassis", 1, (0, 0, 0), ch, mats)
+    add({"chassis": "chassis", "boat": "boat_hi"}[hull], 1, (0, 0, 0), ch, mats)
     # a cheaper hull for distance
     lo = Mesh()
     lo.box(-0.95 * s, -2.0 * s, 0.25, 0.95 * s, 2.1 * s, 0.75, M())
-    add("chassis_vlo", 1, (0, 0, 0), lo, mats)
+    add(hull + "_vlo", 1, (0, 0, 0), lo, mats)
     # bonnet, boot, doors, bumpers, in intact and damaged versions (the damaged ones beside the car, as PC files keep them)
     for name, pos, size in (("bonnet", (0, 1.4 * s, 0.76), (0.9, 0.6, 0.04)), ("boot", (0, -1.5 * s, 0.76), (0.9, 0.45, 0.04))):
         d = frames.append((name + "_dummy", 1, pos)) or len(frames) - 1
@@ -320,10 +425,14 @@ def write(path, data):
         f.write(data)
 
 
+GROUPS = ("WORKERS", "BUSINESS", "CLUBBERS", "BEACHFOLK", "PARKFOLK", "CASUAL_RICH", "CASUAL_AVERAGE", "CASUAL_POOR", "CRIMINALS", "SERVANTS")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dest")
     ap.add_argument("--only", nargs="*")
+    ap.add_argument("--ped", help="a PC pedestrian (.dff, its .txd beside it) for synth-newped, which is left out without it")
     ap.add_argument("--tex", nargs="*", default=["roadsign256", "vehiclegrunge256"], help="texture names for synth-tex-a")
     a = ap.parse_args()
     want = lambda n: not a.only or n in a.only
@@ -338,6 +447,23 @@ def main():
         write(f"{D}/synth-pc-car2/bullet.dff", dff)
         write(f"{D}/synth-pc-car2/bullet.txd", t)
         write(f"{D}/synth-pc-car2/mod.ini", "name=Synthetic PC car (bullet)\nauthor=test generator\ncategory=vehicle\n")
+    if want("synth-newkinds"):  # the lines of the other kinds of vehicle: a motorbike, a boat and an aircraft (all drawn as the test car)
+        for name in ("synthbike", "synthboat", "synthplane"):
+            dff, t = make_car(stripe=True, hull="boat" if name == "synthboat" else "chassis")
+            write(f"{D}/synth-newkinds/{name}.dff", dff)
+            write(f"{D}/synth-newkinds/{name}.txd", t)
+        write(f"{D}/synth-newkinds/mod.ini", "name=Synthetic motorbike, boat and aircraft\nauthor=test generator\ncategory=vehicle\n")
+        write(f"{D}/synth-newkinds/data/vehicles.ide",
+              "cars\n3140, synthbike, synthbike, bike, SYNTHBIKE, SYNTHBIK, bikes, motorbike, 1, 0, 0, 16, 0.66, 0.66, -1\n"
+              "3141, synthboat, synthboat, boat, SYNTHBOAT, SYNTHBOA, null, leisureboat, 1, 0, 0\n"
+              "3142, synthplane, synthplane, plane, SYNTHPLANE, SYNTHPLA, null, ignore, 1, 0, 0, -1, 0.7, 0.7, -1\nend\n")
+        write(f"{D}/synth-newkinds/data/handling.cfg",
+              "SYNTHBIKE 333.0 150.0 4.0 0.0 0.05 -0.1 103 1.3 0.9 0.5 5 150.0 40.0 5.0 R P 12.0 0.5 0 35.0 0.85 0.15 0.0 0.15 -0.16 0.5 0.0 0.0 0.15 9000 1000000 0 1 1 4\n"
+              "SYNTHBOAT 1234.0 9000.0 1.0 0.0 0.0 0.0 25 2.0 12.0 0.6 5 160.0 2.0 5.0 R P 0.05 0.01 0 20.0 1.2 3.0 0.0 0.1 0.4 2.0 0.0 0.5 0.4 25000 8000400 0 0 1 0\n"
+              "SYNTHPLANE 5678.0 30000.0 15.0 0.0 0.2 0.0 75 0.6 0.9 0.5 1 180.0 14.0 5.0 4 P 1.4 0.45 0 40.0 1.2 0.15 0.0 0.4 -0.1 0.4 0.0 0.5 0.7 40000 4000000 400000 0 1 13\n"
+              "! SYNTHBIKE 0.31 0.14 0.33 0.16 44.0 37.0 0.91 0.70 0.5 0.1 34.0 -39.0 -0.010 0.7 0.6\n"
+              "% SYNTHBOAT 0.55 0.45 0.4 7.0 0.6 -0.4 2.8 0.6 0.997 0.997 0.85 0.97 0.95 4.5\n"
+              "$ SYNTHPLANE 0.6 0.45 -0.0001 0.003 0.09 0.003 -0.002 0.0002 0.002 0.015 0.14 0.5 0.9 0.2 1.0 0.997 0.997 0.995 15.0 40.0 20.0\n")
     if want("synth-newcar"):
         dff, t = make_car(stripe=True)
         write(f"{D}/synth-newcar/synthcar.dff", dff)
@@ -345,8 +471,23 @@ def main():
         write(f"{D}/synth-newcar/mod.ini", "name=Synthetic new vehicle\nauthor=test generator\ncategory=vehicle\n")
         write(f"{D}/synth-newcar/data/vehicles.ide",
               "cars\n3136, synthcar, synthcar, car, SYNTHCAR, SYNTHCAR, null, executive, 5, 0, 0, -1, 0.7, 0.7, -1\nend\n")
-        write(f"{D}/synth-newcar/data/handling.cfg",
-              "SYNTHCAR 1500.0 3800.0 2.0 0.0 -0.3 0.0 70 0.8 0.8 0.5 5 200.0 25.0 5.0 R P 6.0 0.5 0 35.0 1.0 0.1 0.0 0.3 -0.15 0.5 0.3 0.28 0.4 70000 40000000 0 0 1 1\n")
+        # its own handling (a quarter of its stand-in's weight, a low rider), a line nobody uses, one behind the table; its own sound and one that does not fit
+        own = "0.0 0.0 -0.3 70 0.9 0.9 0.5 5 90.0 9.0 5.0 R P 6.0 0.5 0 35.0 1.0 0.1 0.0 0.3 -0.15 0.5 0.3 0.28 0.4 70000 0 2000000 0 1 1"
+        write(f"{D}/synth-newcar/data/handling.cfg", f"SYNTHCAR 425.0 1000.0 2.0 {own}\nNOSUCHCAR 1500.0 3800.0 2.0 {own}\n"
+              "! NOSUCHBIKE 0.33 0.15 0.35 0.15 45.0 38.0 0.93 0.70 0.5 0.1 35.0 -40.0 -0.009 0.7 0.6\n")
+        write(f"{D}/synth-newcar/data/gtasa_vehicleAudioSettings.cfg",
+              "; name and 14 values\nsynthcar 0 8 7 0 0.7 1.0 2 1.18921 2 0 5 0 1 0.0\nlandstal 0 99 98 0 0.78 1.0 7 1.0 2 0 8 0 0 0.0\nbroken 0 9999\n")
+        write(f"{D}/synth-newcar/data/cargrp.dat", "".join(f"synthcar, synthcar, landstal # POPCYCLE_GROUP_{g}\n" for g in GROUPS))
+    if want("synth-newped") and a.ped:  # --ped FILE.dff (with its .txd): a PC pedestrian you have, added under a name of its own
+        for ext in ("dff", "txd"):
+            with open(os.path.splitext(a.ped)[0] + "." + ext, "rb") as f:
+                write(f"{D}/synth-newped/synthped.{ext}", f.read())
+        write(f"{D}/synth-newped/mod.ini", "name=Synthetic new pedestrian\nauthor=test generator\ncategory=ped\n")
+        # id 7 columns the game knows, a voice it does not; the second line has no model
+        write(f"{D}/synth-newped/data/peds.ide",
+              "peds\n3137, synthped, synthped, CIVMALE, STAT_STREET_GUY, man, 1983, 0, null, 9, 3, PED_TYPE_GEN, VOICE_GEN_NOBODY, VOICE_GEN_NOBODY\n"
+              "3138, nosuchped, nosuchped, CIVMALE, STAT_STREET_GUY, man, 1983, 0, null, 9, 3, PED_TYPE_GEN, VOICE_GEN_MALE01, VOICE_GEN_MALE01\nend\n")
+        write(f"{D}/synth-newped/data/pedgrp.dat", "".join(f"synthped, synthped, WMYCON # POPCYCLE_GROUP_{g}\n" for g in GROUPS))
     if want("synth-handling"):
         write(f"{D}/synth-handling/data/handling.cfg",
               "BULLET 1100.0 3000.0 1.8 0.0 -0.1 0.0 70 0.8 0.8 0.5 5 250.0 40.0 5.0 R P 9.0 0.5 0 35.0 1.0 0.2 0.0 0.3 -0.15 0.5 0.3 0.28 0.4 70000 40000000 0 0 1 1\n")
@@ -364,6 +505,19 @@ def main():
                                src, os.path.join(D, "synth-cleo", "synth.cs")])
         os.remove(src)
         write(f"{D}/synth-cleo/mod.ini", "name=Synthetic CLEO script\nauthor=test generator\ncategory=script\n")
+    if want("synth-weapon"):
+        gun = Mesh()
+        gun.box(-0.03, -0.05, -0.06, 0.03, 0.45, 0.04, {k: 0 for k in ("-x", "+x", "-y", "+y", "-z", "+z")})
+        dff = clump([("m4", -1, (0, 0, 0))], [(0, geometry_chunk(gun, [dict(color=(255, 255, 255, 255), tex="synthgun")]))])
+        write(f"{D}/synth-weapon/m4.dff", dff)
+        write(f"{D}/synth-weapon/m4.txd", txd([("synthgun", 32, "body"), ("m4icon", 64, "stripe")]))
+        write(f"{D}/synth-weapon/mod.ini", "name=Synthetic PC weapon (m4) with its HUD icon\nauthor=test generator\ncategory=weapon\n")
+    if want("synth-animobjs"):
+        make_anim_objs(f"{D}/synth-animobjs")
+    if want("synth-manytxd"):
+        make_many_txd(f"{D}/synth-manytxd")
+    if want("synth-weapons"):
+        make_weapons(f"{D}/synth-weapons")
     if want("synth-paintjob"):
         dff, t = make_car(stripe=False, body_tex="remapsultanbody256")
         write(f"{D}/synth-paintjob/sultan.dff", dff)

@@ -43,11 +43,16 @@ namespace core::ach
     };
     void setSealer(Sealer s); // Android: once at start
 
+    // Shared Android accounts must never read or write legacy plaintext token files.
+    enum class SealPolicy { PlatformDefault, Required };
+    bool tokenSealingAvailable();
+
     class TokenStore
     {
     public:
         // `dir`: the folder of the achievements files in the data home (created, mode 0700, when needed). `kind` Auto = see above.
-        explicit TokenStore(std::filesystem::path dir, StoreKind kind = StoreKind::Auto);
+        explicit TokenStore(std::filesystem::path dir, StoreKind kind = StoreKind::Auto, std::string service = {},
+                            SealPolicy policy = SealPolicy::PlatformDefault);
         bool load(Credentials &out) const;       // false: nothing stored (or unreadable): the player is signed out
         bool save(const Credentials &c) const;   // false: could not be kept safely (nothing is written in a weaker place)
         bool erase() const;                      // sign out: every place this store may have used is cleared
@@ -58,5 +63,7 @@ namespace core::ach
     private:
         std::filesystem::path dir_;
         StoreKind kind_;
+        std::string service_;
+        SealPolicy policy_;
     };
 }

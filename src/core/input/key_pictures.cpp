@@ -281,6 +281,23 @@ namespace core::keypictures
         return c.finish();
     }
 
+    KeyPicture drawTouchButton(const std::vector<uint8_t> &alpha, int size, uint32_t rgb, int arrow)
+    {
+        Canvas c(kHigh);
+        const float middle = kHigh * 0.5f, radius = middle - 3.0f;
+        const Colour ring{static_cast<float>(rgb >> 16 & 0xFFu) / 255.0f, static_cast<float>(rgb >> 8 & 0xFFu) / 255.0f, static_cast<float>(rgb & 0xFFu) / 255.0f};
+        c.fill(ring, [=](Point p) { return std::hypot(p.x - middle, p.y - middle) - radius; });
+        c.fill(kSide, [=](Point p) { return std::hypot(p.x - middle, p.y - middle) - radius + 6.0f; });
+        const uint32_t from = (kKeyPictureHeight - static_cast<uint32_t>(std::clamp(size, 0, static_cast<int>(kKeyPictureHeight)))) / 2u;
+        if (size > 0 && size <= static_cast<int>(kKeyPictureHeight) && alpha.size() >= size_t(size) * size_t(size))
+            for (uint32_t y = 0; y < static_cast<uint32_t>(size); ++y)
+                for (uint32_t x = 0; x < static_cast<uint32_t>(size); ++x)
+                    c.put(from + x, from + y, kSign, static_cast<float>(alpha[size_t(y) * size + x]) / 255.0f);
+        if (arrow)
+            drawHead(c, {middle + static_cast<float>(arrow) * (radius - 13.0f), middle}, 9.0f, arrow, 0, ring);
+        return c.finish();
+    }
+
     KeyPicture drawMouseMove()
     {
         Canvas c(116.0f);

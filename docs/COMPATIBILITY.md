@@ -3,13 +3,12 @@
 What players reported on [RecompLauncher](https://recomplauncher.com/game/gta-sa-ps2-recompiled), with their hardware.
 
 > [!IMPORTANT]
-> **Every report below is for an older version, 0.1.0 or 0.1.1** (the Version column). The newest version is **0.1.2**:
-> most problems listed here are fixed in it, and the last column says which. Reports for 0.1.2 are added as they come in.
+> **Every report below is for an older version, 0.1.0 or 0.1.1** (the Version column). The newest version is **0.1.3**:
+> most problems listed here are fixed in it, and the last column says which. Newer reports are added as they come in.
 
 Up to 18 December 2026: **58 reports, 44 "Plays great", 14 "Has problems", 0 "Won't run".**
 
-**Tried it?** Rate it in RecompLauncher after you play, or [open an issue](https://github.com/batinium/gta-sa-ps2-recompiled/issues)
-with your device. A report on the Steam Deck, the AYN Thor, an iPhone or a MediaTek phone helps the most: there is none yet.
+**Tried it?** Rate it in RecompLauncher after you play, or report your device on [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/issues) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/issues). A report on the Steam Deck, the AYN Thor or an iPhone helps the most: there is none yet.
 
 ## Windows PCs and handhelds
 
@@ -89,6 +88,9 @@ The Steam Deck could not build the game before 0.1.2; the 0.1.2 AppImage brings 
 | Lenovo TB390FU (tablet) | Snapdragon 8s Gen 4 class (SM8735) | Plays great | 0.1.1 |  |
 | Retroid Pocket 5 | Snapdragon 865 (SM8250) | Problems | 0.1.1 | low frame rate, visual glitches |
 | Samsung Galaxy A36 (SM-A366E) | Snapdragon 6 Gen 3 (SM6475) | Problems | 0.1.1 | runs at about 0.75x speed: too few fps |
+
+Phones with a MediaTek, Exynos, Tensor or Unisoc chip are not tested and not supported, and without Vulkan 1.3 the game does not run:
+[which phones](ANDROID.md#tested-phones).
 
 Older and mid-range phone chips are still slow; 0.1.2 draws the world with less work, which helps.
 

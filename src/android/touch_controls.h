@@ -58,4 +58,6 @@ namespace sa_android
     // [sa] TOUCHGAP: the display cutout's safe insets in pixels (left, top, right, bottom) as the screen is turned now
     // (SAActivity.java, Display.getCutout); false until it has said. Any thread.
     bool cutoutInsetsPx(float out[4]);
+    // [shared] KBMPHONE: a keyboard or mouse of the player's is connected (CapturedMouseSurface.java); false until it has said. Any thread.
+    bool keyboardMouseConnected();
 }

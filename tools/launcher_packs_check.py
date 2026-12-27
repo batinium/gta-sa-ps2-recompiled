@@ -106,7 +106,7 @@ def check_backend(check, page, name):
     say(os.path.isfile(img) and big.same_img(img, big.BIG), "...and the .img of %d MB is whole" % (big.BIG >> 20))
     # Cancel: where the running install's pictures had it
     running = [lh.read_hits(f) for f in sorted(glob.glob(os.path.join(page.work, "3_progress-*.hits")))]
-    cancels = [h for h in (lh.find_hit(r, "Cancel") for r in running) if h]
+    cancels = [h for h in (lh.find_hit(r, "Cancel", path="#cancel") for r in running) if h]  # the card's own (the top of the page has one too)
     say(bool(cancels), "a running install has Cancel (%d pictures of it)" % len(cancels))
     say(len({(h.x, h.y) for h in cancels}) <= 1, "...and it stays where it is", sorted({(h.x, h.y) for h in cancels}))
     if cancels:

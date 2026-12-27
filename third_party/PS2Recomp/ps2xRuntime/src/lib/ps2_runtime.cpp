@@ -6,7 +6,9 @@
 #include "runtime/ps2_chain_async.h" // [sa] asynchronous chain walk
 #include "runtime/ps2_iop_native.h" // [gta-recomp]
 #include "ps2_runtime.h"
+#include "runtime/ps2_guest_read.h" // [sa]
 #include "runtime/ps2_side_executor.h" // [sa]
+#include "runtime/ps2_hook_return.h" // [sa]
 #include "runtime/gs/gs_gpu.h"
 #include "runtime/gs/gs_hw.h"
 #include "ps2_log.h"
@@ -28,6 +30,7 @@
 #include "ps2x/iop/iop_subsystem.h"
 #include "runtime/ps2_vu0_native.h"
 #include "runtime/ps2_audio_out.h"
+#include "runtime/ps2_audio_ahead.h"
 #include "runtime/ps2_perf.h"
 #include "runtime/ps2_control.h"
 #include "runtime/ps2_hle_survey.h"
@@ -1299,7 +1302,7 @@ void PS2Runtime::advanceIopEeCycles(uint64_t eeCycles) noexcept
         const char *v = std::getenv("PS2X_IOP_CAP");
         return !(v && v[0] == '0');
     }();
-    if (cap && ps2AudioProducedAheadMs() > 30.0)
+    if (cap && ps2AudioAheadOver(0.0, 30.0))
         return;
     if (ps2_iop_native::emulatedIop())
     {
@@ -1531,7 +1534,8 @@ bool PS2Runtime::syncCoreSubsystems()
                                                  s_tag = defaultPc;
                                              // [sa] SA_VU1_DUMP_DIR=<dir>: once per signature dump the resident code + data (for tools/vudis.py)
                                              // and log unknown signatures (tag 0)
-                                             if (const char *dir = std::getenv("SA_VU1_DUMP_DIR"); dir && dir[0])
+                                             static const char *const dir = std::getenv("SA_VU1_DUMP_DIR"); // read once: SA uploads programs many times a frame
+                                             if (dir && dir[0])
                                              {
                                                  static std::vector<uint64_t> s_seen;
                                                  const uint64_t sig = (uint64_t(w00b0) << 32) | w1038;
@@ -1879,7 +1883,7 @@ bool PS2Runtime::loadELF(const std::string &elfPath)
         if (ph.filesz > 0u)
         {
             file.seekg(static_cast<std::streamoff>(ph.offset), std::ios::beg);
-            if (!file.read(reinterpret_cast<char *>(dest), ph.filesz))
+            if (ps2_guest_read::stream(dest, ph.filesz, file) != ph.filesz) // [sa]
             {
                 std::cerr << "Failed to read ELF segment " << i << " payload." << std::endl;
                 return false;
@@ -2466,6 +2470,45 @@ namespace
     };
 }
 
+// [sa] See runtime/ps2_hook_return.h.
+namespace
+{
+    bool replacedByHook(uint32_t address)
+    {
+        uint32_t slot = 0u;
+        if (!generatedFunctionTableSlot(address, slot))
+            return false;
+        std::lock_guard<std::mutex> lock(originalFunctionsMutex());
+        const auto it = originalFunctions().find(slot);
+        return it != originalFunctions().end() && it->second != g_ps2RecompiledFunctionTable[slot];
+    }
+    uint32_t hookEntryTest()
+    {
+        static const uint32_t every = std::getenv("PS2X_HOOK_ENTRY_TEST") ? static_cast<uint32_t>(std::atoi(std::getenv("PS2X_HOOK_ENTRY_TEST"))) : 0u;
+        return every;
+    }
+}
+bool ps2HookReturnEnabled()
+{
+    static const bool enabled = sa_env::nonZero("PS2X_HOOK_RETURN");
+    return enabled;
+}
+
+void ps2SettleHookReturn(R5900Context &context, uint32_t entry)
+{
+    if (!ps2HookReturnEnabled())
+        return;
+    const uint32_t ra = static_cast<uint32_t>(getRegU32(&context, 31));
+    if (std::exchange(g_ps2HookStays, false) || context.pc != entry || g_checkpointUnwind || ra == 0u || ra == entry || !replacedByHook(entry))
+        return;
+    context.pc = ra;
+    static std::mutex mutex;
+    static std::unordered_map<uint32_t, uint32_t> seen; // each function is named once
+    std::lock_guard<std::mutex> lock(mutex);
+    if (seen[entry]++ == 0u && seen.size() <= 64u)
+        std::fprintf(stderr, "[hook] the hook at 0x%08x left the pc at its entry: gone on at its return address 0x%08x\n", entry, context.pc);
+}
+
 bool PS2Runtime::dispatchGuestBranchSlow(uint8_t *rdram,
                                      R5900Context *ctx,
                                      uint32_t targetPc,
@@ -2480,6 +2523,12 @@ bool PS2Runtime::dispatchGuestBranchSlow(uint8_t *rdram,
     // Every inter-function transfer is also a deterministic EE safe point.
     // Backward edges inside generated functions use eeCheckpointDue(), while
     // this charge bounds straight-line call chains that have no local loop.
+    if (const uint32_t every = hookEntryTest(); every && ps2HookReturnEnabled() && isCall && m_eeScheduler && !ps2IsSide(this) && replacedByHook(targetPc)) // [sa] test
+    {
+        static uint32_t calls = 0;
+        if (++calls % every == 0u)
+            m_eeScheduler->postEvent(EeEvent{});
+    }
     if (ps2IsSide(this)) // [sa] a side executor takes its interrupts here, nested, and never unwinds
         g_ps2Side->checkpoint(*g_ps2Side);
     else if (m_eeScheduler && m_eeScheduler->checkpointDue(EeScheduler::kGuestDispatchCycles))
@@ -2506,6 +2555,8 @@ bool PS2Runtime::dispatchGuestBranchSlow(uint8_t *rdram,
             TailDepth depth;
             ctx->pc = targetPc;
             lookupFunction(targetPc)(rdram, ctx, this);
+            if (ps2HookReturnEnabled() && ctx->pc == targetPc)
+                ps2SettleHookReturn(*ctx, targetPc);
             return false; // the pc says where the guest is: at the caller, or wherever a checkpoint stopped it
         }
 
@@ -4003,6 +4054,11 @@ void PS2Runtime::run()
             }
             ++hostFrame;
         }
+        if (platform::waitsForPicture()) // [shared] our launcher shows until the game's first picture that is not black (docs/LAUNCHER.md)
+        {
+            float luma = 0.0f;
+            platform::offerPicture(present::frameLuma(shownTex, srcWidth, srcHeight, luma) && luma > 2.0f);
+        }
         ps2perf::drawOverlay(); // [gta-recomp] F3 overlay, F4 CSV recording
         if (m_debugUiInitialized && m_debugUiDrawCallback)
         {
@@ -4043,7 +4099,7 @@ void PS2Runtime::run()
                                (ps2LastFramesTaken() > 0 || (gameRunning && !gsHwFrameInterpolationActive()));
         const bool repeatOnly = blankCopy || (rhi::tuned(rhi::tuning().presentRepeat, repeatMs > 0.0) && repeatMs > 0.0 && hwRenderer() && !movieShown && ps2LastFramesTaken() == 0 &&
                                               sinceLastPresentMs < repeatMs);
-        if (!repeatOnly)
+        if (!repeatOnly && !platform::windowHeld()) // [shared] a window that is not open yet takes no picture
             present::drawWindow(shownTex, srcWidth, srcHeight, aspect, windowWidth, windowHeight, frameAspect);
         spikeT[4] = SpikeClock::now();
 
@@ -4088,14 +4144,19 @@ void PS2Runtime::run()
                     return {};
                 return std::to_string(w) + "x" + std::to_string(h);
             };
-        // [gta-recomp] the player's screenshot key (ps2control::requestScreenshot): the window's own pixels - what was on
-        // screen, not the test size above (run.py sets PS2X_CAPTURE_SIZE) - read back here; the PNG is written on a thread
-        // of its own (at 2560x1440 compressing it held the frame ~0.5 s)
+        // [gta-recomp] the player's screenshot key (ps2control::requestScreenshot), read back here; the PNG is written on a
+        // thread of its own (at 2560x1440 compressing it held the frame ~0.5 s). [sa] issue #70: the game's picture alone at
+        // its render size and display aspect (present::capturePicture), HUD and overlays over it as shown - no bars, the same
+        // at any window size. PS2X_SHOT_WINDOW=1: the old shot, the whole window as shown at its pixel size, bars included
         auto shootPng = [&](const std::string &path, ps2control::Done done)
             {
-                const int w = windowWidth, h = windowHeight;
+                static const bool wholeWindow = [] { const char *e = std::getenv("PS2X_SHOT_WINDOW"); return e && e[0] == '1'; }();
+                int w = windowWidth, h = windowHeight;
                 auto rgb = std::make_shared<std::vector<uint8_t>>();
-                if (w <= 0 || h <= 0 || !present::capture(shownTex, srcWidth, srcHeight, aspect, w, h, *rgb, frameAspect))
+                const bool ok = wholeWindow ? w > 0 && h > 0 && present::capture(shownTex, srcWidth, srcHeight, aspect, w, h, *rgb, frameAspect)
+                                            : present::capturePicture(shownTex, srcWidth, srcHeight, aspect, windowWidth, windowHeight,
+                                                                      frameAspect, *rgb, w, h);
+                if (!ok)
                 {
                     if (done)
                         done({});
@@ -4152,6 +4213,7 @@ void PS2Runtime::run()
         {
             present::noteShownFrame(gsHwShownSerial(), gsHwShownStampNs()); // [sa] present timeline
             present::present();
+            platform::pictureShown(); // [shared] the launcher makes way
             lastPresent = ps2x::hostNow();
         }
         if (present::paceLogOn()) // [sa] the game time the picture shows (frame stamps, interpolated): judder per present
@@ -4224,6 +4286,10 @@ void PS2Runtime::run()
         }
     }
 
+    // [shared] an end somebody asked for (a game that broke off is no such end): the launcher that started the game takes the window's
+    // place now, before the shutdown. Without a launcher nothing happens
+    if (isStopRequested())
+        platform::handBack();
     requestStop();
     if (gameThread.joinable())
     {

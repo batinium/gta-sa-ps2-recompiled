@@ -35,7 +35,7 @@ Nothing to install but the game. Write what you saw, also when all was well: "fi
 
 ### 1. Does it run on your device?
 
-58 reports so far, nearly all from Windows PCs ([the table](COMPATIBILITY.md)). There is none yet from a **Steam Deck, an AYN Thor, an iPhone or a phone with a MediaTek chip**, one from a Mac, and
+58 reports so far, nearly all from Windows PCs ([the table](COMPATIBILITY.md)). There is none yet from a **Steam Deck, an AYN Thor or an iPhone**, one from a Mac, and
 few from Linux and older laptops.
 
 - **How:** play an hour with the newest version, then rate it on [RecompLauncher](https://recomplauncher.com/game/gta-sa-ps2-recompiled) or post it: device, chip, system, version, Render scale, frame rate, what was wrong.
@@ -45,7 +45,7 @@ few from Linux and older laptops.
 The PS2 ran this game at up to 30 fps, and some of its rules count frames. We found and fixed many of them, but there are about a hundred missions, and more schools, races and
 side jobs. Chases, dances, time limits and flying are where it shows.
 
-- **How:** play a mission at your screen's full rate, and again at 30 if something feels off (F2 > Display > Frame rate). Too fast, too slow, impossible, or fine? Your own story is the best test. F5 > Experimental > Missions starts a single
+- **How:** play a mission at your screen's full rate, and again at 30 if something feels off (F2 > Display > Window > Game frame rate). Too fast, too slow, impossible, or fine? Your own story is the best test. F5 > Experimental > Missions starts a single
   one and puts your progress back afterwards.
 - **Tell us:** one list: mission, frame rate, what happened. Include the ones that were fine. A mission that breaks gets an issue of its own.
 
@@ -119,9 +119,9 @@ Many [bug reports](https://github.com/batinium/gta-sa-ps2-recompiled/issues) wai
 
 ### 11. Trees that flicker
 
-On some Windows PCs trees come and go once or more as you drive towards them ([issue 58](https://github.com/batinium/gta-sa-ps2-recompiled/issues/58)). It does not happen on a real PS2. We have not found the cause.
+On some Windows PCs trees come and go once or more as you drive towards them ([issue 58](https://github.com/batinium/gta-sa-ps2-recompiled/issues/58)). It does not happen on a real PS2. One cause is found and repaired in 0.1.3: at speed the camera's angle widens, and a tree's fade jumped from nothing to full in one frame. We have never seen the blinking itself on our computers, so we cannot say that it is gone.
 
-- **Find out first:** does it depend on the frame rate, the draw distance, Direct3D 11 or Vulkan? Is it the far model and the near one changing places, or the fade between them?
+- **Find out first:** does it still happen in 0.1.3? If so, does it depend on the frame rate, the draw distance, Direct3D 11 or Vulkan? Is it the far model and the near one changing places, or the fade between them?
 - **Done when:** the cause is shown with a place, the settings and a test, and then repaired for every tree, not one.
 
 ### 12. Vulkan on Intel graphics
@@ -147,4 +147,4 @@ A PC save cannot be loaded: the story's state is laid out differently, and conve
 
 ## Larger things
 
-Chat, real clothes, police together and more are in [Multiplayer, open tasks](MULTIPLAYER.md#open-tasks). Ask before you start one.
+Chat, police together and more are in [Multiplayer, open tasks](MULTIPLAYER.md#open-tasks). Ask before you start one.

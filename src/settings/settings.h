@@ -1,4 +1,4 @@
-// Player settings (docs/SETTINGS_MENU_WIDESCREEN.md): a registry of typed settings, their values (sa.ini next to
+// Player settings (docs/SETTINGS.md): a registry of typed settings, their values (sa.ini next to
 // sa.exe), and change notifications. The settings menu (ui/settings_menu.h) is generated from the registry: a new
 // setting is one add() plus its apply callback.
 //
@@ -57,7 +57,7 @@ namespace settings
         // [sa] An old default that sa.ini files may hold as an explicit line (the settings menu wrote it, or an older build did):
         // a file from before defaults.version `staleIn` that has exactly this value is treated as "never chosen" and the line is
         // dropped (backed up as sa.ini.bak first), so the new default applies. Only when it differs from the current default.
-        // -1: none. game.ram_mb: 128 (the desktop default became 256 in version 4).
+        // -1: none.
         int staleDefault = -1;
         int staleIn = 4;
         int min = 0, max = 1;          // Integer
@@ -121,6 +121,9 @@ namespace settings
     // Changes a registered row before load(): another default, range, help or lock for this run (a game with two editions of one
     // feature). The value follows a changed default. The key itself stays. False when there is no such setting.
     bool changeSpec(const std::string &key, const std::function<void(Spec &)> &edit);
+    // [sa] Keys an older build saved and this one has no setting for any more. load() ignores such a line, says so once and drops it
+    // at the next write (droppedKeys(), sa.ini.bak keeps the file as it was). Before load().
+    void retireKeys(std::vector<std::string> keys);
     std::vector<std::string> pages(); // in registration order
     // [sa] A line the menu shows in a page's title bar: live state (e.g. the controller mode on Controls). Main thread.
     void setPageNote(const std::string &page, std::function<std::string()> note);
@@ -128,17 +131,22 @@ namespace settings
 
     int value(const std::string &key);         // the default for unknown keys / before load
     bool set(const std::string &key, int v);   // validates, saves sa.ini, calls onChange (Live); false if refused
+    // A derived row can record an explicit choice even when it equals the current value. Main thread, after add().
+    void setWriteOnEqual(const std::string &key, bool enabled = true);
+    // A row backed by its own storage may need to remove an override even when its value already equals the default.
+    void setResetHandler(const std::string &key, std::function<void()> handler);
+    void reset(const std::string &key);
     bool overridden(const std::string &key);   // set by its environment variable at load (the menu shows it read-only)
     bool changedSinceStart(const std::string &key); // Restart settings: "applies after restart"
 
     void load(const std::filesystem::path &ini);
     std::filesystem::path iniPath(); // the file load() was given (empty before load)
-    // [sa] The keys load() dropped from the file because they held an old default (Spec::staleDefault), in this run.
+    // [sa] The keys load() dropped from the file in this run: they held an old default (Spec::staleDefault) or were retired (retireKeys()).
     std::vector<std::string> droppedKeys();
     // [sa] Writes the migration now (sa.ini.bak, the version mark, the dropped lines gone) unless keepFile() was called. Main thread,
     // after keepFile() was decided; without it the first change in the menu writes it.
     void commitMigration();
-    bool hadOldFile(); // [sa] after load: the file was from before this build's defaults.version (a new install's is not)
+    bool hadOldFile(); // [sa] after load: the original file shows signs of an existing install
     void keepFile(); // after load: changes last for this run only, sa.ini is never rewritten (hidden test runs)
     // A game that keeps the values in a file of its own (Bully's settings.json): called after a change instead of writing sa.ini. It
     // reads them with all() / value() / overridden() and gives them back at the start with set().

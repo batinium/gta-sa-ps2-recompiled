@@ -13,7 +13,7 @@ import headless  # noqa: E402
 
 def main():
     exe = headless.build_test("fontfill_check", ["tests/fontfill/fontfill_check.cpp"], out_dir=os.path.join(headless.ROOT, "build", "fontfill_check"),
-                              deps=["src/game/sa_fontfill.h"], flags=headless.FLAGS + ("-Wextra",), label="fontfill-check")
+                              deps=["src/game/sa_fontfill.h", "src/game/sa_fontwidth.h"], flags=headless.FLAGS + ("-Wextra",), label="fontfill-check")
     sys.exit(subprocess.call([exe]))
 
 

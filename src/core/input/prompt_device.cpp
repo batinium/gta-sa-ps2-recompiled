@@ -62,6 +62,8 @@ namespace core::prompts
         return off;
     }
 
+    bool originalIcons() { return symbolsOnly() || settings::value("controls.prompts") == SetPlayStation; }
+
     // dup-ok: the name of this module's enum / profile; the other name() functions are of other types
     std::string name(Button b, Device d)
     {
@@ -91,8 +93,9 @@ namespace core::prompts
     {
         settings::Rows{"Keyboard & mouse", "Button prompts"}.choice(
             "controls.prompts", "Button prompts",
-            "Which button names the game shows. Auto follows what you used last.",
-            {{"Auto", SetAuto}, {"PlayStation", SetPlayStation}, {"Xbox", SetXbox}, {"Nintendo", SetNintendo},
+            "Automatic shows our own icons for an Xbox, Nintendo or PlayStation gamepad, your keys' names on a keyboard and the disc's icons "
+            "on touch. Original PS2 icons are always the disc's, which a keyboard does not have.",
+            {{"Automatic", SetAuto}, {"Original PS2 icons", SetPlayStation}, {"Xbox", SetXbox}, {"Nintendo", SetNintendo},
              {"Keyboard & mouse", SetKeyboard}, {"Touch controls", SetTouch}},
             SetAuto, "SA_PROMPTS");
     }
@@ -145,7 +148,10 @@ namespace core::prompts
         }
         bool keys = mouse > 2.0f;
         for (int k = platform::KEY_SPACE; k <= platform::KEY_WHEEL_DOWN && !keys; ++k)
-            keys = ps2control::keyDown(k);
+            // [shared] An unclaimed finger also holds KEY_MOUSE_LEFT for menus. Real left clicks already
+            // count through takeRealMouseActivity(), so the merged button cannot identify the device.
+            if (k != platform::KEY_MOUSE_LEFT)
+                keys = ps2control::keyDown(k);
         if (keys)
             g_last.store(static_cast<int>(Device::Keyboard), std::memory_order_relaxed);
     }

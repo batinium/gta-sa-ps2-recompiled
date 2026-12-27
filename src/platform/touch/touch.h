@@ -23,6 +23,7 @@ namespace touch
         bool touchPrimary = false; // a phone or tablet: the controls' top row is always there
         float cornerRadius = 0.0f; // [sa] the display's rounded corners' radius, UI coordinates (0: unknown: the layout's usual one)
         bool realGamepad = false;  // a real controller is connected (Auto hides the controls)
+        bool keyboardMouse = false; // [shared] KBMPHONE: a keyboard / mouse is being played with (Auto hides the controls)
         bool lookWanted = false;   // the platform's own wish for camera drags (the graphics test's look test)
         bool pictureTop = false;   // the game's picture is drawn at the top of the screen, not in the middle (Android upright)
         // A foldable's hinge: the angle it is open at (degrees; < 0: no hinge) and the fold's direction on the screen as
@@ -52,7 +53,7 @@ namespace touch
     void cancelAll();
     // [sa] Buttons that a game script draws on the HUD (hud.button): asked before the controls; true: the finger is the script's. Not while
     // a menu of ours is open.
-    void setCardFinger(bool (*fn)(const Finger &)); // [sa] the same for our own question card (game/sa_ask_card.h), asked first
+    void setCardFinger(bool (*fn)(const Finger &)); // [sa] the same for our own question card (ui/ask_card.h), asked first
     // [sa] ui.menu of a script is open: like our own menus it takes fingers directly, so only the top row stays (main thread)
     void setScriptMenu(bool shown);
     void setScriptFinger(bool (*fn)(const Finger &));
@@ -66,19 +67,31 @@ namespace touch
         Boat,
         Aircraft,
         Menu, // the game's pause menu / front end
+        SmallGame, // [bully] a small game or a shop that reads the buttons itself; a layout without "game": as on foot
+        Bicycle, // pedal-driven bike; layouts without this context fall back to bike
     };
     struct GameState
     {
         GameContext context = GameContext::OnFoot;
+        const char *layoutContext = nullptr; // [shared] a screen of the game's own that is played (a small game): the id of its context in
+                                             // the layout, in place of on foot / a vehicle; text that stays. nullptr, or not in the layout: `context`
+        const char *layoutFallback = nullptr; // [sa] older layouts may have the base context without its active variant
         bool game = false;         // a game runs (false in the graphics test)
         const char *weaponIcon = nullptr; // [sa] TOUCHICONS: on foot, the picture of what is in hand (icons/<name>.svg; text that stays), nullptr:
                                           // the layout's own, for the control with "weapon"
+        bool holdStays = true;     // [bully] false: a control that stays held after a tap ("latch") is a plain button now
+        bool weaponInHand = true;  // [bully] false: on foot with nothing to fire or throw, the control with "weapon" goes away
         bool vehicleNear = false;  // [sa] TOUCHICONS: on foot by a vehicle: the get-in button lights up
         bool settingsMenu = false; // our settings menu is open: only the top row
         bool trainer = false;      // the trainer, Mod Bay or CLEO list is open: only the top row ("panel"; else "menu")
         bool trainerMenu = true;   // ui.trainer_menu: false takes the trainer button out of the top row
         bool multiplayer = false;  // [sa] the player is in a game with others: the top row has the button to its page
-        bool inputBlocked = false; // the game takes no input now (our menus, a cutscene skip prompt...)
+        bool inputBlocked = false; // the game takes no input now (any menu or page of ours): only the top row, as for `trainer`
+        bool fast = false;         // [stories] fast forward is on: its button is lit
+        bool scene = false;        // [stories] the game takes no buttons just now: what the extras hold (below) is let go
+        // [stories] Where the game's HUD shows the weapon in hand, in the picture (0..1 from its left and its top); right <= left: not known.
+        // Extra::WeaponSwipe works there.
+        float weaponL = 0.0f, weaponT = 0.0f, weaponR = 0.0f, weaponB = 0.0f;
         float pictureAspect = 0.0f;     // the game's picture, width / height (0: 4:3); letterboxed in the screen
         float lookRadPerCount = 0.0025f; // what one camera-drag count turns the camera by (the game's mouse look)
     };
@@ -126,10 +139,14 @@ namespace touch
         int style = 0;     // 0 Classic, 1 Minimal, 2 Outline (touch_overlay.cpp)
         int icons = 0;     // [sa] TOUCHICONS: 0 what the button does (icons/), 1 the PS2 button it holds
         std::string iconPack; // [sa] TOUCHICONS: the player's pack in use ("" = built-in), a folder of iconPacksDir()
+        uint32_t extras = 0;  // [stories] what is on of what the game's layout offers (touch_layout.h extraBit, offeredExtras())
+        uint64_t remap = 0xFEDCBA9876543210ull; // [stories] what each button presses (touch_layout.h remapped)
     };
     // The camera drag's degrees per centimetre for a Look speed.
     inline float lookDegreesPerCm(int lookSens) { return 2.5f * static_cast<float>(lookSens < 1 ? 1 : lookSens > 20 ? 20 : lookSens); }
     Settings settings();
+    uint32_t defaultExtras(); // ... which of them are on until the player changes it
+    uint32_t offeredExtras(); // [stories] the extras of this game's layout, extraBit each; 0: none, and nothing of them is saved
     // [sa] TOUCHICONS: where icon packs live (<data folder>/icon_packs, "" = no data folder) and the ones there, by name
     std::string iconPacksDir();
     std::vector<std::string> iconPacks();
@@ -173,11 +190,25 @@ namespace touch
 
     // The overlay is drawn and takes touches now.
     bool active();
+    // [shared] The on-screen controls are what the player uses now: they are on and no pad or keyboard took over (hidden for a moment or not).
+    bool controlsInUse();
+    // [shared] A player with no pad, keyboard or mouse in use touches the game while the buttons are hidden: once per time they went, what to
+    // tell him. Dots: the row's hide button shows them. Setting: that button is edited away as well, only the setting is left.
+    enum class HiddenNote : int
+    {
+        None,
+        Dots,
+        Setting,
+    };
+    HiddenNote takeHiddenNote();
     // Presses on the overlay since the start (any thread): the button prompts follow the touch controls when it grows.
     uint64_t pressCount();
     // The word on the on-screen control that sends a pad button in the current context ("SPRINT" for Cross on foot,
     // "GAS" in a car); "" when none does (any thread). bit: 1 << platform::GamepadButton, or 1 << 20 / 21 for L2 / R2.
     std::string labelFor(uint32_t bit);
+    // [bully] The picture (icons/<name>.svg) on the control that sends just this button now, for prompts that show the same; "" when it shows
+    // the PS2's mark (menus, Button icons > PS2 buttons), or there is none. Main thread. bit: as for labelFor.
+    std::string buttonPicture(uint32_t bit);
 
     // For the control channel and tests: a control's middle in UI coordinates (false when unknown or not laid out).
     bool controlCenter(const std::string &id, float &x, float &y);

@@ -559,9 +559,10 @@ def _sync_incremental(src, dest, log):
 
 
 def _version_numbers(text):
-    """"0.1.12" as (0, 1, 12); () when it is not one."""
+    """"0.1.12" as (0, 1, 12, 1); a preview of it ("0.1.12-preview1") just below that; () when it is not a version."""
+    number, _, preview = text.strip().partition("-")
     try:
-        return tuple(int(x) for x in text.strip().split("."))
+        return tuple(int(x) for x in number.split(".")) + (0 if preview else 1,)
     except ValueError:
         return ()
 

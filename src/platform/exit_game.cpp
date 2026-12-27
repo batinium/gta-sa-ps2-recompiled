@@ -17,11 +17,15 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#include <vector>
 
 #if defined(_WIN32)
 #include <windows.h>
 #elif !defined(__ANDROID__) && !defined(SA_IOS)
+#include <cerrno>
 #include <csignal>
+#include <cstring>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -30,6 +34,9 @@ namespace platform
     namespace
     {
         std::atomic<bool> g_exitAsked{false};
+        std::atomic<bool> g_handedOver{false};
+        std::atomic<void (*)()> g_exitHook{nullptr};
+        std::vector<std::string> g_restart; // restartInPlace
 
         [[maybe_unused]] bool processAlive(long pid)
         {
@@ -62,6 +69,9 @@ namespace platform
 #endif
     }
 
+    bool launcherAlive() { return processAlive(std::atol(sa_env::strOr("SA_LAUNCHER_PID").c_str())); }
+    bool restarting() { return !g_restart.empty(); }
+
     void exitGame(const char *why)
     {
         if (g_exitAsked.exchange(true))
@@ -72,8 +82,63 @@ namespace platform
 
     bool exitGameRequested() { return g_exitAsked.load(); }
 
+    bool restartInPlace(std::vector<std::string> argv)
+    {
+#if defined(_WIN32) || defined(__ANDROID__) || defined(SA_IOS)
+        (void)argv;
+        return false;
+#else
+        if (sa_env::off("SA_RESTART_IN_PLACE") || !processAlive(std::atol(sa_env::strOr("SA_LAUNCHER_PID").c_str())))
+            return false;
+        g_restart = std::move(argv);
+        return true;
+#endif
+    }
+
+    void setExitHook(void (*hook)()) { g_exitHook.store(hook); }
+
+    void endWithoutHandover(int code)
+    {
+        std::fflush(nullptr);
+        if (auto hook = g_exitHook.load())
+            hook();
+#if defined(_WIN32)
+        TerminateProcess(GetCurrentProcess(), static_cast<unsigned>(code));
+        for (;;)
+            Sleep(1000);
+#else
+        std::_Exit(code);
+#endif
+    }
+
+    void exitNow(int code)
+    {
+        if (code == 0)
+            afterShutdown();
+        endWithoutHandover(code);
+    }
+
     void afterShutdown()
     {
+        if (g_handedOver.exchange(true))
+            return;
+#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(SA_IOS)
+        if (!g_restart.empty())
+        {
+            std::fprintf(stderr, "[exit] restarting in this process\n");
+            std::fflush(nullptr);
+            for (int fd = 3; fd < 1024; ++fd)
+                if (const int flags = fcntl(fd, F_GETFD); flags >= 0)
+                    fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
+            std::vector<char *> argv;
+            for (std::string &a : g_restart)
+                argv.push_back(a.data());
+            argv.push_back(nullptr);
+            execv(argv[0], argv.data());
+            std::fprintf(stderr, "[exit] restart failed: %s\n", std::strerror(errno));
+            return;
+        }
+#endif
         if (!g_exitAsked.load())
             return;
 #if defined(__ANDROID__)
@@ -84,7 +149,7 @@ namespace platform
         const std::string exe = sa_env::strOr("SA_LAUNCHER_EXE");
         if (exe.empty() || processAlive(std::atol(sa_env::strOr("SA_LAUNCHER_PID").c_str())))
             return; // no launcher started us, or it is still there and brings its window back
-        const char *argv[] = {exe.c_str(), nullptr};
+        const char *argv[] = {exe.c_str(), "--return-to-launcher", nullptr}; // [sa] [bully] [stories] never auto-start again on return
         SDL_PropertiesID props = SDL_CreateProperties();
         SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, const_cast<char **>(argv));
         SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);

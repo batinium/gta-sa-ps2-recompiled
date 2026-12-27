@@ -259,11 +259,31 @@ def _bully_build():
     return os.environ.get("BULLY_BUILD_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "bully")
 
 
+_children = []  # the games this process started: none of them may outlive it
+
+
+def end_with_parent(proc):
+    """`proc` (a subprocess.Popen) is killed when this process ends before stop(): an exception, Ctrl-C, or the SIGTERM / SIGHUP
+    of a time limit (which would skip atexit). Not SIGKILL: nothing can run then."""
+    import atexit
+    import signal
+    import threading
+    if not _children:
+        atexit.register(lambda: [p.kill() for p in _children if p.poll() is None])
+        if threading.current_thread() is threading.main_thread():
+            for name in ("SIGTERM", "SIGHUP"):
+                number = getattr(signal, name, None)
+                if number is not None and signal.getsignal(number) == signal.SIG_DFL:  # a tool's own handler stays
+                    signal.signal(number, lambda n, _frame: sys.exit(128 + n))
+    _children.append(proc)
+
+
 # One entry for each game the harness starts: the environment its hidden run needs, the variable that names its data folder,
 # its control port, where its executable and data folder are when a tool gives none, and the freshness kind (tools/freshness.py).
 # game="sa" is the default and behaves as it always did.
 PROFILES = {
     "sa": {"env": {"PS2X_HIDDEN": "1", "PS2X_AUDIO_SIM": "1", "SA_SKIP_MOVIES": "1", "SA_NET_MEET": "0", "SA_NET_OPEN": "1",
+                  "SA_NET_CREATECJ": "0",  # (free roam's first screen: a check that is about it switches it on)
                   "SA_PRIORITY": "-1"},  # (else the game raises itself above normal, over the player's own programs)
            "data_env": "SA_DATA_DIR", "port": lambda: None, "exe": lambda: None, "data": lambda: None, "fresh": "game"},
     # Bully: its own data folder variable and control port (not San Andreas'), the hardware GS and the control channel on; no SA_* switches
@@ -398,6 +418,7 @@ class HiddenGame:
         self.log = open(self.log_path, self.log_mode)
         self.proc = subprocess.Popen([game] + (self.args if self.args is not None else [self.iso]), cwd=self.cwd, env=e,
                                      stdout=self.log, stderr=subprocess.STDOUT)
+        end_with_parent(self.proc)
         return self.proc
 
     def send(self, command, timeout=None):
@@ -424,6 +445,8 @@ class HiddenGame:
                 if self.lost_port():
                     self.died("another game took control port %d first: the answers are not this run's" % self.port)
                 return True
+            elif self.lost_port():  # taken or reserved (Windows keeps whole ranges for itself): it will never answer
+                self.died("the game could not open control port %d; take another --port (Windows: netsh int ipv4 show excludedportrange tcp)" % self.port)
             proc = getattr(self, "proc", None)  # None: an attach-only object (no game started here)
             if proc is not None and proc.poll() is not None:
                 self.died("the game exited with code %s before it answered" % proc.returncode)
@@ -564,9 +587,18 @@ class HiddenGame:
             time.sleep(2.0)
         return False
 
+    def camera_bars(self):
+        """San Andreas: True while the camera's black bars are asked for (TheCamera + 0x3D), drawn or not (Display > Cutscene black bars)."""
+        try:
+            return self.send("peek 0x6fe56d 1", 60.0).split()[1:2] == ["01"]
+        except (OSError, TimeoutError):
+            return False
+
     def in_cutscene(self):
-        """True while a cutscene's letterbox is on screen: over 90 % of the top and of the bottom tenth of a screenshot near
-        black (gameplay is not: the HUD, the sky, the ground). None when no screenshot could be read."""
+        """True while a scene's black bars are asked for (camera_bars) or a cutscene's letterbox is on screen: over 90 % of the top and of
+        the bottom tenth of a screenshot near black (gameplay is not: the HUD, the sky, the ground). None when no screenshot could be read."""
+        if self.camera_bars():
+            return True
         path = os.path.join(self.work, "cutscene_probe.png")
         try:
             if not self.send("screenshot " + path, 120).startswith("ok"):

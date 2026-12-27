@@ -43,6 +43,11 @@ def load_table(path=TABLE):
     return ops
 
 
+# the PC addresses sa_addr.h names in namespace pc (used by the memory layer's code-address rows)
+PC_NAMED = {k: int(v, 16) for k, v in re.findall(r"\b(k\w+) = 0x([0-9A-Fa-f]+)u", open(os.path.join(HERE, "..", "src", "game", "sa_addr.h"),
+            encoding="utf-8").read().split("namespace pc", 1)[1].split("}", 1)[0])}
+
+
 def load_shim(cleo_cpp=CLEO_CPP, memshim_cpp=MEMSHIM_CPP):
     """What the PC memory layer does, read from its source: (the `Deny` commands it runs after all, the PC globals of its table
     [(address, bytes, may be written, lowest, highest value)])."""
@@ -58,6 +63,14 @@ def load_shim(cleo_cpp=CLEO_CPP, memshim_cpp=MEMSHIM_CPP):
         if m:
             rows.append((int(m.group(1), 16), int(m.group(2)), "kWrite" in m.group(3), float(m.group(4) or 0), float(m.group(5) or 0),
                          "kIgnore" in m.group(3)))
+    # numbers inside the PC code that a script reads to find a global (kCodeAddresses): 4-byte reads only
+    code = re.search(r"const CodeAddress kCodeAddresses\[\] = \{\n(.*?)\n        \};", src, re.S)
+    for line in code.group(1).split("\n") if code else []:
+        m = re.match(r'^\s*\{(?:0x([0-9A-Fa-f]+)u|::gtasa::addr::pc::(\w+)),', line)
+        if m:
+            at = int(m.group(1), 16) if m.group(1) else PC_NAMED.get(m.group(2))
+            if at is not None:
+                rows.append((at, 4, False, 0.0, 0.0, False))
     if not ops or not rows:
         raise SystemExit("cleo_survey: the PC memory layer's table was not found in %s / %s" % (cleo_cpp, memshim_cpp))
     return ops, rows
@@ -200,7 +213,8 @@ def follows(data, q, ops, depth):
     return True
 
 
-JUMPS = {0x0002: "goto", 0x004C: "cond", 0x004D: "cond", 0x0050: "call", 0x0AA0: "call", 0x0AB1: "call"}
+JUMPS = {0x0002: "goto", 0x004C: "cond", 0x004D: "cond", 0x0050: "call", 0x0AA0: "call", 0x0AB1: "call", 0x0E6F: "call"}
+SWITCHES = {0x0871, 0x0872}  # every label of a switch table is a place the script can go
 ENDS = {0x004E, 0x0A93, 0x0051, 0x0AB2, 0x0AA1}
 
 
@@ -251,10 +265,13 @@ def survey(path, ops):
                 for k, t, v in args:
                     if t in GLOBAL_TYPES:
                         (rep["global_writes"] if k in OUT_KINDS else rep["global_reads"])[v] += 1
-                    if t == 3 and v is not None and v > 33:
+                    if t == 3 and v is not None and v > (1023 if path.lower().endswith(".cm") else 33):  # a custom mission has 1024 (sa_cleo.cpp g_missionLocals)
                         rep["high_locals"] += 1
+                # every jump label of the command is code that may run: switch tables (0871 / 0872), CLEO calls, scripts started
+                # from a label (0E6F) ... (GET_LABEL_POINTER's label is data, not code)
+                if op != 0x0AC6:
+                    work.extend(target(v) for k, t, v in args if k == "l" and v is not None)
                 if op in JUMPS and args and args[0][2] is not None:
-                    work.append(target(args[0][2]))
                     if JUMPS[op] == "goto":
                         break
                 if op in ENDS:
@@ -357,7 +374,7 @@ def main():
     for p in a.paths:
         if os.path.isdir(p):
             for root, _d, fs in os.walk(p):
-                files += [os.path.join(root, f) for f in fs if f.lower().endswith((".cs", ".csa", ".csi", ".cs3", ".cs4"))]
+                files += [os.path.join(root, f) for f in fs if f.lower().endswith((".cs", ".csa", ".csi", ".cs3", ".cs4", ".cm"))]
         else:
             files.append(p)
     files.sort()

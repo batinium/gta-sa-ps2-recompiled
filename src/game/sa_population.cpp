@@ -48,6 +48,7 @@
 #include "game/sa_population.h"
 #include "core/guest/game_function.h" // ps2GameFunction
 #include "core/guest/hook.h" // [sa] core::hook::replace
+#include "core/guest/whole_call.h"
 #include "game/sa_addr.h" // [sa] game addresses (stage 4: the named constants of this file)
 #include "game/sa_guest.h" // guest RAM readers (inSpan / load / store)
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
@@ -495,6 +496,7 @@ namespace gtasa::population
         // stays the same), so the float is exact, and both are shifted back after it.
         constexpr uint32_t kCurveTimeBase = 1u << 21; // CTimer during the call (2^21 ms: a float is exact to 1/4 ms)
         constexpr uint32_t kFloatExactMs = 1u << 24; // below 2^24 ms a float holds CTimer exactly: nothing to do
+        core::hook::WholeSite g_curveSite{"car onto its curve"};
         PS2_GUEST_CC void curveHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint32_t ap = GPR_U32(ctx, 4) & sa_guest::kKsegMask;
@@ -504,7 +506,7 @@ namespace gtasa::population
             const uint32_t shift = now - kCurveTimeBase;
             sa_guest::store<uint32_t>(g_ram, ::gtasa::addr::kTimerMs, true, kCurveTimeBase);
             sa_guest::store<uint32_t>(g_ram, ap + kAutopilotEntered, true, rd32(ap + kAutopilotEntered) - shift);
-            g_origCurve(rdram, ctx, runtime);
+            core::hook::callWhole(g_curveSite, g_origCurve, rdram, ctx, runtime);
             if (rd32(::gtasa::addr::kTimerMs) == kCurveTimeBase)
                 sa_guest::store<uint32_t>(g_ram, ::gtasa::addr::kTimerMs, true, now);
             sa_guest::store<uint32_t>(g_ram, ap + kAutopilotEntered, true, rd32(ap + kAutopilotEntered) + shift);
@@ -619,6 +621,9 @@ namespace gtasa::population
             if (o >= 0)
                 SET_GPR_U32(ctx, 2, static_cast<uint32_t>(o));
         }
+        // [sa] Watched, not whole: it can wait. A car's end takes its number plate's texture along, and that end goes round until the DMA
+        // has sent the last packets the plate is in. The DMA's interrupt comes at a checkpoint: held back, the game stood still for good.
+        core::hook::WholeSite g_removeVehSite{"vehicle removal", core::hook::WholeSite::Kind::Watch};
         PS2_GUEST_CC void removeVehHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             HookScope scope(rdram, ctx, runtime);
@@ -632,7 +637,8 @@ namespace gtasa::population
             if (const float m = spawn::carBandMultiplier(g_gen.written); m > g_gen.written)
                 setGenValue(m); // same band as the generator, or a car made at 100 x m would be removed at once
             spawn::removalBegin(0, veh, 1);
-            g_origRemoveVeh(rdram, ctx, runtime);
+            if (!core::hook::callWhole(g_removeVehSite, g_origRemoveVeh, rdram, ctx, runtime))
+                return; // the game finishes it later, with this multiplier; the next hook here puts the plain one back
             spawn::removalEnd(0, veh);
             applyGen();
         }
@@ -801,6 +807,7 @@ namespace gtasa::population
             restore(g_carDen);
         }
 
+        core::hook::WholeSite g_genCarSite{"car generator", core::hook::WholeSite::Kind::Watch};
         PS2_GUEST_CC void genCarHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             g_genCarCalls.fetch_add(1, std::memory_order_relaxed);
@@ -827,7 +834,7 @@ namespace gtasa::population
             const int numRandom = static_cast<int>(rd32(kCarCounts[0]));
             const float cap = static_cast<float>(static_cast<int>(rd32(kMaxCars))) * rdf(kCarDensity);
             spawn::begin(spawn::Source::CarGen);
-            g_origGenCar(rdram, ctx, runtime);
+            core::hook::callWhole(g_genCarSite, g_origGenCar, rdram, ctx, runtime);
             spawn::end(spawn::Source::CarGen);
             g_farCarCall = false;
             int after = 0;

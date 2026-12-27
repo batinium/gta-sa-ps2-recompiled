@@ -21,7 +21,7 @@ namespace ps2x::iop::detail
 
     // [gta-recomp] printf-style formatting of guest arguments (32-bit IOP: %d %i %u %x %X %o %c %s %p %%,
     // flags - + space # 0, width/precision incl. '*', length h/hh/l/ll/z/j/t).
-    std::string IopSysclib::formatGuest(const std::string &format, const std::function<uint32_t()> &nextArg) const
+    std::string formatGuest(const IopMemory &memory, const std::string &format, const std::function<uint32_t()> &nextArg)
     {
         std::string out;
         for (size_t i = 0; i < format.size(); ++i)
@@ -128,7 +128,7 @@ namespace ps2x::iop::detail
             case 's':
             {
                 const uint32_t address = nextArg();
-                body = address ? m_memory.readString(address, precision >= 0 ? static_cast<size_t>(precision) : 4096u) : "(null)";
+                body = address ? memory.readString(address, precision >= 0 ? static_cast<size_t>(precision) : 4096u) : "(null)";
                 if (precision >= 0 && body.size() > static_cast<size_t>(precision))
                     body.resize(static_cast<size_t>(precision));
                 break;
@@ -150,6 +150,15 @@ namespace ps2x::iop::detail
                 out.append(pad, ' ');
         }
         return out;
+    }
+
+    std::string formatGuestCall(const IopMemory &memory, const IopCpuState &cpu)
+    {
+        uint32_t next = 1u;
+        return formatGuest(memory, memory.readString(cpu.gpr[4], 2048u), [&]() -> uint32_t {
+            const uint32_t i = next++;
+            return i < 4u ? cpu.gpr[4u + i] : memory.read32(cpu.gpr[29] + 4u * i);
+        });
     }
 
     bool IopSysclib::dispatchImport(uint16_t ordinal, IopCpuState &cpu)
@@ -280,7 +289,7 @@ namespace ps2x::iop::detail
                     return cpu.gpr[7];
                 return m_memory.read32(sp + 16u + (i - 2u) * 4u);
             };
-            const std::string out = formatGuest(format, nextArg);
+            const std::string out = formatGuest(m_memory, format, nextArg);
             (void)m_memory.writeRam(a0, out.c_str(), out.size() + 1u);
             setV0(static_cast<uint32_t>(out.size()));
             return true;

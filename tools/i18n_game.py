@@ -11,7 +11,10 @@ in every language; `i18n misses` (control channel) shows what the screen asked f
                   .label / .help / .button / .lockedNote / .title / .note / .saveLabel = "...", choices = {{"...", n}...}
   F2 layout       the categories, sub-categories, groups and label overrides of src/settings/settings_layout.cpp
   trainer rows    sub / toggle / action / info / number / row("...") in the trainer, the Mods tab and the world pages
+  touch layouts   the names of their contexts (the button editor's list)
   listed tables   TABLES below: the literals of one table or function of one file (feature rows, pad button names, category words)
+  stories         games/stories (stories_texts below); what the shared files lack is in its own, games/stories/lang
+  bully           games/bully (bully_texts below): its own rows, helpers and tables, shape by shape; launcher.h is the launcher's (tools/i18n.py)
   tables          the unified menu's entries {id, tab, TITLE, HELP, ...}, tabs add(id, TITLE, GROUP, HELP, ...), {TITLE, HELP}
                   pairs of the help table
 """
@@ -27,7 +30,7 @@ STR = i18n.STR
 LIT = re.compile(r'L?"((?:[^"\\]|\\.)*)"')
 
 # where texts live (everything under src/ that builds a menu, a toast, a registry)
-SCAN_DIRS = ["src/ui", "src/core", "src/game", "src/settings", "src/platform/touch", "src/util/settings_rows.h"]
+SCAN_DIRS = ["src/ui", "src/core", "src/game", "src/settings", "src/platform/touch", "src/util/settings_rows.h", "games/bully"]
 SCAN_FILES = ["src/main.cpp", "src/net/reach.cpp", "src/android/feel.cpp"]
 SKIP = ("sa_fntrace", "sa_cleo_opcodes", "sa_lua_prelude")
 
@@ -49,9 +52,10 @@ TABLES = {
                                                            "60 fps and more detail, for fast phones and tablets.")})],
     "pad_choice.cpp": [(r"\"Controller \" \+", {"plus": tuple("Controller %d" % i for i in range(1, 5))})],
     "menu_touch_draw.cpp": [(r"void drawGo\(", {"plus": ("Go",)})],
+    "bully/menu_settings.cpp": [(r"void setOrder\(\)", {"plus": ("Timing",)})],
     "touch_slots.cpp": [(r"\"Custom \" \+", {"plus": tuple("Custom %d" % i for i in range(1, 9))})],
     "sa_coop.cpp": [(r"const char \*modeName\(int m\)", {}), (r'"Two players: pad = player 2"', {"plus": ("Two players: pad = player 2", "Shared: keyboard + pad = player 1")})],
-    "net.cpp": [(r"const char \*failureMessage\(Failure f\)", {})],
+    "achievements/net.cpp": [(r"const char \*failureMessage\(Failure f\)", {})],
     "sa_modmgr_verdict.cpp": [(r"const char \*groupTitle\(WhyGroup g\)", {}), (r"appliedText\(const std::string &kind\)", {"only": r".* .*"})],
     "sa_modmgr_detail.cpp": [(r"kindWords\(Kind k\)", {})],
     "sa_modmgr_catalog.cpp": [(r"const char \*categoryName\(Category c\)", {})],
@@ -139,17 +143,149 @@ def literal_texts(arg):
     return None
 
 
-def sourceFiles():
+def args_of(text, m, idx):
+    """The literal texts of the arguments `idx` of the call that starts after the match m."""
+    args = split_args(text, m.end())
     out = []
-    for d in SCAN_DIRS:
+    for i in idx:
+        if i < len(args):
+            out += literal_texts(text[args[i][0]:args[i][1]]) or []
+    return out
+
+
+def lits(text):
+    return [decode(m.group(1)) for m in re.finditer(STR, text)]
+
+
+# games/bully: per file, [(pattern that ends right before the call's "(" or starts a block, kind, what)]
+#   call  (names, args)  the literal arguments of every call of one of the names ("x" -> the argument is joined with `suffix`)
+#   block (start)        every literal of the { } block after the start
+#   rows  (regex)        the literals (groups) of every match
+BULLY_CALLS = {
+    "trainer.cpp": [("add", (1, 2)), ("addPage", (0, 1)), ("addAction", (0, 1)), ("addSwitch", (0, 1)), ("addValue", (0, 1)), ("addChoices", (0,)), ("say", (0,)), ("endMission", (1,)), ("askAndSay", (1,))],
+    "options.cpp": [("ownOnOffRow", (1, 2)), ("ownListRow", (1, 2)), ("pick", (1, 2, 3, 4))],
+}
+BULLY_BLOCKS = {
+    "trainer.cpp": [r"std::string whyNot\(\)", r"const char \*kHelpOf\b"],
+    "options.cpp": [r"std::string upscalerNote\(\)", r"std::string showUpscaler\(int v\)", r"std::string blurNote\(\)", r"std::string showRate\(int v\)", r"std::string showResolution\(int v\)",
+                    r"std::string showQuality\(int v\)", r"std::string showSmoothing\(int v\)"],
+    "menu_settings.cpp": [r"const char \*keySection\(int act\)"],
+    "recorder.cpp": [],
+}
+BULLY_ROWS = {  # the literals of the groups of each match
+    "trainer.cpp": [r"\{\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*\"[A-Za-z ;$0-9]*\"\s*,\s*\"[A-Za-z ;]*\"\s*,\s*[\d.]+\s*\}",  # g_kept: label, help, on, off, every
+                    r"\{\s*\"[a-z]+\"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*Id::",  # the tabs of the trainer
+                    r"\{\s*" + STR + r"\s*,\s*\"(?:Ped|ClockSet|Weather|PlayerAdd)[A-Za-z ]*[\" ]",  # kManners (also below), the choice lists: name, then the script call
+                    r"g_section = (?:[^;\"]*\?\s*)?" + STR + r"(?:\s*:\s*(?:" + STR + r"|nullptr))?\s*;", r"\b(?:Kind::Info,|add\(Kind::\w+,)\s*" + STR + r"\s*,\s*" + STR],
+    "options.cpp": [r"helpExtra = \[[^\]]*\]\s*(?:\([^)]*\))?\s*\{[^;]*;", r"\{\s*(?:k\w+|\"[^\"]+\")\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*[,}]",
+                    r"return v == bully::\w+\s*\?\s*" + STR],
+    "menu_settings.cpp": [r"\{\s*\"BULLY_[A-Z_]+\"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*" + STR, r"registerSize\(" + STR, r"\bprofiles::registerSettings\(\{[^\"]*" + STR + r"\s*,\s*" + STR,
+                          r"\"Controls\",\s*\"[A-Za-z ]+\"\}\.spec\([^,]*,\s*" + STR, r"Rows\{" + STR + r"\s*,\s*" + STR + r"\}"],
+    "defaults.cpp": [r"Rows\s+\w+\{" + STR + r"\s*,\s*" + STR + r"\}\s*,\s*\w+\{" + STR + r"\s*,\s*" + STR],
+    "menu_host.cpp": [r"return launcher \? " + STR + r"\s*:\s*" + STR],
+    "mods.cpp": [r"toast::show\(before\.empty\(\) \? " + STR],
+    "scholarship.cpp": [r"toast::show\(" + STR],
+    "recorder.cpp": [r"\? " + STR + r"\s*:\s*" + STR + r", file\)", r"tell\(" + STR, r"std::pair\{Tool::\w+, " + STR],
+    "controls.cpp": [r"\{\"[a-z_0-9]+\",\s*" + STR + r",\s*" + STR + r",\s*\{"],
+}
+
+
+# games/stories, the same three kinds. The texts only Stories has are in its own files, games/stories/lang/<code>.lang: they are built in behind
+# the shared ones (src/core/core.cmake recomp_core_languages), so the shared files hold nothing of one game more.
+STORIES_CALLS = {
+    "stories_trainer.cpp": [("add", (1, 2)), ("addPage", (0, 1)), ("addAction", (0, 1)), ("addSwitch", (0, 2)), ("addValue", (0, 2)), ("forDriver", (0, 1))],
+    "stories_menus.cpp": [("sessionRow", (1, 2, 3)), ("registerSize", (0,))],
+    "stories_capture.cpp": [("row", (1,))],
+    "vcs_world_detail.cpp": [("percentSpec", (1, 2))],
+    "vcs_save_anywhere.cpp": [("finishRequest", (0,))],
+    "lcs_save.cpp": [("blockRefused", (0,))],
+    "vcs_trainer.cpp": [("post", (0,)), ("vehicleAction", (0,)), ("finish", (2,))],
+    "lcs_trainer.cpp": [("post", (0,)), ("vehicleAction", (0,)), ("finish", (2,))],
+}
+STORIES_BLOCKS = {
+    "stories_trainer.cpp": [r"kKinds\[\] ="],
+    "vcs_trainer.cpp": [r"kWeatherNames\[\] =", r"names\[ToggleCount\] ="],
+    "vcs_save_anywhere.cpp": [r"std::string reasonNow\(", r"std::string loadReasonNow\("],
+    "lcs_save.cpp": [r"std::string reasonNow\(", r"std::string blockLoadReason\("],
+    "lcs_trainer.cpp": [r"kWeatherNames\[\] =", r"names\[ToggleCount\] =", r"std::string help\(const std::string &label\)"],
+}
+STORIES_ROWS = {
+    "stories_trainer.cpp": [r"\{\s*\"[a-z]+\"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*Id::"],
+    "stories_menus.cpp": [r"\{\s*\"[A-Z][^\"]*\"\s*,\s*\"[^\"]*\"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*\},",  # kPlaces: F2's category and heading
+                          r"\{\s*\"VCS_[A-Z_]+\"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*" + STR],
+    "vcs_input.cpp": [r"\{\"[a-z0-9_]+\",\s*" + STR + r",\s*\"[A-Za-z-]+\",\s*Target::"],
+    "vcs_trainer.cpp": [r"notice = " + STR + r"\s*[,;]", r"\{\{" + STR + r", -1\}\}"],
+    "lcs_trainer.cpp": [r"notice = " + STR + r"\s*[,;]", r"\{\{" + STR + r", -1\}\}"],
+}
+
+
+def bully_texts(base, text):
+    """The texts games/bully shows through the shared widgets, in the shapes of its own helpers (BULLY_* above)."""
+    out = []
+    for name, idx in BULLY_CALLS.get(base, ()):
+        for m in re.finditer(r"(?<![\w:>.])%s\(" % name, text):
+            out += args_of(text, m, idx)
+    for start in BULLY_BLOCKS.get(base, ()):
+        for m in re.finditer(start, text):
+            out += lits(block_after(text, m.end()))
+    for rx in BULLY_ROWS.get(base, ()):
+        for m in re.finditer(rx, text, re.S):
+            for g in m.groups():
+                if g is not None:
+                    out.append(decode(g))
+            if rx.startswith("helpExtra"):
+                out += lits(m.group(0))
+    if base == "trainer.cpp":
+        out += ["Chapter %d" % c for c in range(1, 7)]
+        out += [k + " Press Enter to do it." for k in args_of_all(text, "addChoices", 1)]
+        for m in re.finditer(r"\bkManners\[\] =", text):  # the sentence the code builds from a manner
+            for n in re.finditer(r"\{\s*" + STR + r"\s*,\s*\"", block_after(text, m.end())):
+                out.append("Appears in front of you and %s." % decode(n.group(1)))
+    if base == "trainer_data.h":
+        head = text.split("constexpr Outfit kOutfits")[0]
+        out += lits(head)
+    if base == "menu_settings.cpp":
+        out += ["Not on the PS2 pad.", "On the PS2 pad: {0}."]
+        for m in re.finditer(BULLY_ROWS[base][0], text, re.S):  # an env row's help with what the shared page adds to it
+            out.append(decode(m.group(3)) + " Applies after a restart.")
+    return out
+
+
+def stories_texts(base, text):
+    """The same for games/stories (STORIES_* above)."""
+    out = []
+    for name, idx in STORIES_CALLS.get(base, ()):
+        for m in re.finditer(r"(?<![\w:>.])%s\(" % name, text):
+            out += args_of(text, m, idx)
+    for start in STORIES_BLOCKS.get(base, ()):
+        for m in re.finditer(start, text):
+            out += lits(block_after(text, m.end()))
+    for rx in STORIES_ROWS.get(base, ()):
+        for m in re.finditer(rx, text):
+            out += [decode(g) for g in m.groups() if g is not None]
+    return [s for s in out if s[:1] != '"' and s not in ("VCS", "LCS")]  # the piece behind a name in a sentence put together; the packs' marks
+
+
+def args_of_all(text, name, idx):
+    out = []
+    for m in re.finditer(r"(?<![\w:>.])%s\(" % name, text):
+        out += args_of(text, m, (idx,))
+    return out
+
+
+def sourceFiles(dirs=None, files=None):
+    out = []
+    for d in SCAN_DIRS if dirs is None else dirs:
         p = os.path.join(ROOT, d)
         if os.path.isfile(p):
             out.append(p)
             continue
         for ext in ("cpp", "h", "inc", "mm"):
             out += glob.glob(os.path.join(p, "**", "*." + ext), recursive=True)
-    out += [os.path.join(ROOT, f) for f in SCAN_FILES]
-    return sorted(f for f in set(out) if os.path.isfile(f) and not any(k in os.path.basename(f) for k in SKIP) and os.path.basename(f) not in ("gametext.cpp", "gametext.h") and os.sep + "lang" + os.sep not in f)
+    out += [os.path.join(ROOT, f) for f in (SCAN_FILES if files is None else files)]
+    return sorted(f for f in set(out) if os.path.isfile(f) and not any(k in os.path.basename(f) for k in SKIP) and os.path.basename(f) not in ("gametext.cpp", "gametext.h", "launcher.h") and os.sep + "lang" + os.sep not in f
+                  and "text_words" not in f and os.sep + "launcher" + os.sep not in os.path.relpath(f, ROOT))
+    # (a game's launcher.h and launcher/ folder are the launcher's: tools/i18n.py; text_words.cpp rewrites the PS2 game's own texts)
 
 
 def blank_comments(text):
@@ -200,10 +336,12 @@ def block_after(text, start):
     return ""
 
 
-def table_texts(base, text):
-    """The texts of the file's listed tables (TABLES); a table that is no longer there is an error: the list must follow the code."""
+def table_texts(path, text):
+    """The texts of the file's listed tables (TABLES); a table that is no longer there is an error: the list must follow the code. A key
+    is a file name, or folder/file name where two files share a name (achievements/net.cpp, not Bully's net.cpp)."""
     out = []
-    for start, opt in TABLES.get(base, ()):
+    base = os.path.basename(path)
+    for start, opt in TABLES.get(os.path.basename(os.path.dirname(path)) + "/" + base, TABLES.get(base, ())):
         hits = list(re.finditer(start, text))
         if not hits:
             raise SystemExit("i18n_game.TABLES: %s has no %r any more" % (base, start))
@@ -216,20 +354,26 @@ def table_texts(base, text):
     return out
 
 
-def collect():
-    """{English text: first source file} for the whole game."""
+def collect(sources=None):
+    """{English text: first source file} for the whole game (`sources`: of these files only)."""
     found = {}
 
     def add(key, path, shape=True):
         if text_ok(key, shape):
             found.setdefault(key, os.path.relpath(path, ROOT))
 
-    for path in sourceFiles():
+    for path in sourceFiles() if sources is None else sources:
         raw = open(path, encoding="utf-8", errors="replace").read()
         text = blank_comments(raw)
         base = os.path.basename(path)
-        for k in table_texts(base, text):
+        for k in table_texts(path, text):
             add(k, path)
+        if os.sep + "games" + os.sep + "bully" + os.sep in path:
+            for k in bully_texts(base, text):
+                add(k, path)
+        if os.sep + "games" + os.sep + "stories" + os.sep in path:
+            for k in stories_texts(base, text):
+                add(k, path)
         # explicit
         for m in EXPLICIT.finditer(text):
             args = split_args(text, m.end())
@@ -294,7 +438,8 @@ def collect():
                                 add(k, path)
         # the key bindings table: {"id", SECTION, LABEL, HELP, default key}
         if base == "control_keys.h":
-            for m in re.finditer(r"\{\"[a-z0-9_]+\"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*(?:platform::|Key::)", text):
+            for m in re.finditer(r"\{\"[a-z0-9_]+\"\s*,\s*" + STR + r"\s*,\s*" + STR + r"\s*,\s*" + STR +
+                                 r"\s*,\s*(?:[A-Za-z_]\w*::)+[A-Za-z_]\w*\s*\}", text):
                 for g in (1, 2, 3):
                     add(decode(m.group(g)), path)
         # entry table {id, tab, TITLE, HELP, W, fn}
@@ -318,7 +463,31 @@ def collect():
             for m in re.finditer(r"\bcategories\(\)[^{]*\{\s*(?:static\s+const[^{]*)?\{([^}]*)\}", text):
                 for k in LIT.finditer(m.group(1)):
                     add(decode('"' + k.group(1) + '"'), path)
+    if sources is None:
+        for path in TOUCH_LAYOUTS:
+            for k in context_names(path):
+                add(k, path, shape=False)
     return found
+
+
+# the touch layouts: the button editor lists a layout's contexts by name (platform/touch/touch.cpp editorContexts)
+TOUCH_LAYOUTS = [os.path.join(ROOT, *p) for p in (("src", "platform", "touch", "layouts", "default.json"), ("games", "stories", "touch_layout.json"),
+                                                  ("games", "bully", "touch_layout.json"))]
+
+
+def context_names(path):
+    text = open(path, encoding="utf-8").read()
+    at = re.search(r'"contexts"\s*:\s*\[(.*?)\n\s*\]', text, re.S)
+    rows = re.findall(r'\{\s*"id"\s*:\s*"([^"]+)"\s*,\s*"name"\s*:\s*"([^"]+)"', at.group(1)) if at else []
+    return [name for which, name in rows if which not in ("settings", "panel")]
+
+
+OWN = {"games/stories": os.path.join(ROOT, "games", "stories", "lang")}  # a game with language files of its own: its folder -> theirs
+
+
+def collect_own(folder, shared):
+    """The texts of one game's folder that the shared files do not have."""
+    return {k: v for k, v in collect(sourceFiles([folder], [])).items() if k not in shared}
 
 
 def esc(s):
@@ -334,13 +503,13 @@ def spec_of(s):
     return sorted(re.findall(r"%[-+#0]*\d*(?:\.\d+)?[diouxXeEfgGcsp]", s.replace("%%", "")))
 
 
-def lang_files():
-    return sorted(p for p in glob.glob(os.path.join(LANG, "*.lang")))
+def lang_files(folder=LANG):
+    return sorted(p for p in glob.glob(os.path.join(folder, "*.lang")))
 
 
-def write_template(found):
-    os.makedirs(LANG, exist_ok=True)
-    with open(os.path.join(LANG, "en.lang"), "w", encoding="utf-8", newline="\n") as f:
+def write_template(found, folder=LANG):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "en.lang"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# The template: every text of the in-game menus (tools/i18n.py extract-game). Copy it to <code>.lang, set @code and\n"
                 "# @name, and write the translation after the tab. Keep {0} {1} and %d where the English has them.\n"
                 "# Leave a text out and the game shows the English.\n@code en\n@name English\n")
@@ -352,8 +521,17 @@ def write_template(found):
 def check(strict=False, quiet=False, allow_missing=False):
     """Returns the number of problems; prints a summary per language."""
     found = collect()
+    problems = check_files(found, LANG, strict, quiet, allow_missing)
+    for folder, langs in OWN.items():
+        if not quiet:
+            print("%s (its own texts):" % folder)
+        problems += check_files(collect_own(folder, found), langs, strict, quiet, allow_missing)
+    return problems
+
+
+def check_files(found, folder, strict, quiet, allow_missing):
     problems = 0
-    for path in lang_files():
+    for path in lang_files(folder):
         info, lines, bad = read(path)
         code = info.get("code", "?")
         if code == "en":
@@ -396,8 +574,10 @@ def stats():
 
 def main(cmd, strict=False, allow_missing=False):
     if cmd == "extract-game":
-        n = write_template(collect())
-        print("%d texts -> src/ui/lang/en.lang" % n)
+        found = collect()
+        print("%d texts -> src/ui/lang/en.lang" % write_template(found))
+        for folder, langs in OWN.items():
+            print("%d texts -> %s/lang/en.lang" % (write_template(collect_own(folder, found), langs), folder))
         return 0
     if cmd == "stats-game":
         stats()

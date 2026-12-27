@@ -12,6 +12,10 @@
 #include <utility>
 #include <vector>
 
+#ifndef TR_NOOP
+#define TR_NOOP(text) text // marks a text for tools/i18n.py (launcher/core/i18n.h and ui/gametext.h have the same line)
+#endif
+
 namespace settings
 {
     // The 50 - 300 % steps of the distance settings; `at100` names the middle one.
@@ -80,4 +84,45 @@ namespace settings
             add(std::move(s));
         }
     };
+
+    // [sa] One "Draw distance" row for a game's distance settings (San Andreas, Bully): Original (PS2) / Normal / Far / Very far,
+    // 100 / 125 / 200 / 300 percent. Choosing a step sets each of `follow` to it and each of `fixed` to its value; the row's own
+    // value is worked out from theirs (Custom when they hold anything else), so it keeps nothing of its own. Add it with add().
+    inline Spec drawDistanceSpec(const Rows &at, std::string key, int def, std::vector<std::string> follow,
+                                 std::vector<std::pair<std::string, int>> fixed = {})
+    {
+        Spec s = at.spec(std::move(key), "Draw distance", "How far you see the world in full detail. Farther costs frame rate.", Type::Choice, def);
+        s.choices = {{"Original (PS2)", 100}, {"Normal", 125}, {"Far", 200}, {"Very far", 300}};
+        s.transient = true;
+        s.derived = [follow, fixed] {
+            const int v = follow.empty() ? 0 : value(follow.front());
+            if (v != 100 && v != 125 && v != 200 && v != 300)
+                return 0; // values of the player's own
+            for (const std::string &k : follow)
+                if (value(k) != v)
+                    return 0;
+            for (const auto &[k, fixedValue] : fixed)
+                if (value(k) != fixedValue)
+                    return 0;
+            return v;
+        };
+        s.displayValue = [](int v) { return std::string(v == 0 ? TR_NOOP("Custom") : ""); };
+        s.onChange = [follow, fixed](int v) {
+            for (const std::string &k : follow)
+                set(k, v);
+            for (const auto &[k, fixedValue] : fixed)
+                set(k, fixedValue);
+        };
+        return s;
+    }
+
+    // [shared] A "Fog" row (Bully; ready for another game): 1 is the game's own haze, 0 light fog (the haze in front of you stays,
+    // the far end moves out to the edge of the view). Saved as the on / off switch it was before.
+    inline Spec fogSpec(const Rows &at, std::string key, std::string env = {})
+    {
+        Spec s = at.spec(std::move(key), "Fog", "The haze outdoors. Light: you see much farther, and far things fade softly into the sky.",
+                         Type::Choice, 1, std::move(env));
+        s.choices = {{"Original (PS2)", 1}, {"Light", 0}};
+        return s;
+    }
 }

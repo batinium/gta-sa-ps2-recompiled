@@ -168,7 +168,7 @@ namespace touch
         for (const std::string &c : m.contexts)
             longest = std::max(longest, textWidth(c, size));
         auto build = [&](Rows &rows) {
-            float contextW = longest + target * (m_barNarrow ? 0.35f : 0.9f), doneW = std::max(target, textWidth(done, size) + target * (m_barNarrow ? 0.15f : 0.7f));
+            float contextW = longest + target * (m_barNarrow ? 0.1f : 0.9f), doneW = std::max(target, textWidth(done, size) + target * (m_barNarrow ? 0.15f : 0.7f));
             const float grip = target * 0.45f, others = grip + 2.0f * target + 4.0f * gap + 2.0f * pad;
             if (const float room = m_safe.w() - others; contextW + doneW > room) // a narrow screen: the words shrink
             {
@@ -231,23 +231,33 @@ namespace touch
 
     void EditorPanel::layoutTools(const PanelModel &m)
     {
-        const float gap = target * kGap, pad = target * kPad, valueW = std::max(target * 1.3f, textWidth("200 %", target * 0.36f) + gap);
+        const float gap = target * kGap, pad = target * kPad, oneW = std::max(target * 1.3f, textWidth("200 %", target * 0.36f) + gap);
+        const float valueW = m.canFade ? std::max(oneW, 2.0f * target + gap) : oneW; // [stories] four buttons in the second line
+        const int now = m.fading ? m.selectionOpacity : m.selectionSize, low = m.fading ? 20 : 50, high = m.fading ? 150 : 200;
         PanelItem group = panelIcon(PanelAct::Whole, PanelIcon::Group, target, m.hasGroup);
         group.on = m.whole && m.hasGroup;
-        PanelItem value = panelButton(PanelAct::None, std::to_string(m.selectionSize) + " %", valueW);
+        PanelItem value = panelButton(PanelAct::None, std::to_string(now) + " %", oneW);
         PanelItem off = panelIcon(PanelAct::OnOff, m.selectionOff ? PanelIcon::EyeOff : PanelIcon::Eye, target);
         off.on = m.selectionOff;
-        const PanelItem minus = panelIcon(PanelAct::SizeDown, PanelIcon::Minus, target, m.selectionSize > 50),
-                        plus = panelIcon(PanelAct::SizeUp, PanelIcon::Plus, target, m.selectionSize < 200),
+        const PanelItem minus = panelIcon(PanelAct::SizeDown, PanelIcon::Minus, target, now > low),
+                        plus = panelIcon(PanelAct::SizeUp, PanelIcon::Plus, target, now < high),
                         reset = panelIcon(PanelAct::ResetThis, PanelIcon::Reset, target, m.selectionChanged);
         // one line; where that does not fit, two
-        const Rows shapes[] = {{{minus, value, plus, group, off, reset}}, {{minus, value, plus}, {group, off, reset}}};
+        Rows shapes[] = {{{minus, value, plus, group, off, reset}}, {{minus, value, plus}, {group, off, reset}}};
+        shapes[1][0][1].r.x1 = valueW;
+        if (m.canFade)
+        {
+            PanelItem fade = panelIcon(PanelAct::Fade, PanelIcon::Fade, target);
+            fade.on = m.fading;
+            shapes[0][0].insert(shapes[0][0].begin() + 3, fade);
+            shapes[1][1].insert(shapes[1][1].begin(), fade);
+        }
         auto over = [&](const PanelRect &r, float gap) { return overlapArea(r, m.selectionBox.grown(target * gap)) + overlapArea(r, bar.grown(target * gap)); };
         auto shape = [&](int i, PanelRect &box) {
             Rows rows = shapes[i];
             if (i == 1)
                 for (size_t k = 0; k < rows[1].size(); ++k) // the second line as wide as the first
-                    rows[1][k].r.x1 = (valueW + 2.0f * target) / 3.0f;
+                    rows[1][k].r.x1 = (valueW + 2.0f * target - (m.canFade ? gap : 0.0f)) / static_cast<float>(rows[1].size());
             box = layRows(rows, target, gap, pad);
             return rows;
         };
@@ -273,7 +283,7 @@ namespace touch
                 return over(p, 0.1f) * 1000.0f / target + 3.0f * covered(p, m.obstacles, 0.0f) / target + std::fabs(panelGap(p, m.selectionBox) - target * 0.35f) +
                        0.25f * std::hypot((p.x0 + p.x1) / 2.0f - cx, (p.y0 + p.y1) / 2.0f - cy);
             }, &cost);
-            cost += static_cast<float>(i) * target;
+            cost += static_cast<float>(i) * target + (box.w() > m_safe.w() ? 1e6f : 0.0f); // wider than the screen: not that one
             if (i == 0 || cost < least)
             {
                 least = cost;

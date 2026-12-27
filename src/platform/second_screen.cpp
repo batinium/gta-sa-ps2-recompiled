@@ -4,6 +4,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -49,6 +50,16 @@ namespace platform::second
         uint64_t g_finger = 0; // the pointer's finger + 1 (0: none)
         uint32_t g_taps = 0;
         int g_scopes = 0;
+        float g_menuL = 0.0f, g_menuR = 0.0f; // setMenuArea
+
+        // The system took the finger away: no let-go where it was, which would press what lies there (as platform_sdl3.cpp loseMouseFinger)
+        void loseFinger()
+        {
+            ImGuiIO &io = ImGui::GetIO();
+            io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+            io.AddMouseButtonEvent(0, false);
+        }
 
         void giveBack(void *window)
         {
@@ -166,7 +177,7 @@ namespace platform::second
         g_h = on ? height : 0;
         g_dpi = dpi;
         if (!on && g_finger && ImGui::GetCurrentContext()) // the finger went with its screen
-            ImGui::GetIO().AddMouseButtonEvent(0, false);
+            loseFinger();
         if (!on)
             g_finger = 0;
     }
@@ -199,11 +210,16 @@ namespace platform::second
                 io.AddMousePosEvent(kOriginX + t.x, t.y);
                 io.AddMouseButtonEvent(0, true);
             }
+            else if (t.finger + 1 == g_finger && t.phase == 3)
+            {
+                loseFinger();
+                g_finger = 0;
+            }
             else if (t.finger + 1 == g_finger)
             {
                 io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
                 io.AddMousePosEvent(kOriginX + t.x, t.y);
-                if (t.phase >= 2)
+                if (t.phase == 2)
                 {
                     io.AddMouseButtonEvent(0, false);
                     g_finger = 0;
@@ -257,8 +273,13 @@ namespace platform::second
         u.touchDevice = true;
         // a little room at the edges: a bezel or rounded corners
         u.insetL = u.insetR = u.insetT = u.insetB = std::round(std::min(g_w, g_h) * 0.012f);
+        if (g_menuR > g_menuL)
+            u.insetL = std::max(u.insetL, g_menuL), u.insetR = std::max(u.insetR, static_cast<float>(g_w) - g_menuR);
         return u;
     }
+
+    void setMenuArea(float left, float right) { g_menuL = left, g_menuR = right; }
+    int menuScale(int percent) { return percent >= 50 && percent <= 300 ? std::min(percent * 112 / 100, 300) : 112; }
 
     float outputUiUnit() { return std::max(0.5f, g_dpi / 160.0f); }
 }

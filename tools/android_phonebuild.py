@@ -119,6 +119,7 @@ def make(t, out, runtime_tree, api, run, ninja):
     if os.environ.get("SA_PHONE_BUILD", "1") == "0":
         return
     tree = os.path.join(out, "cxx-recomp" + os.environ.get("SA_ANDROID_TREE", ""))
+    tc.drop_foreign_cache(tree, os.path.join(ROOT, "tools", "phonebuild", "recomp_android"))  # the source folder was renamed
     run([t["cmake"], "-S", os.path.join(ROOT, "tools", "phonebuild", "recomp_android"), "-B", tree, "-G", "Ninja",
          "-DCMAKE_TOOLCHAIN_FILE=" + os.path.join(t["ndk"], "build", "cmake", "android.toolchain.cmake").replace(os.sep, "/"),
          "-DCMAKE_MAKE_PROGRAM=" + t["ninja"].replace(os.sep, "/"), "-DANDROID_ABI=arm64-v8a", "-DANDROID_PLATFORM=android-%d" % api,

@@ -3,7 +3,7 @@
 ## One menu: Trainer, Mods and CLEO
 
 The trainer, the Mod Bay and the CLEO script list are **one menu** with tabs, opened with F5 (docs/UX_MENUS.md). A rail on the left lists the tabs, the
-tab's page is in the middle and the help line under the rows says what the selected entry does (the ABOUT panel on the right: Interface > Menus > *Help panel*, off by default). Every page uses the same
+tab's page is in the middle and the help line under the rows says what the selected entry does (the ABOUT panel on the right: General > Interface > *Help panel*, off by default). Every page uses the same
 theme, rows, switches, focus, toasts and touch rules.
 
 | Tab | Holds | Key |
@@ -21,13 +21,13 @@ theme, rows, switches, focus, toasts and touch rules.
 | CLEO | scripts on request and running ones, each with a start / stop switch, Reload all scripts, Stop all running scripts | |
 | **More** | | |
 | Settings | All settings (F2), Controls (keys, mouse, pad: rebinding and the pad remap, `SA_CONTROLS_PAGE=0` off), toast messages, trainer beep, panel opacity and size, Quit the game (asks first; `SA_F5_QUIT=0` off) | F2 (rebindable) |
-| Reports | opens the report page | no key on a new install (bind one in F2 > Controls > Tool keys; an old sa.ini keeps F10) |
+| Reports | opens the report page | no key on a new install (bind one in F2 > Controls > Menu and tool keys; the Tool keys mode is in Controls > Advanced; an old sa.ini keeps F10) |
 
 - **F5 / Insert** opens the menu on the tab list with the cursor on the tab you used last (never Mods / CLEO), nothing entered, and closes it.
   F5 is **the one menu key**: Mods, CLEO, the tuning garage, teleports, Settings (F2) and Reports are all reachable from it.
   F6 and F7 are quick save and quick load ([SAVES.md](SAVES.md#quick-saves-and-autosaves)). The F2 key, the report page's key (if set) and their rebinding in F2 > Controls stay as they were,
   and the rail shows them.
-- **Switching the menu off** (F2 > Interface > Menus > *Trainer menu (F5)*, `ui.trainer_menu`, `SA_TRAINER_MENU=0`; on by default): the
+- **Switching the menu off** (F2 > General > Interface > *Trainer menu (F5)*, `ui.trainer_menu`, `SA_TRAINER_MENU=0`; on by default): the
   menu cannot be opened by the player any more - F5 (or the key you chose), Insert, the pad chord (Select + Start) and the touch screen's
   trainer button do nothing, the button leaves the top row, and the Mods, CLEO and Tools pages (they live inside the menu) go with it:
   manage mods and CLEO scripts from the launcher. F2 has no way into the menu either. What keeps working: F2, the report key
@@ -47,7 +47,7 @@ theme, rows, switches, focus, toasts and touch rules.
   hidden and only the rail and the page show.
   **Compact pages** (default): inside a page the rail is hidden too, and the page and the description panel start at the left edge, so more of the
   game shows; the page's back button (its header), Backspace / Esc / Circle or Left bring the rail back. `SA_MENU_COMPACT=0` keeps the rail beside the page.
-- **Layout** (docs/UX_MENUS.md): the page is as wide as its rows (Interface > Menus > *Menu rows*: Compact by default or
+- **Layout** (docs/UX_MENUS.md): the page is as wide as its rows (General > Interface > *Menu row height*: Compact by default or
   Roomy; `SA_MENU_FIT=2|1`), and on a phone or tablet held upright it is a bottom sheet under the
   game picture (*Bottom sheet on phones*, `SA_MENU_SHEET=0` = the left column). In the tuning garage the camera puts the car in
   the middle of what the panel leaves free.
@@ -129,7 +129,7 @@ Under the hood it is what the shops do: GIVE_PLAYER_CLOTHES (0784) with the keys
 (CPedClothesDesc), so the game saves them with the game as for bought clothes, and the cutscenes use them. While you wear another skin the
 clothes change but show when you are CJ again. **Outfits** keeps how CJ looks now in one of five slots (`outfits.ini` next to `sa.ini`,
 `SA_TRAINER_OUTFITS=path` uses another file) and puts it on again later. The trainer changes the first player only; in multiplayer the others
-do not see the clothes. Control channel: `trainer wardrobe state | items PART | wear PART TEXTURE|none | cycle PART +1|-1 | strip | save N | outfit N | rebuild`
+see the clothes ([how](MULTIPLAYER.md#what-you-share)). Control channel: `trainer wardrobe state | items PART | wear PART TEXTURE|none | cycle PART +1|-1 | strip | save N | outfit N | rebuild`
 (PART 0 torso, 1 haircut, 2 legs, 3 shoes, 4 to 12 tattoos, 13 necklace, 14 watch, 15 glasses, 16 hat, 17 costume). `SA_TRAINER_WARDROBE=0` removes the page.
 
 ### Player options
@@ -146,8 +146,8 @@ kill him.
 |---|---|
 | Infinite armour | armour kept at 100 every frame (`trainer infarmour 0/1`) |
 | Health and armour regen | +4 health and +2 armour per second up to the maximum, only while alive (`trainer regen 0/1`) |
-| Never wanted | the game's maximum wanted level is set to 0 (script command SET_MAX_WANTED_LEVEL, re-applied every 5 s) and any level that still shows up is cleared (CLEAR_WANTED_LEVEL): no stars, no police. Off: the maximum the game had before (GET_MAX_WANTED_LEVEL when it went on). Saved in `sa.ini` (`trainer.never_wanted`) and applied again after a restart or a loaded game (`trainer neverwanted 0/1`) |
-| Wanted level now / Set the wanted level / Clear the wanted level | the level 0-6 through ALTER_WANTED_LEVEL / CLEAR_WANTED_LEVEL (Left / Right choose, Enter applies); setting a level above 0 switches "Never wanted" off first (`trainer wanted N`) |
+| Never wanted | the game's maximum wanted level is 0 while it is on, and any level that still shows up is cleared (CLEAR_WANTED_LEVEL): no stars, no police. Off: the story's maximum again, also when the story raised it meanwhile; every save holds that one. A save made with it on by 0.1.2 or older holds a maximum of 0, so no police come in it even with the switch off: switch it on and off once, then six stars are possible, and save. Saved in `sa.ini` (`trainer.never_wanted`) and applied again after a restart or a loaded game (`trainer neverwanted 0/1`) |
+| Wanted level now / Set the wanted level / Clear the wanted level | the level 0-6 through ALTER_WANTED_LEVEL / CLEAR_WANTED_LEVEL (Left / Right choose, Enter applies); setting a level above 0 switches "Never wanted" off first (`trainer wanted N`). The game allows four stars at first and more as the story goes on; the trainer gives five and six at any time. The story's own maximum comes back when the stars are gone and is what a save holds (`SA_TRAINER_STARS=0`: stops at the story's maximum) |
 | Unstick (clear tasks) | CLEAR_CHAR_TASKS_IMMEDIATELY on the player: ends a stuck animation or task. In a vehicle it also puts the player out of it (`trainer unstick`) |
 | Eject from the vehicle | out at once, 2.5 m to the vehicle's left (WARP_CHAR_FROM_CAR_TO_COORD) (`trainer eject`) |
 | Instant stop | the vehicle's (or the character's) movement and spin set to zero (`trainer stop`) |
@@ -175,7 +175,7 @@ The "Sit in the driver's seat" switch is on by default; the choice is kept in `s
 
 Switches: `SA_TRAINER_EXPERIMENTAL=0` (no Experimental page), `SA_TRAINER_QUEST_PLACE=0` (a mission starts where you stand), `SA_TRAINER_FREECAM=0`, `SA_TRAINER_TOASTS=0`, `SA_TRAINER_DRIVE_IN=0`, `SA_TRAINER_DRIVE_CLEAR=0` (spawn into the seat without ending what CJ was doing), `SA_TRAINER_DRIVE_CAM=0` (no camera restore after swapping vehicles; fixes the camera staying on a bicycle / bike), `SA_TRAINER_BEEP=0`.
 
-The seat of a car or bike is taken a few game frames after the vehicle appears (`SA_TRAINER_SPAWN_SETTLE=0`: at once): a bike needs its first frames alone to get its handling right, else it lifts its front wheel too easily.
+The seat of a car or bike is taken a few game frames after the vehicle appears (`SA_TRAINER_SPAWN_SETTLE=0`: at once): a bike needs its first frames alone to get its handling right, else it lifts its front wheel too easily. From one vehicle into the next, aircraft and boats wait as well, else the new engine's sound does not follow the gas.
 
 Spawning a vehicle with the driver switch on while already driving another one moves the player into the new vehicle (`SA_TRAINER_DRIVE_SWAP=0` keeps the old behaviour: the player stays in the old one).
 
@@ -186,6 +186,10 @@ Remote testing without a window: `tools/gamectl.py trainer ...` (status, god, he
 ## World tools: saved places, interiors, clear area, locks, People, ammo set
 
 These pages and rows are added to the Field Kit panel; `SA_TRAINER_WORLD=0` removes all of them (and the locks below are then not applied).
+
+**Teleport > School places.** Driving School has an interior destination and Flying School has a destination near the
+Verdant Meadows hangar. Driving, Bike and Boat map-marker entries appear when the game has added their markers.
+Map-marker and hangar destinations are approximate. Teleporting does not start a lesson or unlock a school.
 
 **The Teleport page** reads top to bottom: *You are at* (x, y, height; "(inside)" in an interior), *Save this position*, your saved places (the newest six, Enter goes there; the value column says "saved"), *Edit saved places* (all of them), the places you picked lately (up to three, "recent"), *Teleport to the map marker*, the regions (Los Santos, San Fierro, Las Venturas, Countryside / desert, Airports, Safehouses, Interiors, Two-player markers, each with its place count), *All places* (A to Z), *Mod places* (when mods are on), and last *Mark this spot* / *Return to the marked spot*. Every row has a one-line help. Keyboard, pad and touch use the same rows: Enter / Cross / a tap on the Go button runs a place. The menu has no text entry, so there is no search box: the regions and *All places* (sorted by name, drag or wheel to scroll) take its place. Earlier names: *Saved places* is now *Edit saved places* (the saved places themselves are on the page), *Remember this position* is *Mark this spot*, *Go back to the remembered position* is *Return to the marked spot*; the region list used to come first, in the order the places were written (Airports sat between Los Santos and San Fierro).
 
@@ -221,7 +225,8 @@ Home of risky tools. Entering it shows a warning first (these features can chang
 
 ### Missions (replay mode)
 
-Lists the story missions by the game's own titles (Los Santos, Badlands, San Fierro, Desert, Las Venturas, Back to Los Santos, plus a few side jobs marked untested); Enter starts one. How the game does it: the main script (`MAIN.SCM`, loaded from the disc) sets its ONMISSION variable and runs command 0417 `LOAD_AND_LAUNCH_MISSION_INTERNAL <index>`; the mission is a thread read from the same file, and it passes or fails by writing the main script's global variables (story flow, counters, unlocks). The page does the same call, and protects the save around it:
+Lists the story missions by the game's own titles (Los Santos, Badlands, San Fierro, Desert, Las Venturas, Back to Los Santos, plus a few side jobs marked untested); Enter starts one. Zero’s RC Shop missions, including Supply Lines..., are in **San Fierro**.
+How the game does it: the main script (`MAIN.SCM`, loaded from the disc) sets its ONMISSION variable and runs command 0417 `LOAD_AND_LAUNCH_MISSION_INTERNAL <index>`; the mission is a thread read from the same file, and it passes or fails by writing the main script's global variables (story flow, counters, unlocks). The page does the same call, and protects the save around it:
 
 | Step | What it does |
 |---|---|
@@ -245,7 +250,7 @@ The **Tuning garage** entry (on the main page, and on the Vehicle page together 
 
 The page lists only what the car accepts, from the game's own lists (the parts each model takes in the original mod shops): Wheels (17 rims, any car), Spoiler, Hood, Vents, Roof, Sideskirts, Front / Rear bumper, Exhaust, Lights, Front / Rear bullbar, Misc, then Paint, Paintjob (cars that have them, 1-3), Nitro (2x, 5x, 10x), Hydraulics and Stereo. Each submenu shows the fitted part; Enter fits the highlighted part (the one already in the same slot is replaced, left and right parts go on together), Enter on a fitted part or on "None (stock)" takes it off. "Remove all parts" clears the car. Paint: four colour rows (body, trim, 3 and 4 for the cars that use them); Left / Right step through the game's 127 car colours and show the change at once, the grid under the panel shows the palette with each colour slot marked. The changes stay on the car after the garage is left (they are stored in the car like the mod shops' work); saving the game with them is not covered.
 
-**Categories** (default, Interface > Advanced > *Tuning categories*, `SA_TUNE_CHIPS=0` = the one list above): chips under the page's header show one group at a time: **Body** (the body slots), **Wheels** (the rims themselves, one tap fits one), **Paint** (Paint, Paintjob), **Performance** (Nitro, Hydraulics), **Extras** (Stereo, Remove all parts, Vehicle tools, Hide the HUD, Reset the view). Only the groups the car has are shown; a group with one slot lists its parts in place. Tap a chip, or Left / Right, Tab / Shift+Tab, L1 / R1; the last one is remembered (`trainer.ini` `[tuning]`). docs/UX_MENUS.md "Tuning categories".
+**Categories** (default, General > Advanced > *Tuning categories*, `SA_TUNE_CHIPS=0` = the one list above): chips under the page's header show one group at a time: **Body** (the body slots), **Wheels** (the rims themselves, one tap fits one), **Paint** (Paint, Paintjob), **Performance** (Nitro, Hydraulics), **Extras** (Stereo, Remove all parts, Vehicle tools, Hide the HUD, Reset the view). Only the groups the car has are shown; a group with one slot lists its parts in place. Tap a chip, or Left / Right, Tab / Shift+Tab, L1 / R1; the last one is remembered (`trainer.ini` `[tuning]`). docs/UX_MENUS.md "Tuning categories".
 
 Camera: it turns to the part being chosen, smoothly: the front for bumpers, hood, vents, lights and bullbars, the rear for spoilers, exhausts and rear bumpers, the side for sideskirts, low at a front wheel for wheels and hydraulics, above for roofs, a three-quarter view for paint. On top of that:
 
@@ -277,8 +282,116 @@ Remote testing: `tools/gamectl.py tuning on|off|status|parts [MODEL]|part ID|rem
 ## Help line and help panel
 
 Every row of the trainer has a help line under the list (what Enter or Left / Right does there) and, with Settings >
-Interface > Menus > Help panel on (`ui.help_panel`, off by default since 2026-11-29: one place for the help), the ABOUT panel / a card beside the panel (below it on a narrow window) that names the row
+General > Interface > Help panel on (`ui.help_panel`, off by default since 2026-11-29: one place for the help), the ABOUT panel / a card beside the panel (below it on a narrow window) that names the row
 in full and says it in more words. Texts: `src/game/sa_trainer_help_table.inc` (by label), a sentence from the row's kind
 otherwise. `python3 tools/ui_audit.py` walks every page at several window and Menu sizes and fails on a row without help
 or a text that had to be cut.
 
+## Typed cheat codes
+
+Type a cheat word of the PC game while you play, on foot or in a vehicle: HESOYAM gives health, armour and money. Each word runs the PS2 game's
+own cheat with the same effect, as its button code would: the game shows its message, most cheats switch off when you type them again, and the
+save is marked as after a button code. Letters count as they are printed on your keyboard's keys. Keys keep their usual jobs while you type (W walks).
+
+- **Switch:** F2 > General > Interface > Typed cheat codes (`game.typed_cheats`, `SA_TYPED_CHEATS=0`), on by default. No word can come from walking,
+  driving, aiming and changing weapons alone.
+- **M opens the map** by default. As the third or a later letter of a word it does not. The words with an M before that
+  (MROEMZH, MGHXYRM, MANFROMATLANTIS, MUNASEF, BMTPWHR, AMOMHRER, MONSTERMASH) open the map: close it with M and type
+  on, or give the map another key.
+- Nothing is read while a menu, a text box, F2, F5 or the pause menu is open. In a cutscene the game takes no cheats.
+- **Multiplayer:** the host's rule for the trainer counts for these too. **Achievements** stop until the next start, as with every cheat.
+- CLEO scripts that wait for a typed word (`0ADC`) hear the same letters; before, a word with an M in it never reached them.
+- A phone or tablet needs a keyboard connected.
+- Two cheats of the PS2 game have no word: cars that drive on water, and the police boat. They are in F5 > World.
+- Tests: `cheatword` tells the letters and the last cheat, `cheatword run N` runs cheat N; `python3 tools/typed_cheats_check.py`.
+
+| Words | Effect |
+|---|---|
+| LXGIWYL, THUGSARMOURY | weapon set 1 |
+| KJKSZPJ, PROFESSIONALSKIT | weapon set 2 |
+| UZUMYMW, NUTTERSTOYS | weapon set 3 |
+| HESOYAM, INEEDSOMEHELP | health, armour, $250,000 |
+| OSRBLHH, TURNUPTHEHEAT | two wanted stars more |
+| ASNAEB, TURNDOWNTHEHEAT | no wanted stars |
+| AFZLLQLL, PLEASANTLYWARM | sunny |
+| ICIKPYH, TOODAMNHOT | very sunny |
+| ALNSFMZO, DULLDULLDAY | overcast |
+| AUIFRVQS, STAYINANDWATCHTV | rain |
+| CFVFGMJ, CANTSEEWHEREIMGOING | fog |
+| YSOHNUL, TIMEJUSTFLIESBY | the clock runs faster |
+| PPGWJHT, SPEEDITUP | faster game |
+| LIYOAAY, SLOWITDOWN | slower game |
+| AJLOJYQY, ROUGHNEIGHBOURHOOD | people fight each other |
+| BAGOWPG, STOPPICKINGONME | everybody is after CJ |
+| FOOOXFT, SURROUNDEDBYNUTTERS | everybody is armed |
+| AIWPRTON, TIMETOKICKASS | Rhino |
+| CQZIJMB, OLDSPEEDDEMON | Bloodring Banger |
+| JQNTDMH | Rancher |
+| PDNEJOH, NOTFORPUBLICROADS, VROCKPOKEY | Hotring Racer A |
+| VPJTQWV, JUSTTRYANDSTOPME | Hotring Racer B |
+| AQTBCODX, WHERESTHEFUNERAL | Romero |
+| KRIJEBR, CELEBRITYSTATUS | Stretch |
+| UBHYZHQ, TRUEGRIME | Trashmaster |
+| RZHSUEW, 18HOLES | Caddy |
+| CPKTNWT, ALLCARSGOBOOM | all cars blow up |
+| XICWMD, WHEELSONLYPLEASE | only the wheels are drawn |
+| PGGOMOY, STICKLIKEGLUE | perfect handling |
+| SZCMAWO, GOODBYECRUELWORLD | CJ dies |
+| ZEIIVG, DONTTRYANDSTOPME | all traffic lights green |
+| YLTEICZ, ALLDRIVERSARECRIMINALS | aggressive drivers |
+| LLQPFBN, PINKISTHENEWCOOL | pink traffic |
+| IOWDLAC, SOLONGASITSBLACK | black traffic |
+| AFSNMSMW, FLYINGFISH | boats fly |
+| BTCDBCB, WHOATEALLTHEPIES | fat |
+| JYSDSOD, BUFFMEUP | muscles |
+| KVGYZQK, LEANANDMEAN | skinny |
+| ASBHGRB, BLUESUEDESHOES | Elvis everywhere |
+| BGLUAWML, ATTACKOFTHEVILLAGEPEOPLE | the peds are armed and after CJ |
+| CIKGCGX, LIFESABEACH | beach party |
+| MROEMZH, ONLYHOMIESALLOWED | gangs only |
+| BIFBUZZ, BETTERSTAYINDOORS | gangs rule the streets |
+| AFPHULTL, NINJATOWN | ninja theme |
+| BEKKNQV, LOVECONQUERSALL | love theme |
+| BGKGTJH, EVERYONEISPOOR | cheap cars |
+| GUSNHDE, EVERYONEISRICH | expensive cars |
+| RIPAZHA, CHITTYCHITTYBANGBANG | cars fly |
+| JHJOECW, CJPHONEHOME | huge bunny hops |
+| JUMPJET | Hydra |
+| KGGGDKP, IWANTTOHOVER | Vortex |
+| JCNRUAD, TOUCHMYCARYOUDIE | cars that you hit float away |
+| COXEFGU, SPEEDFREAK | all cars have nitro |
+| BSXSGGC, BUBBLECARS | cars float like bubbles |
+| XJVSNAJ, NIGHTPROWLER | always midnight |
+| OFVIAC, DONTBRINGONTHENIGHT | always an orange evening |
+| MGHXYRM, SCOTTISHSUMMER | thunderstorm |
+| CWJXUOC, SANDINMYEARS | sandstorm |
+| LFGMHAL, KANGAROO | mega jump |
+| BAGUVIX, NOONECANHURTME | endless health (bullets, falls) |
+| CVWKXAM, MANFROMATLANTIS | endless breath |
+| AIYPWZQP, LETSGOBASEJUMPING | parachute |
+| YECGAA, ROCKETMAN | jetpack |
+| AEZAKMI, IDOASIPLEASE | never wanted |
+| LJSPQK, BRINGITON | six stars |
+| IAVENJQ, STINGLIKEABEE | mega punch |
+| AEDUWNV, IAMNEVERHUNGRY | never hungry |
+| IOJUFZN, STATEOFEMERGENCY | riot |
+| PRIEBJ, CRAZYTOWN | funhouse theme |
+| MUNASEF, TAKEACHILLPILL | adrenaline |
+| WANRLTW, FULLCLIP | endless ammo, no reload |
+| OUIQDMW, IWANNADRIVEBY | full aiming while driving |
+| THGLOJ, GHOSTTOWN | less traffic |
+| FVTMNBZ, HICKSVILLE | country traffic |
+| SJMAHPE, WANNABEINMYGANG | recruit anyone (pistol) |
+| BMTPWHR, NOONECANSTOPUS | recruit anyone (AK-47) |
+| ZSOXFSQ, ROCKETMAYHEM | recruit anyone (rockets) |
+| OGXSDAG, WORSHIPME | full respect |
+| EHIBXQS, HELLOLADIES | full sex appeal |
+| VKYPQCF, ICANGOALLNIGHT | taxis hop and have nitro |
+| NCSGDAG, PROFESSIONALKILLER | hitman in all weapons |
+| VQIMAHA, NATURALTALENT | full driving skills |
+| OHDUDE | Hunter |
+| AKJJYGLC, FOURWHEELFUN | Quad |
+| AMOMHRER, HITTHEROADJACK | Tanker |
+| EEGCYXT, ITSALLBULL | Dozer |
+| URKQSRK, FLYINGTOSTUNT | Stunt Plane |
+| AGBDLCID, MONSTERMASH | Monster |

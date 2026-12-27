@@ -45,6 +45,13 @@ namespace gtasa::newids
     // Tags every mesh packet of a console model (its first NOP VIF code becomes a NOP carrying `tag`). Returns the packets
     // tagged; a packet without a NOP VIF code stays as it is (the drawer may then mistake the donor for the stand-in).
     size_t tagStandIn(std::vector<uint8_t> &ps2Dff, uint32_t tag);
+    // [sa] The console stand-in of a PC-format ANIMATED object: the PC file's own frame list (the game's animation finds its parts by
+    // their frame names) and at each frame with a mesh a copy of the donor's one mesh, each copy tagged on its own so the drawer can tell
+    // the parts apart. Empty: the files do not fit (no named frame with a mesh, a donor with more than one mesh ...).
+    std::vector<uint8_t> animStandIn(const std::vector<uint8_t> &pcDff, const std::vector<uint8_t> &donorDff, const std::string &lowerName);
+    // [sa] A donor weapon's console dictionary for a new weapon: its HUD picture `<donor>icon` becomes `<name>icon` (the game looks for it by
+    // the model's name) and gets one pixel of its own, so the texture mods tell it from the donor's. Unchanged bytes when there is none.
+    std::vector<uint8_t> weaponTxdStandIn(const std::vector<uint8_t> &donorTxd, const std::string &donor, const std::string &lowerName);
 
     // ---- what the scan made (the mods layer fills it at every scan; `newids` reports it) ----
     struct NewModel
@@ -77,8 +84,19 @@ namespace gtasa::newids
     StoreUse vehicleStoreUse();
     StoreUse objectStoreUse();
     StoreUse pedStoreUse();
-    enum class SmallStore { Damageable, Timed }; // disc 70 / 169 entries + the enlarged block
+    enum class SmallStore { Damageable, Timed, Clump, Weapon }; // room on the disc 70 / 169 / 92 / 51 entries + the enlarged block
     StoreUse smallStoreUse(SmallStore which);
+    constexpr int kMaxNewWeapons = 256; // weapon models beyond the game's 51 places (SA_NEWIDS_WEAP_MAX lowers it, SA_NEWIDS_WEAPONS=0: none)
+    int weaponExtra();                  // how many that is in this run
+    // [sa] IDE `2dfx` effects: the game's 100 places, then a block of `cap` (SA_2DFX_STORE=0: 100, the rest refused)
+    struct EffectStoreUse
+    {
+        int used = 0, cap = 0, refused = 0;
+        bool moved = false;
+    };
+    EffectStoreUse effectStoreUse();
+    uint32_t effectStore(); // guest address of the store in use (its count, then the entries)
+    void hookEffectLoader(PS2Runtime &runtime, const char *overlay); // hooks the `2dfx` line loader of fileload.nm (sa_overrides.cpp)
     // [sa] One line per model store that ran out of room (the `mods report` ends with them): what was skipped and the game went on without.
     std::vector<std::string> storeLimitNotes();
     // the disc vehicle a new vehicle id stands in for (-1: not a new vehicle); game thread, no lock
@@ -86,6 +104,7 @@ namespace gtasa::newids
     // the ped a trainer id >= kFirstVirtualPed names ("" = none)
     constexpr int kFirstVirtualPed = 20000;
     std::string virtualPedName(int id);
+    std::string idePedName(int id); // [sa] the ped a mod's peds.ide line added under this model id ("" = none)
 
     // ---- animation blocks ----
     // A loose .ifp of a name the disc does not have goes into MODELS/MODADD.IMG too; the game makes a block for it when it reads the

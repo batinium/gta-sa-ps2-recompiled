@@ -1,8 +1,11 @@
 // [gta-recomp] The render submission worker: see runtime/ps2_render_worker.h.
+#include "runtime/ps2_render_stall.h" // [gta-recomp] host-only stall scope
 #include "runtime/ps2_render_worker.h"
 #include "runtime/ps2_perf.h"
+#include "runtime/ps2_control.h"
 #include "ThreadNaming.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <algorithm>
@@ -14,6 +17,9 @@
 #include <exception>
 #include <mutex>
 #include <thread>
+#include <sstream>
+#include <iomanip>
+#include <time.h>
 #include <cstring>  // [gta-recomp] libstdc++ (Linux) does not bring it in
 #include "runtime/ps2_host_std.h"
 
@@ -68,6 +74,78 @@ namespace ps2_render_worker
         {
             return static_cast<uint64_t>(
                 std::chrono::duration_cast<std::chrono::nanoseconds>(ps2x::hostNow().time_since_epoch()).count());
+        }
+
+        // [gta-recomp] Opt-in, bounded diagnostics. No file I/O on the render stages. The clock shared
+        // with the host timing logs is monotonic; CPU time is unavailable (-1) on unsupported hosts.
+        bool stallTrace()
+        {
+            static const bool on = [] {
+                const char *v = std::getenv("PS2X_RENDER_STALLS");
+                return v && std::strcmp(v, "1") == 0;
+            }();
+            return on;
+        }
+
+        int64_t threadCpuNs()
+        {
+#if defined(_WIN32) || !defined(CLOCK_THREAD_CPUTIME_ID)
+            return -1;
+#else
+            timespec ts{};
+            if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0)
+                return -1;
+            return int64_t(ts.tv_sec) * 1000000000 + ts.tv_nsec;
+#endif
+        }
+
+        struct StallEvent
+        {
+            const char *stage;
+            uint64_t start, wall, idle;
+            int64_t cpu;
+        };
+
+        struct StallLog
+        {
+            std::mutex mutex;
+            std::array<StallEvent, 64> events{};
+            uint64_t count = 0;
+        };
+
+        StallLog &stallLog()
+        {
+            static StallLog *log = new StallLog();
+            return *log;
+        }
+
+        void recordStall(const char *stage, uint64_t start, uint64_t wall, int64_t cpu, uint64_t idle = 0)
+        {
+            constexpr uint64_t threshold = 12000000; // 12 ms, above the usual 120 Hz frame budget
+            if (wall < threshold)
+                return;
+            StallLog &log = stallLog();
+            std::lock_guard<std::mutex> lock(log.mutex);
+            log.events[log.count++ % log.events.size()] = {stage, start, wall, idle, cpu};
+        }
+
+        std::string stallSummary()
+        {
+            StallLog &log = stallLog();
+            std::lock_guard<std::mutex> lock(log.mutex);
+            std::ostringstream out;
+            // [gta-recomp] Preserve sub-millisecond timestamps even after long host uptimes.
+            out << std::fixed << std::setprecision(3);
+            out << "ok renderstalls threshold_ms=12 count=" << log.count << " retained="
+                << std::min<uint64_t>(log.count, log.events.size());
+            const uint64_t first = log.count > log.events.size() ? log.count - log.events.size() : 0;
+            for (uint64_t i = first; i < log.count; ++i)
+            {
+                const StallEvent &e = log.events[i % log.events.size()];
+                out << " ;" << e.stage << ",start_ms=" << e.start / 1e6 << ",wall_ms=" << e.wall / 1e6
+                    << ",cpu_ms=" << (e.cpu < 0 ? -1.0 : e.cpu / 1e6) << ",idle_ms=" << e.idle / 1e6;
+            }
+            return out.str();
         }
 
         uint32_t framesAhead()
@@ -160,6 +238,7 @@ namespace ps2_render_worker
             t_onGsStage = true;
             GsStage &g = gsState();
             uint64_t busySince = 0;
+            int64_t busyCpu = -1; // [gta-recomp] only sampled for the opt-in stall trace
             uint64_t knownTail = 0; // [gta-recomp] `tail` when last read: records up to it run without reading it again
             for (;;)
             {
@@ -173,6 +252,12 @@ namespace ps2_render_worker
                     if (busySince)
                     {
                         const uint64_t busyNs = nowNs() - busySince;
+                        if (stallTrace())
+                        {
+                            const int64_t endCpu = threadCpuNs();
+                            recordStall("gs-burst", busySince, busyNs,
+                                        busyCpu >= 0 && endCpu >= busyCpu ? endCpu - busyCpu : -1, t_idleNs);
+                        }
                         ps2perf::addGsStageTime(busyNs > t_idleNs ? busyNs - t_idleNs : 0u); // [sa] (noteIdle: the frame queue's wait)
                         t_idleNs = 0u;
                         busySince = 0;
@@ -200,7 +285,11 @@ namespace ps2_render_worker
                     continue;
                 }
                 if (!busySince)
+                {
                     busySince = nowNs();
+                    if (stallTrace())
+                        busyCpu = threadCpuNs();
+                }
                 const uint8_t *record = g.ring + (head & (kGsRingBytes - 1u));
                 GsCommand c;
                 std::memcpy(&c, record, sizeof(c));
@@ -260,6 +349,7 @@ namespace ps2_render_worker
         {
             if (ready())
                 return;
+            StallScope trace(frameBound ? "gs-frame-producer-wait" : "gs-space-producer-wait");
             // [sa] the wait for the other stage is no work of this thread: out of worker_ms (it counted as busy time, so the
             // worker read as long as the GS stage whenever that one was the slower)
             struct Idle
@@ -308,6 +398,7 @@ namespace ps2_render_worker
                 if (ps2x::fpControl() != item.csr)
                     ps2x::setFpControl(item.csr);
                 const uint64_t start = nowNs();
+                const int64_t cpuStart = stallTrace() ? threadCpuNs() : -1;
                 try
                 {
                     item.work();
@@ -328,6 +419,12 @@ namespace ps2_render_worker
                     gsPublish(gsState()); // [gta-recomp] the item's batched GS records (gsPublish)
                 item.work = nullptr; // its captures (chain buffers) go outside the lock
                 const uint64_t busyNs = nowNs() - start;
+                if (stallTrace())
+                {
+                    const int64_t cpuEnd = threadCpuNs();
+                    recordStall(item.frameEnd ? "worker-frame" : "worker-item", start, busyNs,
+                                cpuStart >= 0 && cpuEnd >= cpuStart ? cpuEnd - cpuStart : -1, t_idleNs);
+                }
                 ps2perf::addWorkerTime(busyNs > t_idleNs ? busyNs - t_idleNs : 0u); // [gta-recomp] (noteIdle)
                 t_idleNs = 0u;
                 lock.lock();
@@ -371,11 +468,28 @@ namespace ps2_render_worker
         }
     }
 
+    StallScope::StallScope(const char *stage) : m_stage(stage), m_start(stallTrace() ? nowNs() : 0),
+                                                 m_cpu(m_start ? threadCpuNs() : -1) {}
+
+    StallScope::~StallScope()
+    {
+        if (m_start)
+        {
+            const uint64_t wall = nowNs() - m_start;
+            const int64_t endCpu = threadCpuNs();
+            recordStall(m_stage, m_start, wall, m_cpu >= 0 && endCpu >= m_cpu ? endCpu - m_cpu : -1);
+        }
+    }
+
     void configure(bool defaultOn)
     {
         const char *v = std::getenv("PS2X_RENDER_THREAD");
         const bool on = v && *v ? *v != '0' : defaultOn;
         g_enabled.store(on ? 1 : 0, std::memory_order_relaxed);
+        // [gta-recomp] Always report the state so a problem capture distinguishes disabled tracing from an absent command.
+        ps2control::addCommand("renderstalls", [](const std::string &, ps2control::Reply reply) {
+            reply(stallTrace() ? stallSummary() : "ok renderstalls off (set PS2X_RENDER_STALLS=1 before launch)");
+        });
         std::fprintf(stderr, "[render-worker] %s\n", on ? "on: render submission runs on its own thread" : "off");
     }
 
@@ -406,14 +520,16 @@ namespace ps2_render_worker
             s.thread = ps2x::Thread(ps2x::kGuestThreadStack, true, run);
         }
         auto full = [&] { return s.queue.size() >= kMaxItems || (frameEnd && s.framesQueued >= framesAhead()); };
+        uint64_t waitStart = 0u, waitNs = 0u;
         if (full())
         {
-            const uint64_t start = nowNs();
+            waitStart = nowNs();
             ++s.waiters;
             s.doneCv.wait(lock, [&] { return !full(); });
             --s.waiters;
             ++s.postWaits;
-            s.postWaitNs += nowNs() - start;
+            waitNs = nowNs() - waitStart;
+            s.postWaitNs += waitNs;
         }
         s.queue.push_back({std::move(work), frameEnd, ps2x::fpControl()});
         if (frameEnd)
@@ -425,6 +541,8 @@ namespace ps2_render_worker
         maybeLog(s);
         lock.unlock();
         s.workCv.notify_one();
+        if (waitNs && stallTrace())
+            recordStall(frameEnd ? "worker-frame-post-wait" : "worker-item-post-wait", waitStart, waitNs, -1);
     }
 
     void fence(FenceReason reason)
@@ -441,17 +559,23 @@ namespace ps2_render_worker
         const size_t r = static_cast<size_t>(reason);
         ++s.fences[r];
         const bool gsIdle = gsState().head.load(std::memory_order_seq_cst) == gsState().tail.load(std::memory_order_seq_cst);
-        if (s.queue.empty() && !s.busy && gsIdle)
+        const bool workerPending = !s.queue.empty() || s.busy;
+        if (!workerPending && gsIdle)
             return;
         const uint64_t start = nowNs();
         ++s.waiters;
         s.doneCv.wait(lock, [&] { return s.queue.empty() && !s.busy; });
         --s.waiters;
+        // The GS drain records its own wait. Measure only the worker queue here.
+        const uint64_t workerWaitNs = workerPending && stallTrace() ? nowNs() - start : 0u;
         lock.unlock();
         gsDrain(); // [gta-recomp] and the GS stage behind it
         lock.lock();
         ++s.fenceWaits[r];
         s.fenceWaitNs += nowNs() - start;
+        lock.unlock();
+        if (workerWaitNs)
+            recordStall("worker-fence-wait", start, workerWaitNs, -1);
     }
 
     void configureGsStage(bool defaultOn)
@@ -547,6 +671,16 @@ namespace ps2_render_worker
             gsWaitProducer(g, [&] { return g.framesPending.load(std::memory_order_seq_cst) < 1u; }, true);
             g.framesPending.fetch_add(1u, std::memory_order_seq_cst);
         }
+        if (stallTrace())
+        {
+            const uint64_t queued = nowNs();
+            work = [work = std::move(work), queued, frameEnd]() mutable {
+                const uint64_t start = nowNs();
+                recordStall(frameEnd ? "gs-frame-queue" : "gs-work-queue", queued, start - queued, -1);
+                StallScope trace(frameEnd ? "gs-frame-work" : "gs-work");
+                work();
+            };
+        }
         GsCommand c;
         c.type = kGsRun;
         c.a = reinterpret_cast<uintptr_t>(new std::function<void()>(std::move(work)));
@@ -568,6 +702,7 @@ namespace ps2_render_worker
         auto done = [&] { return g.head.load(std::memory_order_seq_cst) >= target; };
         if (done())
             return;
+        StallScope trace("gs-drain");
         const uint64_t start = nowNs();
         g.drainWaits.fetch_add(1u, std::memory_order_relaxed);
         struct Account

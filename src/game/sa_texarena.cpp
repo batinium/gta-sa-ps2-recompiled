@@ -10,10 +10,11 @@
 // again, so the budget never undercounts without room. Arena 96 MB + heap 151 MB balance a non-texture stream of ~110 MB
 // (pixels ~0.9x of it).
 // Switches: SA_TEX_ARENA=0 old main-heap allocation; SA_TEX_ARENA_STREAM=0 keeps the 64 MB arena.
-// Only with game.ram_mb 256 (the arena is the upper half of the 256 MB RAM block): with 128 MB the arena is off, the heap and the
+// Only with 256 MB of game memory (the arena is the upper half of the 256 MB RAM block): with 128 MB the arena is off, the heap and the
 // stream accounting are the old ones and no extra memory is used.
 
 #include "game/sa_ramview.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_texarena.h"
 #include "game/sa_addr.h" // [sa] game addresses (cleanup F1: the named constants of this file)
 #include "game/sa_guest.h" // guest RAM readers (load)
@@ -69,6 +70,8 @@ namespace gtasa::texarena
             return false;
         }
 
+        core::hook::WholeSite g_initSite{"texture arena made"}; // hookcut: callee 0x10CD50
+        core::hook::WholeSite g_allocSite{"texture arena allocation"};
         void ensureArenaInit(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             if (g_arenaReady)
@@ -83,7 +86,7 @@ namespace gtasa::texarena
             SET_GPR_U32(ctx, 6, kArenaEnd - start);
             SET_GPR_U32(ctx, 7, 0u);
             if (auto fn = runtime->lookupFunction(kFnHeapInit))
-                fn(rdram, ctx, runtime);
+                core::hook::callWhole(g_initSite, fn, rdram, ctx, runtime);
             *ctx = saved;
             std::fprintf(stderr, "[sa-texarena] initialized 0x%08x-0x%08x (%.1f MB)\n",
                          start, kArenaEnd, (kArenaEnd - start) / 1048576.0);
@@ -95,7 +98,8 @@ namespace gtasa::texarena
             {
                 ensureArenaInit(rdram, ctx, runtime);
                 SET_GPR_U32(ctx, 4, arenaHeapObj());
-                g_origAlloc(rdram, ctx, runtime);
+                if (!core::hook::callWhole(g_allocSite, g_origAlloc, rdram, ctx, runtime)) // half an allocation is no "no memory"
+                    return;
                 if (GPR_U32(ctx, 2) != 0u)
                 {
                     g_allocs.fetch_add(1, std::memory_order_relaxed);

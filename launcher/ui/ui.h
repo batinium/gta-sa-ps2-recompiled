@@ -38,6 +38,8 @@ namespace ui
         core::Spring spring, spring2;
         double since = 0;                      // widget-specific time
         int value = -1, previous = -1;         // widget-specific (a badge's status and the one it morphs from)
+        Rect navBounds; // last frame in window coordinates, including scroll offsets
+        bool adjustsValue = false;
         uint64_t lastFrame = 0;
         bool fresh = true;                     // first frame it exists
     };
@@ -64,7 +66,9 @@ namespace ui
         Id focus = 0;
         bool focusVisible = false;
         std::vector<Id> focusOrder, focusOrderPrev;
+        Id preferred = 0, preferredPrev = 0; // first pad stop on a page, e.g. the last selected cover
         Id focusRequest = 0;
+        Rect focusRect;           // where the focused widget was drawn last (content coordinates of its scroll area)
 
         int layer = 0;            // the layer widgets are being drawn in
         int topLayer = 0, topLayerNext = 0; // the highest layer that wants input

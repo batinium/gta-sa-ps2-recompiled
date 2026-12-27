@@ -5,6 +5,7 @@ cmake_minimum_required(VERSION 3.21)
 project(sa_shader_tools LANGUAGES C CXX)
 
 include(FetchContent)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../quoted_commands.cmake")
 
 set(ENABLE_OPT OFF CACHE BOOL "" FORCE)            # no SPIRV-Tools optimiser (and no SPIRV-Tools download)
 set(ENABLE_SPVREMAPPER OFF CACHE BOOL "" FORCE)
@@ -19,6 +20,7 @@ FetchContent_Declare(
     GIT_REPOSITORY "https://github.com/KhronosGroup/glslang.git"
     GIT_TAG "vulkan-sdk-1.4.350.1"
     GIT_SHALLOW TRUE
+    ${SA_FETCH_ONLY}
 )
 
 set(SPIRV_CROSS_CLI ON CACHE BOOL "" FORCE)
@@ -35,6 +37,8 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(glslang spirv_cross)
+set(glslang_places [[DEPENDS ${GLSLANG_INTRINSIC_PY}]])
+sa_add_quoted(glslang StandAlone/CMakeLists.txt glslang_places)
 
 # both programs next to each other at the top of the build folder
 set_target_properties(glslang-standalone spirv-cross PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

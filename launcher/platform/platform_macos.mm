@@ -593,6 +593,24 @@ using namespace platform;
 }
 @end
 
+namespace platform
+{
+    namespace
+    {
+        pid_t g_game = 0; // stepOut
+
+        void activateGame()
+        {
+            NSRunningApplication *game = g_game > 0 ? [NSRunningApplication runningApplicationWithProcessIdentifier:g_game] : nil;
+            if (!game)
+                return;
+            if (@available(macOS 14.0, *)) // only the program in front may hand the focus on
+                [NSApp yieldActivationToApplication:game];
+            [game activateWithOptions:NSApplicationActivateAllWindows];
+        }
+    }
+}
+
 @interface VCSAppDelegate : NSObject <NSApplicationDelegate>
 @end
 
@@ -601,10 +619,28 @@ using namespace platform;
 {
     window.quitRequested = true; // Cmd+Q, the Dock's Quit: the UI decides
     window.needsRedraw = true;
+    if (window.steppedOut) // behind the game only the system asks: logging off, shutting down
+    {
+        window.sessionEnding = true;
+        return NSTerminateNow;
+    }
     return NSTerminateCancel;
+}
+- (void)willPowerOff:(NSNotification *)n
+{
+    window.sessionEnding = true;
+    window.needsRedraw = true;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      window.sessionEnding = false; // another program stopped the logging off
+    });
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)visible
 {
+    if (window.steppedOut) // the launcher's icon pressed while the game has our place: the game to the front
+    {
+        activateGame();
+        return NO;
+    }
     restoreAndRaise();
     return YES;
 }
@@ -621,8 +657,9 @@ namespace platform
             NSString *name = [NSString stringWithUTF8String:title];
             NSMenu *bar = [NSMenu new];
             NSMenuItem *appItem = [NSMenuItem new];
+            [appItem setTitle:name];
             [bar addItem:appItem];
-            NSMenu *app = [NSMenu new];
+            NSMenu *app = [[NSMenu alloc] initWithTitle:name];
             [app addItemWithTitle:[@"Hide " stringByAppendingString:name] action:@selector(hide:) keyEquivalent:@"h"];
             NSMenuItem *others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
             [others setKeyEquivalentModifierMask:NSEventModifierFlagOption | NSEventModifierFlagCommand];
@@ -691,6 +728,10 @@ namespace platform
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         g_appDelegate = [VCSAppDelegate new];
         [NSApp setDelegate:g_appDelegate];
+        [[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:g_appDelegate
+                                                               selector:@selector(willPowerOff:)
+                                                                   name:NSWorkspaceWillPowerOffNotification
+                                                                 object:nil];
         makeMenu(title);
         [NSApp finishLaunching];
 
@@ -853,6 +894,65 @@ namespace platform
         [NSApp activateIgnoringOtherApps:YES];
     }
 
+    bool canTradePlaces() { return ([g_window styleMask] & NSWindowStyleMaskFullScreen) == 0; } // a full screen window has a space of its own
+
+    namespace
+    {
+        // the desktop's height, from which AppKit counts upwards and everybody else downwards
+        CGFloat desktopTop() { return NSMaxY([[[NSScreen screens] firstObject] frame]); }
+    }
+
+    launcher_link::Place framePlace()
+    {
+        launcher_link::Place p;
+        if (!g_window)
+            return p;
+        const NSRect f = [g_window frame];
+        p.x = int(std::lround(NSMinX(f)));
+        p.y = int(std::lround(desktopTop() - NSMaxY(f)));
+        p.w = int(std::lround(NSWidth(f)));
+        p.h = int(std::lround(NSHeight(f)));
+        return p;
+    }
+
+    void moveFrame(const launcher_link::Place &place)
+    {
+        if (!g_window || !place.valid())
+            return;
+        const NSPoint middle = NSMakePoint(place.x + place.w / 2.0, desktopTop() - (place.y + place.h / 2.0));
+        for (NSScreen *screen in [NSScreen screens])
+        {
+            if (!NSPointInRect(middle, [screen frame]))
+                continue;
+            const NSRect area = [screen visibleFrame];
+            const NSSize least = [g_window contentMinSize];
+            const launcher_link::Place p = placeOnMonitor(place, framePlace(), int(least.width), int(least.height), int(NSMinX(area)),
+                                                          int(desktopTop() - NSMaxY(area)), int(NSMaxX(area)), int(desktopTop() - NSMinY(area)));
+            [g_window setFrame:NSMakeRect(p.x, desktopTop() - p.y - p.h, p.w, p.h) display:NO];
+            updateSize();
+            return;
+        }
+    }
+
+    void letGameForward() {}
+
+    void stepOut(long game)
+    {
+        g_game = pid_t(game);
+        window.steppedOut = true;
+        releaseInput();
+        activateGame();
+        [g_window orderOut:nil];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; // out of the Dock: the game's icon is there
+    }
+
+    void stepIn()
+    {
+        window.steppedOut = false;
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        restoreAndRaise();
+    }
+
     void setDarkFrame(bool dark)
     {
         [g_window setAppearance:[NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]];
@@ -919,6 +1019,8 @@ namespace platform
 
     bool openFileDialog(std::filesystem::path &out, const char *title, const std::vector<FileType> &types)
     {
+        if (input.padActivate && ownPickerCallback)
+            return ownPickerCallback({PickRequest::Kind::Open, title, types, {}}, out);
         @autoreleasepool
         {
             NSOpenPanel *panel = [NSOpenPanel openPanel];
@@ -935,6 +1037,8 @@ namespace platform
     bool saveFileDialog(std::filesystem::path &out, const char *title, const std::filesystem::path &suggested,
                         const std::vector<FileType> &types, const char *defaultExtension)
     {
+        if (input.padActivate && ownPickerCallback)
+            return ownPickerCallback({PickRequest::Kind::Save, title, types, suggested}, out);
         @autoreleasepool
         {
             NSSavePanel *panel = [NSSavePanel savePanel];
@@ -957,6 +1061,8 @@ namespace platform
 
     bool openFolderDialog(std::filesystem::path &out, const char *title, const std::filesystem::path &start)
     {
+        if (input.padActivate && ownPickerCallback)
+            return ownPickerCallback({PickRequest::Kind::Folder, title, {}, start}, out);
         @autoreleasepool
         {
             NSOpenPanel *panel = [NSOpenPanel openPanel];

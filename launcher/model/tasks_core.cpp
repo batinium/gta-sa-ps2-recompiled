@@ -3,16 +3,20 @@
 // readings of the mods folder. It never builds a command line: that is tasks_tools.cpp (the Python tools), which the
 // phones' launcher does not have.
 #include "tasks.h"
+#include "compat.h" // [stories] the single compatibility switches
 
 #include "game_part.h"
+#include "library_preferences.h"
 #include "util/playtime.h"
 #include "util/env.h"
+#include "util/launcher_link.h"
 #include "util/file_io.h"
 #include "util/u8path.h"
 #include "util/str.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "tasks_internal.h"
 
 #include "core/i18n.h"
+#include "core/library.h"
 #include "build_clean.h"
 #include "core/text.h"
 #include "disc_shrink.h"
@@ -20,6 +24,7 @@
 #include "os.h"
 #include "phone_home.h"
 #include "phone_hooks.h"
+#include "recomp_play.h"
 #include "system.h"
 #include "modlog.h"
 #include "mod_packs.h"
@@ -35,6 +40,7 @@
 #include "settings/profiles.h"
 
 #ifdef _WIN32
+#include <utility>
 #include <windows.h>
 #endif
 
@@ -113,6 +119,8 @@ namespace launcher
                  TR_NOOP("Close the launcher and run start.sh (start-windows.bat on Windows).")}},
             {"path_too_long", {TR_NOOP("A path is too long"),
                  TR_NOOP("Move the folder to a short path like C:\\Games\\SA.")}},
+            {"path_sign", {TR_NOOP("A sign in a folder's name stops the build"),
+                 TR_NOOP("Use a folder without the signs & ^ and ; in its path.")}},
             {"file_locked", {TR_NOOP("A file is locked"),
                  TR_NOOP("Antivirus or cloud sync often causes this. Build again, or move the folder.")}},
             {"out_of_memory", {TR_NOOP("The computer ran out of memory"),
@@ -147,6 +155,19 @@ namespace launcher
                  TR_NOOP("Quit the game first: it keeps the memory card open.")}},
             {"no_backup", {TR_NOOP("That backup is gone"),
                  TR_NOOP("It was moved or deleted. Back up again.")}},
+            // the compiled game's backup (tools/game_backup.py)
+            {"backup_damaged", {TR_NOOP("This isn't a whole backup of the compiled game"),
+                 TR_NOOP("Choose the file that \"Back up\" made. Nothing was changed.")}},
+            {"backup_other_game", {TR_NOOP("This backup is of another game"),
+                 TR_NOOP("Choose this game's own backup. Nothing was changed.")}},
+            {"backup_other_system", {TR_NOOP("This backup is for another kind of computer"),
+                 TR_NOOP("It only works on the same system and processor. Build the game here instead. Nothing was changed.")}},
+            {"backup_version", {TR_NOOP("This backup is from another version"),
+                 TR_NOOP("This version needs a new build: build the game in Setup. Nothing was changed.")}},
+            {"backup_not_built", {TR_NOOP("The game isn't built for this version yet"),
+                 TR_NOOP("Build it in Setup first, then back it up.")}},
+            {"backup_folder", {TR_NOOP("The backup can't be saved there"),
+                 TR_NOOP("Choose another folder.")}},
             {"no_android_sdk", {TR_NOOP("The Android SDK isn't installed"),
                  TR_NOOP("Install the Android tools on the Mobile page.")}},
             {"no_android_ndk", {TR_NOOP("The Android NDK or its CMake is missing"),
@@ -355,6 +376,32 @@ namespace launcher
 
     bool App::init(std::string &error)
     {
+        // The standalone library has no game source, disc or game-specific setup tasks.
+        if (phone::libraryHost() || (caps().runsTools && sa_env::isNonEmpty("DT_BOOTSTRAP")))
+        {
+            paths.home = paths.build = build = phone::libraryHost() ? pathFrom(sa_env::strOr("DT_SHARED_ROOT"))
+                                                                   : pathFrom(sa_env::strOr("DT_STORE")).parent_path();
+            if (!build.is_absolute())
+            {
+                error = tr("Setup needed");
+                return false;
+            }
+            loadSettings();
+            // [sa] Import the first Android preview's sync opt-out before the
+            // first bulletin request. An existing shared preference wins.
+            if (phone::libraryHost() && !keepSettings)
+            {
+                const auto file = library::preferencesFile();
+                std::error_code ec;
+                if (!file.empty() && !fs::exists(file, ec) && !ec && phone::appHooks()->libraryCommand("old-sync") == "0")
+                {
+                    settings.checkLauncherUpdates = settings.autoCatalogue = false;
+                    saveSettings();
+                }
+            }
+            doctorDone = true;
+            return true;
+        }
         // the source: a clone the launcher sits in (the exe's folder, or one above it: GTASALauncher.app/Contents/MacOS
         // in the repository root), else the copy of the source the app carries (Resources/source; source/ next to the
         // exe on Windows and Linux), which runs from <data home>/source
@@ -386,6 +433,23 @@ namespace launcher
                         {os::launcherExe(), pathText(exePath().parent_path())});
             return false;
         }
+        // A managed version is immutable. Updating this project in place would
+        // also replace the previous installation selected for rollback.
+        if (!root.empty() && caps().runsTools && fs::is_regular_file(root / ".disctailor-package"))
+        {
+            Caps c = caps();
+            c.hasUpdateCheck = false;
+            setCaps(c);
+        }
+        // [sa] [shared] a folder RecompLauncher installed, opened by hand: its data folder and build (recomp_link.h)
+        if (!root.empty() && caps().runsTools)
+            if (const auto vars = recomp_link::linkedVars(root, *core::kTitles[0].dataFolder, core::kGame.buildEnv, core::kGame.dataEnv); !vars.empty())
+            {
+                recomp_link::apply(vars);
+                Caps c = caps();
+                c.hasUpdateCheck = false;
+                setCaps(c);
+            }
         // where everything of the player's lives (src/util/sa_home.h; tools/sa_paths.py the same in Python)
         if (core::kGame.buildFolder && !standalone) // built in the source folder, its data where its program puts it
         {
@@ -520,6 +584,7 @@ namespace launcher
         }
         core::g_titleShown = int(t - core::kTitles);
         gameId = t->id;
+        playedRead = {}; // a data-folder override can point two titles at the same folder
         m_doctor.reset(); // a check still out was the other title's
         doctorRunning = false;
         m_knownDiscs.clear();
@@ -577,6 +642,54 @@ namespace launcher
         return found;
     }
 
+    bool App::titleSetUp(const core::Title &t) { return titleBuilt(t) && m_setUp[t.id].ready; }
+
+    bool App::titleBuilt(const core::Title &t)
+    {
+        SetUp &s = m_setUp[t.id];
+        if (packDemo)
+            return s.built = s.ready = &t == &core::openTitle() && packStatus.ready();
+        const auto now = std::chrono::steady_clock::now();
+        if (now < s.next)
+            return s.built;
+        s.next = now + std::chrono::seconds(3);
+        std::error_code ec;
+        if (!caps().hasPackImport)
+            s.built = fs::is_regular_file(titleBuild(t) / os::exeName(t.program), ec);
+        else if (&t == &core::openTitle())
+            s.built = packStatus.ready();
+        else
+        {
+            const TitlePack p = titlePack(t);
+            s.built = pack::inspect(p.folder, p.expect, false).ready();
+        }
+        s.ready = s.built && !knownDisc(t).empty();
+        return s.built;
+    }
+
+    App::TitlePack App::titlePack(const core::Title &t) const
+    {
+        const int shown = std::exchange(core::g_titleShown, int(&t - core::kTitles)); // the pack code asks for the shown title's
+        TitlePack out{packFolder(), pack::expected(), core::packFileName()};
+        core::g_titleShown = shown;
+        pack::expected();
+        return out;
+    }
+
+    bool App::importPackOf(const core::Title &t, const pack::PackSource &source, std::string &message)
+    {
+        const int shown = std::exchange(core::g_titleShown, int(&t - core::kTitles));
+        const bool ok = importPack(source, message);
+        core::g_titleShown = shown;
+        m_setUp.clear();
+        if (&t != &core::openTitle())
+        {
+            packRefused = pack::Status(); // the other title's: the message has said it
+            refreshPack();
+        }
+        return ok;
+    }
+
     // "iso=" in the settings file; where the titles share one file (a phone), each has a line of its own
     std::string App::isoKey(const core::Title &t) const
     {
@@ -628,11 +741,17 @@ namespace launcher
     bool App::importPack(const pack::PackSource &source, std::string &message)
     {
         const pack::ImportResult r = pack::importer().importPack(source, packFolder(), pack::expected());
+        packRefused = r.ok ? pack::Status() : r.status;
         if (r.ok)
         {
             packDemo = false;
             refreshPack(true);
             message = tr("Game pack imported");
+            if (std::string &offer = discOffer(core::openTitle()); caps().hasDiscShrink && offer.empty()) // a phone's first setup is done: the smaller disc image is offered once
+            {
+                offer = "due";
+                saveSettings();
+            }
             return true;
         }
         message = pack::line(r.status);
@@ -755,11 +874,45 @@ namespace launcher
         toastTime = now < 0 ? m_now : now;
     }
 
+    // [sa] Existing installs keep using their usual updater until a separate
+    // DiscTailor download exists. A fork or a test endpoint stays independent.
+    static bool transitionFeed()
+    {
+        return core::kGame.transitionToLibrary && !sa_env::isNonEmpty("SA_UPDATE_REPO") && !update::testApiActive() &&
+               !phone::libraryHost() && !sa_env::isNonEmpty("DT_BOOTSTRAP");
+    }
+
+    // [sa] On an offline first run the old link still works on either side of
+    // the rename. After the first verified response use the new link directly.
+    const char *App::feedbackRepository() const
+    {
+        if (core::kGame.transitionToLibrary && !phone::libraryHost() && !sa_env::isNonEmpty("DT_BOOTSTRAP") && !updateState.repoRenamed)
+            return update::kOriginalProject;
+        return core::library::launcherRepository;
+    }
+
+    void App::openDiscord() const
+    {
+        // [sa] Keep the invitation on the website. Project Pages move with the
+        // repository name, so follow the same verified rename as the issue editor.
+        if (core::kGame.discord)
+        {
+            const bool renamed = core::kGame.transitionToLibrary && updateState.repoRenamed;
+            const bool central = *core::library::launcherVersion && (phone::libraryHost() || sa_env::isNonEmpty("DT_BOOTSTRAP"));
+            openUrl(renamed || central ? "https://batinium.github.io/DiscTailor/discord.html" : core::kGame.discord);
+        }
+    }
+
     void App::finishUpdateCheck(int status, const std::string &body)
     {
-        updateResult = m_updateAsked == update::Channel::Main
-                           ? update::evaluateMain(status, body, sourceCommit)
-                           : update::evaluate(status, body, update::parseVersion(installedVersionText()), settings.updatePrerelease);
+        const auto installed = update::parseVersion(installedVersionText());
+        if (m_updateAsked == update::Channel::Main)
+            updateResult = update::evaluateMain(status, body, sourceCommit);
+        else if (transitionFeed())
+            updateResult = update::transitionResult(status, body, installed, settings.updatePrerelease,
+                                                    caps().apkUpdates ? "android" : os::desktopPackage(), &updateState.repoRenamed);
+        else
+            updateResult = update::evaluate(status, body, installed, settings.updatePrerelease);
         updateState = update::afterCheck(updateState, int64_t(std::time(nullptr)), updateResult);
         updateState.lastChannel = update::channelText(m_updateAsked);
         if (!keepSettings)
@@ -782,18 +935,19 @@ namespace launcher
 
     void App::refreshCatalogue()
     {
-        if (m_catalogueGet || !core::kGame.catalogueUrl) // a game without a website: its list is built in
+        if (m_catalogueGet || !core::kGame.catalogueUrl) // a game that publishes none: its list is built in
             return;
         sa_https::Request request;
         const char *test = sa_env::nonEmpty("SA_CATALOGUE_URL"); // tests: another address, http only on this computer
-        request.url = test ? test : core::kGame.catalogueUrl;
-        request.allowHosts = {modpacks::linkHost(core::kGame.catalogueUrl)};
+        const char *source = sa_env::strOr("SA_DISCTAILOR_CATALOGUE") == "1" ? modpacks::sharedCatalogueUrl : core::kGame.catalogueUrl;
+        request.url = test ? test : source;
+        request.allowHosts = {modpacks::linkHost(source)};
         if (test)
         {
             request.allowHosts.insert(request.allowHosts.end(), {"127.0.0.1", "localhost"});
             request.allowLoopbackHttp = true;
         }
-        request.userAgent = "GTASARecompiled-catalogue";
+        request.userAgent = core::kGame.catalogueAgent;
         request.accept = "application/json";
         request.maxBytes = kCatalogueMaxBytes;
 #ifdef __ANDROID__
@@ -810,7 +964,7 @@ namespace launcher
 
     void App::pollCatalogue()
     {
-        const fs::path kept = gameBuild() / "catalogue.json";
+        const fs::path kept = build / "catalogue.json"; // one for all titles, as the list is
         if (!m_catalogueLoaded)
         {
             m_catalogueLoaded = true;
@@ -822,15 +976,27 @@ namespace launcher
         m_catalogueGet.reset();
         const size_t before = modpacks::recipes().size();
         std::string why;
+        // nothing for the open game: no fault, the list has only just begun (GTA Stories)
+        const auto nothing = [&] {
+            return std::none_of(modpacks::recipes().begin(), modpacks::recipes().end(), [&](const modpacks::Recipe &r) { return modpacks::forTitle(r.titles, gameId); }) &&
+                   std::none_of(modpacks::newerEntries().begin(), modpacks::newerEntries().end(), [&](const modpacks::Waiting &w) { return modpacks::forTitle(w.titles, gameId); });
+        };
+        const auto say = [&](const std::string &text) { catalogueStatus = nothing() ? tr("Nothing here yet. Look again later.") : text; };
         if (answer.status == 200 && modpacks::useFetchedCatalogue(answer.body, &why))
         {
             if (!keepSettings) // as the update check: a screenshot run keeps nothing
+            {
+                std::error_code ec;
+                fs::create_directories(build, ec); // nothing was built yet
                 std::ofstream(kept, std::ios::binary | std::ios::trunc) << answer.body;
+            }
             const size_t now = modpacks::recipes().size();
-            catalogueStatus = now > before ? trf("Catalogue updated: {0} new", {std::to_string(now - before)}) : tr("Catalogue updated");
+            say(now > before ? trf("Catalogue updated: {0} new", {std::to_string(now - before)}) : tr("Catalogue updated"));
         }
         else if (answer.status == 200 && why.empty())
-            catalogueStatus = tr("The catalogue is up to date");
+            say(tr("The catalogue is up to date"));
+        else if (answer.status == 404) // not published yet (or its repository is not public): the list in use stays
+            say(tr("There is no newer list online. This one stays."));
         else
             catalogueStatus = tr("Couldn't refresh the catalogue");
     }
@@ -838,6 +1004,16 @@ namespace launcher
     void App::update(double now)
     {
         m_now = now;
+        if (m_announcementGet && m_announcementGet->done)
+        {
+            auto job = std::move(m_announcementGet);
+            update::Announcement notice;
+            if (job->answer.status == 200 && update::readAnnouncement(job->answer.body, notice))
+            {
+                announcement = std::move(notice);
+                sa_util::writeFileAtomic(build / "announcement.json", job->answer.body);
+            }
+        }
         pollCatalogue();
         if (m_update)
         {
@@ -867,7 +1043,10 @@ namespace launcher
         {
             for (auto &line : m_doctor->takeLines())
                 m_doctorOut.push_back(std::move(line));
-            if (!m_doctor->running())
+            // It takes a second or two. One that hangs (a dead network drive) would leave "Checking..." and no Play for good.
+            static const double limit = sa_env::doubleOr("SA_LAUNCHER_CHECK_SECONDS", 120);
+            const bool late = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_doctorSince).count() > limit;
+            if (late || !m_doctor->running())
             {
                 for (auto &line : m_doctor->takeLines())
                     m_doctorOut.push_back(std::move(line));
@@ -892,6 +1071,8 @@ namespace launcher
                 {
                     doctor = Json(); // no answer: nothing below may read an old or empty one as "missing"
                     doctorError = tr("Checking your setup failed");
+                    if (late)
+                        doctorError += "\n" + tr("It took too long and was stopped.");
                     for (size_t i = m_doctorOut.size() > 12 ? m_doctorOut.size() - 12 : 0; i < m_doctorOut.size(); ++i)
                         doctorError += "\n" + m_doctorOut[i];
                 }
@@ -947,6 +1128,8 @@ namespace launcher
             }
             finishTask(*task);
         }
+        if (m_afterReading && !busy())
+            std::exchange(m_afterReading, nullptr)();
 
         if (game && gameRunning && !game->running())
         {
@@ -1034,6 +1217,13 @@ namespace launcher
                 t.eta = e["eta"].type() == Json::Type::Number ? int(e["eta"].num()) : -1;
                 t.note = e["note"].str();
                 t.progress = e;
+            }
+            if (e.has("item"))
+            { // a mods install of several files: the next one starts (its stages and numbers start again)
+                t.item = int(e["item"].num());
+                t.items = int(e["items"].num());
+                t.itemName = e["name"].str();
+                t.progress = Json();
             }
             if (e.has("error") && t.errorCode.empty())
             {
@@ -1220,18 +1410,41 @@ namespace launcher
         {
             backups = t.result["backups"];
             saves = t.result["saves"];
-            quickSaves = sa_util::quicksave::listSaves(quickSavesFolder());
+            readQuickSaves();
         }
         if (t.kind == "rip_list" && t.ok())
             drives = t.result["drives"];
         // the first build on this computer went well (the checks from before it saw no game): the smaller disc image is offered once
-        if (t.kind == "build" && t.ok() && settings.discOffer.empty() && doctor.isObject() && !doctor["build"]["built"].boolean())
+        // (with several titles the build is not always the open one's: startBuildOf looked whether its program was there)
+        if (std::string &offer = discOffer(core::kSeveralTitles && m_lastBuild ? *m_lastBuild : core::openTitle());
+            t.kind == "build" && t.ok() && offer.empty() && (core::kSeveralTitles ? m_firstBuild : doctor.isObject() && !doctor["build"]["built"].boolean()))
         {
-            settings.discOffer = "due";
+            offer = "due";
             saveSettings();
         }
+        if (t.kind == "game_backup" || t.kind == "game_restore")
+        {
+            const bool ok = t.ok(), back = t.kind == "game_restore";
+            const ErrorHelp help = errorHelp(t.errorCode);
+            gameCopyError = ok ? std::string() : std::string(help.title) + ". " + help.fix;
+            gameCopyNote = !ok ? std::string() : back ? tr("The game is back in its place. You can play.") : trf("Saved: {0}", {t.result["path"].str()});
+            gameRestored = ok && back;
+            say(ok ? gameCopyNote : gameCopyError);
+            m_setUp.clear();
+            task.reset();
+            if (back && ok)
+                refresh();
+            return;
+        }
         if (t.kind == "disc_shrink" && t.ok())
+        {
+            const fs::path was = iso;
             chooseDisc(pathFrom(t.result["path"].str()));
+            std::error_code ec;
+            shrunkIso.clear();
+            if (disc.ok && !documents::isUri(was) && fs::is_regular_file(was, ec) && insideFolders(was, appOwnedFolders()))
+                shrunkIso = was; // the app's own copy: Settings asks whether to delete it
+        }
         if (t.kind == "rip" && t.ok() && t.result.has("iso"))
             chooseDisc(pathFrom(t.result["iso"].str()));
         if (t.kind == "backup" && t.ok())
@@ -1311,7 +1524,7 @@ namespace launcher
             task.reset();
             if (!code.empty() && code != "python_failed")
                 say(message);
-            runTool("ios_devices", tr("Looking for iPhones and iPads"), {toolPath(root, "ios.py"), "devices", "--progress", "json"});
+            runTool("ios_devices", tr("Looking for iPhones and iPads"), iosTool({"devices", "--progress", "json"}));
             return;
         }
         if (t.kind == "ios_devices")
@@ -1334,7 +1547,10 @@ namespace launcher
             iosInstalledRun = false; // what is on the device is not this build
         }
         if (t.kind == "ios_file" && t.ok())
+        {
             iosOwnFile = pathFrom(t.result["path"].str());
+            saveSettings();
+        }
         if (t.kind == "ios_run" && t.ok())
             iosInstalledRun = true;
         if (t.kind == "ios_disc" && t.ok())
@@ -1443,8 +1659,20 @@ namespace launcher
         runNativeJob(kind, title, command, [folder, args](const modsnative::Sink *sink) { return modsnative::run(folder, args, sink); });
     }
 
+    // true: a list is being read and `work` starts after it
+    bool App::afterReading(std::function<void()> work)
+    {
+        if (!reading())
+            return false;
+        if (!m_afterReading) // one press; the buttons are off then (takes())
+            m_afterReading = std::move(work);
+        return true;
+    }
+
     void App::runNativeJob(const std::string &kind, const std::string &title, const std::string &command, std::function<modsnative::Outcome(const modsnative::Sink *)> work)
     {
+        if (kind != "mods_list" && kind != "backup_list" && afterReading([=, this] { runNativeJob(kind, title, command, work); }))
+            return;
         if (busy())
             return;
         task = std::make_unique<Task>();
@@ -1516,7 +1744,7 @@ namespace launcher
     {
         // One file or folder installed any way (Install files..., a drop) that is surely a catalogue mod gets that entry's
         // steps, as from its card. A name alone is not enough: only recognise.inside or the entry's own "sure" rules.
-        std::vector<std::string> withCatalogue(std::vector<std::string> args, std::string &recognised)
+        std::vector<std::string> withCatalogue(std::vector<std::string> args, std::string &recognised, const std::string &title)
         {
             namespace mp = launcher::modpacks;
             recognised.clear();
@@ -1539,7 +1767,7 @@ namespace launcher
             if (sources.size() != 1 || !mp::packFileNames(sa_util::pathOf(sources[0]), names, size))
                 return args;
             for (const mp::Recipe &r : mp::recipes())
-                if (r.mod && mp::match(r, names, size, sources[0]) == mp::Match::Sure)
+                if (r.mod && mp::forTitle(r.titles, title) && mp::match(r, names, size, sources[0]) == mp::Match::Sure)
                 {
                     recognised = r.id;
                     const std::vector<std::string> extra = mp::recipeInstallArgs(r);
@@ -1552,8 +1780,10 @@ namespace launcher
 
     void App::startModsCommand(const std::vector<std::string> &given, const std::string &title)
     {
+        if (afterReading([=, this] { startModsCommand(given, title); }))
+            return;
         std::string recognised;
-        const std::vector<std::string> args = busy() ? given : withCatalogue(given, recognised);
+        const std::vector<std::string> args = busy() ? given : withCatalogue(given, recognised, gameId);
         if (!busy())
             modsRecognised = recognised;
         if (!busy())
@@ -1561,12 +1791,16 @@ namespace launcher
             modsNote.clear();
             modsError.clear();
             m_modsPassArgs = args;
+            modsArgs = args;
+            ++modsRun;
             modsPass.active = false;
             wipeSecret(modsPass.text);
             m_modsPassTitle = title;
         }
         // a password is given (m_toolEnv): only tools/mods.py takes it, in its environment; the native reader has none
-        if (m_toolEnv.empty() && (nativeMods() || needsArchiveReader(args, modsFolder())))
+        // [bully] the game's own content waiting in the inbox (modsnative::setInboxTaker): only the native installer knows it
+        const bool ownContent = !args.empty() && args[0] == "install-inbox" && modsnative::inboxClaimed(modsFolder());
+        if (m_toolEnv.empty() && (nativeMods() || ownContent || (!gamePart().ownModsTool() && needsArchiveReader(args, modsFolder()))))
         {
             runModsNative("mods", title, args);
             if (busy() && !args.empty() && args[0].rfind("install", 0) == 0)
@@ -1619,6 +1853,12 @@ namespace launcher
 
     void App::cancelTask()
     {
+        if (m_afterReading) // not started yet
+        {
+            m_afterReading = nullptr;
+            modsCancelled = true;
+            return;
+        }
         if (busy() && m_updateJob && m_updateJob->mode == UpdateJob::Mode::Apply)
         { // the self-update's thread: it stops what it runs (curl, tar, git) and puts everything back
             task->cancelled = true;
@@ -1711,12 +1951,25 @@ namespace launcher
             }
             return;
         }
+        const bool changedIosDisc = !byScan && !iosUsePacks && iso != path && !iosOwnFile.empty();
         iso = path;
         disc = result;
+        if (changedIosDisc)
+        {
+            iosOwnFile.clear();
+            saveSettings();
+        }
         discChecked = true;
         discFound = byScan;
         if (disc.ok)
             writeIsoToIni(path, core::openTitle());
+        if (!busy() && discShrinkable()) // a copy that was cut off (the app closed, the power went) leaves no half file
+        {
+            std::error_code ec;
+            fs::path part = shrinkTarget();
+            part += ".part";
+            fs::remove(part, ec);
+        }
         if (!byScan)
         {
             // a check already out didn't know this disc yet: again, with it
@@ -1806,37 +2059,99 @@ namespace launcher
 
     bool App::discShrinkable() const
     {
-        return caps().hasDiscInstall && disc.ok && !documents::isUri(iso) && sa_util::lowerAscii(pathText(iso.extension())) == ".iso";
+        if (!caps().hasDiscShrink || !disc.ok || iso.empty())
+            return false;
+        const std::string name = documents::isUri(iso) ? documents::displayName(iso) : pathText(iso.filename());
+        return sa_util::lowerAscii(pathText(pathFrom(name).extension())) == ".iso";
+    }
+
+    fs::path App::shrinkTarget() const
+    {
+        if (caps().spawnsGame && !documents::isUri(iso)) // a computer: beside the .iso, where the player keeps it
+        {
+            fs::path out = iso;
+            return out.replace_extension(".chd");
+        }
+        // a phone: the app's own storage (a picked document's folder is the provider's, read only)
+        fs::path name = pathFrom(documents::isUri(iso) ? documents::displayName(iso) : pathText(iso.filename()));
+        if (name.empty() || name.filename().empty())
+            name = "disc.iso";
+        return paths.disc / name.filename().replace_extension(".chd");
+    }
+
+    uint64_t App::chosenDiscBytes() const
+    {
+        std::error_code ec;
+        const uint64_t size = fs::file_size(documents::isUri(iso) ? documents::openable(iso) : iso, ec);
+        return ec ? 0 : size;
+    }
+
+    std::string App::shrinkSpaceProblem() const
+    {
+        const fs::path out = shrinkTarget();
+        std::error_code ec;
+        fs::path folder = out.parent_path();
+        while (!folder.empty() && !fs::exists(folder, ec) && folder != folder.parent_path())
+            folder = folder.parent_path(); // the disc folder is made when the copy starts
+        const uint64_t size = chosenDiscBytes();
+        return size ? launcher::shrinkSpaceProblem(size, core::modinstall::freeBytesAt(folder)) : std::string();
+    }
+
+    bool App::deleteShrunkIso()
+    {
+        std::string error;
+        const fs::path file = shrunkIso;
+        shrunkIso.clear();
+        if (file.empty() || file == iso || !deleteDiscFile(file, appOwnedFolders(), error))
+        {
+            if (!error.empty())
+                say(error);
+            return false;
+        }
+        say(trf("Deleted {0}", {pathText(file.filename())}));
+        return true;
+    }
+
+    // launcher.ini: one title keeps the key it always had, several have one each (the common one from before said nothing about which disc)
+    std::string App::discOfferKey(const core::Title &t) { return core::kSeveralTitles ? std::string("disc_offer.") + t.id : "disc_offer"; }
+    const core::Title *App::discOfferTitle(std::string_view key)
+    {
+        for (const core::Title &t : core::kTitles)
+            if (key == discOfferKey(t))
+                return &t;
+        return nullptr;
     }
 
     bool App::shrinkOfferDue() const
     {
-        if (settings.discOffer != "due" || keepSettings || !discShrinkable())
+        if (!shrinkOfferWaits() || keepSettings || !discShrinkable())
             return false;
         std::error_code ec;
         // tools/recomplauncher.py READY: the file it leaves in a data folder it set up
         if (sa_env::is1("RECOMPLAUNCHER") || fs::exists(build / "recomplauncher-ready.txt", ec) || fs::exists(paths.home / "recomplauncher-ready.txt", ec))
             return false;
-        fs::path out = iso;
-        out.replace_extension(".chd");
-        const uint64_t size = fs::file_size(iso, ec);
-        return !ec && !fs::exists(out, ec) && core::modinstall::freeBytesAt(iso.parent_path()) >= shrinkSpaceNeeded(size);
+        return chosenDiscBytes() && !fs::exists(shrinkTarget(), ec) && shrinkSpaceProblem().empty();
     }
 
     void App::shrinkOfferShown()
     {
-        settings.discOffer = "done";
+        discOffer(core::openTitle()) = "done";
         saveSettings();
     }
 
     void App::startShrinkDisc()
     {
-        if (settings.discOffer != "done")
+        if (discOffer(core::openTitle()) != "done")
             shrinkOfferShown(); // found in Settings: no need to ask
-        fs::path out = iso;
-        out.replace_extension(".chd");
-        runNativeJob("disc_shrink", tr("Making the disc image smaller"), "compress-disc " + pathText(iso.filename()),
-                     [from = iso, out, writing = tr("Writing the smaller copy"), checking = tr("Comparing it with your disc image")](const modsnative::Sink *sink) {
+        const fs::path out = shrinkTarget();
+        shrunkIso.clear();
+        // a picked document (a phone) is read through its descriptor: opened here, on the UI thread, and kept open for the run
+        const fs::path from = documents::isUri(iso) ? documents::openable(iso) : iso;
+        const phone::DeviceHooks *device = phone::deviceHooks();
+        const std::function<bool()> background = device ? device->background : std::function<bool()>();
+        runNativeJob("disc_shrink", tr("Making the disc image smaller"), "compress-disc " + pathText(out.filename()),
+                     [from, out, background, writing = tr("Writing the smaller copy"), checking = tr("Comparing it with your disc image"),
+                      waiting = tr("Paused while the app is in the background. It goes on when you come back.")](const modsnative::Sink *sink) {
                          ShrinkProgress progress;
                          modsnative::Outcome result;
                          std::atomic<bool> over{false};
@@ -1848,12 +2163,19 @@ namespace launcher
                              sink->event(std::string("{\"stage\": \"") + id + "\", \"title\": " + jsonQuote(title) + "}");
                          };
                          stage("write", writing);
-                         bool check = false;
+                         bool check = false, paused = false;
                          while (!over)
                          {
                              std::this_thread::sleep_for(std::chrono::milliseconds(200));
                              progress.stop = sink->cancelled->load();
-                             if (progress.checking && !check)
+                             // a phone's app out of sight may be stopped by the system at any time, and its screen is off: the work
+                             // waits (no CPU, no heat) and goes on when the app is back. Closed meanwhile: the .part is removed next time.
+                             const bool away = background && background();
+                             if (away != paused)
+                                 stage(away ? "pause" : check ? "check" : "write", away ? waiting : check ? checking : writing);
+                             paused = away;
+                             progress.paused = away;
+                             if (progress.checking && !check && !paused)
                                  stage("check", checking);
                              check = progress.checking;
                              const uint64_t half = std::max<uint64_t>(progress.total / 2, 1), done = progress.done;
@@ -1899,23 +2221,15 @@ namespace launcher
         const fs::path folder = titleBuild(title);
         const fs::path ini = folder / core::kGame.isoFile;
         const std::string key = isoKey(title);
-        std::vector<std::string> lines;
-        {
-            std::ifstream in(ini);
-            std::string line;
-            while (std::getline(in, line))
-                if (line.rfind(key, 0) != 0)
-                    lines.push_back(line);
-        }
-        lines.push_back(key + pathText(path));
-        std::error_code ec;
-        fs::create_directories(folder, ec);
-        std::ofstream out(ini, std::ios::trunc | std::ios::binary);
-        for (const auto &l : lines)
-            out << (l.empty() || l.back() != '\r' ? l : l.substr(0, l.size() - 1)) << "\n";
-        if (!out)
+        const std::string text = readFile(ini);
+        std::vector<std::pair<std::string, std::string>> keys = {{key.substr(0, key.size() - 1), pathText(path)}};
+        // An unmarked title-qualified disc line also identifies an older phone install. Write the mark with a new one.
+        if (key != "iso=" && settings::profiles::needsDefaultsMark(text))
+            keys.push_back({settings::profiles::kDefaultsVersionKey, std::to_string(settings::profiles::kDefaultsVersion)});
+        const bool ok = sa_util::writeFileAtomic(ini, settings::profiles::setKeys(text, keys));
+        if (!ok)
             say(trf("Couldn't write {0}. Is the folder read-only?", {pathText(ini)}));
-        return bool(out);
+        return ok;
     }
 
     void App::stopGame()
@@ -1939,6 +2253,11 @@ namespace launcher
     {
         if (gameRunning)
             return true;
+        if (partTab && net) // both cities at once are no game to host or join
+        {
+            error = trf("There is no multiplayer in {0}. Open one of the other tabs.", {gamePart().tab()});
+            return false;
+        }
         if (partTab)
         {
             if (!gamePart().canStart(*this, error))
@@ -1998,6 +2317,11 @@ namespace launcher
             launch.env.push_back({name, on ? "1" : "0"});
         };
         flag(core::kGame.skipMoviesEnv, settings.skipIntro); // the start-up movies (the game's own "Skip splash videos" row is overridden)
+        if (core::kGame.compatSwitches && caps().touchFirst)
+            for (const compat::Switch &s : compat::switches())
+                for (const auto &[name, value] : s.env)
+                    if (compat::compatOn(settings.compat, s.key) && !sa_env::isNonEmpty(name))
+                        launch.env.push_back({name, value});
         for (const auto &kv : homeEnv()) // the data home: the game's sa.ini, saves, mods, logs (src/util/sa_home.h)
             launch.env.push_back(kv);
         if (!spawns && core::kSeveralTitles) // one app: which of its games, and that one's folder and pack
@@ -2024,7 +2348,8 @@ namespace launcher
                 }
             }
         }
-        if (spawns) // the game's "Exit to launcher" (src/platform/exit_game.cpp): who started it, to bring it back if it quit
+        launch.inOurGroup = recomp_play::active;
+        if (spawns && !recomp_play::windowless) // the game's "Exit to launcher" (src/platform/exit_game.cpp): who started it, to bring it back if it quit
         {
             launch.env.push_back({"SA_LAUNCHER_EXE", pathText(exePath())});
 #ifdef _WIN32
@@ -2033,6 +2358,8 @@ namespace launcher
             launch.env.push_back({"SA_LAUNCHER_PID", std::to_string(getpid())});
 #endif
         }
+        if (spawns && !windowLink.empty())
+            launch.env.push_back({launcher_link::kEnv, windowLink});
         if (net) // the Multiplayer page's start: this one only (model/netplay.h)
             for (const auto &kv : netplay::startEnv(*net))
                 launch.env.push_back(kv);
@@ -2052,7 +2379,7 @@ namespace launcher
         m_bootCommand = pathText(exe) + " <disc image>";
         m_bootPending = false;
         bootLog.clear();
-        const bool withMods = caps().hasModsPage && caps().hasGamePages;
+        const bool withMods = caps().hasModsPage;
         if (withMods && !mods.isObject() && nativeMods()) // no tool to wait for: the list is read here (a folder's worth of stat calls)
         {
             const modsnative::Outcome list = modsnative::run(modsFolder(), {"list"});
@@ -2133,6 +2460,30 @@ namespace launcher
             modlog::finish(bootLog, gameLog, gameExit, whyEnglish, stoppedByLauncher, gameEnd - gameStart);
     }
 
+    void App::keepGameEnd() const
+    {
+        std::ofstream out(gameBuild() / "run" / "launcher_last_end.txt", std::ios::binary | std::ios::trunc);
+        out << gameExit << '\n' << pathText(gameLog) << '\n' << abnormalReason << '\n';
+    }
+
+    void App::takeGameEnd()
+    {
+        const fs::path file = gameBuild() / "run" / "launcher_last_end.txt";
+        std::error_code ec;
+        {
+            std::ifstream in(file, std::ios::binary);
+            std::string code, log, why;
+            if (!std::getline(in, code) || !std::getline(in, log) || !std::getline(in, why))
+                return;
+            gameExit = int(sa_util::wholeNumberOr(code, 1));
+            gameLog = pathFrom(log);
+            abnormalReason = why;
+        }
+        fs::remove(file, ec);
+        gameEnded = true;
+        abnormalAsk = !abnormalReason.empty() && caps().hasReportPanel;
+    }
+
     fs::path App::exportReport(const fs::path &folder, std::string &error) const
     {
         const fs::path src = pathFrom(reportResult["path"].str().empty() ? reportPath : reportResult["path"].str());
@@ -2164,7 +2515,18 @@ namespace launcher
             error = tr("There's no Desktop folder.");
             return false;
         }
-        return createShortcut(desktop / os::shortcutName(), exePath(), root, std::string(core::kGame.name) + " - launcher", error);
+        const fs::path link = desktop / os::shortcutName();
+        std::error_code ec;
+        const auto status = fs::symlink_status(link, ec);
+        if ((!ec && status.type() != fs::file_type::not_found) || (ec && ec != std::errc::no_such_file_or_directory))
+        {
+            error = trf("{0} is already there. Nothing was changed.", {pathText(link)});
+            return false;
+        }
+        fs::path target = exePath();
+        if (os::kMac && target.parent_path().parent_path().parent_path().extension() == ".app")
+            target = target.parent_path().parent_path().parent_path();
+        return createShortcut(link, target, root, std::string(core::kGame.name) + " - launcher", error);
     }
 
     fs::path App::savesFolder() const
@@ -2202,9 +2564,42 @@ namespace launcher
         return n;
     }
 
+    namespace
+    {
+        // The only settings that can travel between games. A shared file cannot select
+        // a title, enable auto-start, set an APK path or change a game's update channel.
+        library::Preferences libraryValues(const Settings &s)
+        {
+            return {
+                {"language", s.language},
+                {"theme", s.theme},
+                {"ui_size", std::to_string(s.uiSize)},
+                {"library_palette", s.libraryPalette},
+                {"library_motion", s.libraryMotion},
+                {"reduce_motion", s.reduceMotion ? "1" : "0"},
+                {"report_card_interest", s.reportCardInterest ? "1" : "0"},
+                {"auto_catalogue", s.autoCatalogue ? "1" : "0"},
+                {"check_launcher_updates", s.checkLauncherUpdates ? "1" : "0"},
+            };
+        }
+    }
+
     void App::loadSettings()
     {
-        std::ifstream in(build / "launcher.ini");
+        iosShellFile.clear();
+        iosOwnFile.clear();
+        iosPackFiles.clear();
+        iosUsePacks = false;
+        settings.libraryPalette = "ocean";
+        settings.libraryMotion = "symbols";
+        settings.reportCardInterest = false;
+        settings.autoCatalogue = true;
+        bool launcherPreferenceRead = false;
+        bool autoStartRead[core::kTitleCount] = {};
+        for (bool &enabled : settings.autoStart)
+            enabled = false;
+        const auto sharedFile = keepSettings ? fs::path() : library::preferencesFile();
+        std::istringstream in(library::launcherSettings(build, sharedFile, libraryValues(Settings{})));
         std::string line;
         while (std::getline(in, line))
         {
@@ -2217,6 +2612,13 @@ namespace launcher
                 settings.afterLaunch = value;
             else if (key == "theme" && (value == "system" || value == "light" || value == "dark"))
                 settings.theme = value;
+            else if (key == "setup_both")
+                settings.setupBoth = value == "1";
+            else if (key == "library_palette" && (value == "ocean" || value == "violet" || value == "emerald" ||
+                     value == "rose" || value == "amber" || value == "slate" || value == "midnight"))
+                settings.libraryPalette = value;
+            else if (key == "library_motion" && (value == "symbols" || value == "waves" || value == "still"))
+                settings.libraryMotion = value;
             else if (key == "ui_size")
                 settings.uiSize = std::clamp(std::atoi(value.c_str()), 70, 150);
             else if (key == "language")
@@ -2227,22 +2629,58 @@ namespace launcher
                 settings.mpWithoutMods = value == "1";
             else if (key == "played_without_fix")
                 settings.playedWithoutFix = std::atoi(value.c_str());
+            else if (key == "chip_warning")
+                settings.chipWarning = value != "0";
             else if (key == "asked_firewall")
                 settings.askedFirewall = value;
-            else if (key == "disc_offer")
-                settings.discOffer = value;
+            else if (const core::Title *t = discOfferTitle(key))
+                discOffer(*t) = value;
             else if (key == "reduce_motion")
                 settings.reduceMotion = value == "1";
             else if (key == "skip_intro")
                 settings.skipIntro = value != "0";
+            else if (key == "compat")
+                settings.compat = value;
+            else if (key == "report_card_interest")
+                settings.reportCardInterest = value == "1";
+            else if (key == "auto_catalogue")
+                settings.autoCatalogue = value == "1";
+            else if (key == "check_launcher_updates")
+            {
+                settings.checkLauncherUpdates = value != "0";
+                launcherPreferenceRead = true;
+            }
             else if (key == "check_updates")
                 settings.checkUpdates = value != "0";
             else if (key == "update_prerelease")
                 settings.updatePrerelease = value == "1";
             else if (key == "update_channel")
                 settings.updateChannel = value == "main" ? "main" : "releases";
+            else if (key.rfind("auto_start_", 0) == 0)
+            {
+                if (const core::Title *t = core::titleById(key.substr(11)))
+                    {
+                        settings.autoStart[t - core::kTitles] = value == "1";
+                        autoStartRead[t - core::kTitles] = true;
+                    }
+            }
             else if (key == "apk")
                 apkPath = value;
+            else if (key == "ios_shell")
+                iosShellFile = pathFrom(value);
+            else if (key == "ios_file")
+                iosOwnFile = pathFrom(value);
+            else if (key == "ios_source")
+                iosUsePacks = value == "packs";
+            else if (key == "ios_packs")
+            {
+                const Json list = Json::parse(value);
+                iosPackFiles.clear();
+                if (list.type() == Json::Type::Array)
+                    for (size_t i = 0; i < list.size(); ++i)
+                        if (const std::string file = list[i].str(); !file.empty())
+                            iosPackFiles.push_back(pathFrom(file));
+            }
             else if (key == "game" && hasTabs()) // the tab that was open: a title, or the game part's own (its value is the game's id)
             {
                 partTab = gamePart().tab() && value == core::kGame.id;
@@ -2260,7 +2698,19 @@ namespace launcher
                     if (!one.empty())
                         settings.openPacks.push_back(one);
             }
+            else if (key == "folded_categories")
+                settings.foldedCategories = sa_util::splitWords(value);
         }
+        // Respect a previous opt-out until the player sets the two checks independently.
+        if (!launcherPreferenceRead)
+            settings.checkLauncherUpdates = settings.checkUpdates;
+        m_librarySnapshot = libraryValues(settings);
+        // Older RecompLauncher installs stored an explicit choice separately. A title's
+        // own setting wins as soon as it has been saved.
+        if (recomp_play::gameAtOnce(recomp_play::choiceFile(root)))
+            for (int i = 0; i < core::kTitleCount; ++i)
+                if (!autoStartRead[i])
+                    settings.autoStart[i] = true;
         if (gamePart().tab() && partTab)
             core::g_titleShown = 0;
         gameId = core::openTitle().id;
@@ -2292,23 +2742,38 @@ namespace launcher
         std::string packs;
         for (const std::string &p : settings.openPacks)
             packs += (packs.empty() ? "" : "|") + p;
+        std::vector<std::string> iosPacks;
+        for (const fs::path &p : iosPackFiles)
+            iosPacks.push_back(pathText(p));
         std::vector<std::pair<std::string, std::string>> mine = {
+            {"ios_shell", pathText(iosShellFile)},
+            {"ios_file", pathText(iosOwnFile)},
+            {"ios_source", iosUsePacks ? "packs" : "disc"},
+            {"ios_packs", jsonList(iosPacks)},
             {"open_packs", packs},
+            {"folded_categories", sa_util::join(settings.foldedCategories, " ")},
             {"after_launch", settings.afterLaunch},
-            {"language", settings.language},
-            {"theme", settings.theme},
-            {"ui_size", std::to_string(settings.uiSize)},
+            {"setup_both", settings.setupBoth ? "1" : ""},
             {"mp_own_save", settings.mpOwnSave ? "1" : "0"},
             {"mp_without_mods", settings.mpWithoutMods ? "1" : "0"},
             {"played_without_fix", std::to_string(settings.playedWithoutFix)},
+            {"chip_warning", settings.chipWarning ? "1" : "0"},
             {"asked_firewall", settings.askedFirewall},
-            {"disc_offer", settings.discOffer},
-            {"reduce_motion", settings.reduceMotion ? "1" : "0"},
             {"skip_intro", settings.skipIntro ? "1" : "0"},
+            {"compat", settings.compat},
             {"check_updates", settings.checkUpdates ? "1" : "0"},
             {"update_prerelease", settings.updatePrerelease ? "1" : "0"},
             {"update_channel", settings.updateChannel},
             {"apk", apkPath}};
+        const auto shared = libraryValues(settings);
+        library::saveLibraryValues(library::preferencesFile(), shared, m_librarySnapshot, libraryValues(Settings{}));
+        // Retain the local keys for older launchers and standalone mobile installs.
+        mine.insert(mine.end(), shared.begin(), shared.end());
+        for (const core::Title &t : core::kTitles)
+        {
+            mine.push_back({discOfferKey(t), discOffer(t)});
+            mine.push_back({"auto_start_" + std::string(t.id), settings.autoStart[&t - core::kTitles] ? "1" : "0"});
+        }
         if (hasTabs() && m_titleChosen)
             mine.push_back({"game", partTab ? core::kGame.id : gameId});
         gamePart().writeSettings(*this, mine);
@@ -2376,16 +2841,7 @@ namespace launcher
                 if (const char *key = core::toolkeys::toolInfo(static_cast<core::toolkeys::Tool>(i)).setting; own.has(key))
                     pairs.emplace_back(key, std::to_string(int(own[key].num())));
         }
-        bool hasMark = false, onlyDisc = true;
-        int fileVersion = 0;
-        for (const auto &[k, v] : pairs)
-        {
-            if (k == "defaults.version")
-                hasMark = true, fileVersion = std::atoi(v.c_str());
-            else if (k != "iso")
-                onlyDisc = false;
-        }
-        const bool legacy = settings::profiles::legacyFromMark(hasMark, fileVersion, onlyDisc) >= 0;
+        const bool legacy = settings::profiles::classifyDefaults(pairs).legacyVersion() >= 0;
         gameIniLegacy = legacy;
         core::toolkeys::Setup setup = core::toolkeys::setupFromIni(pairs, legacy);
         if (core::kGame.toolKeys)
@@ -2435,10 +2891,12 @@ namespace launcher
     uint64_t App::playedSeconds()
     {
         const auto now = std::chrono::steady_clock::now();
-        if (playedRead.time_since_epoch().count() == 0 || now - playedRead > std::chrono::seconds(5))
+        const fs::path folder = savesFolder();
+        if (folder != playedFolder || playedRead.time_since_epoch().count() == 0 || now - playedRead > std::chrono::seconds(5))
         {
+            playedFolder = folder;
             playedRead = now;
-            played = sa_util::playtime::storedSeconds(savesFolder());
+            played = sa_util::playtime::totalSeconds(folder, core::openTitle().id);
         }
         return played;
     }
@@ -2739,7 +3197,7 @@ namespace launcher
     App::NetChoice App::netChoice() const
     {
         NetChoice c;
-        for (const auto &[k, v] : settings::profiles::parseIni(readFile(profileRoots().settings / "sa.ini")))
+        for (const auto &[k, v] : settings::profiles::parseIni(readFile(keysFile())))
         {
             if (k == "net.code")
                 c.code = v;
@@ -2766,22 +3224,30 @@ namespace launcher
         return keepSettings || writeGameKeys(keys); // (screenshots and tests write nothing)
     }
 
+    // the game's settings with key=value lines (a game with a .json has none: Bully's page keeps its choices in an sa.ini beside it)
+    fs::path App::keysFile() const
+    {
+        const char *name = core::kGame.settingsFile;
+        return profileRoots().settings / (fs::path(name).extension() == ".ini" ? name : "sa.ini");
+    }
+
     bool App::writeGameKeys(std::vector<std::pair<std::string, std::string>> keys)
     {
-        const std::string text = readFile(profileRoots().settings / "sa.ini");
+        const std::string text = readFile(keysFile());
         // a file without any setting is a new install for the game: it gets its mark too, or the lines below would make
         // it look like an install from before the first-install defaults (settings.cpp)
         if (settings::profiles::needsDefaultsMark(text))
-            keys.push_back({"defaults.version", std::to_string(settings::profiles::kDefaultsVersion)});
+            keys.push_back({settings::profiles::kDefaultsVersionKey, std::to_string(settings::profiles::kDefaultsVersion)});
         return writeGameIni(settings::profiles::setKeys(text, keys));
     }
 
     bool App::writeGameIni(const std::string &text)
     {
-        const fs::path ini = profileRoots().settings / "sa.ini";
+        const fs::path ini = keysFile();
         std::error_code ec;
         fs::create_directories(ini.parent_path(), ec);
-        const fs::path tmp = ini.parent_path() / "sa.ini.tmp";
+        fs::path tmp = ini;
+        tmp += ".tmp";
         {
             std::ofstream out(tmp, std::ios::trunc | std::ios::binary);
             out << text;
@@ -2818,21 +3284,28 @@ namespace launcher
         if (c.on)
             keys.push_back({"display.frame_interp", "0"}); // one in-between mechanism at a time
         if (settings::profiles::needsDefaultsMark(text))
-            keys.push_back({"defaults.version", std::to_string(settings::profiles::kDefaultsVersion)});
+            keys.push_back({settings::profiles::kDefaultsVersionKey, std::to_string(settings::profiles::kDefaultsVersion)});
         return writeGameIni(settings::profiles::setKeys(text, keys));
     }
 
     // a .json settings file has the game's values under "settings" (games/bully/settings_file.h), an .ini has key=value lines
     static bool jsonSettings() { return fs::path(core::kGame.settingsFile).extension() == ".json"; }
 
+    // what a game that was never turned plays in: Landscape, every game's default (core::display::orientation::registerOrientation
+    // in src/main.cpp, games/bully, games/stories; SAActivity reads the same)
+    static constexpr int kOrientationDefault = 2;
+
     int App::gameOrientation()
     {
         if (jsonSettings())
-            return std::clamp(int(Json::parse(readFile(playFolder() / core::kGame.settingsFile))["settings"]["display.orientation"].num()), 0, 2);
+        {
+            const Json values = Json::parse(readFile(playFolder() / core::kGame.settingsFile))["settings"];
+            return values.has("display.orientation") ? std::clamp(int(values["display.orientation"].num()), 0, 2) : kOrientationDefault;
+        }
         for (const auto &[k, v] : settings::profiles::parseIni(readFile(profileRoots().settings / core::kGame.settingsFile)))
             if (k == "display.orientation")
                 return std::max(0, std::min(2, std::atoi(v.c_str())));
-        return 0;
+        return kOrientationDefault;
     }
 
     bool App::setGameOrientation(int value)
@@ -2857,7 +3330,7 @@ namespace launcher
         const std::string text = readFile(profileRoots().settings / core::kGame.settingsFile);
         std::vector<std::pair<std::string, std::string>> keys = {{"display.orientation", std::to_string(value)}};
         if (settings::profiles::needsDefaultsMark(text))
-            keys.push_back({"defaults.version", std::to_string(settings::profiles::kDefaultsVersion)});
+            keys.push_back({settings::profiles::kDefaultsVersionKey, std::to_string(settings::profiles::kDefaultsVersion)});
         return writeGameIni(settings::profiles::setKeys(text, keys));
     }
 
@@ -3053,13 +3526,87 @@ namespace launcher
         return update::newsSentence(text, update::parseVersion(installedVersionText()));
     }
 
+    static bool standaloneTransition()
+    {
+        const auto *apps = phone::appHooks();
+        return transitionFeed() && (!apps || !apps->returnToLibrary);
+    }
+
+    // One small public text file. No downloaded links, commands, artwork or install actions.
+    void App::checkAnnouncements(bool manual)
+    {
+        const bool shared = phone::libraryHost() || sa_env::isNonEmpty("DT_BOOTSTRAP");
+        const bool external = !shared && !caps().hasUpdateCheck;
+        if (m_announcementGet || keepSettings || build.empty() || sa_env::off("SA_UPDATE_CHECK") ||
+            update::testApiActive() || sa_env::isNonEmpty("SA_UPDATE_REPO") || (external && !standaloneTransition()))
+            return;
+        if (!manual && !(shared ? settings.checkLauncherUpdates : settings.checkUpdates))
+            return;
+        m_dismissedAnnouncement = readFile(build / "announcement.dismissed");
+        update::readAnnouncement(readFile(build / "announcement.json"), announcement);
+        // [sa] Ship the migration notice in NEWS. A valid bulletin (even an explicit
+        // clear) overrides it. External installers may use the local files only.
+        if (standaloneTransition() && settings.checkUpdates && announcement.id.empty())
+            announcement = {"news-" + installedVersionText(), newsSentenceText(), 4102444800LL};
+        if (external)
+            return;
+        const auto stamp = build / "announcement.checked";
+        const auto now = std::time(nullptr);
+        const auto last = std::strtoll(readFile(stamp).c_str(), nullptr, 10);
+        if (!manual && last > 0 && last <= now && now - last < update::kIntervalSeconds)
+            return;
+#ifdef __ANDROID__
+        if (phone::libraryHost() && !sa_android_https::installBackends())
+            return;
+#endif
+        sa_util::writeFileAtomic(stamp, std::to_string(now));
+        m_announcementGet = std::make_unique<CatalogueGet>();
+        auto *job = m_announcementGet.get();
+        const auto *hooks = phone::announcementHooks();
+        job->thread = std::thread([job, hooks] {
+            sa_https::Request request;
+            request.url = update::kAnnouncements;
+            request.allowHosts = {"api.github.com"};
+            request.userAgent = update::kUserAgent;
+            request.accept = update::kAnnouncementAccept;
+            request.maxBytes = 4096;
+            request.timeoutSeconds = update::kTimeoutSeconds;
+            request.maxRedirects = 0;
+            if (hooks && hooks->get)
+            {
+                if (!hooks->get(request.url, request.userAgent, request.accept, job->answer.status, job->answer.body))
+                    job->answer.status = 0;
+            }
+            else
+                job->answer = sa_https::perform(request, &job->cancel);
+            job->done = true;
+        });
+    }
+
+    const std::string &App::announcementText() const
+    {
+        static const std::string empty;
+        if (announcement.message.empty() || announcement.id == m_dismissedAnnouncement || announcement.expires <= std::time(nullptr) ||
+            (!settings.checkUpdates && standaloneTransition()))
+            return empty;
+        return announcement.message;
+    }
+
+    void App::dismissAnnouncement()
+    {
+        m_dismissedAnnouncement = announcement.id;
+        if (!keepSettings)
+            sa_util::writeFileAtomic(build / "announcement.dismissed", m_dismissedAnnouncement);
+    }
+
     void App::checkNews()
     {
         if (keepSettings)
             return;
-        updateState = update::loadState(gameBuild() / "update_check.json");
+        updateState = update::loadState(gameBuild() / "update_check.json", "", transitionFeed());
         const std::string installed = installedVersionText();
-        if (update::newsDue(updateState, installed, caps().hasPackImport && packStatus.state != pack::State::None))
+        // The standalone transition already uses the dismissible slot, including on first install.
+        if (!standaloneTransition() && update::newsDue(updateState, installed, caps().hasPackImport && packStatus.state != pack::State::None))
         {
             newsText = newsSentenceText();
             newsOpen = !newsText.empty();
@@ -3086,7 +3633,7 @@ namespace launcher
 
     bool App::updateAvailable() const
     {
-        return caps().runsTools && caps().hasUpdateCheck && updateResult.outcome == update::Outcome::Available;
+        return !updateResult.release.manualMove && caps().runsTools && caps().hasUpdateCheck && updateResult.outcome == update::Outcome::Available;
     }
 
     App::UpdateHash App::updateHashState() const
@@ -3110,10 +3657,12 @@ namespace launcher
 
     void App::startUpdateCheck(bool manual)
     {
+        if (manual)
+            checkAnnouncements(true);
         // SA_UPDATE_CHECK=0: never (tests, CI, offline machines)
         if (!caps().hasUpdateCheck || sa_env::off("SA_UPDATE_CHECK") || updateChecking || (keepSettings && !manual))
             return;
-        updateState = update::loadState(gameBuild() / "update_check.json");
+        updateState = update::loadState(gameBuild() / "update_check.json", "", transitionFeed());
         const int64_t now = int64_t(std::time(nullptr));
         const phone::UpdateHooks *phoneGet = phone::updateHooks(); // a phone: the platform's HTTPS, on a thread
         // another channel than the last answer was for (launcher.ini edited, or the setting changed): ask now
@@ -3125,11 +3674,12 @@ namespace launcher
         m_updateAsked = phoneGet ? update::Channel::Releases : updateChannelValue(); // a phone offers published releases only
         std::error_code ec;
         fs::remove(m_updateBody, ec);
+        const std::string feed = transitionFeed() ? update::kTransitionFeed : update::url();
         if (phoneGet)
         {
             m_phoneGet = std::make_unique<PhoneGet>();
             PhoneGet *job = m_phoneGet.get();
-            const std::string url = update::url();
+            const std::string url = feed;
             job->thread = std::thread([job, phoneGet, url] {
                 int status = 0;
                 std::string body;
@@ -3150,7 +3700,7 @@ namespace launcher
                                          "--connect-timeout", std::to_string(update::kTimeoutSeconds - 1), "-A", update::kUserAgent, "-H",
                                          main ? "Accept: application/vnd.github.sha" : "Accept: application/vnd.github+json", "-o",
                                          pathText(m_updateBody), "-w", "%{http_code}",
-                                         main ? update::mainShaUrl() : update::url()};
+                                         main ? update::mainShaUrl() : feed};
         m_update = std::make_unique<Process>();
         Process::Options options;
         std::string error;

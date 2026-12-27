@@ -26,13 +26,17 @@ namespace settings
         std::filesystem::path g_ini;
         bool g_keepFile = false; // keepFile()
         std::function<void()> g_saver; // setSaver()
+        std::unordered_map<std::string, std::function<void()>> g_resetHandlers;
+        std::unordered_set<std::string> g_writeOnEqual;
         std::unordered_set<std::string> g_overridden; // by their environment variable, at load()
         std::unordered_map<std::string, std::string> g_loaded; // every key = value of sa.ini at load()
         std::map<std::string, std::string> g_state;            // setState() values, written by save()
         int g_legacyFrom = -1; // the defaults.version of the sa.ini this run started from (-1: a new install, or already current)
-        std::set<std::string> g_dropped; // keys dropped as an old default (Spec::staleDefault)
+        std::set<std::string> g_dropped; // keys dropped as an old default (Spec::staleDefault) or as retired
+        std::vector<std::string> g_retired; // retireKeys()
         bool g_backedUp = false;         // sa.ini.bak written this run
         std::unordered_map<std::string, std::function<int()>> g_derived; // Spec::derived; filled by add() only
+        bool g_hadOldFile = false; // the original file shows signs of previous game settings
         bool g_marked = false; // load() has decided the first-install defaults once this run: a reload never redoes it
 
         bool valid(const Spec &s, int v)
@@ -78,6 +82,12 @@ namespace settings
                     std::fprintf(stderr, "[settings] could not back up %s (%s)\n", g_ini.string().c_str(), ec.message().c_str());
             }
             std::unordered_map<std::string, bool> written;
+            // [shared] a value read under its older key (Spec::alias) is written under the new one: the old line goes, or it would come
+            // back once the new value is the default, which has no line
+            std::unordered_map<std::string, bool> older;
+            for (const Spec &s : g_specs)
+                if (!s.alias.empty() && !g_index.count(s.alias) && !s.transient && !g_overridden.count(s.key))
+                    older[s.alias] = true;
             std::lock_guard<std::mutex> lock(g_mutex);
             for (std::string &line : lines)
             {
@@ -88,6 +98,16 @@ namespace settings
                 const std::string key = trimIni(t.substr(0, eq));
                 if (g_overridden.count(key))
                     continue; // the environment's value is for this run only
+                if (older.count(key))
+                {
+                    line = "\x01"; // marker: not written below
+                    continue;
+                }
+                if (g_dropped.count(key) && !g_index.count(key)) // a retired key: no setting to write
+                {
+                    line = "\x01"; // marker: not written below
+                    continue;
+                }
                 if (auto it = g_values.find(key); it != g_values.end() && g_index.count(key))
                 {
                     if (g_specs[g_index[key]].transient)
@@ -136,6 +156,7 @@ namespace settings
 
     void add(Spec spec)
     {
+        g_writeOnEqual.erase(spec.key);
         g_index[spec.key] = g_specs.size();
         {
             std::lock_guard<std::mutex> lock(g_mutex);
@@ -145,6 +166,8 @@ namespace settings
             g_derived[spec.key] = spec.derived;
         g_specs.push_back(std::move(spec));
     }
+
+    void retireKeys(std::vector<std::string> keys) { g_retired.insert(g_retired.end(), keys.begin(), keys.end()); }
 
     const std::vector<Spec> &all() { return g_specs; }
 
@@ -232,7 +255,7 @@ namespace settings
             return false;
         if (s.derived) // nothing of its own to keep: onChange sets the settings it stands for
         {
-            if (s.onChange && s.derived() != v)
+            if (s.onChange && (s.derived() != v || g_writeOnEqual.count(key)))
                 s.onChange(v);
             return true;
         }
@@ -248,9 +271,29 @@ namespace settings
         return true;
     }
 
+    void setWriteOnEqual(const std::string &key, bool enabled)
+    {
+        if (enabled)
+            g_writeOnEqual.insert(key);
+        else
+            g_writeOnEqual.erase(key);
+    }
+
+    void setResetHandler(const std::string &key, std::function<void()> handler) { g_resetHandlers[key] = std::move(handler); }
+    void reset(const std::string &key)
+    {
+        const Spec *s = byKey(key);
+        if (!s || !set(key, s->defaultValue))
+            return;
+        if (sa_env::defaultOn("PS2X_SETTINGS_RESET_HANDLERS"))
+            if (auto it = g_resetHandlers.find(key); it != g_resetHandlers.end() && it->second)
+                it->second();
+    }
+
     void load(const std::filesystem::path &ini)
     {
         g_ini = ini;
+        profiles::DefaultsFile defaults;
         std::unordered_map<std::string, std::string> found; // sa.ini key -> value text
         {
             std::ifstream in(ini);
@@ -261,28 +304,36 @@ namespace settings
                 const size_t eq = t.find('=');
                 if (t.empty() || t[0] == '#' || t[0] == ';' || eq == std::string::npos)
                     continue;
-                found[trimIni(t.substr(0, eq))] = trimIni(t.substr(eq + 1));
+                const std::string key = trimIni(t.substr(0, eq));
+                const std::string value = trimIni(t.substr(eq + 1));
+                defaults.noteDefaultsKey(key, value);
+                found[key] = value;
             }
         }
-        // [sa] Old defaults saved as explicit lines (Spec::staleDefault) go before anything reads the file's values: the file's
-        // version is decided below from the same text, so read it here too. A new default only reaches a player whose file does not
-        // pin the old one; a value the player really chose (any other number) stays.
+        constexpr int kVersion = profiles::kDefaultsVersion;
+        const int fileVersion = defaults.defaultsVersion();
+        // [sa] Migrate values that match a retired default. Other explicitly chosen values stay.
         {
-            const auto m = found.find("defaults.version");
-            const int v = m == found.end() ? 0 : std::atoi(m->second.c_str());
             for (const Spec &s : g_specs)
             {
-                if (s.transient || s.staleDefault < 0 || v >= s.staleIn || s.staleDefault == s.defaultValue)
+                if (s.transient || s.staleDefault < 0 || fileVersion >= s.staleIn || s.staleDefault == s.defaultValue)
                     continue;
                 if (auto it = found.find(s.key); it != found.end() && std::atoi(it->second.c_str()) == s.staleDefault)
                 {
                     std::fprintf(stderr, "[settings] defaults.version %d -> %d: dropped %s=%s (an old default, now %d); the old file is kept as sa.ini.bak\n",
-                                 v, profiles::kDefaultsVersion, s.key.c_str(), it->second.c_str(), s.defaultValue);
+                                 fileVersion, kVersion, s.key.c_str(), it->second.c_str(), s.defaultValue);
                     found.erase(it);
                     g_dropped.insert(s.key);
                 }
             }
         }
+        for (const std::string &key : g_retired)
+            if (const auto it = found.find(key); it != found.end())
+            {
+                if (g_dropped.insert(key).second)
+                    std::fprintf(stderr, "[settings] dropped %s=%s: this version has no such setting; the old file is kept as sa.ini.bak\n", key.c_str(), it->second.c_str());
+                found.erase(it);
+            }
         auto take = [](const Spec &s, const std::string &text, const char *from) {
             const std::optional<int> parsed = s.parse ? s.parse(text) : std::optional<int>(std::atoi(text.c_str())); // [sa] Spec::parse
             const int v = parsed.value_or(0);
@@ -323,29 +374,11 @@ namespace settings
                     break;
                 }
         }
-        // [sa] First-install defaults: a setting whose default changed keeps its old value for a player who already has
-        // an sa.ini without the "defaults.version" mark (the file only holds values that differ from the default, so a
-        // missing key meant the old default). A new install gets the new defaults and the mark.
-        constexpr const char *kMark = "defaults.version";
-        constexpr int kVersion = profiles::kDefaultsVersion; // 4
-        // The decision is kept in memory (g_legacyFrom): a reload() before the first save has written the mark (a profile load,
-        // or a run that never saves) must neither lose the legacy values nor hand them back over a value changed in the menu
-        // (a change saves, which writes the mark and the values, so a later reload reads them from the file).
-        const auto mark = found.find(kMark);
-        const int fileVersion = mark == found.end() ? 0 : std::atoi(mark->second.c_str());
+        // [sa] Keep the original decision on reload: the first save can add a version and explicit migrated values.
         if (!g_marked)
         {
-            // An sa.ini that exists but holds no lines at all counts as a new install: there is no reliable sign of an
-            // older install (a new build also creates the profiles, backups and touch layout before its first save).
-            // The phone's launcher writes the disc ("iso=") into sa.ini before the first run: that line is not such a sign.
-            bool onlyDisc = true;
-            for (const auto &kv : found)
-                if (kv.first != kMark && kv.first != "iso")
-                {
-                    onlyDisc = false;
-                    break;
-                }
-            g_legacyFrom = profiles::legacyFromMark(mark != found.end(), fileVersion, onlyDisc);
+            g_legacyFrom = defaults.legacyVersion();
+            g_hadOldFile = !defaults.firstInstall();
         }
         if (g_legacyFrom >= 0 && fileVersion < kVersion)
         {
@@ -360,7 +393,7 @@ namespace settings
         if (fileVersion < kVersion)
         {
             std::lock_guard<std::mutex> lock(g_mutex);
-            g_state[kMark] = std::to_string(kVersion);
+            g_state[profiles::kDefaultsVersionKey] = std::to_string(kVersion);
         }
         g_marked = true;
         std::lock_guard<std::mutex> lock(g_mutex);
@@ -372,7 +405,7 @@ namespace settings
     void keepFile() { g_keepFile = true; }
     // dup-ok: the settings saver hook; the launcher one is for pack status
     void setSaver(std::function<void()> save) { g_saver = std::move(save); }
-    bool hadOldFile() { return g_legacyFrom >= 0; }
+    bool hadOldFile() { return g_hadOldFile; }
     std::vector<std::string> droppedKeys() { return {g_dropped.begin(), g_dropped.end()}; }
     void commitMigration()
     {

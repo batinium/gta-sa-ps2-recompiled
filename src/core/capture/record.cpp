@@ -17,6 +17,7 @@
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "util/strfmt.h" // sa_str::fmt
 #include "util/u8path.h" // sa_util::u8
+#include "util/show_folder.h" // the recordings folder in the file browser
 
 #include "core/capture/record_encoder.h"
 #include "core/input/tool_keys.h"
@@ -607,7 +608,6 @@ namespace core::record
             return ui::gametext::tagged("Recording {0}, {1} MB: {2}.", {clockText(t), fmt("%.1f", g_session->bytes.load() / 1048576.0), g_session->config.path});
         }
 
-        // dup-ok: opens the recordings folder through the platform layer; the launcher versions open launcher folders in its own platform code
         void openFolder()
         {
             const fs::path dir = recordingsDir();
@@ -615,18 +615,7 @@ namespace core::record
             fs::create_directories(dir, ec);
             if (ps2control::hiddenMode()) // test runs open nothing on the desktop
                 return;
-#if defined(SA_IOS)
-            return; // [ios] nothing to open it with: the Files app shows the app's folders
-#else
-#if defined(_WIN32)
-            const std::string cmd = "explorer \"" + u8(dir) + "\"";
-#elif defined(__APPLE__)
-            const std::string cmd = "open '" + u8(dir) + "'";
-#else
-            const std::string cmd = "xdg-open '" + u8(dir) + "' >/dev/null 2>&1";
-#endif
-            std::thread([cmd] { (void)std::system(cmd.c_str()); }).detach();
-#endif
+            sa_util::showFolder(dir); // [core] the one copy (util/show_folder.h); a phone or tablet: nothing to open it with
         }
 
         // the indicator and the messages: a window of its own that every capture leaves out

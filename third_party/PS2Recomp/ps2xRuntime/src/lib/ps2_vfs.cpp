@@ -3,6 +3,7 @@
 #include "runtime/ps2_memory.h"
 #include "runtime/ps2_rom_device.h"
 #include "runtime/ps2_disc_image.h"
+#include "runtime/ps2_guest_read.h" // [sa]
 
 #include <algorithm>
 #include <chrono>
@@ -28,7 +29,7 @@ namespace
         {
             if ((!destination && size != 0u) || !m_file)
                 return -1;
-            const size_t bytes = std::fread(destination, 1u, size, m_file);
+            const size_t bytes = ps2_guest_read::file(destination, size, m_file); // [sa]
             if (bytes < size && std::ferror(m_file))
             {
                 std::clearerr(m_file);

@@ -651,6 +651,8 @@ namespace core::modmeta
         Audio,
         Scripts,
         UI,
+        Missions,  // [sa] never from file names, as the next one: the catalogue's entries and `category=` say it
+        WholeGame, // a total conversion or a pack that changes everything
         Other,
         Count
     };
@@ -666,12 +668,14 @@ namespace core::modmeta
         case Category::Audio: return "audio";
         case Category::Scripts: return "scripts";
         case Category::UI: return "ui";
+        case Category::Missions: return "missions";
+        case Category::WholeGame: return "whole_game";
         default: return "other";
         }
     }
     inline const char *categoryLabel(Category c)
     {
-        static const char *const l[] = {"Vehicles", "Weapons", "Peds / Skins", "Maps / World", "Audio", "Scripts / CLEO", "UI / Textures", "Other"};
+        static const char *const l[] = {"Vehicles", "Weapons", "Peds / Skins", "Maps / World", "Audio", "Scripts / CLEO", "UI / Textures", "Missions", "Whole game", "Other"};
         const int i = static_cast<int>(c);
         return i >= 0 && i < kCategoryCount ? l[i] : "Other";
     }
@@ -705,7 +709,7 @@ namespace core::modmeta
             {"cars", Category::Vehicles}, {"vehicle", Category::Vehicles}, {"weapon", Category::Weapons}, {"skins", Category::Peds},
             {"skin", Category::Peds},     {"ped", Category::Peds},         {"map", Category::Maps},       {"world", Category::Maps},
             {"sound", Category::Audio},   {"cleo", Category::Scripts},     {"script", Category::Scripts}, {"textures", Category::UI},
-            {"hud", Category::UI}};
+            {"hud", Category::UI},        {"mission", Category::Missions}, {"total conversion", Category::WholeGame}};
         for (const auto &a : alias)
             if (t == a.first)
             {

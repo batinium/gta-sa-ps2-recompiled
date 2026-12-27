@@ -2,10 +2,12 @@
 // script handle, rotations, and one-line script commands. Game thread.
 #pragma once
 
+#include "util/quat.h"
 #include "game/sa_addr.h"
 #include "game/sa_guest.h"
 #include "game/sa_script.h"
 #include "game/sa_trainer_lists.h"
+#include "game/sa_wideids.h"
 #include "net/interp.h"
 #include "net/protocol.h"
 #include "net/things.h"
@@ -98,31 +100,8 @@ namespace gtasa::net::world
         readVec(m ? m + n::kMatrixPos : entity + n::kEntPos, out);
     }
 
-    // a rotation <-> the matrix's right, forward and up rows
-    inline void matrixToQuat(const float r[3][3], float q[4])
-    {
-        // r[row][axis]; the largest of the four is taken as the divisor, so it is never near 0
-        const float t[4] = {r[0][0] - r[1][1] - r[2][2], r[1][1] - r[0][0] - r[2][2], r[2][2] - r[0][0] - r[1][1], r[0][0] + r[1][1] + r[2][2]};
-        int k = 0;
-        for (int i = 1; i < 4; ++i)
-            if (t[i] > t[k])
-                k = i;
-        const float big = std::sqrt(std::fmax(0.0f, t[k] + 1.0f)) * 0.5f, d = big > 0 ? 0.25f / big : 0.0f;
-        const float s01 = r[0][1] + r[1][0], s02 = r[0][2] + r[2][0], s12 = r[1][2] + r[2][1];
-        const float d12 = r[1][2] - r[2][1], d20 = r[2][0] - r[0][2], d01 = r[0][1] - r[1][0];
-        const float all[4][4] = {{big, s01 * d, s02 * d, d12 * d}, {s01 * d, big, s12 * d, d20 * d}, {s02 * d, s12 * d, big, d01 * d}, {d12 * d, d20 * d, d01 * d, big}};
-        for (int i = 0; i < 4; ++i)
-            q[i] = all[k][i];
-    }
-    inline void quatToMatrix(const float q[4], float r[3][3])
-    {
-        const float x = q[0], y = q[1], z = q[2], w = q[3];
-        const float m[3][3] = {{1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)},
-                               {2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)},
-                               {2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)}};
-        for (int i = 0; i < 9; ++i)
-            r[i / 3][i % 3] = m[i / 3][i % 3];
-    }
+    using sa_util::matrixToQuat;
+    using sa_util::quatToMatrix;
 
     // a ghost car can be made of it: the trains run on their track's own logic and cannot be made alone
     inline bool plainVehicle(int model)
@@ -147,6 +126,7 @@ namespace gtasa::net::world
     }
 
     inline Arg i(int32_t v) { return Arg::integer(v); }
+    inline Arg paintOf(uint8_t colour) { return i(std::min<int32_t>(colour, static_cast<int32_t>(wideids::kCarColsCapacity) - 1)); } // the game looks it up in a table without asking whether it is there
     inline Arg f(float v) { return Arg::real(v); }
     // one script command whose answer nobody needs
     // false: the game's command list is full, nothing was asked
@@ -160,6 +140,13 @@ namespace gtasa::net::world
 
     // SET_CHAR_HEALTH 0 only queues the death as an event: somebody whom a car has just knocked over lived on until back on their feet (1.8 s)
     inline void killPerson(int32_t ped) { run(kDamageChar, {i(ped), i(5000), i(0)}); }
+
+    // n::kEntCollides, n::kEntVisible of a person or a car
+    inline void setEntityFlag(uint32_t entity, uint8_t bit, bool on)
+    {
+        const uint8_t flags = sa_guest::rd8(entity + n::kEntFlags);
+        sa_guest::wr8(entity + n::kEntFlags, static_cast<uint8_t>(on ? flags | bit : flags & ~bit));
+    }
 
     // a person's or car's rotation and place, read and written
     inline void readPose(uint32_t entity, float pos[3], float quat[4])
@@ -199,6 +186,12 @@ namespace gtasa::net::world
     {
         const uint32_t car = rd32(ped + n::kPedFlags) & n::kPedInVehicle ? rd32(ped + n::kPedVehicle) : 0;
         return sa_guest::inRam(car, a::kVehPoolStride) && sa_guest::inRam(rd32(car + n::kEntMatrix), 0x40u) ? car : 0;
+    }
+    // out of the car, onto the street beside it
+    inline void putBeside(uint32_t ped, uint32_t car)
+    {
+        const uint32_t m = rd32(car + n::kEntMatrix);
+        run(kWarpOut, {i(scriptHandleOf(a::kPedPoolPtr, n::kPedPoolStride, ped)), f(rdf(m + 0x30u) + 2.2f * rdf(m)), f(rdf(m + 0x34u) + 2.2f * rdf(m + 4u)), f(rdf(m + 0x38u) + 0.3f)});
     }
     inline void placeCar(uint32_t car, const float pos[3], const float vel[3], const float quat[4])
     {

@@ -27,6 +27,15 @@ namespace launcher
     void revealFile(const fs::path &) {}
     void openFile(const fs::path &) {}
 
+    std::string packagedText(const std::string &name)
+    {
+        size_t n = 0;
+        void *data = SDL_LoadFile(name.c_str(), &n);
+        std::string out(static_cast<const char *>(data), data ? n : 0);
+        SDL_free(data);
+        return out;
+    }
+
     void openUrl(const std::string &url) { SDL_OpenURL(url.c_str()); }
 
     bool copyText(const std::string &utf8) { return SDL_SetClipboardText(utf8.c_str()); }

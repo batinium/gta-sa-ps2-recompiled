@@ -170,11 +170,11 @@ namespace core::record
                 }
                 // pictures there are, if not all: what there is becomes the recording
                 sa_spawn::Fed join;
-                const bool joined = join.start({m_config.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", m_videoPath, "-i", m_audioPath,
-                                                "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a",
-                                                std::to_string(m_config.audioKbps) + "k", "-shortest", "-movflags", "+faststart", m_config.path},
-                                               m_logPath) &&
-                                    join.finish() == 0 && fs::file_size(fs::u8path(m_config.path), ec) > 0 && !ec;
+                std::vector<std::string> args = {m_config.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", m_videoPath};
+                if (m_audioFrames > 0) // a film without sound (the second screen's): beside an empty track -shortest leaves no picture
+                    args.insert(args.end(), {"-i", m_audioPath, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", std::to_string(m_config.audioKbps) + "k", "-shortest"});
+                args.insert(args.end(), {"-c:v", "copy", "-movflags", "+faststart", m_config.path});
+                const bool joined = join.start(args, m_logPath) && join.finish() == 0 && fs::file_size(fs::u8path(m_config.path), ec) > 0 && !ec;
                 if (!joined)
                 {
                     remove(m_config.path); // half a file plays nowhere

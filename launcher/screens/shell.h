@@ -39,7 +39,19 @@ namespace screens
     {
         None,
         Saves,
-        Settings, // the launcher's own options
+        Library, // independently installed games
+        LibraryDetail, // one title in the library
+        LibraryOptions,
+        LibraryAbout,
+        LibraryLicences,
+        LibraryLinks,
+        LibraryAccount,
+        LibraryAppearance,
+        LibraryCovers,
+        LibraryImport,
+        LibrarySources,
+        LibraryRequest, // a local request draft
+        Settings, // the selected title and its installation
         Language, // the launcher's language (it was a section of Settings)
         Logs,     // logs and diagnostics: the checks, the logs, a report for help
         Folder,
@@ -52,6 +64,7 @@ namespace screens
         GameLanguage, // the game's text language (sa.ini game.language), a side panel opened from the button beside Play
         GameKeys,     // the keys that work in the game (F2 settings, F5 trainer ...), a side panel opened from the button beside Play
         GameSettings, // the open title's own settings, read from its program (game_settings.cpp; core/game.h settingsDump)
+        Licences,     // the licence texts that ship with the app (sheets.cpp), opened from Settings
         Multiplayer,  // host or join a game (multiplayer.cpp), a side panel opened from the button beside Play
     };
 
@@ -72,15 +85,40 @@ namespace screens
 
     // the tabs that are pages of their own under the title bar (Mods has its own page, mods.cpp); Folder stays a side panel
     // because it is a step's drill-down, not a destination
+    inline bool libraryPage(Sheet s)
+    {
+        switch (s)
+        {
+        case Sheet::Library:
+        case Sheet::LibraryDetail:
+        case Sheet::LibraryOptions:
+        case Sheet::LibraryAbout:
+        case Sheet::LibraryLicences:
+        case Sheet::LibraryLinks:
+        case Sheet::LibraryAccount:
+        case Sheet::LibraryAppearance:
+        case Sheet::LibraryCovers:
+        case Sheet::LibraryImport:
+        case Sheet::LibrarySources:
+        case Sheet::LibraryRequest:
+        case Sheet::Language:
+            return true;
+        default:
+            return false;
+        }
+    }
+
     inline bool fullPage(Sheet s)
     {
-        return s == Sheet::Saves || s == Sheet::Settings || s == Sheet::Language || s == Sheet::Logs || s == Sheet::Mobile || s == Sheet::Report || s == Sheet::Media || s == Sheet::Offline || s == Sheet::Achievements || s == Sheet::GameSettings;
+        return libraryPage(s) || s == Sheet::Saves || s == Sheet::Settings || s == Sheet::Logs || s == Sheet::Mobile || s == Sheet::Report || s == Sheet::Media || s == Sheet::Offline || s == Sheet::Achievements || s == Sheet::GameSettings || s == Sheet::Licences;
     }
 
     enum class Dialog
     {
         None,
         Restore,
+        RestoreAll, // [stories] both games' saves from one file (Shell::restoreFile)
+        RestoreGame, // the compiled game from a backup (Shell::restoreFile, restoreTitles)
         DeleteSave, // a quick save or autosave
         CleanBuild, // "Delete build files" (model/build_clean.h)
         Quit,
@@ -89,7 +127,9 @@ namespace screens
         Report,  // a report was made: what is in it, export / share it
         Crashed, // the game stopped unexpectedly: make a report?
         ShrinkDisc, // once after the first setup: make the disc image smaller?
+        DeleteIso,  // the smaller copy is made and the .iso is the app's own: delete it? (App::shrunkIso)
         MakeAgain, // Play, but the build or pack was made before a fix: make it once more?
+        ChipNotTested, // Play on a phone whose chip nobody here has tested: play anyway?
     };
 
     // input layers (ui::beginLayer)
@@ -97,8 +137,8 @@ namespace screens
 
     enum Step
     {
-        kStepFolder,
         kStepDisc,
+        kStepFolder,
         kStepTools,
         kStepGame,
         kStepCount
@@ -127,6 +167,7 @@ namespace screens
         int pinnedStep = -1;     // picked on the rail; -1: follow what's next
         // Setup is walked, never jumped through: the step on screen changes only by a button of its own or by the rail
         int walkStep = -1; // -1: its first step
+        bool setupStays = false; // another title was chosen in Setup: its Setup opens, not its Home
 
         Sheet sheet = Sheet::None, sheetShown = Sheet::None;
         core::Spring sheetSpring;
@@ -134,10 +175,16 @@ namespace screens
         Dialog dialog = Dialog::None, dialogShown = Dialog::None;
         float dialogT = 0;
 
-        std::optional<launcher::netplay::Start> playNet; // what Dialog::MakeAgain's "Play anyway" starts (empty: plain Play)
+        std::optional<launcher::netplay::Start> playNet; // what Dialog::MakeAgain's and ChipNotTested's "Play anyway" starts (empty: plain Play)
+        bool playAutomatic = false; // preserve auto-start across confirmation dialogs
+        int playSlot = 0;        // ... and straight into which save (0: the menu)
+        bool chipWarned = false; // Dialog::ChipNotTested was answered for this start
         bool shrinkChecked = false; // this stay on Home or Setup: whether Dialog::ShrinkDisc is due was looked up
         bool shrinkWanted = false;  // its yes, until the quiet lists Home reads are done
         std::string restoreName, ripDrive;
+        std::filesystem::path restoreFile; // the backup of both games that Dialog::RestoreAll is about
+        std::vector<const core::Title *> restoreTitles; // the titles Dialog::RestoreGame puts back
+        std::function<void()> restoreThen; // ... and what follows it (a phone: the other title's file)
         std::string deleteSave; // the quick save the delete dialog is about: its file
         std::string exportSave; // the Saves page's row whose export formats are showing ("" none)
         bool showDrives = false;
@@ -160,6 +207,8 @@ namespace screens
         // Where a task goes back to when it ends. A task started from a page (Mobile, Settings...) takes the window; when
         // it is dismissed, success or failure, that page comes back at the place it was left (`returnPos`: the page's own
         // number for it, written each frame by the page that wants it back) with the result in `outcome`.
+        bool libraryRoot = false; // A launch into the catalogue has no previous game page.
+        Sheet manageParent = Sheet::None;
         Sheet returnSheet = Sheet::None;
         int returnPos = -1, pagePos = -1;
         bool returned = false; // the page was just reopened by a task's end: it reads returnPos and the outcome, then clears this
@@ -170,6 +219,32 @@ namespace screens
         } outcome;
     };
     extern Shell shell;
+
+    // Keep the same way back for the visible button and Escape.
+    inline Sheet sheetBehind(Sheet s)
+    {
+        switch (s)
+        {
+        case Sheet::Library: return shell.libraryRoot ? Sheet::Library : Sheet::None;
+        case Sheet::LibraryOptions: return Sheet::Library;
+        case Sheet::LibraryAbout:
+        case Sheet::LibraryLicences:
+        case Sheet::LibraryLinks:
+        case Sheet::LibraryAccount:
+        case Sheet::LibraryAppearance:
+        case Sheet::LibraryCovers:
+        case Sheet::LibraryImport:
+        case Sheet::LibrarySources:
+        case Sheet::Language: return Sheet::LibraryOptions;
+        case Sheet::Settings: return shell.manageParent;
+        case Sheet::LibraryDetail:
+        case Sheet::LibraryRequest: return Sheet::Library;
+        case Sheet::GameLanguage:
+        case Sheet::Licences:
+        case Sheet::GameSettings: return Sheet::Settings;
+        default: return Sheet::None;
+        }
+    }
 
     // Where the screens may put things this frame (screens.cpp, frameLayout). Desktop: the window under the title bar.
     // Touch-first: inside the safe area, above the tab strip, or above the soft keyboard while one is up. Pixels.
@@ -224,7 +299,7 @@ namespace screens
     void chooseModFolder();
     void installMod(const std::filesystem::path &path);
     void installMods(const std::vector<std::filesystem::path> &paths); // files dropped on the Mods page: one command
-    void play(App &app, const launcher::netplay::Start *net = nullptr, int slot = 0); // net: the Multiplayer panel's start; slot: straight into that save
+    void play(App &app, const launcher::netplay::Start *net = nullptr, int slot = 0, bool automatic = false); // net: the Multiplayer panel's start; slot: straight into that save
     // a page of the project's docs/ on its public repository, in the browser (kit.cpp)
     void openHelp(const char *page);
     void pollPhoneBuild();                   // a pack built on the phone is imported when it is done (setup.cpp)
@@ -234,6 +309,7 @@ namespace screens
     ui::Status packStatus(const App &app);   // the pack step's badge: Good / Warning (old) / Failed / Missing
     std::string shrinkText(const App &app);  // what "Make the disc image smaller" does, with this disc's sizes (sheets.cpp)
     void openSheet(Sheet sheet);
+    void discMark(float cx, float cy, float radius);
     void openDialog(Dialog dialog);
     void openSetup(int step);
     std::string phoneBuildLine(bool packReady); // the home card's line while a pack is built on the phone, "" otherwise
@@ -261,9 +337,15 @@ namespace screens
     void dialogPanel(Rect box);                             // a dialog's raised box: takes the input, its shadow, its surface
     // a translucent card over the backdrop that lifts when hovered (Home's cards, the gallery tile); the lifted box.
     // fill / fillLow: the surface's opacity at the top and the bottom
+    bool glassCard(std::string_view idLabel, Rect r, char32_t icon, Color iconColor, std::string_view title, std::string_view line);
     Rect glassPanel(Rect r, float hover, float fill, float fillLow);
     // a switch with its label, and a line under it; `label` and `detail` are already translated. True: it was changed
     bool optionRow(Rect r, float &y, const char *id, std::string_view label, bool &value, std::string_view detail = std::string_view());
+    // a choice of a few words as one segmented control at y, at most `maxWidth` dp wide; `selected` is the index; y moves past it
+    bool segmentRow(Rect r, float &y, const char *id, const std::vector<std::string> &options, int &selected, float maxWidth, bool enabled = true);
+    // a launcher.ini word setting as a segmented control: `value` is one of `values` (the first when it is none of them)
+    bool wordSegments(Rect r, float &y, const char *id, std::string &value, const std::vector<const char *> &values,
+                      const std::vector<std::string> &labels, float maxWidth);
     // a folder from the system's dialog, then `then` with it (between frames: shell.pending)
     void pickFolder(const std::string &title, const std::filesystem::path &start, std::function<void(const std::filesystem::path &)> then);
 
@@ -273,11 +355,29 @@ namespace screens
     float drawTitleSwitch(float x, float y, float w); // the titles' tabs on a phone's Home, which has no title bar: how wide they are (0: one title)
     void drawTabStrip(Rect window);          // touch-first: the thumb's tabs along the bottom (titlebar.cpp)
     Rect frameLayout(Rect window);           // the title bar or the tab strip's room, the safe area; the content rect
+    std::string deviceWarningText();
+    void beforeStart(Rect r, float &y);
     void drawSetup(Rect r);
     void drawHome(Rect r);
-    void stopGameButton(App &app, Rect indicator); // "Stop game" beside the playing indicator (home.cpp)
-    void sunLogo(float cx, float cy, float r);     // the title bar's mark: a low sun behind a ridge (titlebar.cpp)
+    float stopGameButton(App &app, Rect indicator, float right); // "Stop game" beside or under the playing indicator (home.cpp)
     void drawTask(Rect r);
+    // the compiled game's backup (game_backup.cpp): Settings' rows, "I have a backup" in Setup, what a running or ended one says
+    bool gameBackupHere(); // this launcher can keep one (an iPhone's game is in its app)
+    void gameBackupRows(App &app, Rect r, float &y);
+    void gameBackupNote(App &app, Rect r, float &y);
+    void haveBackupButton(App &app, Rect r, float &y);
+    void restoreGameNow(App &app); // the dialog's yes
+    void savePacks(App &app, const std::vector<const core::Title *> &titles); // a phone: the packs of these into Downloads
+    bool savingPacks();
+    void pollSavedPacks();
+    void pollLauncherCheck(App &app);
+    float drawLibraryAccount(App &app, Rect r);
+    float drawTouchHeader(Rect content);
+    void launcherReleaseRows(Rect r, float &y);
+    float drawLibrary(App &app, Rect r, bool detail);
+    float drawLibraryRequest(App &app, Rect r);
+    const core::Title *titleToAdd(App &app); // [stories] a title of this launcher that is not set up yet, while the open one is (null: none)
+    void addTitle(App &app, const core::Title &t);
     void showModsSection(const std::string &which); // --screen mods:cleo|conflicts|inbox|packs|log
     bool modsShowsPacks();                          // the Mods page is on its Mod packs section (a drop chooses the pack file)
     void drawModsPage(Rect r);               // the Mods page (mods.cpp)
@@ -297,6 +397,7 @@ namespace screens
     // Home should point at it on a computer (the last run or task ended badly)
     float drawReportBody(App &app, Rect r);
     float drawMediaBody(App &app, Rect r); // the Media page (media_page.cpp)
+    void licencesDemo(bool others);         // --screen sheet:licences / licences-others: which text (sheets.cpp)
     // The Game settings page (game_settings.cpp): its body; one of its groups by name (--screen gamesettings:world)
     float drawGameSettings(App &app, Rect r);
     void showGameSettingsGroup(const std::string &name);
@@ -307,12 +408,14 @@ namespace screens
     void drawMultiplayerBody(App &app, Rect r, Rect view);
     bool multiplayerBack();
     void multiplayerOpened(App &app);
+    void multiplayerTitleChanged(App &app); // another title's tab: nothing of the last one's stays
     void multiplayerDemo(App &app, const std::string &which);
     float drawOfflineBody(App &app, Rect r); // the Manual setup page (offline_page.cpp)
     // The Achievements page (achievements_page.cpp): the body; the call every frame that wipes the password once the page is left; the
     // demo states (--screen sheet:achievements[-demo]); Home's one quiet line (the height it took, 0: none); Settings' switch and link
     float drawAchievementsBody(App &app, Rect r);
     void achievementsLeft();
+    void achievementsTitle(App &app, bool library = false); // the shared account or the current title's own progress
     void achievementsDemo(const std::string &which);
     float achievementsHomeLine(Rect r);
     void drawAchievementsSettings(App &app, Rect r, float &y);

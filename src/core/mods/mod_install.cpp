@@ -7,6 +7,7 @@
 #include "core/mods/mod_kinds.h" // the game's own file types and folders
 #include "core/mods/mod_meta.h"
 #include "core/mods/mod_pack.h" // which parts of a pack stay off
+#include "core/mods/mod_rank.h" // the [wins] lines
 #include "core/mods/mod_status.h" // accessRevoked
 #include "platform/memory.h"    // what unpacking may take
 #include "util/bytes.h" // le16 / le32: the shared byte-buffer reads
@@ -383,13 +384,23 @@ namespace core::modinstall
             std::map<std::string, int> leftIn; // files still to come of each part of a PC game folder
         };
         std::string checkPacked(const std::vector<Packed> &all, const char *what, const Options &o, Skips &skips,
-                                std::vector<LeftOut> &left, const fs::path &spaceAt, Meter &meter, Checked &out)
+                                std::vector<LeftOut> &left, const fs::path &spaceAt, Meter &meter, Checked &out, bool raw = false)
         {
             // a whole PC game folder: only its mods (the plan), the rest is said in `left`
             std::vector<std::pair<std::string, uint64_t>> listing;
             for (const Packed &it : all)
                 listing.emplace_back(it.rel, it.usize);
-            out.plan = planGameFolder(listing, o.pack.skip);
+            if (raw && all.size() > 1024)
+                return "too many files in the archive";
+            if (raw)
+            {
+                std::set<std::string> names;
+                for (const Packed &it : all)
+                    if (!names.insert(lower(it.rel)).second)
+                        return "the archive contains duplicate paths";
+            }
+            if (!raw)
+                out.plan = planGameFolder(listing, o.pack.skip);
             const GamePlan &plan = out.plan;
             if (plan.isGame)
                 left = plan.left;
@@ -399,7 +410,7 @@ namespace core::modinstall
                 const std::string &rel = it.rel;
                 if (plan.isGame && !plan.kept.count(rel))
                     continue;
-                if (const std::string why = stagingSkip(lower(rel)); !why.empty())
+                if (const std::string why = raw ? std::string() : stagingSkip(lower(rel)); !why.empty())
                 {
                     skips.add(why);
                     continue;
@@ -409,6 +420,8 @@ namespace core::modinstall
                 if (it.usize > ~0ull - totalBytes)
                     return "damaged " + std::string(what) + " (its sizes cannot be right)";
                 totalBytes += it.usize;
+                if (raw && totalBytes > (256ull << 20))
+                    return "the archive is over 256 MB";
                 out.items.push_back(it);
             }
             if (!meter.stage("space"))
@@ -458,7 +471,7 @@ namespace core::modinstall
         }
 
         // Extracts a .zip into the empty folder `dest`. Returns "" or an error (then nothing below `dest` may be used).
-        std::string extractZip(const fs::path &zip, const fs::path &dest, const Options &o, Skips &skips, std::vector<LeftOut> &left, const fs::path &spaceAt, Meter &meter)
+        std::string extractZip(const fs::path &zip, const fs::path &dest, const Options &o, Skips &skips, std::vector<LeftOut> &left, const fs::path &spaceAt, Meter &meter, bool raw = false)
         {
             meter.stage("check");
             std::ifstream in(zip, std::ios::binary);
@@ -499,7 +512,7 @@ namespace core::modinstall
                 all.push_back({rel, e.method, e.crc, e.compressed, e.size, e.localOffset});
             }
             Checked todo;
-            if (std::string err = checkPacked(all, "zip", o, skips, left, spaceAt, meter, todo); !err.empty())
+            if (std::string err = checkPacked(all, "zip", o, skips, left, spaceAt, meter, todo, raw); !err.empty())
                 return err;
             GamePlan &plan = todo.plan;
             std::map<std::string, int> &leftIn = todo.leftIn;
@@ -1125,6 +1138,9 @@ namespace core::modinstall
             const auto leftOff = [&leaveOff](const std::string &name) {
                 return std::any_of(leaveOff.begin(), leaveOff.end(), [&name](const std::string &k) { return !k.empty() && name.find(k) != std::string::npos; });
             };
+            const auto archiveUsed = [&o](const std::string &name) {
+                return o.pack.wholeArchive || std::any_of(o.pack.archiveOf.begin(), o.pack.archiveOf.end(), [&name](const std::string &k) { return !k.empty() && name.find(lower(k)) != std::string::npos; });
+            };
             std::map<std::string, int> wanted;
             for (const auto &[n, v] : o.pack.priority)
                 wanted[lower(n)] = v;
@@ -1181,10 +1197,14 @@ namespace core::modinstall
                     rank = -1; // the part says its own
                 appendIni(out.dir, {{"name", out.title.empty() && out.name != sa_util::u8(to.filename()) ? out.name : out.title}, {"pack", group},
                                     {"pack_id", packId}, {"pack_version", o.pack.version}, {"installed_from", sourceName},
-                                    {"priority", rank >= 0 ? std::to_string(std::min(100, rank)) : std::string()}});
+                                    {"priority", rank >= 0 ? std::to_string(std::min(100, rank)) : std::string()},
+                                    {"img_full", archiveUsed(lower(out.name)) && modIniValue(out.dir / "mod.ini", "img_full").empty() ? std::string("1") : std::string()}});
                 core::modmeta::describeFolder(out.dir); // [sa] the Mod Bay's description, made once here (readme_modbay.txt + mod.ini)
                 // [sa] a pack part whose folder starts with '.' is optional: PC Mod Loader ignores it, so it is installed switched off
-                const bool optional = outs.size() > 1 && sa_util::startsWith(sa_util::u8(out.dir.filename()), ".");
+                // [sa] not the installer's own wrapper of a game tree beside modloader/ (".beside-models", Effects Loader's models/effects/):
+                // that part is on, as on the PC (it was left off by this rule, so a pack's snow effects did not fall until it was switched on)
+                const bool optional = outs.size() > 1 && sa_util::startsWith(sa_util::u8(out.dir.filename()), ".") &&
+                                      !sa_util::startsWith(sa_util::u8(out.dir.filename()), ".beside-");
                 if ((optional || leftOff(lower(out.name)) || (!out.pack.empty() && leaveOff.count(lower(out.pack)))) && !known.count(lower(sa_util::u8(to.filename()))))
                     journal.off.push_back(sa_util::u8(to.filename()));
                 journal.made.push_back(sa_util::u8(to.filename()));
@@ -1240,7 +1260,7 @@ namespace core::modinstall
                 std::ofstream out(tmp, std::ios::trunc);
                 if (!out)
                     return false;
-                out << managerIniText(st.enabled, st.priority, st.allow);
+                out << managerIniText(st.enabled, st.priority, st.allow, st.wins);
                 out.close();
                 if (!out)
                     return false;
@@ -1946,6 +1966,9 @@ namespace core::modinstall
         for (const std::string &l : sec["allow"])
             if (sa_util::splitLine(l, k, v))
                 st.allow.emplace_back(k, v);
+        for (const std::string &l : sec["wins"])
+            if (sa_util::splitLine(l, k, v))
+                st.wins.emplace_back(k, v);
         return st;
     }
 
@@ -2024,6 +2047,28 @@ namespace core::modinstall
         if (isKept(e))
             return {};
         return "other";
+    }
+
+    std::string stageZip(const fs::path &source, const fs::path &dest, const Options &options)
+    {
+        std::error_code ec;
+        if (!fs::create_directory(dest, ec))
+            return "cannot create a new staging folder";
+        std::string error;
+        try
+        {
+            Skips skips;
+            std::vector<LeftOut> left;
+            Meter meter(options);
+            error = extractZip(source, dest, options, skips, left, dest, meter, true);
+        }
+        catch (const std::exception &e)
+        {
+            error = e.what();
+        }
+        if (!error.empty())
+            fs::remove_all(dest, ec);
+        return error;
     }
 
     static Result installSteps(const fs::path &source, const fs::path &modsRoot, const Options &options);
@@ -2653,6 +2698,7 @@ namespace core::modinstall
             drop(st.enabled);
             drop(st.priority);
             drop(st.allow);
+            modrank::dropMod(st.wins, name);
             writeState(path, st);
         }
         return true;

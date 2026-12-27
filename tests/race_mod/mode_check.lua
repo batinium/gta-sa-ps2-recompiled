@@ -281,6 +281,72 @@ do -- as many as it takes, up to the end of the time
   quiet(l, "the whole time")
 end
 
+-- ---- somebody with a changed game: too many messages of the right form, from another player and from the referee ----
+do
+  local l = group(math.max(3, MODE.min))
+  local g, bad, choices = l[2], 3, nil
+  local real = l[1].env.game._mpSend
+  l[1].env.game._mpSend = function(to, id, ...) if id == "modes:call" then choices = table.pack(select(9, ...)) end return real(to, id, ...) end
+  ask(l) l[1].race.cancel() run(0.5)
+  local function call(round, kind) g.env._mpNews("modes:call", bad, MODE.id, 1, MODE.sum, round, kind, 0.0, 0.0, 10.0, table.unpack(choices, 1, choices.n)) end
+  local sent, asked, was = g.sent, 0, "free"
+  for k = 1, 60 * 30 do -- a minute: ten invitations in each picture, each taken back
+    for i = 1, 10 do
+      call(k * 10 + i, i % 2)
+      if g.race.phase == "asked" and was ~= "asked" then asked = asked + 1 end
+      was = g.race.phase
+    end
+    step()
+    if g.race.phase == "asked" and was ~= "asked" then asked = asked + 1 end
+    g.env._mpNews("mode " .. MODE.name .. ":stop", bad, g.race.id or 0)
+    g.env._mpNews("modes:ask", bad, MODE.id)
+    step()
+    was = g.race.phase
+  end
+  check(g.sent - sent <= 40, string.format("18000 invitations in two minutes: %d answers", g.sent - sent))
+  local lines, seen = g.env.require("lib/calm")(function() return clock end), {}
+  for _ = 1, 12000 do -- two minutes
+    clock = clock + 10
+    local n = lines.line(bad)
+    if n then seen[#seen + 1] = n end
+  end
+  check(#seen == 2 and seen[1] == 0 and seen[2] == 5999, "the log: one line a minute about one player, with a count")
+  check(asked >= 1 and asked <= 6, string.format("invited and called off again and again: asked %d times", asked))
+  run(3)
+  ask(l)
+  check(g.race.phase == "asked", "another player is heard as before")
+  press(g, "N") run(1)
+  quiet(l, "invitations without end")
+end
+do -- the referee is the one with the changed game
+  local l = group(math.max(3, MODE.min))
+  if begin(l) then
+    local g, own_words = l[2], "mode " .. MODE.name .. ":"
+    local teams = g.race.people[1].team > 0
+    if teams then
+      g.env._mpNews(own_words .. "over", 1, g.race.id, 8) run(0.5)
+      check(g.race.phase == "playing", "a team that is not there has not won")
+    end
+    g.env._mpNews(own_words .. "over", 1, g.race.id, -1) run(0.2)
+    check(g.race.phase == "playing", "nor has nobody")
+    for k = 1, 1500 do
+      local v = {}
+      for i = 1, 2 * chance(7) do v[i] = i % 2 == 1 and chance(24) or chance(3) == 1 and chance(10) - 1 or chance(3) == 1 and chance(3000) - 1500.5 or chance(300) end
+      g.env._mpNews(own_words .. "state", 1, g.race.id, table.unpack(v))
+      if chance(5) == 1 then local r = {} for i = 1, chance(8) do r[i] = chance(9) + 16 * (chance(4) - 1) end g.env._mpNews(own_words .. "roster", 1, g.race.id, chance(5000), table.unpack(r)) end
+      if chance(40) == 1 then g.env._mpNews(own_words .. ({ "died", "safe", "out", "go", "ready", "enter" })[chance(6)], chance(8), g.race.id, chance(9) - 1) end
+      if k % 5 == 0 then step() end
+    end
+    run(1)
+    quiet({ g }, "a referee who says anything")
+    g.env._mpNews(own_words .. "over", 1, g.race.id, teams and 2 or 1) run(1)
+    check(g.race.phase == "over" or g.race.phase == "free", "and it can be ended (" .. phase(g) .. ")")
+    run(15)
+    local ok, what = as_before(g)
+    check(ok, "with everything given back" .. (ok and "" or ": not " .. what))
+  else check(false, "it begins: " .. phase(table.unpack(l))) end
+end
+
 -- ---- as a part of the program: it ends itself when nobody needs it ----
 do
   built_in = true

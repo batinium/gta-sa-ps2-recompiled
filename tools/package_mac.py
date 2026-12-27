@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packages the macOS launcher for hand-over: a signed GTASALauncher.app that carries the source, in a .dmg.
+"""Packages a game’s macOS launcher with its source in a signed .dmg.
 
     python3 tools/package_mac.py [--out DIR] [--dry-run] [--skip-build] [--offline-deps] [--no-self-test]
 
@@ -22,7 +22,6 @@ What it does, in order (--dry-run prints these and changes nothing):
 Nothing here reads a credential: the identity and the profile come from the environment, the profile's secret stays in
 the keychain. Nothing is uploaded or published. Python 3.9 compatible (macOS' own python3).
 """
-import argparse
 import hashlib
 import os
 import shutil
@@ -33,14 +32,9 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import toolchain as tc  # noqa: E402
 import build  # noqa: E402
-
-APP = build.LAUNCHER_NAME + ".app"
-
-
-def version():
-    with open(os.path.join(tc.ROOT, "VERSION"), encoding="utf-8") as f:
-        return f.readline().strip()
-
+import cliargs  # noqa: E402
+import games  # noqa: E402
+import freshness  # noqa: E402
 
 def run(cmd, dry, **kw):
     print("[package] $ " + " ".join(cmd))
@@ -59,25 +53,30 @@ def step(n, text):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=os.path.join(tc.ROOT, "build", "release"), help="where the dmg and its checksum go")
-    ap.add_argument("--dry-run", action="store_true", help="print the steps, change nothing")
-    ap.add_argument("--skip-build", action="store_true", help="use the %s already in the repository root" % APP)
-    ap.add_argument("--offline-deps", action="store_true", help="put the build's libraries into the app's source")
-    ap.add_argument("--no-self-test", action="store_true")
+    ap = cliargs.parser(__doc__,
+        ("--game", "game to package (default: the game in this source tree, or SA)"),
+        ("--out", {"default": os.path.join(tc.ROOT, "build", "release"), "help": "where the dmg and its checksum go"}),
+        ("--dry-run", {"action": "store_true", "help": "print the steps, change nothing"}),
+        ("--skip-build", {"action": "store_true", "help": "use the app already in the repository root"}),
+        ("--offline-deps", {"action": "store_true", "help": "put the build's libraries into the app's source"}),
+        ("--no-self-test", {"action": "store_true"}))
     a = ap.parse_args()
     if not tc.IS_MACOS:
         tc.fail("package_mac.py runs on macOS", "unsupported")
 
+    # A real package must come from one game's public tree or guarded export. A dry run writes nothing.
+    game = games.load(a.game, tc.ROOT) if a.dry_run else games.only_game(a.game, tc.ROOT)
+    program = game["launcher"]
+    app = program + ".app"
     dry = a.dry_run
     identity = os.environ.get("SA_CODESIGN_IDENTITY", "")
     profile = os.environ.get("SA_NOTARY_PROFILE", "")
     out = os.path.abspath(a.out)
     stage = os.path.join(out, "stage")
-    staged = os.path.join(stage, APP)
-    ver = version()
+    staged = os.path.join(stage, app)
+    ver = game.version(tc.ROOT)
     label = "" if identity else "-adhoc"
-    dmg = os.path.join(out, "GTASALauncher-%s%s.dmg" % (ver, label))
+    dmg = os.path.join(out, "%s-%s%s.dmg" % (program, ver, label))
     if profile and not identity:
         tc.fail("SA_NOTARY_PROFILE is set but SA_CODESIGN_IDENTITY is not: notarization needs a Developer ID signature",
                 "package_failed")
@@ -87,12 +86,26 @@ def main():
 
     step(1, "build the launcher with its source")
     if a.skip_build:
-        print("[package] skipped: using %s" % os.path.join(tc.ROOT, APP))
+        print("[package] skipped: using %s" % os.path.join(tc.ROOT, app))
     else:
-        run([sys.executable, "-I", os.path.join(tc.ROOT, "tools", "build.py"), "--launcher", "--bundle-source", "--no-docs"], dry)
-    built = os.path.join(tc.ROOT, APP)
-    if not dry and not os.path.isdir(os.path.join(built, "Contents", "Resources", "source")):
-        tc.fail("%s has no Resources/source: build it with --launcher --bundle-source" % built, "package_failed")
+        command = game["launcher_command"]
+        run([sys.executable, "-I", os.path.join(tc.ROOT, *command[0].split("/")), *command[1:],
+             "--bundle-source", "--no-docs"], dry)
+    built = os.path.join(tc.ROOT, app)
+    if not dry:
+        resources = os.path.join(built, "Contents", "Resources")
+        source = os.path.join(resources, "source")
+        if not os.path.isdir(source):
+            tc.fail("%s has no Resources/source: build it with --launcher --bundle-source" % built, "package_failed")
+        _, actual_program = build.app_identity(built)
+        info = freshness.stamp_of(os.path.join(resources, "launcher_info.json"))
+        expected = freshness.launcher_stamp_extra(game["id"], tc.ROOT)
+        if (actual_program != program or not isinstance(info, dict) or info.get("kind") != "launcher"
+                or info.get("inputs_hash") != freshness.tree_hash(tc.ROOT, freshness.LAUNCHER_INPUTS)
+                or any(info.get(k) != v for k, v in expected.items())
+                or freshness.launcher_stamp_extra(game["id"], source) != expected
+                or freshness.tree_hash(source, freshness.LAUNCHER_INPUTS) != info["inputs_hash"]):
+            tc.fail("the app or its bundled source does not match this game's launcher stamp; build it again", "package_failed")
 
     step(2, "stage a copy in %s" % stage)
     if not dry:
@@ -110,7 +123,7 @@ def main():
     step(4, "sign (%s)" % ("Developer ID, hardened runtime" if identity else "ad hoc, clearly labelled"))
     if dry:
         print("[package] codesign --force --sign %s --identifier %s%s ..." % (
-            identity or "-", build.LAUNCHER_BUNDLE_ID, " --options runtime --timestamp" if identity else ""))
+            identity or "-", "<bundle identifier from Info.plist>", " --options runtime --timestamp" if identity else ""))
         print("[package] codesign --verify --deep --strict")
     else:
         signed = build.sign_app(staged, identity)
@@ -119,11 +132,13 @@ def main():
     if a.no_self_test:
         print("[package] skipped (--no-self-test)")
     else:
-        exe = os.path.join(staged, "Contents", "MacOS", build.LAUNCHER_NAME)
+        exe = os.path.join(staged, "Contents", "MacOS", program)
         # a clean environment and a different working folder: nothing of this repository may be what makes it pass
         # (SA_HOME: the data home it copies its source to is a scratch folder, not the user's)
         home = os.path.join(stage, "selftest-home")
-        env = {"HOME": os.environ.get("HOME", ""), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "SA_HOME": home}
+        data_var = game.get("data_folder", {}).get("variable", "SA_DATA_DIR")
+        env = {"HOME": os.environ.get("HOME", ""), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+               "SA_HOME": home, data_var: home}
         print("[package] $ %s --self-test" % exe)
         if not dry:
             r = subprocess.run([exe, "--self-test"], cwd=tempfile.gettempdir(), env=env, capture_output=True, text=True,
@@ -144,17 +159,17 @@ def main():
 
     step(7, "build %s" % dmg)
     folder = os.path.join(stage, "dmg-root")
-    volname = "GTA San Andreas Recompiled"
+    volname = game["product"]
     if not dry:
         os.makedirs(out, exist_ok=True)
         if os.path.exists(dmg):
             os.remove(dmg)
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder)
-        run(["ditto", staged, os.path.join(folder, APP)], dry)
+        run(["ditto", staged, os.path.join(folder, app)], dry)
         os.symlink("/Applications", os.path.join(folder, "Applications"))
     else:
-        print("[package] $ ditto %s <dmg-root>/%s; ln -s /Applications <dmg-root>/Applications" % (staged, APP))
+        print("[package] $ ditto %s <dmg-root>/%s; ln -s /Applications <dmg-root>/Applications" % (staged, app))
     run(["hdiutil", "create", "-volname", volname, "-srcfolder", folder, "-ov", "-format", "UDZO", dmg], dry,
         capture_output=True, text=True)
     if identity:

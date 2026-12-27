@@ -55,11 +55,12 @@ MOD_INSTALLER = ("src/core/mods/mod_install.cpp", "src/core/mods/mod_clickteam.c
 
 
 def build_test(tag, sources, exe_name=None, out_dir=None, deps=(), flags=FLAGS, includes=(), libs=(), label=None,
-               fail_hint="", incremental=True, windows_exe=True):
+               fail_hint="", incremental=True, windows_exe=True, side_by_side=False):
     """Compiles `sources` (paths from the repository root; src/ and `includes` on the include path, then `libs`) into
     `out_dir` (default build/<tag>/) / `exe_name` (default `tag`; '.exe' added on Windows unless windows_exe=False) and
     returns the executable's path. incremental: skipped when the executable is newer than the sources and `deps` (paths or
-    globs from the root). `label`: prints '[label] building: <sources>' first. Exits '<tag>: no C++ compiler (set CXX)' /
+    globs from the root). side_by_side: a compiler for each source at the same time, for a gate whose sources take long.
+    `label`: prints '[label] building: <sources>' first. Exits '<tag>: no C++ compiler (set CXX)' /
     '<tag>: build failed<fail_hint>' on a problem."""
     cxx = compiler()
     if not cxx:
@@ -76,6 +77,12 @@ def build_test(tag, sources, exe_name=None, out_dir=None, deps=(), flags=FLAGS, 
     cmd = [cxx, *flags, "-I", os.path.join(ROOT, "src"), *inc, *paths, *libs, "-o", exe]
     if label:
         print("[%s] building:" % label, " ".join(sources))
+    if side_by_side:
+        objects = [os.path.join(out, os.path.basename(p) + ".o") for p in paths]
+        running = [subprocess.Popen([cxx, *flags, "-I", os.path.join(ROOT, "src"), *inc, "-c", p, "-o", o]) for p, o in zip(paths, objects)]
+        if any([p.wait() for p in running]):  # a list: all of them are waited for
+            sys.exit("%s: build failed%s" % (tag, fail_hint))
+        cmd = [cxx, *flags, *objects, *libs, "-o", exe]
     if subprocess.run(cmd).returncode:
         sys.exit("%s: build failed%s" % (tag, fail_hint))
     return exe

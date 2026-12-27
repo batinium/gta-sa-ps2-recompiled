@@ -57,6 +57,7 @@ namespace platform
         void (*g_modalFrame)() = nullptr;
         bool g_inSizeMove = false, g_inDialog = false, g_inModalFrame = false;
         bool g_trackingMouse = false, g_trackingNonClient = false;
+        bool g_touchDown = false; // one primary contact promoted by Windows to client mouse messages
         bool g_maxButtonDown = false; // pressed through the non-client area (HTMAXBUTTON)
         HCURSOR g_cursors[3] = {};
         Cursor g_cursor = Cursor::Arrow;
@@ -268,8 +269,44 @@ namespace platform
 
         LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
         {
+            // Windows promotes a primary finger to mouse messages. Route those through the
+            // same delayed tap and drag-to-scroll path as SDL. This is single-touch only.
+            // Real mice (including --touch simulation), pens and non-client chrome keep
+            // their normal handling. See Microsoft "System Events and Mouse Messages".
+            if (message == WM_MOUSEMOVE || message == WM_LBUTTONDOWN || message == WM_LBUTTONUP)
+            {
+                const bool finger = (static_cast<DWORD>(GetMessageExtraInfo()) & 0xffffff80u) == 0xff515780u;
+                if (finger)
+                {
+                    const float x = float(GET_X_LPARAM(lparam)), y = float(GET_Y_LPARAM(lparam));
+                    if (message == WM_LBUTTONDOWN)
+                    {
+                        SetCapture(hwnd);
+                        g_touchDown = true;
+                        touchFeed(0, Touch::Down, x, y);
+                    }
+                    else if (g_touchDown && message == WM_MOUSEMOVE)
+                        touchFeed(0, Touch::Move, x, y);
+                    else if (g_touchDown && message == WM_LBUTTONUP)
+                    {
+                        g_touchDown = false; // ReleaseCapture sends WM_CAPTURECHANGED synchronously
+                        touchFeed(0, Touch::Up, x, y);
+                        if (GetCapture() == hwnd && !input.down[kMouseRight] && !input.down[kMouseMiddle])
+                            ReleaseCapture();
+                    }
+                    return 0; // a finger has no hover before it lands
+                }
+            }
             switch (message)
             {
+            case WM_CANCELMODE:
+            case WM_CAPTURECHANGED:
+                if (g_touchDown)
+                {
+                    g_touchDown = false;
+                    touchFeed(0, Touch::Cancel, 0, 0);
+                }
+                break;
             case WM_NCCALCSIZE:
                 if (wparam)
                 {
@@ -351,6 +388,9 @@ namespace platform
             case WM_CLOSE:
                 window.quitRequested = true;
                 window.needsRedraw = true;
+                return 0;
+            case WM_ENDSESSION: // logging off, shutting down: a launcher behind the game never comes back for it
+                window.sessionEnding = window.quitRequested = wparam != 0;
                 return 0;
             case WM_ERASEBKGND:
                 return 1;
@@ -779,8 +819,100 @@ namespace platform
         SetForegroundWindow(g_hwnd);
     }
 
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    bool canTradePlaces() { return true; }
+
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    launcher_link::Place framePlace()
+    {
+        launcher_link::Place p;
+        RECT r{}, seen{}, outer{};
+        if (!g_hwnd || !GetWindowRect(g_hwnd, &outer))
+            return p;
+        p.maximized = IsZoomed(g_hwnd) != 0;
+        r = outer;
+        if (p.maximized)
+        {
+            WINDOWPLACEMENT wp{};
+            wp.length = sizeof(wp);
+            MONITORINFO mi{};
+            mi.cbSize = sizeof(mi);
+            if (GetWindowPlacement(g_hwnd, &wp) && GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST), &mi))
+            {
+                r = wp.rcNormalPosition; // counted from the free area's corner, not the monitor's
+                OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+            }
+        }
+        else
+        {
+            static RECT border{}; // the invisible sizing borders: Windows tells them of a window that shows
+            if (IsWindowVisible(g_hwnd) && !IsIconic(g_hwnd) &&
+                SUCCEEDED(DwmGetWindowAttribute(g_hwnd, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, &seen, sizeof(seen))) && !IsRectEmpty(&seen))
+                border = {seen.left - outer.left, seen.top - outer.top, outer.right - seen.right, outer.bottom - seen.bottom};
+            r = {outer.left + border.left, outer.top + border.top, outer.right - border.right, outer.bottom - border.bottom};
+        }
+        p.x = r.left, p.y = r.top, p.w = r.right - r.left, p.h = r.bottom - r.top;
+        return p;
+    }
+
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void moveFrame(const launcher_link::Place &place)
+    {
+        const RECT at{place.x, place.y, place.x + place.w, place.y + place.h};
+        const HMONITOR monitor = place.valid() ? MonitorFromRect(&at, MONITOR_DEFAULTTONULL) : nullptr;
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (!g_hwnd || !monitor || !GetMonitorInfoW(monitor, &mi))
+            return;
+        if (IsZoomed(g_hwnd))
+        {
+            if (place.maximized && MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTONEAREST) == monitor)
+                return;
+            ShowWindow(g_hwnd, SW_RESTORE);
+        }
+        // twice: a monitor of another scale resizes the window while it arrives there (WM_DPICHANGED)
+        for (int i = 0; i < 2; ++i)
+        {
+            const launcher_link::Place own = framePlace();
+            const launcher_link::Place p = placeOnMonitor(place, own, g_minWidth * int(dpi()) / 96, g_minHeight * int(dpi()) / 96, mi.rcWork.left,
+                                                          mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom);
+            RECT outer{};
+            GetWindowRect(g_hwnd, &outer); // with the invisible borders
+            if (p == own)
+                break;
+            SetWindowPos(g_hwnd, nullptr, p.x - (own.x - outer.left), p.y - (own.y - outer.top), p.w + (outer.right - outer.left - own.w),
+                         p.h + (outer.bottom - outer.top - own.h), SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        updateClientSize();
+    }
+
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void letGameForward() { AllowSetForegroundWindow(ASFW_ANY); }
+
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void stepOut(long)
+    {
+        window.steppedOut = true;
+        releaseInput();
+        letGameForward();
+        ShowWindow(g_hwnd, SW_HIDE);
+    }
+
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void stepIn()
+    {
+        window.steppedOut = false;
+        if (IsIconic(g_hwnd))
+            ShowWindow(g_hwnd, SW_RESTORE);
+        show();
+    }
+
     void releaseInput()
     {
+        if (g_touchDown && GetCapture() == g_hwnd)
+            ReleaseCapture();
+        g_touchDown = false;
+        resetTouchPointer();
         for (int i = 0; i < 3; ++i)
             input.down[i] = false;
         std::fill(std::begin(input.keyDown), std::end(input.keyDown), false);
@@ -805,8 +937,12 @@ namespace platform
             Sleep(DWORD(seconds * 1000.0));
     }
 
+    unsigned pickerDriveMask() { return GetLogicalDrives(); }
+
     bool openFileDialog(std::filesystem::path &out, const char *title, const std::vector<FileType> &types)
     {
+        if (input.padActivate && ownPickerCallback)
+            return ownPickerCallback({PickRequest::Kind::Open, title, types, {}}, out);
         IFileOpenDialog *dialog = nullptr;
         if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
             return false;
@@ -823,6 +959,8 @@ namespace platform
     bool saveFileDialog(std::filesystem::path &out, const char *title, const std::filesystem::path &suggested,
                         const std::vector<FileType> &types, const char *defaultExtension)
     {
+        if (input.padActivate && ownPickerCallback)
+            return ownPickerCallback({PickRequest::Kind::Save, title, types, suggested}, out);
         IFileSaveDialog *dialog = nullptr;
         if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
             return false;
@@ -842,6 +980,8 @@ namespace platform
 
     bool openFolderDialog(std::filesystem::path &out, const char *title, const std::filesystem::path &start)
     {
+        if (input.padActivate && ownPickerCallback)
+            return ownPickerCallback({PickRequest::Kind::Folder, title, {}, start}, out);
         IFileOpenDialog *dialog = nullptr;
         if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
             return false;

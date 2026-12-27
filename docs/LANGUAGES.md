@@ -33,7 +33,7 @@ and have not been checked against specific downloads here.
 |---|---|---|
 | GXT on the console | 8-bit characters, one byte per glyph | at most 256 codes in total, minus control codes; no Unicode, no multi-byte text |
 | Font sheet | a fixed grid of glyph cells, one texture per font style (to verify: how many sheets, cell size, columns) | a new letter needs a cell; the cell a code points at is fixed by the game's code |
-| Width table | the proportional width of each glyph is a table in the game's data, not in the texture (the PC game has a `fonts.dat` for this; the console's is part of the executable data, address not found yet) | a new glyph without a width is drawn with the width of what was there; Cyrillic letters are wider than the Latin ones they replace |
+| Width table | the proportional width of each glyph is a table in the game's data, not in the texture (the PC game has a `fonts.dat` for this; the console reads its own `DATA/FONTS.DAT` into `CFont::Size` at 0x7C23C0: 210 bytes a font, two fonts) | a new glyph without a width is drawn with the width of what was there; Cyrillic letters are wider than the Latin ones they replace |
 | Per-language font set | one helper (`0x002A8820`, see `sa_language.cpp`) reads the language to pick the font's set | the game may switch width tables by language; to verify what the five languages share |
 | Line breaking, `~tokens~` | work on bytes; the host layer already rewrites the button tokens | a multi-byte scheme would break wrapping unless the measuring functions are changed too |
 
@@ -63,7 +63,7 @@ The first kind is usable; the second is usable after conversion; the third has t
 |---|---|---|
 | A replacement GXT (8-bit, PC format) | merged by key, but only for the five console languages; a language the console lacks is "not used" | a language slot that a mod may declare, with its own name, table and character set |
 | A replacement font sheet | the texture layer replaces a disc texture by name at any size; a PC `.txd` named after the disc dictionary (`fonts.txd`) is accepted by name | the grid is the console's (checked with one PC pack, The Dark Knight Begins); a pack with more letters than the grid holds still needs its own cells |
-| Glyph widths | not touched | the width table in game memory has to be found and written from a mod file (or `fonts.dat` converted), with a switch back |
+| Glyph widths | a mod's `data/fonts.dat` replaces the disc's; without one, letters clearly wider than the game's take their width from the sheet (`SA_FONT_WIDTH`, [MODS.md](MODS.md)) | a PC `fonts.dat` is read as the disc's (same keys; not checked with a pack that ships one) |
 | Byte to letter mapping | `sa_textmod.cpp` knows one fixed table (`kHi`) for `0x80-0xAF` | a per-pack table `unicode -> byte`, taken from a small file in the mod (`charset` list), used both ways (UTF-8 text in, the `textmod get` report out) |
 | Which codes are free | unknown: only `0x20-0x7E` and `0x80-0xAF` are known to be glyphs | find what the sheet holds at `0xB0-0xFF` and whether the code reads past a limit **(to verify)** |
 

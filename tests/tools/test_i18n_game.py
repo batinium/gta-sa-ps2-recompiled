@@ -69,6 +69,23 @@ class GameTextTest(unittest.TestCase):
         self.assertTrue(all(i18n_game.text_ok(k, False) for k in self.found))
         self.assertEqual(i18n_game.spec_of("100 % is %d%%"), ["%d"])
 
+    def test_games_own_files(self):
+        """A game with language files of its own (i18n_game.OWN): its texts are there, not in the shared ones, in every language."""
+        for folder, langs in i18n_game.OWN.items():
+            own = i18n_game.collect_own(folder, self.found)
+            files = {os.path.basename(p): i18n_game.read(p)[1] for p in i18n_game.lang_files(langs)}
+            self.assertEqual(sorted(files), sorted(os.path.basename(p) for p in i18n_game.lang_files()), folder)
+            del files["en.lang"]  # the template: empty translations
+            with open(os.path.join(langs, "en.lang"), encoding="utf-8") as f:
+                en = f.read()
+            files["en.lang (extract-game)"] = {i18n.unesc(l.split("\t")[0]) for l in en.split("\n") if "\t" in l}
+            for name, lines in files.items():
+                self.assertEqual(sorted(set(own) ^ set(lines))[:10], [], "%s/%s: python3 tools/i18n.py check-game" % (folder, name))
+            self.assertEqual(i18n_game.check_files(own, langs, True, True, False), 0, folder)
+        stories = i18n_game.collect_own("games/stories", {})
+        for text in ("Give loadout", "Story missions", "Camera up (right stick)", "No such weapon", "Traffic density", "Foggy", "Save game here"):
+            self.assertTrue(text in stories, text)
+
     def test_split_args(self):
         src = 'f("a, b", g(1, 2), {3, 4}, \',\') tail'
         parts = i18n_game.split_args(src, 2)

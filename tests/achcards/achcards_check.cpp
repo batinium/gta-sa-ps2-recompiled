@@ -87,7 +87,7 @@ int main()
     CHECK(!cut || l.size() == 2);
 
     // ---- the exact locked text ----
-    CHECK(std::string(lockedText()) == "Cheats used: achievements are off until you restart the game");
+    CHECK(std::string(lockedText()) == "Strict eligibility paused achievements for this session");
     CHECK(lockedCard().description == lockedText() && lockedCard().kind == Kind::Locked);
     CHECK(signedInCard("Name", 12, 261).description == "12 of 261 unlocked");
     {

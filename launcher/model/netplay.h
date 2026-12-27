@@ -11,6 +11,7 @@
 //          SA_NET_FREEROAM=1 (free roam: no save is needed, src/game/sa_net_freeroam.h)
 #pragma once
 
+#include "core/game.h"
 #include "net/finder.h"
 #include "net/invite.h"
 #include "net/meet_address.h"
@@ -26,7 +27,7 @@ namespace launcher::netplay
     struct Start
     {
         bool host = true;
-        int players = sa_net::kUsualPlayers; // 2..kMaxPlayers, the host included
+        int players = sa_net::kUsualPlayers; // 2..playerLimit(), the host included
         std::string code; // "": open to everybody who knows the address
         std::vector<sa_net::Address> at; // join: the host's addresses; none: the code alone
         bool withoutMods = false;
@@ -50,7 +51,11 @@ namespace launcher::netplay
         sa_net::Reach hint = sa_net::Reach::Asking; // found nothing for ten seconds, and this device knows why: NoNetwork, MobileOnly, NoPermission; else Silence
     };
     Search lookForGames(const std::string &version);
-    uint32_t versionNumber(const std::string &version); // as the game makes it (sa_net.cpp install())
+    uint32_t gameVersionNumber(const std::string &version); // as the game makes it (net/invite.h versionNumber with core::netGameName(): the open title's own)
+    int playerLimit(); // in one game, the host included: this game's limit (core/game.h netPlayers)
+    int saidPlayers(); // the number the page's texts say
+    // [stories] the title of this launcher an invite names ("Join my GTA Vice City Stories game"), when that is not the open one; null: none
+    const core::Title *otherTitleIn(const std::string &text);
 
     // Whether the meeting point (net/meet_address.h) answers: one plain GET in a thread of its own, with nothing of the player in it. Call it only while a
     // page for a game over the internet is open: it asks the first time, then at most once a minute, or at once with `again` (the player's press).

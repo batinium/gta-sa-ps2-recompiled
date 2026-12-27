@@ -2282,7 +2282,7 @@ namespace gtasa::modmgr
                 --g_closeWait;
             return;
         }
-        if (ui::settingsMenuOpen())
+        if (ui::pagesCovered())
             return;
         initColors();
         g_keys.maskPad = (g_prompting || g_searching || ui::textform::formOpen()) && padTyping();

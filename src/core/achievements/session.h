@@ -43,6 +43,7 @@ namespace core::ach
             std::string gameHash;            // computed from the running executable by the game; "" = could not
             std::string expectedHash;        // the disc the recompiled code belongs to
             bool forceEnabled = false;       // SA_ACHIEVEMENTS=1
+            bool onByDefault = false;        // Game::onByDefault
             MemoryMap memory;
             Listener *listener = nullptr;    // gets every event after the session has seen it (the pop-up cards)
             std::function<void(const std::string &)> log;      // one line per state change; never a token or a request

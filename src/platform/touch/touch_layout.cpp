@@ -100,6 +100,44 @@ namespace touch
         return "";
     }
 
+    const char *extraId(Extra e)
+    {
+        static const char *const ids[] = {"sprint_toggle", "accelerator_lock", "look_latch", "double_tap_fire", "two_finger_aim", "weapon_swipe", "remap", "quick_buttons", "fast_button", "pedals", "button_opacity", "look_stick", "vehicle_stunts"};
+        static_assert(sizeof ids / sizeof *ids == static_cast<size_t>(Extra::Count));
+        const int i = static_cast<int>(e);
+        return i >= 0 && i < static_cast<int>(Extra::Count) ? ids[i] : "";
+    }
+
+    uint64_t withRemap(uint64_t map, int index, int to)
+    {
+        const int shift = 4 * index;
+        return (map & ~(15ull << shift)) | static_cast<uint64_t>(to & 15) << shift;
+    }
+
+    uint64_t cleanRemap(uint64_t map)
+    {
+        uint64_t out = kRemapNone;
+        for (int from : kRemapButtons)
+            for (int to : kRemapButtons)
+                if (remapped(map, from) == to)
+                    out = withRemap(out, from, to);
+        return out;
+    }
+
+    uint32_t remapBits(uint64_t map, uint32_t bits)
+    {
+        if (map == kRemapNone)
+            return bits;
+        uint32_t out = 0;
+        for (int i = 0; i < 16; ++i)
+            if (bits & (i == 14 ? BIT_L2 : i == 15 ? BIT_R2 : 1u << i))
+            {
+                const int to = remapped(map, i);
+                out |= to == 14 ? BIT_L2 : to == 15 ? BIT_R2 : 1u << to;
+            }
+        return out;
+    }
+
     Glyph controlGlyph(uint32_t bits, bool stick)
     {
         if (stick)
@@ -174,6 +212,13 @@ namespace touch
         tops.resize(s.top.size());
     }
 
+    float Edits::opacityOf(const Schema &s, size_t control) const
+    {
+        const float own = control < controls.size() ? controls[control].opacity : 1.0f;
+        const int g = control < s.controls.size() ? s.controls[control].group : -1;
+        return own * (g >= 0 && g < static_cast<int>(groups.size()) ? groups[g].opacity : 1.0f);
+    }
+
     bool Edits::empty() const
     {
         for (const std::vector<Adjust> *l : {&groups, &controls, &tops})
@@ -203,7 +248,7 @@ namespace touch
         if (!root.isObject())
             return error = "the layout is not an object", false;
         if (!onlyKeys(root, {"schema", "version", "fit_height", "margin", "slop", "hinge_margin", "edge_margin", "corner_radius", "defaults", "contexts", "context_sets",
-                             "groups", "top_row", "controls", "screen_classes"},
+                             "groups", "top_row", "controls", "screen_classes", "extras"},
                       "layout", error))
             return false;
         if (root.string("schema") != "sa-touch-layout")
@@ -232,12 +277,33 @@ namespace touch
             defaults.haptics = d->boolean("haptics", true);
         }
 
+        auto extraOf = [](const std::string &id) {
+            for (int e = 0; e < static_cast<int>(Extra::Count); ++e)
+                if (id == extraId(static_cast<Extra>(e)))
+                    return e;
+            return -1;
+        };
+        if (const json::Value *x = root.find("extras"))
+        {
+            if (!x->isObject())
+                return error = "extras: {name: on by default}", false;
+            for (const auto &kv : x->obj)
+            {
+                const int e = extraOf(kv.first);
+                if (e < 0)
+                    return error = "extras: unknown \"" + kv.first + "\"", false;
+                extras |= 1u << e;
+                if (x->boolean(kv.first, false))
+                    extrasOn |= 1u << e;
+            }
+        }
+
         const json::Value *ctxs = root.find("contexts");
         if (!ctxs || !ctxs->isArray() || ctxs->arr.empty() || ctxs->arr.size() > 32)
             return error = "contexts: a list of 1..32", false;
         for (const json::Value &c : ctxs->arr)
         {
-            if (!onlyKeys(c, {"id", "name", "stick", "look", "symbols"}, "context", error))
+            if (!onlyKeys(c, {"id", "name", "stick", "look", "symbols", "flick", "always"}, "context", error))
                 return false;
             ContextSpec s;
             s.id = c.string("id");
@@ -245,6 +311,8 @@ namespace touch
             s.stick = c.boolean("stick", false);
             s.look = c.boolean("look", false);
             s.symbols = c.boolean("symbols", false);
+            s.flick = c.boolean("flick", false);
+            s.always = c.boolean("always", false);
             if (s.id.empty() || context(s.id) >= 0)
                 return error = "context \"" + s.id + "\": empty or twice", false;
             contexts.push_back(s);
@@ -298,7 +366,7 @@ namespace touch
             if (const json::Value *bs = t->find("buttons"))
                 for (const json::Value &b : bs->arr)
                 {
-                    if (!onlyKeys(b, {"id", "action", "hold"}, "top_row button", error))
+                    if (!onlyKeys(b, {"id", "action", "hold", "not_in", "extra"}, "top_row button", error))
                         return false;
                     TopButtonSpec s;
                     s.id = b.string("id");
@@ -308,13 +376,26 @@ namespace touch
                                : a == "trainer"       ? TopAction::Trainer
                                : a == "edit_layout"   ? TopAction::EditLayout
                                : a == "multiplayer"   ? TopAction::Multiplayer
+                               : a == "quick_save"    ? TopAction::QuickSave
+                               : a == "quick_load"    ? TopAction::QuickLoad
+                               : a == "fast_forward"  ? TopAction::FastForward
                                                       : TopAction::None;
                     if (!a.empty() && s.action == TopAction::None)
                         return error = "top_row button \"" + s.id + "\": unknown action \"" + a + "\"", false;
                     if (b.find("hold") && !(s.hold = padBit(b.string("hold"))))
                         return error = "top_row button \"" + s.id + "\": unknown button", false;
+                    if (const std::string x = b.string("extra"); !x.empty() && ((s.extra = extraOf(x)) < 0 || !(extras >> s.extra & 1u)))
+                        return error = "top_row button \"" + s.id + "\": \"" + x + "\" is not one of the layout's extras", false;
                     if (s.id.empty() || topButton(s.id) >= 0)
                         return error = "top_row button \"" + s.id + "\": empty or twice", false;
+                    if (const json::Value *n = b.find("not_in"))
+                        for (const json::Value &c : n->arr)
+                        {
+                            const uint32_t mask = contextMask(c.str);
+                            if (!mask)
+                                return error = "top_row button \"" + s.id + "\": unknown context \"" + c.str + "\"", false;
+                            s.notIn |= mask;
+                        }
                     top.push_back(s);
                 }
         }
@@ -327,8 +408,8 @@ namespace touch
             ControlSpec c;
             c.id = k.string("id");
             const std::string where = "control \"" + c.id + "\"";
-            if (!onlyKeys(k, {"id", "shape", "size", "buttons", "when", "side", "group", "label", "labels", "icon", "icons", "weapon", "latch", "symbol",
-                              "half", "arrow", "accent", "cluster", "x", "y", "modern"},
+            if (!onlyKeys(k, {"id", "shape", "size", "buttons", "when", "side", "group", "label", "labels", "icon", "icons", "weapon", "latch", "symbol", "word",
+                              "half", "clear_above", "arrow", "accent", "cluster", "x", "y", "modern", "pedals", "extra", "until", "stick_y", "remap"},
                           where, error))
                 return false;
             if (c.id.empty() || control(c.id) >= 0)
@@ -355,7 +436,11 @@ namespace touch
                         return error = where + ": unknown button \"" + n.str + "\"", false;
                     c.bits |= bit;
                 }
-            if (c.shape != Shape::Stick && !c.bits)
+            c.stickY = static_cast<int>(k.number("stick_y", 0));
+            if (k.number("stick_y", 0) != c.stickY || c.stickY < -1 || c.stickY > 1)
+                return error = where + ": stick_y must be -1, 0 or 1", false;
+            c.remap = k.boolean("remap", true);
+            if (c.shape != Shape::Stick && !c.bits && !c.stickY)
                 return error = where + ": no buttons", false;
             const json::Value *w = k.find("when");
             if (!w || !w->isArray() || w->arr.empty())
@@ -394,8 +479,24 @@ namespace touch
                 }
             }
             c.latch = k.boolean("latch", false);
+            if (const std::string x = k.string("extra"); !x.empty())
+            {
+                c.extra = extraOf(x);
+                if (c.extra < 0 || !(extras >> c.extra & 1u))
+                    return error = where + ": \"" + x + "\" is not one of the layout's extras", false;
+            }
+            if (const json::Value *un = k.find("until"))
+                for (const json::Value &n : un->arr)
+                {
+                    const uint32_t bit = padBit(n.str);
+                    if (!bit)
+                        return error = where + ": unknown button \"" + n.str + "\"", false;
+                    c.until |= bit;
+                }
             c.symbol = k.boolean("symbol", false);
+            c.word = k.boolean("word", false);
             c.half = k.boolean("half", false);
+            c.clearAbove = k.boolean("clear_above", false);
             const std::string arrow = k.string("arrow");
             c.arrow = arrow == "left" ? -1 : arrow == "right" ? 1 : 0;
             const std::string accent = k.string("accent");
@@ -411,10 +512,26 @@ namespace touch
                 c.hasModern = true;
                 c.modernSize = static_cast<float>(mv->number("size", c.size));
             }
+            if (const json::Value *pv = k.find("pedals"))
+            {
+                if (!(extras & extraBit(Extra::Pedals)))
+                    return error = where + ": \"pedals\" is not one of the layout's extras", false;
+                if (!onlyKeys(*pv, {"shape", "size", "x", "y"}, where + " pedals", error) || !readPos(pv->find("x"), c.pedalsX, where + " pedals x", error) ||
+                    !readPos(pv->find("y"), c.pedalsY, where + " pedals y", error))
+                    return false;
+                const std::string as = pv->string("shape");
+                if (!as.empty() && as != "pedal")
+                    return error = where + " pedals: the shape is \"pedal\" or the control's own", false;
+                c.hasPedals = true;
+                c.pedalsShape = as == "pedal" ? Shape::Pedal : c.shape;
+                c.pedalsSize = static_cast<float>(pv->number("size", c.size));
+            }
             const int self = static_cast<int>(controls.size()); // an earlier control only: laid out in order
             controls.push_back(c);
             if (c.hasModern && (!resolvePos(controls.back().modernX, true, *this, self, where, error) ||
                                 !resolvePos(controls.back().modernY, false, *this, self, where, error)))
+                return false;
+            if (c.hasPedals && (!resolvePos(controls.back().pedalsX, true, *this, self, where, error) || !resolvePos(controls.back().pedalsY, false, *this, self, where, error)))
                 return false;
             if (!resolvePos(controls.back().x, true, *this, self, where, error) || !resolvePos(controls.back().y, false, *this, self, where, error))
                 return false;
@@ -570,13 +687,15 @@ namespace touch
         off.assign(s.controls.size(), false);
         topsOff.assign(s.top.size(), false);
         for (size_t i = 0; i < off.size(); ++i)
-            off[i] = edits.controls[i].off;
+            off[i] = edits.controls[i].off || (s.controls[i].extra == static_cast<int>(Extra::VehicleStunts) && !(sc.extras & extraBit(Extra::VehicleStunts)));
         const auto guest = [&](size_t i) { return s.top[i].action == TopAction::Multiplayer; }; // comes and goes while somebody plays
-        const auto noButton = [&](size_t i) { return (sc.noTrainer && s.top[i].action == TopAction::Trainer) || (sc.noMultiplayer && guest(i)); };
-        size_t nTop = 0, at = 0; // the row is centred without the guest
+        const auto noButton = [&](size_t i) {
+            return (sc.noTrainer && s.top[i].action == TopAction::Trainer) || (sc.noMultiplayer && guest(i)) || (s.top[i].extra >= 0 && !(sc.extras >> s.top[i].extra & 1u));
+        };
+        size_t inRow[2] = {}, placed[2] = {}; // the row is centred without the guest; [stories] an extra's buttons are a second row under it
         for (size_t i = 0; i < tops.size(); ++i)
-            nTop += !noButton(i) && !guest(i);
-        const bool foldDown = sc.hasFold() && sc.foldB - sc.foldT > sc.foldR - sc.foldL && sc.foldL < w / 2.0f && sc.foldR > w / 2.0f;
+            inRow[s.top[i].extra >= 0] += !noButton(i) && !guest(i);
+        const bool foldDown = sc.hasFold() && !sc.foldFlat && sc.foldB - sc.foldT > sc.foldR - sc.foldL && sc.foldL < w / 2.0f && sc.foldR > w / 2.0f;
         for (size_t i = 0; i < tops.size(); ++i)
         {
             Placed &k = tops[i];
@@ -586,6 +705,8 @@ namespace touch
             k.r = topHalfW * std::clamp(a.size, 0.5f, 2.0f);
             if (noButton(i))
                 continue;
+            const bool second = s.top[i].extra >= 0;
+            const size_t nTop = inRow[second], at = placed[second]++;
             float x = w / 2.0f + (static_cast<float>(at) - (static_cast<float>(nTop) - 1.0f) / 2.0f) * step;
             if (foldDown) // the first half left of the fold, the rest right of it
             {
@@ -594,9 +715,9 @@ namespace touch
                 x = at < leftN ? w / 2.0f - gap - topHalfW - static_cast<float>(leftN - 1 - at) * step
                                : w / 2.0f + gap + topHalfW + static_cast<float>(at - leftN) * step;
             }
-            ++at;
+            const float rowY = second ? topY + 2.0f * topHalfH + s.topGap * u * sc.topScale : topY;
             k.cx = std::clamp(x + a.dx * d, sc.insetL + k.halfW(), std::max(sc.insetL + k.halfW(), w - sc.insetR - k.halfW()));
-            k.cy = std::clamp(topY + a.dy * d, sc.insetT + k.halfH(), std::max(sc.insetT + k.halfH(), h - sc.insetB - k.halfH()));
+            k.cy = std::clamp(rowY + a.dy * d, sc.insetT + k.halfH(), std::max(sc.insetT + k.halfH(), h - sc.insetB - k.halfH()));
         }
 
         controls.assign(s.controls.size(), Placed{});
@@ -641,12 +762,12 @@ namespace touch
         {
             const ControlSpec &c = s.controls[i];
             const ScreenClassSpec::Override *o = overrideOf(i);
-            const bool modern = sc.modern && c.hasModern;
-            const Pos &px = o && o->hasX ? o->x : modern ? c.modernX : c.x, &py = o && o->hasY ? o->y : modern ? c.modernY : c.y;
+            const bool pedals = c.hasPedals && (sc.extras & extraBit(Extra::Pedals)), modern = sc.modern && c.hasModern;
+            const Pos &px = pedals ? c.pedalsX : o && o->hasX ? o->x : modern ? c.modernX : c.x, &py = pedals ? c.pedalsY : o && o->hasY ? o->y : modern ? c.modernY : c.y;
             Placed &k = controls[i];
-            k.shape = c.shape;
+            k.shape = pedals ? c.pedalsShape : c.shape;
             k.side = c.side;
-            k.r = (o && o->hasSize ? o->size : modern ? c.modernSize : c.size) * d * std::clamp(edits.controls[i].size, 0.3f, 3.0f);
+            k.r = (pedals ? c.pedalsSize : o && o->hasSize ? o->size : modern ? c.modernSize : c.size) * d * std::clamp(edits.controls[i].size, 0.3f, 3.0f);
             const float ox = px.offset * d, oy = py.offset * d;
             if (px.control >= 0)
                 k.cx = controls[px.control].cx + ox;
@@ -832,6 +953,48 @@ namespace touch
                 }
             }
         }
+        // [sa] Data-selected stock clusters can clear legacy anchors that shift with portrait picture bounds.
+        // Never relocate a cluster the player adjusted, including a saved group move or scale.
+        for (size_t first = 0; first < controls.size(); ++first)
+        {
+            const ControlSpec &spec = s.controls[first];
+            if (!spec.clearAbove || spec.cluster.empty())
+                continue;
+            size_t last = first;
+            while (last + 1 < controls.size() && s.controls[last + 1].cluster == spec.cluster)
+                ++last;
+            bool stock = spec.group < 0 || edits.groups[spec.group].isDefault();
+            for (size_t i = first; i <= last; ++i)
+                stock = stock && edits.controls[i].isDefault();
+            if (!stock)
+                continue;
+            float shift = 0.0f;
+            for (size_t pass = 0; pass < controls.size(); ++pass)
+            {
+                float next = shift;
+                for (size_t i = first; i <= last; ++i)
+                    for (size_t j = 0; j < controls.size(); ++j)
+                    {
+                        if ((j >= first && j <= last) || !(s.controls[i].when & s.controls[j].when))
+                            continue;
+                        const Placed &a = controls[i], &b = controls[j];
+                        const float gap = 4.0f * d;
+                        if (std::fabs(a.cx - b.cx) < a.halfW() + b.halfW() + gap &&
+                            std::fabs(a.cy + shift - b.cy) < a.halfH() + b.halfH() + gap)
+                            next = std::min(next, b.cy - b.halfH() - gap - a.cy - a.halfH());
+                    }
+                if (next == shift)
+                    break;
+                shift = next;
+            }
+            bool fits = true;
+            for (size_t i = first; i <= last; ++i)
+                fits = fits && controls[i].cy + shift - controls[i].halfH() >= safeT;
+            if (fits)
+                for (size_t i = first; i <= last; ++i)
+                    controls[i].cy += shift;
+            first = last;
+        }
     }
 
     Box Layout::controlBox(int i) const // past the controls: the top buttons
@@ -897,6 +1060,8 @@ namespace touch
     bool Layout::topShown(int i, int ctx) const
     {
         if (!schema || (topsOff[i] && (!showOff || tops[i].cx <= 0.0f)))
+            return false;
+        if (ctx >= 0 && schema->top[i].notIn >> ctx & 1u)
             return false;
         const bool ours = ctx >= 0 && (schema->contexts[ctx].id == "settings" || schema->contexts[ctx].id == "panel");
         return !ours || tops[i].cy <= topY + topHalfH;

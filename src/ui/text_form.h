@@ -22,6 +22,7 @@ namespace ui::textform
         std::string title, note;
         std::vector<Field> fields;
         std::string saveLabel = "Save";
+        int focus = 0; // the field a keyboard and a controller begin in
         std::function<void(const std::vector<std::string> &values)> onSave; // called once, on Save, with every field's text
         std::function<void()> onClose;                                      // called once when the form goes away (saved or not)
     };

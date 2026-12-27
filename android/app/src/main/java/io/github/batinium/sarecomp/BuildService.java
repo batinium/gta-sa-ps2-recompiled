@@ -43,9 +43,14 @@ import java.net.URL;
 import java.util.List;
 
 public class BuildService extends Service {
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(ProjectApplication.scoped(base));
+    }
+
     private static final String TAG = "sa-build";
-    private static final String CHANNEL = "build";
-    private static final int ID = 1, DONE_ID = 2;
+    private static final String CHANNEL = ProjectRuntime.STORIES ? "stories_build" : "build";
+    private static final int ID = ProjectRuntime.STORIES ? 3 : 1, DONE_ID = ID + 1;
     private static final String EXTRA_DISC = "disc", EXTRA_TITLE = "title", EXTRA_DONE = "done", EXTRA_FAILED = "failed";
     private static final String EXTRA_STOP = "stop", EXTRA_HOLD = "hold", EXTRA_SOURCE = "source"; // source: another server, debug builds only
     // the notification's second line, in the launcher's language: while paused for heat, and the stage names in the order
@@ -76,7 +81,7 @@ public class BuildService extends Service {
         List<ActivityManager.RunningAppProcessInfo> list = am != null ? am.getRunningAppProcesses() : null;
         if (list != null)
             for (ActivityManager.RunningAppProcessInfo p : list)
-                if (p.processName != null && p.processName.endsWith(":build"))
+                if (p.processName != null && p.processName.endsWith(ProjectRuntime.process("build")))
                     return true;
         return false;
     }
@@ -85,7 +90,7 @@ public class BuildService extends Service {
     static void start(Activity a, String[] request) {
         if (Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             a.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0x5A11);
-        Intent i = new Intent(a, BuildService.class);
+        Intent i = ProjectRuntime.build(a);
         for (int k = 0; k < REQUEST.length && k < request.length; k++)
             i.putExtra(REQUEST[k], request[k]);
         if (request.length > REQUEST.length)
@@ -95,12 +100,12 @@ public class BuildService extends Service {
 
     static void stop(Context c) {
         if (running(c))
-            c.startService(new Intent(c, BuildService.class).putExtra(EXTRA_STOP, true));
+            c.startService(ProjectRuntime.build(c).putExtra(EXTRA_STOP, true));
     }
 
     static void hold(Context c) {
         if (running(c))
-            c.startService(new Intent(c, BuildService.class).putExtra(EXTRA_HOLD, true));
+            c.startService(ProjectRuntime.build(c).putExtra(EXTRA_HOLD, true));
     }
 
     @Override
@@ -185,13 +190,15 @@ public class BuildService extends Service {
         boolean ok = false;
         try {
             File kit = new File(getCacheDir(), "kit.tar");
-            try (InputStream in = getAssets().open("phonebuild/kit.tar"); OutputStream out = new FileOutputStream(kit)) {
+            try (InputStream in = getAssets().open(ProjectRuntime.asset("phonebuild/kit.tar")); OutputStream out = new FileOutputStream(kit)) {
                 copy(in, out);
             }
-            System.loadLibrary("sa_launcher");
+            System.loadLibrary(ProjectRuntime.LAUNCHER);
             boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-            ok = nativeRun(root.getAbsolutePath(), kit.getAbsolutePath(), getApplicationInfo().nativeLibraryDir,
-                    debug ? text(intent, EXTRA_SOURCE, "") : "", openDisc(text(intent, EXTRA_DISC, "")));
+            try (BuildPrograms programs = new BuildPrograms(this)) {
+                ok = nativeRun(root.getAbsolutePath(), kit.getAbsolutePath(), programs.directory,
+                        debug ? text(intent, EXTRA_SOURCE, "") : "", openDisc(text(intent, EXTRA_DISC, "")));
+            }
             //noinspection ResultOfMethodCallIgnored
             kit.delete();
         } catch (Exception | UnsatisfiedLinkError e) {
@@ -313,7 +320,7 @@ public class BuildService extends Service {
     }
 
     private Notification notification(String text, String line, int done, int total, boolean ongoing) {
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, LauncherActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open = PendingIntent.getActivity(this, 0, ProjectRuntime.launcher(this), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(text).setContentIntent(open).setOngoing(ongoing).setOnlyAlertOnce(true);
         if (!line.isEmpty())

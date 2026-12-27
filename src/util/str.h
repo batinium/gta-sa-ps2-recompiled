@@ -23,6 +23,31 @@ namespace sa_util
     }
 
     // a copy in lower case, ASCII letters only (UTF-8 bytes are left alone whatever the locale)
+    // '*' and '?' wildcards, case-insensitive ('/' and '\\' are the same) (moved from sa_mods.cpp; also CLEO's file search)
+    inline bool wildcard(const std::string &pattern, const std::string &text)
+    {
+        auto norm = [](std::string s) {
+            for (char &c : s)
+                c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return s;
+        };
+        const std::string p = norm(pattern), t = norm(text);
+        size_t pi = 0, ti = 0, star = std::string::npos, mark = 0;
+        while (ti < t.size())
+        {
+            if (pi < p.size() && (p[pi] == '?' || p[pi] == t[ti]))
+                ++pi, ++ti;
+            else if (pi < p.size() && p[pi] == '*')
+                star = pi++, mark = ti;
+            else if (star != std::string::npos)
+                pi = star + 1, ti = ++mark;
+            else
+                return false;
+        }
+        while (pi < p.size() && p[pi] == '*')
+            ++pi;
+        return pi == p.size();
+    }
     inline std::string lowerAscii(std::string s)
     {
         for (char &c : s)

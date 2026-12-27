@@ -88,7 +88,7 @@ last wins a conflict). To remove: delete its folder from the mods folder. Your s
 | Problem | What to do |
 |---|---|
 | "Found" toast never appears | The file is still being copied, or it is not a .zip / .7z / .rar. Wait a few seconds; or press **R** (rescan). |
-| "damaged archive" | The download is broken or password protected. Download it again. |
+| "damaged archive" | The download is broken: download it again. An archive with a password: add it with the launcher's **Add mod** on a computer, which asks for it, or repack it as a `.zip` without one. |
 | A CLEO script mod does nothing | If you revoked its script access, the mod says **SCRIPT ACCESS OFF**: allow it again. Some scripts need commands the console game lacks (`cleo list` and F5 > CLEO show why one stopped). |
 | The game crashes after installing | Switch the newest mod off (F5 > Mods). The crash report lists the enabled mods, newest first, with the likely suspect marked. |
 | Two mods change the same file | Details show who wins. Move one up with **]**, or switch one off. |

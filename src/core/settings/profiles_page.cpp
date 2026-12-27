@@ -107,7 +107,7 @@ namespace core::profiles
             std::string err;
             if (!guard(err))
                 return "error " + err;
-            if (!P::load(g_roots, name, err, knownKey))
+            if (!P::load(g_roots, name, err, [](const std::string &key) { return knownKey(key) || (!key.empty() && key == g_hooks.versionLine); }))
                 return "error " + err;
             applyFiles();
             refreshChoices();

@@ -1,4 +1,4 @@
-// [sa] TOUCHICONS: the action icons on the on-screen buttons (icons/*.svg, from game-icons.net: icons/CREDITS.md).
+// [shared] TOUCHICONS: DiscTailor action icons for the on-screen buttons (icons/*.svg, see icons/CREDITS.md).
 // Plain C++: finds a job's SVG (the player's own file first, then the built-in one) and draws it into an alpha bitmap.
 #pragma once
 

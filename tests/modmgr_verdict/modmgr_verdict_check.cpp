@@ -287,6 +287,60 @@ int main()
         need.missing.push_back("Base Pack");
         CHECK(judged("needs a mod", need).kind == VerdictKind::Partly && judgeMod(need).status.why == "needs_mod");
 
+        // files another PC plug-in reads itself (a story mod's voices, props, scenes): none is the game's
+        Disc::ModReport story = mod("Plug-in with its own sounds");
+        add(story, "Story.asi", FS::Unsupported, "", "PC plug-in"), add(story, "Story/anim/a.anim", FS::Unmatched, "", "matches no file of the disc");
+        for (int i = 0; i < 40; ++i)
+            add(story, "Story/voice/X2A0" + std::to_string(i) + ".wav", FS::Skipped, "", "sound file outside a Bank_N folder");
+        CHECK(judged("plug-in + own sounds", story).kind == VerdictKind::NotSupported && judgeMod(story).applied == 0);
+
+        // a data file none of whose lines fit, beside a plug-in's own files: nothing of the mod is in use
+        const char *const kNone = "merged into STREAM.INI (data file): 0 lines changed, 0 added, 2 misfit lines NOT applied (the PS2 game cannot take them; see the guard lines)";
+        Disc::ModReport shaders = mod("Shader plug-in's files");
+        add(shaders, "stream.ini", FS::Merged, "STREAM.INI", kNone), add(shaders, "models/details.txd", FS::Unmatched), add(shaders, "data/cycle.dat", FS::Unmatched);
+        CHECK(judged("no line fits", shaders).kind == VerdictKind::NotSupported && judgeMod(shaders).applied == 0);
+        // the PC's stock file (one PC-only line) beside three data files that work: no loss to speak of
+        Disc::ModReport stock = mod("Three data files and a stock one");
+        for (const char *f : {"surface.dat", "surfaud.dat", "surfinfo.dat"})
+            add(stock, f, FS::Merged, f, "merged into DATA (data file): 24 lines changed, 0 added");
+        add(stock, "procobj.dat", FS::Merged, "DATA/PROCOBJ.DAT", "merged into DATA/PROCOBJ.DAT (data file): 0 lines changed, 0 added, 1 misfit lines NOT applied (the PS2 game cannot take them; see the guard lines)");
+        CHECK(judged("a stock data file", stock).kind == VerdictKind::Works && judgeMod(stock).leftOut == 1);
+        // the disc's own file shipped again beside models that work: no loss
+        Disc::ModReport same = mod("Ships the disc's file");
+        add(same, "a.dff", FS::Loaded), add(same, "data/ped.dat", FS::Merged, "DATA/PED.DAT", "merged into DATA/PED.DAT (data file): 0 lines changed, 0 added");
+        CHECK(judged("the disc's file again", same).kind == VerdictKind::Works && judgeMod(same).leftOut == 0 && judgeMod(same).applied == 1);
+        // 10 lines changed is not "0 lines changed"
+        Disc::ModReport ten = mod("Ten lines");
+        add(ten, "data/ped.dat", FS::Merged, "DATA/PED.DAT", "merged into DATA/PED.DAT (data file): 10 lines changed, 0 added");
+        CHECK(judgeMod(ten).kind == VerdictKind::Works);
+
+        // a whole kind of its content that is not used is missed, however many other files work; one that another mod replaces is not
+        Disc::ModReport films = mod("Conversion with movies");
+        for (int i = 0; i < 150; ++i)
+            add(films, "models/m" + std::to_string(i) + ".dff", FS::Loaded);
+        CHECK(judgeMod(films).status.why == "all_used");
+        add(films, "movies/logo.mpg", FS::Unmatched, "", "matches no file of the disc");
+        CHECK(judged("movies left out", films).kind == VerdictKind::Partly && judgeMod(films).status.why == "files_left" && judgeMod(films).status.name == "logo.mpg");
+        Disc::ModReport voices = mod("Models, and sounds nothing plays");
+        for (int i = 0; i < 100; ++i)
+            add(voices, "m" + std::to_string(i) + ".dff", FS::Loaded);
+        add(voices, "a.wav", FS::Skipped);
+        CHECK(judgeMod(voices).kind == VerdictKind::Partly);
+        add(voices, "Bank_001/sound_001.wav", FS::Overridden, "", "", "Other");
+        CHECK(judgeMod(voices).kind == VerdictKind::Works);
+
+        // a mod of many scenes that its first script starts one by one: those that wait are no loss, one with a command that is missing is
+        Disc::ModReport scenes = mod("Many scenes");
+        add(scenes, "cleo/root.cs", FS::Script, "", kCleo);
+        for (int i = 0; i < 60; ++i)
+            add(scenes, "cleo/s/scene" + std::to_string(i) + ".cs", FS::Script, "", kCleo);
+        add(scenes, "cleo/s/mission.cm", FS::Unsupported, "", "CLEO script: compiled for the PC game"), add(scenes, "spare.dff", FS::Unmatched), add(scenes, "used.dff", FS::Loaded);
+        const Extras awake = scripts({{"root.cs", ScriptFact::Runs, ""}});
+        CHECK(judged("scenes that wait", scenes, awake).kind == VerdictKind::Works && judgeMod(scenes, awake).leftOut == 1);
+        add(scenes, "cleo/s/beach.cs", FS::Script, "", std::string(kCleo) + ". Needs commands this version does not have: X (the script stops at the first one it meets)");
+        CHECK(judged("a scene that can't run", scenes, awake).kind == VerdictKind::Partly && judgeMod(scenes, awake).status.name == "beach.cs");
+        CHECK(judgeMod(scenes, scripts({{"root.cs", ScriptFact::Runs, ""}, {"beach.cs", ScriptFact::Runs, ""}})).kind == VerdictKind::Works); // it ran: what the game saw counts
+
         // a refused file counts
         Disc::ModReport ref = mod("Big script");
         add(ref, "data/main.scm", FS::Skipped, "DATA/SCRIPT/MAIN.SCM", "not applied, the disc's file stays: over the PS2 script limits");

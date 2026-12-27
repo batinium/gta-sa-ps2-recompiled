@@ -3,6 +3,7 @@
 
 #include "game/sa_keymap.h"
 #include "platform/platform.h"
+#include "platform/key_name.h" // keyFollowsLayout
 #include "runtime/ps2_control.h"
 #include "settings/settings.h"
 #include "game/sa_padchord.h"
@@ -686,7 +687,7 @@ namespace gtasa::keymap::view
             reloadOwners(true);
         }
         wasOpen = isUp;
-        if (!isUp || ui::settingsMenuOpen())
+        if (!isUp || ui::pagesCovered())
             return;
         reloadOwners(false);
         if (const int v = g_cmdView.exchange(0))
@@ -1093,10 +1094,12 @@ namespace gtasa::keymap::view
                         dl->AddRect(ImVec2(x0 - 1, y0 - 1), ImVec2(x1 + 1, y1 + 1), P.textSel, 4.0f, 0, 2.5f);
                     // the label: the size that fits the key
                     const float lfs = std::min(fs, unit * 0.40f);
-                    const ImVec2 ts = th::font()->CalcTextSizeA(lfs, 1e9f, 0.0f, c.label);
+                    // [shared] KEYLAYOUT: a letter, digit or punctuation key shows what it types in the player's layout
+                    const char *label = platform::keyFollowsLayout(c.key) ? platform::keyName(c.key) : c.label;
+                    const ImVec2 ts = th::font()->CalcTextSizeA(lfs, 1e9f, 0.0f, label);
                     const float shown = std::min(ts.x, x1 - x0 - 2.0f);
                     const float lsz = ts.x > x1 - x0 - 2.0f ? lfs * (x1 - x0 - 2.0f) / ts.x : lfs;
-                    dl->AddText(th::font(), lsz, ImVec2(x0 + (x1 - x0 - shown) * 0.5f, y0 + (y1 - y0 - lsz) * 0.5f), P.text, c.label);
+                    dl->AddText(th::font(), lsz, ImVec2(x0 + (x1 - x0 - shown) * 0.5f, y0 + (y1 - y0 - lsz) * 0.5f), P.text, label);
                     if (!waiting && gesture.tapped() && gesture.downX() >= x0 && gesture.downX() < x1 && gesture.downY() >= y0 && gesture.downY() < y1)
                     {
                         const bool again = remap && c.key == g_sel; // a second click on the selected key rebinds it

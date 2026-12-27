@@ -1,14 +1,8 @@
-// [android] The launcher's Device check (docs/ANDROID.md "Device support"): from what the phone reports - Android, the
-// processor, memory, and the Vulkan driver as the native probe saw it (src/android/probe/vk_probe.cpp, run in a process
-// of its own by ProbeService) - a verdict for each thing the game's Vulkan renderer (src/rhi/vulkan/rhi_vulkan.cpp)
-// needs or uses, in plain words, with what to do about a problem; and a green / yellow / red summary. The text report to
-// share is DeviceReport's.
-//
-// Plain Java (no Android classes): tools/android.py device-check runs DeviceCheckTest on the computer's JVM.
+// Android compatibility verdict from Java device facts and the isolated native Vulkan probe.
+// Plain Java: DeviceCheckTest runs on the computer's JVM.
 package io.github.batinium.sarecomp;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,10 +49,9 @@ final class DeviceCheck {
         }
     }
 
-    /** Everything the check looks at: the Java side's facts and the probe's */
     static final class Probe {
         int sdk;
-        String release = "", manufacturer = "", model = "", soc = "", appVersion = "";
+        String release = "", manufacturer = "", model = "", soc = "", hardware = "", appVersion = "";
         String[] abis = new String[0];
         long ramMb;
         boolean probeRan;      // the probe answered
@@ -77,6 +70,8 @@ final class DeviceCheck {
         final List<Item> items = new ArrayList<>();
         Gpu gpu; // the one the game would use, or null
         String summary = "";
+        boolean untested;
+        boolean unsupportedChip; // a known Exynos/Kirin family is a warning, never a hard blocker
 
         boolean blocksPlay() { return level == Level.FAIL; }
 
@@ -88,14 +83,11 @@ final class DeviceCheck {
         }
     }
 
-    // ---- what the renderer needs (rhi_vulkan.cpp usable() / createDevice()) ----------------------------------------
-
     static final int MIN_SDK = 29; // build.gradle minSdk (tools/android_pins.py)
     static final long VK_1_3 = makeVersion(1, 3, 0);
     static final String PUSH_DESCRIPTOR = "VK_KHR_push_descriptor";
     static final String SWAPCHAIN = "VK_KHR_swapchain";
     static final String[] INSTANCE_REQUIRED = {"VK_KHR_surface", "VK_KHR_android_surface"};
-    /** Required device features: name, what it is for (in plain words) */
     static final String[][] FEATURES_REQUIRED = {
             {"dynamicRendering", "drawing without render passes (Vulkan 1.3)"},
             {"synchronization2", "the renderer's barriers (Vulkan 1.3)"},
@@ -135,7 +127,6 @@ final class DeviceCheck {
         return m.find() ? Integer.parseInt(m.group(1)) : 0;
     }
 
-    /** "Adreno 7xx", "Mali / Immortalis", "Xclipse", "PowerVR", "software renderer" ... */
     static String family(Gpu g) {
         if (g == null)
             return "unknown";
@@ -206,8 +197,6 @@ final class DeviceCheck {
         }
         return best;
     }
-
-    // ---- the verdict ------------------------------------------------------------------------------------------------
 
     static Result evaluate(Probe p) {
         Result r = new Result();
@@ -353,23 +342,33 @@ final class DeviceCheck {
         return r;
     }
 
-    /** The family note, the driver note, the overall level and the one-line summary */
+    private static final Pattern EXYNOS_SOC = Pattern.compile("(?i)(?<![a-z0-9])(?:(?:samsung[-_ ]?)?exynos(?:[-_ ]?\\d{1,4})?|s5e99(?:25|45))(?![a-z0-9])");
+    private static final Pattern KIRIN_SOC = Pattern.compile("(?i)(?<![a-z0-9])(?:kirin(?:[-_ ]?\\d{3,4}[a-z]?)?|hi36[678]0)(?![a-z0-9])");
+
+    private static String phoneChipFamily(String facts) {
+        // Use reported SoC names or hardware aliases, never the phone brand or GPU as a SoC identity.
+        if (EXYNOS_SOC.matcher(facts).find()) return "Exynos";
+        return KIRIN_SOC.matcher(facts).find() ? "Kirin" : "";
+    }
+
     private static void finish(Probe p, Result r) {
         Gpu g = r.gpu;
-        String fam = family(g);
-        String note;
-        if (g == null)
-            note = null;
-        else if (fam.startsWith("Adreno")) {
+        String fam = family(g), chip = phoneChipFamily(p.soc), note = null;
+        if (chip.isEmpty()) chip = phoneChipFamily(p.hardware);
+        r.unsupportedChip = !chip.isEmpty();
+        if (!r.unsupportedChip && fam.startsWith("Adreno")) {
             int m = adrenoModel(g);
-            note = m >= 600 && m < 1000 ? fam + ": expected to work with a Vulkan 1.3 driver (system or Mesa Turnip). Not yet "
-                    + "tested on a real phone." : fam + ": not expected to work (no Vulkan 1.3 driver for it).";
-        } else if (fam.equals("software renderer"))
-            note = null;
-        else
-            note = fam + (fam.startsWith("Mali") ? ": one Mali-G52 phone has run the game, at about 5 frames per second (a player's report); "
-                    + "no other Mali has been tried. " : ": expected to work when every check here is green or yellow; not yet tested on a "
-                    + "real phone. ") + "Custom GPU drivers are for Adreno only.";
+            note = m == 840 ? "Adreno 840 (Snapdragon 8 Elite Gen 5): the chip the game is tested on."
+                    : m < 600 || m >= 1000 ? fam + ": not expected to work (no Vulkan 1.3 driver for it)." : fam + ": expected to work with a Vulkan "
+                    + "1.3 driver (system or Mesa Turnip). Tested on an Adreno 840 only; older and mid-range chips can be slow, show wrong graphics or not start.";
+        } else if (r.unsupportedChip || (g != null && !fam.equals("software renderer"))) {
+            r.untested = true;
+            r.items.add(new Item(Level.WARN, "Chip not tested", "This device reports " + (r.unsupportedChip ? chip : fam)
+                    + ". This configuration is untested and may be slow, show wrong graphics or fail to start.", null));
+            if (g != null)
+                note = fam + (fam.startsWith("Mali") ? ": one Mali-G52 phone has run the game, at about 5 frames per second, and one Mali-G57 tablet "
+                        + "(players' reports). " : ". ") + "Custom GPU drivers are for Adreno only.";
+        }
         if (note != null)
             r.items.add(new Item(Level.INFO, "GPU family", note, null));
         if (p.customDriver != null)
@@ -390,6 +389,7 @@ final class DeviceCheck {
         r.level = level;
         if (level == Level.FAIL)
             r.summary = "Not supported: " + r.firstFailure().title;
+        else if (r.untested) r.summary = "Not tested on this chip (" + (r.unsupportedChip ? chip : g.name) + ")";
         else if (level == Level.WARN)
             r.summary = "Should run, " + warnings + (warnings == 1 ? " warning" : " warnings") + (g != null ? " (" + g.name + ")" : "");
         else

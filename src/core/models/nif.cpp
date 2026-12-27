@@ -131,7 +131,9 @@ namespace core::nif
                 {
                     const float v = r.f();
                     if (set == 0)
-                        mesh.uvs.push_back(v);
+                        // some files have "not a number" here, or one in the billions (23 of the 5655 models of Bully's PC version, a
+                        // post beside the hair salon in town): the graphics chip draws such a corner plain white
+                        mesh.uvs.push_back(std::abs(v) < 1.0e4f ? v : 0.0f);
                 }
             r.u(2);  // consistency
             r.ref(); // additional data
@@ -178,7 +180,7 @@ namespace core::nif
         }
     }
 
-    bool readModel(const uint8_t *data, size_t size, Model &out, std::string &why)
+    bool readModel(const uint8_t *data, size_t size, Model &out, std::string &why, Read how)
     {
         out = Model{};
         const size_t startSize = sizeof(kStart) - 1;
@@ -216,6 +218,7 @@ namespace core::nif
         if (!r.ok)
             return why = "the file ends inside its blocks", false;
         const auto textAt = [&](uint32_t i) { return i < text.size() ? text[i] : std::string(); };
+        out.names = text;
 
         for (Block &b : blocks)
         {
@@ -294,13 +297,14 @@ namespace core::nif
             }
             if (b.kind != "NiTriShape" && b.kind != "NiTriStrips")
                 return;
-            if (b.skin >= 0)
+            if (b.skin >= 0 && !how.skinned)
             {
                 ++out.skinned;
                 return;
             }
             Mesh mesh;
             mesh.name = b.name;
+            mesh.skinned = b.skin >= 0;
             if (!(valid(b.data, "NiTriShapeData") || valid(b.data, "NiTriStripsData")) || !readData(r, blocks[size_t(b.data)], mesh))
             {
                 ++out.unread;
@@ -323,10 +327,51 @@ namespace core::nif
                     mesh.alphaRef = a.threshold;
                 }
             }
+            // a skinned mesh's vertices are in its skin's space; the bind pose puts them where the skin's root stands:
+            // the inverse of NiSkinData's overall transform (rotation, translation, scale), not the shape's own
+            Transform place = here;
+            if (mesh.skinned)
+            {
+                if (!valid(b.skin, "NiSkinInstance"))
+                {
+                    ++out.unread;
+                    return;
+                }
+                r.at = blocks[size_t(b.skin)].at;
+                const int32_t skinData = r.ref();
+                if (!valid(skinData, "NiSkinData"))
+                {
+                    ++out.unread;
+                    return;
+                }
+                r.at = blocks[size_t(skinData)].at;
+                Transform toSkin;
+                for (float &v : toSkin.r)
+                    v = r.f();
+                for (float &v : toSkin.t)
+                    v = r.f();
+                toSkin.s = r.f();
+                if (!r.ok || !(std::abs(toSkin.s) > 1e-6f))
+                {
+                    ++out.unread;
+                    return;
+                }
+                // inverse: rotation transposed, 1 / scale, translation -(R^T t) / s
+                Transform back;
+                for (int row = 0; row < 3; ++row)
+                    for (int col = 0; col < 3; ++col)
+                        back.r[row * 3 + col] = toSkin.r[col * 3 + row];
+                back.s = 1.0f / toSkin.s;
+                const float minus[3] = {-toSkin.t[0], -toSkin.t[1], -toSkin.t[2]};
+                Transform turnOnly = back;
+                turnOnly.t[0] = turnOnly.t[1] = turnOnly.t[2] = 0.0f;
+                turnOnly.apply(minus, back.t);
+                place = back;
+            }
             for (size_t v = 0; v + 2 < mesh.positions.size(); v += 3)
             {
                 float p[3];
-                here.apply(&mesh.positions[v], p);
+                place.apply(&mesh.positions[v], p);
                 std::copy_n(p, 3, &mesh.positions[v]);
                 out.radius = std::max(out.radius, std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]));
             }

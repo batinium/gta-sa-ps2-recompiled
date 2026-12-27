@@ -36,7 +36,7 @@ namespace core::ach
     }
 
     Session::Session(Options options)
-        : opt_(std::move(options)), journal_(std::make_unique<Journal>(opt_.dir / "journal.dat")), account_(Account::Options{opt_.dir, buildUserAgent(opt_.version, opt_.system), opt_.testOrigin, opt_.store, nullptr}),
+        : opt_(std::move(options)), journal_(std::make_unique<Journal>(opt_.dir / "journal.dat")), account_(Account::Options{opt_.dir, buildUserAgent(opt_.version, opt_.system), opt_.testOrigin, opt_.store, nullptr, opt_.onByDefault}),
           inner_(opt_.listener), alive_(std::make_shared<bool>(true))
     {
         supported_ = !opt_.gameHash.empty() && opt_.gameHash == opt_.expectedHash;
@@ -84,7 +84,8 @@ namespace core::ach
 
     void Session::step()
     {
-        if (wantLogout_.exchange(false))
+        account_.poll();
+        if (account_.takeRevocation() || wantLogout_.exchange(false))
         {
             core_->unloadGame();
             core_->logout();
@@ -97,7 +98,6 @@ namespace core::ach
             failure_ = Failure::None;
             attempts_ = 0;
         }
-        account_.poll();
         if (!account_.enabled())
         {
             bool wasOn;
@@ -497,8 +497,8 @@ namespace core::ach
 
     void Session::signOut()
     {
-        account_.signOut();
-        wantLogout_.store(true);
+        if (account_.signOut())
+            wantLogout_.store(true);
     }
 
     std::string Session::describe() const

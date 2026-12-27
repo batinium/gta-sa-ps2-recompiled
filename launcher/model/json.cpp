@@ -11,6 +11,7 @@ namespace launcher
     {
         const Json kNull;
         const std::map<std::string, Json> kNoMembers;
+        const std::vector<std::string> kNoKeys;
 
     }
 
@@ -129,6 +130,7 @@ namespace launcher
                 ++m_pos;
                 out.m_type = Json::Type::Object;
                 out.m_object = std::make_shared<std::map<std::string, Json>>();
+                out.m_keys = std::make_shared<std::vector<std::string>>();
                 skip();
                 if (m_pos < m_text.size() && m_text[m_pos] == '}')
                     return ++m_pos, true;
@@ -141,6 +143,8 @@ namespace launcher
                     skip();
                     if (m_pos >= m_text.size() || m_text[m_pos++] != ':')
                         return false;
+                    if (!out.m_object->count(key))
+                        out.m_keys->push_back(key);
                     if (!value((*out.m_object)[key], depth + 1))
                         return false;
                     skip();
@@ -226,6 +230,11 @@ namespace launcher
     const std::map<std::string, Json> &Json::members() const
     {
         return m_object ? *m_object : kNoMembers;
+    }
+
+    const std::vector<std::string> &Json::keys() const
+    {
+        return m_keys ? *m_keys : kNoKeys;
     }
 
     std::string jsonQuote(const std::string &s)

@@ -895,6 +895,17 @@ namespace ps2x::iop::detail
                 if (c.vmixER & bit)
                     wetR += r;
             }
+            // [gta-recomp] Clock IRQA for voice 1 and 3 capture even during
+            // silence. Model the address event only. The mixer uses this RAM
+            // for sample data, so writing capture samples changes playback.
+            if ((c.attr & 0x40u) != 0u)
+            {
+                const uint32_t cursor = static_cast<uint32_t>(m_nextSampleCycle / kCyclesPerSample - 1u) & 511u;
+                const uint32_t capture = 0x400u + ci * 0x800u + cursor;
+                checkIrq(capture, capture + 1u);
+                checkIrq(capture + 0x200u, capture + 0x201u);
+            }
+
             // MMIX gates (PCSX2's naming): 0x800/0x400 voices dry L/R, 0x200/0x100 voices wet, 0x80/0x40 input dry,
             // 0x20/0x10 input wet, 0x08/0x04 external (core 0 into core 1) dry, 0x02/0x01 external wet
             int32_t mixL = (c.mmix & 0x800u) ? dryL : 0;

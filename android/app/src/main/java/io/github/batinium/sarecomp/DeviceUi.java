@@ -12,10 +12,6 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
 import android.widget.Toast;
 
 import java.io.File;
@@ -60,28 +56,9 @@ final class DeviceUi {
         return r == null ? "Not checked yet" : r.summary;
     }
 
-    private static int levelColor(DeviceCheck.Level l) {
-        return 0xFF000000 | (l == DeviceCheck.Level.FAIL ? Palette.BAD : l == DeviceCheck.Level.WARN ? Palette.GOLD
-                : l == DeviceCheck.Level.OK ? Palette.GREEN : Palette.DIM);
-    }
-
-    /** The check's items: a coloured mark, the title, what it means and, for a problem, what to do */
-    private static CharSequence itemsText(DeviceCheck.Result r) {
-        SpannableStringBuilder b = new SpannableStringBuilder();
-        for (DeviceCheck.Item i : r.items) {
-            int start = b.length();
-            b.append(i.level == DeviceCheck.Level.OK ? "● " : i.level == DeviceCheck.Level.WARN ? "▲ "
-                    : i.level == DeviceCheck.Level.FAIL ? "✖ " : "ℹ ");
-            b.setSpan(new ForegroundColorSpan(levelColor(i.level)), start, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            start = b.length();
-            b.append(i.title);
-            b.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), start, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            b.append(": ").append(i.detail);
-            if (i.fix != null && i.level != DeviceCheck.Level.OK)
-                b.append("\n    What to do: ").append(i.fix);
-            b.append("\n");
-        }
-        return b;
+    private void reportDialog(String title, String message, String failure, DeviceCheck.Result check) {
+        new DeviceReportDialog(a).show(title, message, check, () -> runCheck(this::showCheck),
+                () -> copy(DeviceInfo.report(a, failure)), () -> shareReport(failure));
     }
 
     void showCheck() {
@@ -90,28 +67,13 @@ final class DeviceUi {
             runCheck(this::showCheck);
             return;
         }
-        String head = r.level == DeviceCheck.Level.FAIL ? "Not supported" : r.level == DeviceCheck.Level.WARN ? "Should run (warnings)"
-                : "Ready";
-        boolean safe = LaunchGuard.safeGraphics(DeviceInfo.logsDir(a), BuildConfig.SA_BUILD_TAG);
-        CharSequence items = safe ? new SpannableStringBuilder(itemsText(r)).append("\nSafe graphics is on since a start that "
-                + "failed: the picture is the same, the game may be slower.") : itemsText(r);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Device check: " + head)
-                .setMessage(items)
-                .setPositiveButton("Share report", (d, w) -> shareReport(null))
-                .setNeutralButton("Copy report", (d, w) -> copy(DeviceInfo.report(a, null)))
-                .setNegativeButton(safe ? "Safe graphics off" : "Check again", (d, w) -> {
-                    if (safe)
-                        LaunchGuard.setSafeGraphics(DeviceInfo.logsDir(a), null);
-                    runCheck(this::showCheck);
-                })
-                .show();
+        reportDialog("Device check", null, null, r);
     }
 
     private void copy(String text) {
         ClipboardManager cm = a.getSystemService(ClipboardManager.class);
         if (cm != null)
-            cm.setPrimaryClip(ClipData.newPlainText(BuildConfig.GAME_NAME + " device report", text));
+            cm.setPrimaryClip(ClipData.newPlainText(ProjectRuntime.NAME + " device report", text));
         Toast.makeText(a, "Report copied (no personal data in it)", Toast.LENGTH_SHORT).show();
     }
 
@@ -122,7 +84,7 @@ final class DeviceUi {
             return;
         }
         Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, BuildConfig.GAME_LABEL + ": device report")
+                .putExtra(Intent.EXTRA_SUBJECT, ProjectRuntime.LABEL + ": device report")
                 .putExtra(Intent.EXTRA_TEXT, DeviceInfo.report(a, failure));
         a.startActivity(Intent.createChooser(send, "Share the device report"));
     }
@@ -309,14 +271,8 @@ final class DeviceUi {
     }
 
     private void problemDialog(String title, String message, String failure) {
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title)
-                .setMessage(message + "\n\nShare report sends the device check, a problem and the log's last lines - no "
-                        + "personal data (no serial, IMEI, account or file names).")
-                .setPositiveButton("Share report", (d, w) -> shareReport(failure))
-                .setNeutralButton("Copy report", (d, w) -> copy(DeviceInfo.report(a, failure)))
-                .setNegativeButton("Close", null)
-                .show();
+        reportDialog(title, message + "\n\nShare report sends the device check, a problem and the log's last lines - no "
+                + "personal data (no serial, IMEI, account or file names).", failure, null);
     }
 
     String problemLine() {

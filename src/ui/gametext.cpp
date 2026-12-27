@@ -29,9 +29,12 @@ namespace ui::gametext
         std::unordered_map<std::string, int> g_misses; // texts without a line (only while tracing), bounded
         std::unordered_map<std::string, std::string> g_tagged; // a tagged text -> what the language makes of it
 
+        // the player's choice, or "system"
+        std::string wantedNow() { return g_fixed.empty() || g_fixed == "system" ? (g_launcher.empty() ? "system" : g_launcher) : g_fixed; }
+
         void activate()
         {
-            const std::string wanted = g_fixed.empty() || g_fixed == "system" ? (g_launcher.empty() ? "system" : g_launcher) : g_fixed;
+            const std::string wanted = wantedNow();
             const sa_lang::Catalog *pick = sa_lang::pickLang(g_catalogs, wanted, g_system.empty() ? "en" : g_system);
             g_active = pick && pick->info.code != "en" ? pick : nullptr;
             g_current = pick ? pick->info.code : "en";
@@ -184,6 +187,12 @@ namespace ui::gametext
     {
         std::lock_guard<std::mutex> lock(g_mx);
         return g_current;
+    }
+    std::string codeWanted()
+    {
+        std::lock_guard<std::mutex> lock(g_mx);
+        const std::string wanted = wantedNow();
+        return wanted != "system" ? wanted : g_system.empty() ? "en" : g_system;
     }
     bool english() { return g_active == nullptr; }
     unsigned generation() { return g_generation; }

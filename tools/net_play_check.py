@@ -122,11 +122,21 @@ def shotsArguments(doc, port):
 
 
 def together(*calls):
-    ts = [threading.Thread(target=c) for c in calls]
+    """all of them at once; the first one's error or exit (a game that never got its slot) is the caller's too"""
+    failed = []
+
+    def one(call):
+        try:
+            call()
+        except BaseException as e:  # noqa: BLE001 - sys.exit in a thread is silent
+            failed.append(e)
+    ts = [threading.Thread(target=one, args=(c,)) for c in calls]
     for t in ts:
         t.start()
     for t in ts:
         t.join()
+    if failed:
+        raise failed[0]
 
 
 def main():
@@ -160,7 +170,7 @@ def main():
         together(lambda: host.send("mppage open"), lambda: guest.send("mppage open"))
         time.sleep(1)
         picture("1_page_start")
-        code = row(host, "Join code")
+        code = row(host, "Join code").split(" [")[0]  # behind it: that it works once the game is started
         check(re.fullmatch(r"[2-9A-Z]{4}-[2-9A-Z]{4}", code), "the page offers a join code (%s)" % code)
         page(host, "Start the game")
         if not check(waitFor(lambda: "Your game is open" in host.send("mppage state")), "the page starts a game"):

@@ -57,7 +57,7 @@ def main():
     ap.add_argument("--ram", type=int, default=None, help="game memory MB (default: SA_RAM_MB or 256)")
     ap.add_argument("--binary", required=True)
     ap.add_argument("--data", required=True, help="data folder to clone (cp -c)")
-    ap.add_argument("--ini", required=True, help="sa.ini to start from (copied; game.ram_mb replaced)")
+    ap.add_argument("--ini", required=True, help="sa.ini to start from (copied)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--env", action="append", default=[], metavar="K=V")
     ap.add_argument("--boot-timeout", type=float, default=900.0)
@@ -91,7 +91,7 @@ def main():
             continue
         ini.append(line)
     ram_mb = a.ram if a.ram is not None else int(os.environ.get("SA_RAM_MB", "256"))
-    ini += ["game.ram_mb=%d" % ram_mb, "audio.volume=0", "display.vsync=0"]
+    ini += ["audio.volume=0", "display.vsync=0"]
     open(work + "/sa.ini", "w").write("\n".join(ini) + "\n")
     iso = [l.split("=", 1)[1] for l in ini if l.startswith("iso=")][0]
     env = {"SA_SETTINGS_INI": work + "/sa.ini", "SA_RAM_MB": str(ram_mb), "SA_MEMPROBE": "1",

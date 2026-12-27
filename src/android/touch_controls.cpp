@@ -117,6 +117,9 @@ namespace sa_android
         }
         return true;
     }
+
+    std::atomic<bool> g_keyboardMouse{false};
+    bool keyboardMouseConnected() { return g_keyboardMouse.load(std::memory_order_relaxed); }
 }
 
 using namespace sa_android;
@@ -222,6 +225,11 @@ extern "C"
         }
         if (changed)
             std::fprintf(stderr, "[touch] display cutout insets %d,%d,%d,%d px\n", l, t, r, b);
+    }
+
+    JNIEXPORT void JNICALL Java_io_github_batinium_recomp_NativeBridge_keyboardMouse(JNIEnv *, jclass, jboolean connected)
+    {
+        g_keyboardMouse.store(connected != JNI_FALSE, std::memory_order_relaxed);
     }
 
     // the game's vibration now: low << 16 | high (0..65535 each)

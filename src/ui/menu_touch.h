@@ -33,6 +33,8 @@ namespace ui::touchmenu
     template <class Geo>
     Rect listWindow(const Geo &g) { return {g.x0, g.by, g.x0 + g.w, g.by + g.rowH * static_cast<float>(g.shown)}; }
 
+    constexpr float kNowhere = -3.0e38f; // the pointer's place when it has none: the system took the finger away
+
     // One pointer (a finger, or the mouse's left button) over one menu: taps, drags and the scroll they make.
     class Gesture
     {
@@ -117,6 +119,11 @@ namespace ui::touchmenu
     bool touchMode();
     // The smallest touch target in UI coordinates (44 points, never under 7 mm on the screen), times `scale`.
     float targetSize(float scale = 1.0f);
+    // The scroll bar of a menu's list whose rows end `pad` before the edge: how wide it is drawn (0: theme::scrollbar's thin line,
+    // for a mouse and keys) and how far the strip where a finger pulls it goes on outside the menu (list::ListView::dragBar; inside
+    // it is `pad`, the margin the rows leave free, so that a drag that begins on a row's switch moves the list and not the bar).
+    float barWidth(float pad);
+    float barGrip(float pad);
     // A row's height: `rowH`, raised to the touch target in touch mode.
     float rowHeight(float rowH);
     // The top of the screen the menus leave free: below the touch controls' top row when it is shown (UI coordinates
@@ -140,6 +147,8 @@ namespace ui::touchmenu
     void drawArrow(const Rect &r, bool right, uint32_t accent, bool enabled, bool selected);
     void drawSwitch(const Rect &r, bool on, uint32_t accent, bool locked);
     void drawGo(const Rect &r, uint32_t accent, const char *label = "Go"); // the label is shown in the menu language
+    // The sign in front of a group of rows: an arrow to the right (closed) or down (open).
+    void drawFold(float x, float cy, bool open, uint32_t col, float fs);
     // The header's back (`back`: shown) and close buttons, square, at the header's left and right; their rects out.
     // headerRects only places them (for the hit test before drawing), headerButtons places and draws them. headerButtons
     // also draws the menu size buttons (A- A+) left of the close button and works them itself (a tap, a click, or L3 / R3 on

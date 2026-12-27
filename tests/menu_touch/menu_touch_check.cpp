@@ -97,6 +97,13 @@ namespace
             check(!r.tapped, "a long press is not a tap");
         }
         {
+            Gesture g; // the system took the finger away (a call, the notification shade): no place, no tap, no scrolling
+            g.update(true, 50, 50, 1.0, kSlop, true);
+            g.update(true, 50, 50, 1.1, kSlop, true);
+            g.update(false, ui::touchmenu::kNowhere, ui::touchmenu::kNowhere, 1.2, kSlop, true);
+            check(!g.tapped() && !g.held() && !g.dragging() && g.takeRows(10.0f) == 0, "a finger that is taken away is not a tap");
+        }
+        {
             Gesture g; // the mouse: a long click still counts
             double t = 1.0;
             g.update(true, 10, 10, t, kSlop, false);
@@ -268,6 +275,42 @@ namespace
             check(!v.drag(g2) && o == before, "a drag that began outside the list leaves it alone");
             g2.discardScroll();
             g2.update(false, 500, 200, t += kFrame, kSlop, true);
+        }
+        // the bar at the right edge, pulled by a finger: the way a bar moves, and also in a list of less than three windows when asked
+        {
+            const Rect win{0, 0, 300, 400};
+            Layout rows20;
+            rows20.uniform(20, 40.0f); // 800 high: two windows
+            for (float pages : {3.0f, 1.0f})
+            {
+                Gesture g;
+                double t = 1.0;
+                float o = 0.0f;
+                ListView v(win, rows20, o);
+                g.update(true, 290, 100, t += kFrame, kSlop, true);
+                g.update(true, 290, 200, t += kFrame, kSlop, true);
+                const bool took = v.dragBar(g, 24.0f, pages);
+                check(took == (pages == 1.0f), "a list of two windows has the edge only when it is asked for");
+                check(o == (took ? 200.0f : 0.0f), "the finger down by a quarter: a quarter of the list on (got " + std::to_string(o) + ")");
+            }
+            Gesture g;
+            double t = 1.0;
+            float o = 0.0f;
+            Layout few;
+            few.uniform(5, 40.0f);
+            ListView v(win, few, o);
+            g.update(true, 290, 100, t += kFrame, kSlop, true);
+            g.update(true, 290, 200, t += kFrame, kSlop, true);
+            check(!v.dragBar(g, 24.0f, 1.0f) && o == 0.0f, "a list that fits has no bar");
+            for (float outside : {0.0f, 20.0f}) // just right of the list
+            {
+                Gesture g2;
+                float o2 = 0.0f;
+                ListView v2(win, rows20, o2);
+                g2.update(true, 310, 100, t += kFrame, kSlop, true);
+                g2.update(true, 310, 200, t += kFrame, kSlop, true);
+                check(v2.dragBar(g2, 24.0f, 1.0f, outside) == (outside > 0.0f), "the strip goes on outside only as far as asked");
+            }
         }
         // the sideways strip
         {

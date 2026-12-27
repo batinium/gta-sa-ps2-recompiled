@@ -3,6 +3,7 @@
 @code en
 @name English
   ·  tap Trust on it	
+ and {0} more	
 (default)	
 (in use)	
 (not a Windows DLL)	
@@ -15,19 +16,23 @@
 4. On the phone, tick Always allow and tap Allow.	
 5. Choose Look again. Wireless debugging also works.	
 A .cue file only describes the disc. Choose the .bin image it names (a plain one can be renamed to .iso), or make an .iso.	
-A .psu, .max, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	
+A .psu, .max, .cbs, .psv, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	
+A .psu, .max, .cbs, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	
 A .zip, .7z, .rar or folder with mods, or a PC game folder	
 A VPN such as Tailscale counts as the same network, when it is on for everybody. Use the invite then.	
+A Windows plug-in: it never runs here. Switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.	
 A collection by frank06n. The authors of each part are named in the mod's read me.	
 A copy of your settings to keep or share. No saves or personal details in it.	
 A download failed	
 A download was blocked. You can save the file by hand instead.	
 A download was blocked: save the files by hand	
-A few scenes do not appear: gas stations and broken-down cars.	
 A file is locked	
+A file of the pack cannot be read.	
 A free Apple ID's app stops after 7 days. Install it again; saves stay.	
 A friend has started it, and you go there.	
 A library the build needs.	
+A memory card already contains data. No saves were imported.	
+A mini game in three modes: find the bearded lady who ran away from the carnival. Your best time is kept.	
 A mission editor inside the game: make your own missions, save them and play missions made by others. It takes the place of the story script.	
 A mod that changes missions wants a new game. Your old saves stay as they are.	
 A name for the mods that are on now	
@@ -43,9 +48,13 @@ A program of the build stopped on an instruction this phone's processor doesn't 
 A program used an instruction this phone's processor doesn't have	
 A program used an instruction this processor doesn't have	
 A ready-made APK from a release skips the build.	
-A save file, .psu, .max, .zip, memory card image or save folder. Your saves are backed up first.	
+A save file, .psu, .max, .cbs, .psv, .zip, memory card image or save folder. Your saves are backed up first.	
+A save file, .psu, .max, .cbs, .zip, memory card image or save folder. Your saves are backed up first.	
+A script for Derpy's Script Loader: drop the .rar here, you do not need the loader.	
+A script for Derpy's Script Loader: drop the .zip here, you do not need the loader.	
 A script of it has a mistake and does not run: {1}	
 A set of eight missions for DYOM, with their own voices and characters. Install DYOM too.	
+A sign in a folder's name stops the build	
 A small server helps the games find each other. You do not play through it.	
 A source library couldn't be fetched	
 A task	
@@ -59,13 +68,13 @@ ANDROID BUILD TOOLS (ONLY TO BUILD THE PHONE APP)
 APK (built here)	
 APK (prebuilt)	
 APPEARANCE	
-AT START-UP	
 AT THE LAST START	
+About	
 About 25 to 40% fewer fps.	
-About 300 objects are missing.	
 Accept USB debugging on the phone, then try again.	
 Accept and download ({0} MB)	
 Accept the question on the phone, then look again.	
+Account unlocks can be reset on the RetroAchievements website. Local clearing does not change your account.	
 Achievements	
 Achievements are off until you close the game.	
 Achievements: sign in again	
@@ -74,6 +83,7 @@ Active
 Add "C++ Clang tools for Windows" in the Visual Studio Installer.	
 Add .mp3, .ogg, .flac or .wav files to hear them on a radio station. In the game, Settings > Audio > User tracks picks the station.	
 Add NDK 28.2.13676358 and CMake 3.31.5 in Android Studio's SDK Manager.	
+Add Scholarship Edition content	
 Add a file	
 Add a folder	
 Add a language	
@@ -82,6 +92,8 @@ Add a language: choose the folder with its text file
 Add a mod: choose its file	
 Add a mod: choose its folder	
 Add a song	
+Add code pack	
+Add it again	
 Add mod	
 Add one only if the problem is easier to see than describe.	
 Add the Clang tools	
@@ -89,11 +101,21 @@ Add the game pack first
 Add the language	
 Add your Apple ID in Xcode > Settings > Accounts, then check again.	
 Add your Apple ID in Xcode. With a free one, the app stops after 7 days.	
+Add-ons for another mod	
+Added on {0}: {1} extra missions. Turn it off in the game: F2 > Gameplay.	
+Added. It is on the next time the game starts.	
+Adding Scholarship Edition content	
+Adding the Scholarship Edition pack	
 Address {0}, but no code. That works only if your friend plays without one.	
 Addresses change. Ask your friend for a new invite.	
 Adds a frame between two game frames. Needs macOS 26; best at 45 FPS or more.	
+Adjustable frame rate, including unlimited	
+Advanced	
+After setup, choose Play or Manage game.	
 After the install	
 Aim	
+Aircraft primary fire	
+Aircraft secondary fire	
 All	
 All ({0})	
 All files	
@@ -101,15 +123,17 @@ All have to be in the same Wi-Fi. Guest Wi-Fi often keeps devices apart.
 All mods	
 All {0}	
 Allow script access	
+Allow this app to install updates in Android settings, then return and press Install again.	
 Allowing script access for {0}	
 Already building there	
 Already installed: {0}. Switch this on to replace it.	
 Already installed: {0}. This replaces it.	
+Already installed? Open Launcher settings > Linked launchers.	
 Also in the folder: {0}	
 Also: {0}	
-Always dark.	
-Always light.	
+Amber	
 An Android tool didn't install	
+An update is ready ({0}). Import again from your copy of the game.	
 An update was interrupted. The previous version is back.	
 Android	
 Android NDK 28.2.13676358, CMake 3.31.5 and platform tools	
@@ -120,6 +144,7 @@ Android phones and tablets
 Android's time limit for background work was reached. Open the app and press Continue.	
 Android's time limit for background work was reached. Open the app and press Continue: it goes on from where it was.	
 Anims	
+Another folder...	
 Another mod replaces all its files: {1}. To use this one, let it load later.	
 Another pack	
 Another pack format	
@@ -131,7 +156,11 @@ Antivirus or cloud sync often causes this. Build again, or move the folder.
 Anyone who wants to update while GitHub is blocked	
 Anything you want to remember about it	
 App	
+App installed	
+Appearance	
+Apple's Command Line Tools are needed	
 Apple's Command Line Tools aren't installed	
+Apple's installer did not open. If it is already running, finish it and check again.	
 Applies at the next start	
 Applies the next time the game starts.	
 Archives and folders put here are installed when the game starts, or press "{0}".	
@@ -149,6 +178,8 @@ Auto
 Auto turns with the phone.	
 Automatic	
 Autosave	
+Available	
+Available in this launcher	
 BACKUPS	
 BOTH CITIES  ·  EXPERIMENTAL	
 BUG CAPTURE	
@@ -161,17 +192,24 @@ Back to how it was before
 Back to the disc	
 Back to the game	
 Back to {0}	
+Back up	
+Back up and clear	
+Back up both games	
 Back up now	
 Back up the key	
 Back up the key to	
 Back up this key and never share it. Without it you can't update your app, and users would lose their saves reinstalling.	
 Back up your signing key now. Without it, your app can't be updated.	
+Background	
+Backing up both games	
+Backing up the game	
 Backing up your saves	
 Backing up your signing key	
-Batman total conversion: the suit, the Tumbler and the Batpod. The cars and the script load. Missions have not been played here.	
+Batman total conversion: the suit, the Tumbler and the Batpod. The cars, the script, the weapons in the Batcave and the mod's lettering load. The mod has no missions.	
 Because {0}.	
 Before a mission	
 Before you play over the internet	
+Before you start	
 Best at 60 FPS or more. 3x and 4x need an RTX 50 card.	
 Beta	
 Beta: a new translation that may have mistakes. Found one? Open the issue page and name the text.	
@@ -179,7 +217,11 @@ Big texture packs use a lot of memory. On a phone with little memory the game ma
 Boot log	
 Boot logs folder	
 Border closed in missions	
+Both	
+Both games in one .zip file, to keep somewhere safe or to take to another device. Backup files of the old Android app work too.	
+Bring classes and missions from your own PC copy of Scholarship Edition.	
 Bring the game pack from your computer and choose it here.	
+Browse games and releases	
 Bug capture	
 Bug captures	
 Bug captures ({0})	
@@ -197,6 +239,7 @@ Build for iPhone / iPad
 Build here	
 Build here?	
 Build information	
+Build it in Setup first, then back it up.	
 Build log	
 Build now	
 Build on this phone	
@@ -240,9 +283,14 @@ Built {0} minute ago
 Built {0} minutes ago	
 Built, up to date	
 Built. It contains your game code, so don't share it.	
+Bullworth Academy	
 Bundled with this release	
-By tupakka1.	
+By Devolzre.	
+By SterlingC32.	
+By Sycamore Tree.	
 By WilliamPortoDs.	
+By derpy54320.	
+By tupakka1.	
 CAPTURE	
 CHECKS	
 CHOSEN	
@@ -254,15 +302,25 @@ CMake 4.4.5 (macOS)
 CMake wasn't found and couldn't be downloaded	
 CONNECT YOUR PHONE	
 CUT OFF	
+Called Time Dilation on this page. Drop the .zip here: all four speeds are installed, Slow is on.	
+Camera down (on foot)	
+Camera left (on foot)	
 Camera mode	
+Camera right (on foot)	
+Camera up (on foot)	
 Can't build there	
 Can't copy: {0}	
 Can't open it: {0}	
 Can't reach RetroAchievements. Check your connection.	
 Cancel	
+Cannot verify this backup. Choose the original saves ZIP.	
+Careful drawing	
 Cars	
+Cars, boats and helicopters on three islands	
 Cars, characters, weapons, menus, sounds and map fixes.	
 Catalogue	
+Catalogue and updates	
+Catalogue source	
 Catalogue updated	
 Catalogue updated: {0} new	
 Category	
@@ -280,8 +338,12 @@ Check
 Check again	
 Check all	
 Check connection	
+Check daily	
 Check for updates	
+Check launcher releases	
 Check now	
+Check old saves ZIP	
+Check releases	
 Check the cable and choose File transfer on the phone.	
 Check the file	
 Check the free space	
@@ -293,10 +355,13 @@ Checking
 Checking Xcode, signing and the device	
 Checking Xcode, signing and your device...	
 Checking both cities	
+Checking releases...	
 Checking the Android tools and the phone...	
 Checking the build tools	
 Checking the download	
+Checking the file	
 Checking the folder	
+Checking the free space	
 Checking this computer for Android	
 Checking this computer...	
 Checking this copy	
@@ -304,15 +369,18 @@ Checking this copy...
 Checking your disc.	
 Checking your setup failed	
 Checking...	
-Checks GitHub once a day. Nothing about you is sent.	
+Checks the DiscTailor release and game notes on GitHub.	
 Choose Build for iPhone / iPad first.	
 Choose DLSS as the upscaler to use it.	
 Choose File transfer on the phone, then try again.	
 Choose Lossless.dll...	
 Choose Vulkan as the renderer: DLSS runs on Vulkan only.	
+Choose a PNG or JPEG image under 8 MB.	
 Choose a connected iPhone or iPad instead.	
 Choose a disc image	
+Choose a disc or code pack first.	
 Choose a file...	
+Choose a folder with PNG or JPEG covers named by disc serial or game ID. Existing covers stay.	
 Choose a folder...	
 Choose a game pack	
 Choose a key	
@@ -322,19 +390,30 @@ Choose a text file...
 Choose another	
 Choose another Lossless.dll...	
 Choose another folder for the build.	
+Choose another folder.	
 Choose buttons	
+Choose code pack	
+Choose cover	
+Choose game source	
+Choose launcher file	
 Choose one of the four slots.	
 Choose the APK file	
 Choose the Android app (APK)	
 Choose the app (.ipa)	
+Choose the backup file	
+Choose the backup of {0}	
 Choose the data folder	
 Choose the downloaded .zip	
 Choose the file	
+Choose the file that "Back up" made. Nothing was changed.	
+Choose the file you copied from your PS2 disc. An ISO is the full disc. A CHD is a compressed copy.	
+Choose the folder containing the launcher	
 Choose the game pack	
 Choose the game pack first.	
 Choose the iPhone app (.ipa)	
 Choose the iPhone app first	
 Choose the iPhone app first.	
+Choose the launcher	
 Choose the pack	
 Choose the phone to use below.	
 Choose the save folder (or the memory card folder)	
@@ -343,17 +422,21 @@ Choose the whole disc image (.iso), not just {0}.
 Choose the {0} disc	
 Choose the {0} disc first	
 Choose the {0} file the launcher made on your computer.	
+Choose this game's own backup. Nothing was changed.	
 Choose where to build the game	
 Choose where to send the report.	
-Choose your .iso	
+Choose your .iso or .chd	
+Choose your Bully disc image first: the import needs it.	
 Choose your Lossless.dll	
 Choose your Vice City Stories disc first, on its tab.	
+Choose your backup	
 Choose your disc	
 Choose your disc again on the Disc step.	
 Choose your disc first.	
 Choose your disc image first	
 Choose your disc, then build again.	
 Choose your own PS2 disc image of {0} (USA, {1}).	
+Choose your own disc or code packs made from your disc. Nothing is uploaded.	
 Choose your team in Xcode > Settings > Accounts, then check again.	
 Choose your {0} disc (PS2, USA, {1})	
 Choosing Vulkan needs a new build (a few minutes).	
@@ -367,15 +450,18 @@ Close (Esc)
 Close a panel or dialog	
 Close other programs and build again.	
 Close the game first.	
-Close the launcher	
+Close the game first. This backs up and clears the local progress cache and any unsent unlocks. Your account stays unchanged.	
 Close the launcher and run start.sh (start-windows.bat on Windows).	
 Code copied. Send it to your friends.	
 Code for the internet	
 Code for your network	
+Code packs	
 Collecting and scrubbing the files...	
-Commit	
+Coming soon	
+Community contributions are welcome. Help test a game, improve a translation or contribute code.	
 Comparing it with your disc image	
 Compile	
+Compiled game	
 Compiler	
 Computer	
 Computer model, system and graphics card. No serial numbers.	
@@ -413,6 +499,7 @@ Copy invite
 Copy log	
 Copy now	
 Copy path	
+Copy request draft	
 Copy summary	
 Copy the APK to	
 Copy the APK to a folder	
@@ -431,6 +518,9 @@ Copying the disc
 Copying the disc to the iPhone / iPad	
 Copying the song	
 Copying your data	
+Could not download the cover.	
+Could not remove the cover.	
+Could not save cover preference.	
 Couldn't check	
 Couldn't check Xcode.	
 Couldn't check for updates	
@@ -450,16 +540,22 @@ Couldn't open the share sheet. The report is still in its folder.
 Couldn't reach the clipboard.	
 Couldn't read the pack	
 Couldn't refresh the catalogue	
+Couldn't save the choice.	
 Couldn't save the choice. Is {0} read-only?	
 Couldn't save the copy. Free some space and try again.	
 Couldn't start the report.	
 Couldn't start {0}: {1}	
 Couldn't store the pack	
+Couldn't verify this device. The game may not run at all.	
 Couldn't write the file to the languages folder.	
 Couldn't write {0}. Is the drive full or read-only?	
 Couldn't write {0}. Is the folder read-only?	
+Cover files	
+Cover saved on this device.	
+Covers imported: {0}	
 Crash or freeze report	
 Crash reports	
+Create a desktop shortcut	
 Create my signing key	
 Create the key	
 Create the key first.	
@@ -469,19 +565,18 @@ Create your signing key first.
 Creating the app's provisioning profile	
 Creating your signing key	
 Crouch	
+Custom catalogue	
 Cycle weapon left / look left	
 Cycle weapon right / look right	
 DATA	
 DEBUG	
 DEFAULT	
 DEVELOPER MODE	
-DEVICE	
 DIDN'T WORK	
 DLSS	
 DLSS files downloaded: the build adds DLSS	
 DLSS files missing	
 DONE	
-DOWNLOADS	
 DOWNLOADS BLOCKED	
 DRIVES	
 Dark	
@@ -492,6 +587,8 @@ Decompress this {0} file to .iso on a computer first with maxcso: maxcso --decom
 Delete	
 Delete build files	
 Delete build files?	
+Delete the .iso	
+Delete the .iso?	
 Delete the old copy	
 Delete the profile {0}? The mods are not changed.	
 Delete the selected profile	
@@ -507,38 +604,47 @@ Deleted {0}
 Deleted.	
 Deleting build files	
 Describe the problem and drag the zip into the issue. You need a GitHub account.	
+Desktop shortcut created.	
 Details	
 Developer Mode is off on the device	
 Device	
 Device and system	
 Device check	
+Device check passed	
 Direct3D 11 (recommended)	
 Direct3D 11: works on every PC.	
 Disable all	
 Disc	
 Disc image (*.iso)	
 Disc verified: {0}	
+DiscTailor runs supported games from your own discs. For general PS2 emulation, keep using ARMSX2 or PCSX2. We may add other consoles later.	
+Discovery only. A supported launcher and game adapter are required before Play is available.	
 Dismiss	
 Display	
 Display name	
 Do it by hand	
-Does not run here, so it is switched off at first.	
 Does not work	
 Doesn't match	
 Don't move or delete the file: the mod is left out when it is gone.	
+Don't show this again	
 Done	
 Done here. Continue on the phone.	
 Done in {0}.	
 Done in {0}. The game is ready.	
 Done. It applies at the next start.	
 Download and build	
+Download cover	
 Download it	
+Download missing covers	
+Download size	
 Download the iPhone app (.ipa) from the release page, then choose it here. It has no game in it yet.	
+Download the launcher for your platform, close DiscTailor, then open the new launcher.	
 Download the newest APK to update the app.	
 Download the newest release and install it as you did before. Your saves, mods and settings stay.	
 Download: {0}	
 Downloading the new source	
 Downloading the programs that build the game.	
+Downloading the update	
 Downloads	
 Downloads NVIDIA Streamline {0} ({1} MB) from {2} and copies its DLLs next to the game.	
 Downloads blocked? Install manually	
@@ -554,15 +660,19 @@ Each press shows the next page: performance, target, info, boxes
 Each setting is in the game: F2 > Graphics.	
 Edit name, category and note	
 Edit {0}	
+Emerald	
 Empty: the mod's own name	
 Enable all	
+Enabled games will use this account automatically, including games with achievements on by default. Existing accounts stay separate.	
 Enter / exit vehicle	
 European PS2 discs have them too, in the TEXT folder.	
 Everybody needs the same version of the game. You have {0}.	
 Everybody who joins can see your internet address, and you see theirs.	
 Everything else	
 Everything is ready	
+Experimental	
 Experimental. PC plugins (.asi, .dll) don't run.	
+Explore a modded Bullworth or team up for missions and races in experimental co-op.	
 Export	
 Export / share	
 Export as a memory card image (.ps2)	
@@ -579,7 +689,9 @@ Export...
 Exported to {0}	
 Exported to {0} (names and profiles, no mod files)	
 Exported {0}	
+Exported. Copy the file to your other device and import it there: Mods > Catalogue > Import a pack file.	
 Exporting a save	
+Exporting the Scholarship Edition content	
 Exporting your saves	
 Exporting your saves as a memory card image	
 Extract the .iso from this archive first (7-Zip on Windows, the Archive Utility on a Mac, unzip or 7z on Linux).	
@@ -588,59 +700,83 @@ FFmpeg 7.1.2 (source, macOS)
 FILE	
 FIRES	
 FRAME GENERATION (LOSSLESS SCALING)	
+Falling symbols	
 Fan translations work as well. Pick the language that has the same accents as yours.	
+Faster Clothes Change runs. RadarZoom, Reload Mod, Amazing Screenshot and Dynamic Tram Signs need the PC game.	
 Faster, but the phone gets hotter. Android still slows it down by itself. Out of its case it stays cooler.	
-Fastest game	
+Fewer update options	
 File found, not checked yet	
 File not found	
 File not found: {0}	
+File {0} of {1}	
 File: {0}	
 Files	
 Files are missing from {0} ({1}). Update the folder or build the launcher again.	
+Files that both have on their own go by the load order.	
 Filters	
+Find an existing installation	
 Find it	
 Find it and keep a copy	
 Fingerprint {0}	
 Finish	
+Finish Apple's installation, then check again.	
 Finish the setup first	
+Finishing	
 Fire / attack	
 Fire when targeting (L1)	
 First choose a game, or paste the invite.	
 First choose a game, or type your friend's code.	
 First it downloads the build tools: about {0} MB from {1} (Termux, a free software project). Mobile data may cost money.	
+First {0}, then {1}. Each needs its own disc.	
+Fixes bike braking at high frame rates	
+Fixes mission object movement at high fps	
+Fixes pulsing rain at high frame rates	
+Fold all categories	
 Folder	
 Folder above	
 Folder: {0}. Only the name shown here changes.	
-Follows your system (now dark).	
-Follows your system (now light).	
+Folders in the selected file: {0}	
+For a game that stopped working after an update of the phone or its GPU driver. The first minutes can stutter.	
+For a picture that freezes now and then. Slower.	
 For fewer or more people, copy Urbanize.ini from a folder in (settings) into CLEO/Urbanize of the installed mod.	
+For flicker, wrong colours, or a game that closes by itself. Slower.	
 For testers: the newest code, which may be unfinished.	
+For things that are missing or black. Slower.	
+For your own devices. The files come from your copy of the game.	
 Forward / accelerate	
 Frame generation	
+Frame rates up to 240 fps	
 Free	
 Free roam	
+Free roam: up to 8 online (experimental)	
 Free some space (a build needs about 3 GB), then build again.	
 Free some space and try again.	
 Free some space on the computer or phone, then try again.	
 Free space	
-Free tools that build the game from your disc.	
 Friend in the same place	
 Friend somewhere else	
 Friends in another home? Switch on the same VPN for all of you, such as Tailscale, and send them the invite.	
 Friends in the same place	
 Friends somewhere else	
+From an older launcher	
 From the mod catalogue. The game has not run with it yet.	
+From your copy of the game. Changes apply the next time the game starts.	
 From your languages folder	
 From {0}	
+Full transfer backups	
 GAME ORIENTATION	
 GPU driver	
 GPU not checked	
 GRAPHICS	
+GTA III, Vice City and San Andreas PC mods	
 Gallery	
 Game	
+Game details	
+Game features	
 Game keys	
 Game language	
 Game language saved.	
+Game library	
 Game logs	
 Game pack	
 Game pack (*{0})	
@@ -648,16 +784,23 @@ Game pack build stopped
 Game pack built. Open the app.	
 Game pack imported	
 Game settings	
+Game source	
 Game status and a problem report	
+Game title	
+Game updates	
 Games in your network	
+Gang: join me / follow	
+Gang: wait here	
 Get	
 Get DLSS files...	
+Get involved	
 Get the newest release by hand if GitHub is blocked.	
 Get the update	
 Getting the DLSS files	
 Getting the DLSS files...	
 Getting the compiler ready.	
 Getting the packs ready	
+Give Bullworth a new look with HD textures and map mods that replace buildings, trees and terrain.	
 Go back to the previous version	
 Google's installer for the Android SDK, version 21.0: newer ones no longer accept the licences. On a Mac or Linux, put mac or linux in place of win in the address.	
 Google's licences	
@@ -667,45 +810,63 @@ Got San Andreas on PC? Look in its text folder for french.gxt, german.gxt, itali
 Got it	
 Gradle 8.14.3	
 Gradle and the Android tools run on Java 17.	
+Graphics	
 Graphics, sound and controls are in the game's pause menu.	
 Graphics, sound and controls are in the game: press {0}.	
 HD textures for the whole map.	
+HTTPS catalogue address	
 Handbrake	
+Handpicked games	
 Has to be made once more	
 Have the file? Install manually	
 Heads up	
 Help	
+Help and about	
 Hide	
 Hide details	
 Hide the readme	
+Hide the switches	
 Hide values	
 Home folder	
-Horn	
+Horn / hydraulics switch	
 Host a game	
 How a smaller picture is scaled up.	
 How a smaller picture is scaled up. MetalFX temporal is sharpest.	
 How it works	
 How many can play	
 I accept: install	
+I have a backup	
 IMPORT AND EXPORT	
 IN PROGRESS	
 INTERFACE SIZE	
 IPHONE AND IPAD	
+If DiscTailor can't find a game you've installed, choose its launcher folder or executable.	
 If downloads are blocked, you can save the files by hand.	
 If frame rate drops, set Render resolution to 67 % in the game (F2 > Display).	
+If one drawing thread did not help. Much slower.	
 If something fails, make a report from the Logs page.	
+If the game has trouble	
 If you stop halfway, the game can't read the disc until you copy it again.	
 If your device asks whether to allow the game in your network, say yes. Friends cannot join without it.	
+Import	
 Import a PS2 or PC save	
 Import a PS2 save	
+Import a pack file...	
 Import a save folder	
+Import again	
+Import covers	
+Import from its folder...	
 Import from the imports folder	
 Import mod names and profiles	
+Import saves	
+Import saves only	
 Import...	
+Imported saves	
 Imported {0}	
 Imported: {0} mods, {1} new and {2} replaced profiles	
 Importing a save	
 In Android Studio's SDK Manager, install NDK 28.2.13676358, CMake 3.31.5, Platform-Tools, Platform 35 and Build-Tools 36.0.0. Then set ANDROID_HOME to the SDK folder.	
+In a new game Cesar may phone: answer yes or no with the keys shown, or the text stays, as on the PC.	
 In another home, over the internet. They join with a code.	
 In it:	
 In the Batcave the feet sink a little into the floor.	
@@ -722,14 +883,19 @@ In the game: trainer
 In the same place	
 In your Wi-Fi or hotspot. The same VPN, such as Tailscale, counts too.	
 In your Wi-Fi, hotspot or VPN	
+In your old launcher	
+In-game settings and trainer (F2 and F5)	
 Inbox	
 Inbox folder	
 Include my saves	
 Include pre-releases	
 Include {0}	
+Included tools are unpacked first. Any missing tools are downloaded for the build.	
 Insert the disc. It's copied to a 4.5 GB .iso.	
+Inspect package manifest	
 Install	
 Install Apple's Command Line Tools or Xcode, then check again.	
+Install Apple's tools to build the game, then check again.	
 Install CMake (brew install cmake ninja), then build again.	
 Install CMake and Ninja: brew install cmake ninja	
 Install Visual Studio with the C++ and Clang tools, then check again.	
@@ -759,11 +925,13 @@ Install without a checksum
 Installed	
 Installed on the device	
 Installed on the phone. Open the app there.	
+Installed version: {0}	
 Installed, switched off	
 Installed, {0} of {1} on	
 Installed. Do these once on the device.	
 Installed. Open the app on your phone.	
 Installed. Opening it on the device...	
+Installed: {0}	
 Installing	
 Installing Apple's Command Line Tools	
 Installing on the iPhone / iPad	
@@ -779,6 +947,8 @@ Interface
 Invite copied. Send it to your friends.	
 Is your friend in the game now, past the loading screen? On a phone it has to stay in front.	
 It can't be read. Download it again, or choose the unpacked folder.	
+It did not work. The launcher's log has the details.	
+It did not work: {0}	
 It didn't end the usual way.	
 It does not answer any more	
 It does not connect?	
@@ -786,15 +956,20 @@ It does not look like this mod. It will be installed like any other mod.
 It does not look like this pack. It will be installed like any other mod.	
 It has logs and settings, no game files or saves. You send it yourself.	
 It has to be the old San Andreas. The Definitive Edition doesn't have these files.	
+It holds a program. Only restore a backup you made yourself.	
 It is bigger than one install may be.	
 It is still packed: {1}. Unpack it and install what is inside.	
 It is the .ipa on the release page.	
 It needs a 64-bit phone with Android 10 and Vulkan 1.3.	
 It needs another mod that is missing or off: {1}.	
+It only works on the same system and processor. Build the game here instead. Nothing was changed.	
 It returns when the game ends	
 It runs	
+It takes a few minutes. Keep the app open: it waits while the app is in the background.	
 It takes a few minutes. You get the space once you delete the .iso yourself. You can also do this later in Settings > Your data.	
 It takes about 4 GB on the disk once installed.	
+It took too long and was stopped.	
+It was in your mods folder. You can play in a moment.	
 It was moved or deleted. Back up again.	
 It was not installed.	
 It will be about {0}.	
@@ -817,6 +992,7 @@ Its scripts start when you pick them in the CLEO tab.
 Its scripts start when you play. Load a game to see if they work.	
 Java 17 (Eclipse Temurin JDK)	
 Java, the Android SDK and NDK are installed	
+Jimmy mixes the fighting moves of the cliques, with new combos and grabs.	
 Join a game	
 Join code	
 Joining the pieces into your game pack.	
@@ -827,12 +1003,16 @@ Keep
 Keep a backup of your key on another drive.	
 Keep a copy	
 Keep a copy for a new phone or a reinstall. It's made from your disc: don't share it online.	
+Keep a copy of the game pack for a reinstall or a new phone, so that you don't have to make it again.	
+Keep a copy of the game that was built, for a reinstall or another computer of the same kind, so that you don't have to build it again.	
 Keep going	
 Keep going when warm	
+Keep it	
 Keep it running	
+Keep only one speed on at a time.	
 Keep the device unlocked and plugged in.	
-Keep the launcher open	
 Key {0}	
+Keyboard, mouse, gamepad and touch controls	
 Keys	
 Known problems	
 LIBRARIES THE BUILD COMPILES	
@@ -847,19 +1027,32 @@ Last check
 Last problem	
 Last report	
 Last updated {0}.	
+Latest launcher release: {0}	
 Latest main	
 Latest main needs the main branch checked out.	
+Latest release: {0}	
+Launcher linked	
+Launcher releases	
+Launcher settings	
+Launcher updates	
+Lean back / nose up	
+Lean forward / nose down	
 Leaving fails the mission	
 Left / steer left	
 Left out until its file is found	
 Left out: another mod has this slot	
 Less input delay on an NVIDIA RTX card. Frame generation turns it on by itself.	
 Libraries	
+Library	
+Licences	
 Light	
-Lights with moving pictures stand still.	
+Linked launchers	
 Listing backups	
 Loaded {0}. Your old settings are backed up.	
 Loading...	
+Local co-op with a second controller	
+Local progress backed up to {0}. Restart the launcher to refresh.	
+Locate launcher folder	
 Location	
 Locked	
 Log copied, without your name or device ids.	
@@ -889,10 +1082,11 @@ MENUS
 Made	
 Made by Dmitry Lisov.	
 Made by PatrickW and Dutchy3010.	
-Made for another version	
 Made for another version of the app. Prepare it again.	
+Made for another version: make it again	
 Made for newer phones	
 Made for the PC version, the Scholarship Edition. Take the file UPDT 0.5.1 and drop the .rar here as it is.	
+Made for the PC; its files work here. Drop the .rar here: the main version is on, the other versions are on the Mods page.	
 Made from another disc	
 Made from your Vice City Stories disc	
 Made from your disc: {0}	
@@ -902,20 +1096,24 @@ Made once from your disc. It takes a while. Never share it.
 Made with the mod's community; the mappers are named in the files of the mod.	
 Make a report	
 Make it again	
+Make it again on a computer, with the launcher of this version of the app ({0} > {1}). Then copy the {2} file here and choose it.	
 Make it now	
 Make it smaller	
 Make it the default	
 Make my iPhone app	
 Make the animations	
 Make the app and the game pack first, using the main button.	
-Make the disc image smaller	
-Make the disc image smaller?	
+Make the disc image smaller (CHD)	
+Make the disc image smaller (CHD)?	
 Make the game pack once more?	
 Make the pack	
 Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	
+Make the pack on a computer with your copy of the game, export it there, and import the file here.	
 Make the report	
+Make the shaders new at each start	
 Make the smaller copy	
 Make them again	
+Makes a smaller copy (.chd) in the app's storage, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.	
 Makes a smaller copy (.chd) next to your .iso, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.	
 Making a report	
 Making a report zip	
@@ -923,6 +1121,8 @@ Making the disc image smaller
 Making the report...	
 Making the swim animations	
 Making your iPhone app	
+Mali, Exynos, Kirin and other non-Snapdragon devices are unsupported. The game may not run at all.	
+Manage game	
 Manual setup	
 Manual setup...	
 Map	
@@ -932,22 +1132,25 @@ Measuring...
 Media	
 Memory	
 MetalFX temporal	
-Minimize the launcher	
+Midnight	
+Minimize	
 Misc	
 Missing	
 Missing tools? Run xcode-select --install.	
 Missing: {0}	
+Missions	
 Missions 4, 5 and 7 are not tried. Sound is not listened to.	
 Missions with new parts and restored lines, new things to collect, and changes to the free roam, for the PS2 game. A new game starts and the first mission runs here. It has not been played through.	
-Missions, weapons and suits are not tried.	
 Mobile	
 Mod names and profiles (*.json)	
 Mod pack (*.zip, *.7z, *.rar)	
 Mod storage	
+Mod support	
 Mod {0} of {1}	
 Models	
 Mods	
 Mods (*.zip, *.7z, *.rar, *.dff, *.txd, *.ide, *.dat, *.cfg, *.ifp, *.col, *.lua)	
+Mods > Catalogue has it too, with Export for your other devices.	
 Mods folder	
 Mods guide	
 Mods list	
@@ -958,6 +1161,7 @@ More life in the streets: people who sit, talk, work and queue at hundreds of pl
 More options	
 More than one .gxt file in that folder: choose the file itself.	
 More than one device is connected	
+More update options	
 Motion blur, heat haze, glow and rain grain, as on the PS2.	
 Move	
 Move my data to the data folder	
@@ -983,6 +1187,7 @@ NVIDIA DLSS (OPTIONAL, RTX GPUS)
 NVIDIA RTX found	
 NVIDIA Reflex	
 NVIDIA Streamline SDK 2.14.16 (DLSS, optional, Windows)	
+Name	
 Needed on Linux	
 Needed on Windows	
 Needed on macOS	
@@ -995,7 +1200,9 @@ Needs an update
 Needs installing	
 Needs launcher {0}	
 Needs the Vulkan renderer	
+Needs your own PC copy of Bully: Scholarship Edition or Anniversary Edition. Nothing of it comes with this launcher: the content is made from your files, once.	
 Needs {0} of memory.	
+New	
 New code	
 New in {0}	
 New profile	
@@ -1011,11 +1218,11 @@ No .gxt text file in that folder.
 No .json files in {0}	
 No Bully .iso found yet.	
 No DVD drive found on this computer.	
-No Liberty City Stories .iso found yet.	
+No Liberty City Stories disc image found yet.	
 No Lossless.dll chosen yet.	
 No San Andreas .iso found yet.	
 No USB? Copy both files to the phone and import the pack in the app.	
-No Vice City Stories .iso found yet.	
+No Vice City Stories disc image found yet.	
 No Vulkan driver was found on this PC. The game starts with Direct3D 11.	
 No Xcode? Make a file	
 No account?	
@@ -1025,7 +1232,7 @@ No answer from your friend's game.
 No backups yet	
 No blur, haze, glow or grain. Sharper textures and a longer view.	
 No boot logs yet. Each game start writes one.	
-No breath steam and no icy water (Cold Steam, Cold Water).	
+No breath steam from Cold Steam (a Windows plug-in): switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.	
 No change of window at the border.	
 No code needed	
 No conflicts. None of your mods replace the same file.	
@@ -1033,9 +1240,10 @@ No connection
 No crash, freeze or bug capture is saved.	
 No default profile	
 No device has your friend's address in this network now.	
+No disc chosen yet.	
 No disc image yet	
+No drawing threads	
 No end recorded	
-No extra lights at night.	
 No file with its name in Downloads.	
 No folders in here.	
 No game pack yet	
@@ -1044,7 +1252,7 @@ No graphics card was found.
 No internet. Check it, then press Continue: what arrived is kept.	
 No memory card yet	
 No mod matches your search.	
-No mod with that name here yet.	
+No mods are listed here yet. Only mods somebody has tried in this game get in. You can add any mod under My mods.	
 No mods yet. Drop a .zip / .7z / .rar here or press Add mod.	
 No mods yet. Press Add mod and choose a .zip.	
 No network found. Connect to one and the invite appears here.	
@@ -1059,6 +1267,7 @@ No provisioning profile for this app
 No recording	
 No recordings yet. In the game, {0} records the screen and the sound.	
 No release has been published yet	
+No release information available. Try again later.	
 No screenshots yet. In the game, {0} takes one.	
 No script mods.	
 No signing key yet	
@@ -1074,6 +1283,7 @@ None yet: save the mods that are on now as a profile.
 Normal	
 Not a disc image	
 Not a game pack	
+Not added	
 Not available in this mode.	
 Not built yet	
 Not checked yet	
@@ -1082,15 +1292,19 @@ Not chosen yet
 Not chosen yet.	
 Not complete yet. Twelve letters, or an address like 192.168.1.20 with the code after it.	
 Not enough free space	
-Not enough free space: this needs {0}, and {1} is free.	
+Not enough free space: this needs {0} and {1} is free. Free up {2} more.	
 Not enough space: free {0} GB, then press Continue.	
 Not in it:	
+Not installed	
 Not installed from here yet	
 Not installed: {0}	
+Not installed: {0}. {1}	
 Not known yet	
 Not made yet.	
 Not made yet. This takes a while, once.	
 Not now	
+Not set up yet	
+Not set up yet. Add it with its own disc.	
 Not signed in.	
 Not the right disc	
 Not tried on this kind of computer yet.	
@@ -1105,9 +1319,12 @@ Nothing has run in the launcher yet.
 Nothing has run yet.	
 Nothing here for this game.	
 Nothing here is required on this system	
+Nothing here yet. Look again later.	
 Nothing in it is a mod this game can use.	
 Nothing leaves this device unless you send it	
+Nothing left with these filters: {0}	
 Nothing locked: everything is unlocked.	
+Nothing new was installed.	
 Nothing of this kind yet.	
 Nothing the game loads	
 Nothing to build	
@@ -1126,8 +1343,12 @@ OK
 OLD PACK	
 ON THE CARD	
 Objects that only the PC game has are left out of a mission.	
+Ocean	
 Off	
+Off at first	
+Off. No usage data is collected or sent.	
 Off: nothing is sent.	
+Off: switch it on in My mods.	
 Off: the game starts without any mod.	
 Offline. Showing the list from {0}.	
 Offline. The list is not on this device yet.	
@@ -1139,12 +1360,18 @@ On a computer the launcher asks for the password. A phone cannot open a copy wit
 On the device, trust your Apple ID in Settings > General > VPN & Device Management.	
 On the disk: {0}	
 On the phone, tap Allow for USB debugging, then try again.	
-One low-end phone ran it at about 5 frames per second. You can still go on.	
+Once a day, from GitHub. Nothing about you is sent.	
+Once per month per public game card you open. Sends the game ID and month to Cloudflare. No account or device ID.	
+One disc is enough to play. You can add the other game later.	
+One drawing thread	
+One shader for everything	
 One window for both (experimental)	
 One zip with logs, settings and any crash report. No disc or mod files, no user name. You send it yourself.	
 Online play is ready	
+Only empty memory cards can receive saves. Settings and mods stay as they are. Keep the old app until you load a known save.	
 Only for DLSS in the Windows game. NVIDIA's licences are inside the download.	
 Only for DLSS on Windows	
+Only for a phone the game does not run well on. Try one at a time.	
 Only for building the Android app	
 Only for building the Android app (optional)	
 Only for save problems. It holds your progress.	
@@ -1155,8 +1382,12 @@ Only for use with another mod, so it is switched off at first.
 Only if you choose Vulkan as the renderer (Settings > Graphics). Direct3D 11 does not need it.	
 Only join people you trust	
 Only needed if this computer doesn't have it.	
+Only one difficulty version at a time: each one changes the same file.	
 Only the start and the first mission have been played here.	
+Only the start has been tried: a whole round of the game was not played.	
 Only what changed is built. Until then you can play the old one.	
+Only with {0}	
+Only {0}	
 Only {0} GB is free here and the build needs about 2.5 GB, so it will probably stop. Free some space first.	
 Only {0} MB free: saving may fail.	
 Only {0} MB of memory is free, so the build will run one compile at a time and take much longer. Closing other apps helps.	
@@ -1167,12 +1398,20 @@ Only {0} of {1} frame generation files are there. Download the DLSS files again.
 Open	
 Open Achievements	
 Open NVIDIA's licence	
+Open RetroAchievements game page	
+Open Saves and choose Export my saves (zip). For both Stories games, choose Back up both games. Keep the ZIP intact.	
 Open Setup	
+Open Software Update	
 Open Windows' firewall page	
 Open Xcode and accept its licence, then try again.	
+Open a game's achievements to enable tracking or view its unlocks.	
+Open all categories	
 Open folder	
+Open game	
 Open in Explorer	
+Open launcher update	
 Open page	
+Open project discussions	
 Open the Logs page	
 Open the Media page	
 Open the Visual Studio Installer and choose More > Repair.	
@@ -1183,6 +1422,7 @@ Open the backups folder
 Open the folder	
 Open the guide	
 Open the issue page	
+Open the launcher	
 Open the log	
 Open the log to see what the phone said, then try again.	
 Open the log to see why, or make a report to get help.	
@@ -1190,6 +1430,7 @@ Open the log to see why. Nothing was changed on an existing key.
 Open the mod's page	
 Open the music folder	
 Open the page on the phone, install the newest .apk and choose Update. Your data stays.	
+Open the project's releases for installation instructions.	
 Open the release page	
 Open the settings	
 Open these logs	
@@ -1204,12 +1445,16 @@ Or a new category
 Or click to choose it, or copy it from a DVD.	
 Or click to choose it.	
 Or drop it on this window.	
+Or press "{0}".	
 Other	
 Over the internet	
 Over the internet: the same VPN for all, such as Tailscale.	
 Overview	
+Own Bully: Scholarship Edition on PC? Its extra missions can play here. Pick its folder once; after that you can uninstall it.	
 PARTLY	
 PC memory	
+PC models and textures (.dff, .txd)	
+PC models and textures, CLEO and Lua mods (.dff, .txd, .cs, .lua). PC .asi and .dll plug-ins do not run.	
 PC mods for GTA III, Vice City and San Andreas: a car, a weapon, or how one drives and fires. Changes are in the game from the next start; your saves stay as they are.	
 PC plug-ins (.asi)	
 PC programs cannot run here	
@@ -1217,13 +1462,14 @@ PC-like
 PHOTO	
 PICK THE VEHICLE	
 PICK THE WEAPON	
-PROFILES	
 PS2 disc image (*.iso, *.chd)	
 Pack	
 Pack for another game	
 Pack has no description	
+Package version {0} · minimum launcher API {1} · minimum runtime API {2}.	
 Packages the build needs are missing	
 Packs from your discs	
+Parts by others	
 Parts that are off	
 Parts to look at	
 Password	
@@ -1232,6 +1478,7 @@ Paste the whole message, or type the address and the code. Friend in another hom
 Path copied	
 Pause	
 Paused by you. Nothing is lost.	
+Paused while the app is in the background. It goes on when you come back.	
 Paused: the phone is hot. It goes on by itself once it cools.	
 Peds / Skins	
 Peds / skins	
@@ -1240,18 +1487,23 @@ Phone
 Phone (can't run the game)	
 Phone (not allowed)	
 Phone log	
+Phones, cigarettes, boxes and bottles show in people's hands, and so do things from the mod's own files, such as watering cans.	
 Photos (camera)	
 Photos ({0})	
 Photos {0}	
 Pick another drive if space is tight.	
 Picture shape, resolution and frame rate stay the same.	
 Pictures and models load when they are first needed, so a new place may show the old ones for a few seconds.	
+Platform and disc version	
 Play	
 Play anyway	
+Play missions and race with up to four players in experimental co-op.	
 Play only with friends you trust	
 Play with up to seven friends	
+Play with up to {0} friends	
 Played {0}	
 Player, vehicles, teleport, mods and more (also Insert; can be turned off in F2)	
+Playing	
 Playing  ·  {0}	
 Plays the game's movies and radio.	
 Portrait	
@@ -1279,6 +1531,7 @@ Profile switched ({0} changes).
 Profile {0} deleted	
 Profile {0} saved	
 Profile {0} saved: the mods that are on now	
+Project page	
 ProperFixes.asi	
 Put .mp3, .ogg, .flac or .wav files in the music folder to hear them on a radio station. {0} > Audio > User tracks picks the station.	
 Put it in the report	
@@ -1289,6 +1542,7 @@ Put the mods in place
 Put together by MixMods. The authors of each part are named in the mod's files.	
 Put your .iso on the device (AirDrop, iCloud Drive or Files). The app asks for it.	
 Puts your game into the app and saves it as a new file. You don't need a Mac for this.	
+Putting the mods in place	
 Python 3 wasn't found. Install Apple's Command Line Tools (xcode-select --install).	
 Python 3 wasn't found. Install your distribution's python3 package (Python 3.8 or newer).	
 Python is missing. Unpack the whole download again, or run start-windows.bat: it can install Python for you.	
@@ -1298,6 +1552,7 @@ Quick
 Quick build	
 Quick load	
 Quick save	
+Quick saves and autosaves	
 Quick to build	
 Quit the game first: it keeps the memory card open.	
 Quit the game to change it.	
@@ -1321,6 +1576,7 @@ Reading...
 Ready	
 Ready ({0}, DLSS files present)	
 Ready to build	
+Ready to play	
 Ready-made APK: {0}	
 Ready: {0}	
 Ready: {0} MB	
@@ -1335,11 +1591,14 @@ Recordings
 Reduce motion	
 Refresh	
 Refresh catalogue	
+Refresh the official catalogue automatically	
 Release page	
 Releases	
+Releases and installation	
 Remembering the device	
 Remembering the phone	
 Remove	
+Remove cover	
 Remove the copy	
 Remove the mod	
 Remove the pack	
@@ -1353,35 +1612,54 @@ Renderer
 Replace this file with a complete copy, or choose another disc.	
 Replaced: {0} older parts, now in the mods-removed folder.	
 Replacing the source (your data stays)	
-Report	
 Report a problem	
 Report a problem...	
+Report game interest	
 Report made: {0}	
 Report page	
 Report this problem	
 Report zip made: {0}	
+Reporting is unavailable in this build.	
+Request a game	
+Request draft copied.	
+Requests help prioritize research. Support and release dates aren’t guaranteed.	
 Reset	
 Reset all	
+Reset local progress	
 Reset {0} to defaults	
 Reset {0}: sure?	
 Restart it normally, then try again.	
+Restart the game to apply this choice.	
 Restart the phone normally, then look again.	
 Restarting to rebuild the launcher	
 Restore	
+Restore both games	
+Restore both games?	
+Restore the compiled game?	
 Restore the latest settings backup	
 Restore this backup?	
 Restored {0}	
+Restoring both games	
+Restoring the game	
 Restoring your saves	
 RetroAchievements	
+RetroAchievements account	
 RetroAchievements did not accept this account.	
 RetroAchievements is having trouble right now. Try again later.	
 Revoke script access	
 Revoking script access for {0}	
 Rewriting the game's PS2 code so this phone can build it.	
 Right / steer right	
+Right stick down	
+Right stick left	
+Right stick right	
+Right stick up	
 RoSA Project Evolved is by Jéssica Natália (Firefly).	
+Rose	
+Run compatible Lua collections made for Derpy's Script Loader without the PC plug-in.	
 Run logs	
 Run xcode-select --install to get Apple's Command Line Tools, then restart the launcher.	
+SCHOLARSHIP EDITION	
 SCREENSHOT	
 SCREENSHOTS	
 SCRIPT ACCESS OFF	
@@ -1397,11 +1675,11 @@ SWIMMING
 Same as the system	
 Save	
 Save Vice City to its own card	
-Save a copy	
 Save as: {0}  ({1})	
 Save current settings as {0}	
 Save here	
 Save profile	
+Save the backup in	
 Save the disc image as	
 Save the mods that are on	
 Saved in Downloads: {0}	
@@ -1409,12 +1687,18 @@ Saved in {0}. A dot marks a setting changed from the game's default. Hover a nam
 Saved missions (DYOM files) install as a mod of their own.	
 Saved {0}	
 Saved. It applies the next time the game starts.	
+Saved: {0}	
 Saves	
 Saves and mods	
 Saves backed up: {0}	
 Saves restored. The card from before was backed up too.	
 Saves restored. Your previous saves are in a backup too.	
 Saving the copy...	
+Scholarship Edition content	
+Scholarship Edition pack (*.zip)	
+Scholarship Edition pack found: adding it. Mods > Catalogue shows how far it is.	
+School gate · HD Texture Overhaul	
+School gate · Original	
 Screenshot	
 Screenshots	
 Screenshots ({0})	
@@ -1431,12 +1715,15 @@ Set up the Android tools (about {0} MB)
 Set up the Android tools and accept the licences.	
 Set up the Android tools first.	
 Set up the Android tools on the Mobile page.	
+Set up this game	
 Setting up the Android tools	
 Setting up the build failed	
 Settings	
 Settings > Privacy & Security > Local Network: switch this app on.	
 Settings menu	
+Settings profiles	
 Setup	
+Setup needed	
 Several devices are connected. Choose one.	
 Shader compiler	
 Share	
@@ -1444,6 +1731,7 @@ Share it by itself, next to the report
 Share this only with friends you trust	
 Share your APK	
 Share...	
+Shared sign-in is unavailable on this device.	
 Sharper pictures and the PC version's new trees, buildings and ground, for the PS2 game. Most of the town and the school get them.	
 Shots {0}	
 Show	
@@ -1461,9 +1749,11 @@ Show the log files
 Show the pack	
 Show the readme	
 Show the report	
+Show the switches	
 Show values	
 Shows extra frames between game frames. Lower detail costs less GPU.	
 Sign in	
+Sign in for all games	
 Sign in with your RetroAchievements account.	
 Sign out	
 Signed in as {0}.	
@@ -1474,23 +1764,27 @@ Signing is set up
 Signing is set up (team {0})	
 Signing isn't set up yet	
 Signing key	
+Signing out here signs out all games using this DiscTailor account.	
 Size	
 Skip	
 Skip the intro movies	
+Slate	
 Slot {0}	
 Slower to build, best for playing.	
-Snow falls only while the part "SA Snow Conversion - Effects" is switched on.	
 Some cutscene movements stay as in the original game.	
 Some files are dated in the future	
 Some networks do not allow a direct connection. The game says so then, and Tailscale helps.	
 Some objects of the PC game are missing from the missions.	
 Some of the Android tools are missing	
+Some switches are on. If they do not help, turn them off again.	
 Something changed since the last start. Start the game to see if it works.	
 Something on this device stops the game from sending, such as a firewall or a security app.	
 Something went wrong	
 Somewhere else	
+Sort by	
 Source folder	
 Source libraries	
+Sources and release checks	
 Sprint	
 Start a new game for it: an old save keeps the missions as they were.	
 Start again	
@@ -1499,13 +1793,18 @@ Start and join
 Start building	
 Start the game	
 Start the game and load this save	
+Start the game at once	
+Start the game once with only the main version on.	
 Start without mods	
 Started. If it doesn't open, trust your Apple ID in Settings > General > VPN & Device Management.	
 Starting	
 Starting the next build	
 Starting...	
 Status	
+Stay open	
+Steam: Library > Bully: Scholarship Edition > Install. Or pick the folder that holds Bully.exe.	
 Step by step	
+Still	
 Stop	
 Stop and close	
 Stop and close?	
@@ -1513,6 +1812,7 @@ Stop frees the memory too and keeps what is done.
 Stop game	
 Stop now?	
 Stopped by you. Continue picks up where it was.	
+Stopped. Nothing was changed.	
 Stopped. Nothing was installed.	
 Stopped. Start again to pick up where you left off.	
 Stopped. What was half installed is removed; your other mods are as they were.	
@@ -1521,7 +1821,11 @@ Story, no HD
 Straight into San Andreas with the whole map open. No save needed, no missions. It has its own saves.	
 Streets and buildings only (2021 version).	
 Streets and buildings show in HD.	
+Strict eligibility pauses achievements after gameplay changes. Casual eligibility allows them. Changes apply after restarting the game.	
+Strict local eligibility	
+Suits are not tried.	
 Summary copied: version, system, last run. No names.	
+Swim in Vice City. The experimental two-city mode needs both games and a Windows desktop.	
 Switch the pack off	
 Switch the pack on	
 Switch to it	
@@ -1530,12 +1834,11 @@ Switch to the profile? {0} mods change.
 Switch to {0}	
 Switched off: {0}	
 Switched to {0}	
+Switching it on or off takes effect at the next start of the game.	
 System	
 TASK LOGS	
 THE APP	
-THE GAME	
 THE GAME PACK	
-THE GAME'S SETTINGS	
 THE LAUNCHER	
 THE PHONE	
 THE REPORT	
@@ -1546,7 +1849,6 @@ Tailscale or another VPN has to be on for both.
 Take the .ipa and this program from the same release, then try again.	
 Take the PS2 file of version 1.12. Its own steps say to rebuild the disc image: you do not need to, drop the .rar here.	
 Taken care of	
-Takes about 30 minutes more: Vice City Stories is played once in the background to tune it.	
 Takes {0} and {1} to spare. Only {2} is free.	
 Takes {0}. Free: {1}.	
 Tap a mod to see what it changes.	
@@ -1559,8 +1861,11 @@ That backup is gone
 That did not work.	
 That did not work: {0}	
 That file can't be read or is too big to be Lossless.dll.	
+That file is not a Scholarship Edition pack. Export one with the launcher on the computer that has the game.	
+That folder has no Bully.exe. Pick the folder the game is installed in.	
 That is a code for a game in your network. Choose the game in the list above. Is it not there? Ask your friend for the whole invite.	
 That is a code for the internet.	
+That is an invite for {0}. You are in {1}, and the two cannot meet.	
 That is an invite, with address and code.	
 That isn't a .json export of mod names and profiles.	
 That isn't a GXT text file.	
@@ -1579,8 +1884,11 @@ The Android tools are missing. Set them up first.
 The C++ Clang tools are missing	
 The C++ compiler for the Windows game.	
 The Command Line Tools didn't install	
-The Interaction Menu works (backslash key or D-pad down). RadarZoom, Reload Mod, Amazing Screenshot and the tram scripts do not.	
-The Santa hat may not show.	
+The Interaction Menu opens with the backslash key or D-pad down.	
+The PC Scholarship Edition's extra missions, classes, people, music and cutscenes, in the PS2 game.	
+The Scholarship Edition folder (with Bully.exe)	
+The Scholarship Edition pack in the mods inbox is not newer than yours. It was left there.	
+The Sidewalk Weeds part does nothing here: this game cannot add its new weeds to the pavements.	
 The USA disc only has English. You can add another language below.	
 The VPN on this device can be in the way. Switch it off and try again.	
 The address can show your town, but not your name or street.	
@@ -1595,6 +1903,8 @@ The app is built
 The app is starting on the phone.	
 The app isn't built yet	
 The archive's comment names one; it is filled in. Check it.	
+The backup can't be saved there	
+The battery is at {0}%. Plug the phone in first: this takes several minutes.	
 The build did not finish. Continue tries again from this step.	
 The build failed	
 The build files were deleted, so everything is built again. That can take 10 to 30 minutes or more.	
@@ -1602,17 +1912,22 @@ The build folder already there will be reused.
 The build tools are installed.	
 The build tools did not arrive in one piece. Press Continue to try again.	
 The built game, settings, saves, mods and logs.	
+The built-in catalogue is ready offline.	
+The car menu (Cross with L3) opens empty: press right on the D-pad for the Tumbler, further for the Batpod, then L1.	
 The cars, models and scripts are by the people named in the mod's read me.	
 The catalogue is up to date	
 The check didn't finish. Try again.	
 The checks gave no answer.	
+The clock stands still in the opening; the slower clock has not been seen yet.	
 The code is a new one now. Send it to your friends.	
 The code is complete.	
 The compiler is being updated on the server. Press Continue later.	
 The computer ran out of memory	
+The content you had is unchanged.	
 The copy stopped. Check the cable and retry.	
 The current build stays in {0} until you delete it.	
 The data folder is {0}	
+The device check failed. The game may not run at all.	
 The device doesn't trust your certificate yet	
 The device is locked	
 The disc image can't be opened. Choose it again.	
@@ -1625,10 +1940,15 @@ The download is checked against the release's checksum.
 The download isn't safe to use. Nothing was changed.	
 The download was refused	
 The drive is full	
+The file cannot be opened.	
+The file cannot be written. Is the disk full?	
 The file holds a path that could write outside the mods folder, so nothing was installed. Get the file again from the author.	
+The file holds more than the pack. Export it again.	
 The file is damaged or cut off (maybe the download did not finish). Download it again and choose it again.	
+The file is damaged. Export it again.	
 The file is gone.	
 The file is under Releases, on the right of the page or below the files.	
+The file picker is unavailable.	
 The first build adds Vulkan: a few more downloads and a few more minutes.	
 The first build downloads some libraries. Check your connection and try again.	
 The first build takes longest. A stopped build resumes.	
@@ -1652,12 +1972,14 @@ The game has no setting {0}
 The game has not loaded this mod yet. Start the game to see if it works.	
 The game has to be built once more: {0}.	
 The game hasn't saved anything yet. Play and save first.	
+The game is back in its place. You can play.	
 The game is built again there. Settings and disc come along.	
 The game is running	
 The game is running. Change these after you quit it.	
 The game is running. Change this in the game: F2 > Graphics.	
 The game is running. Changes apply the next time it starts.	
 The game is running: change its settings there with {0}. Quit it to change them here.	
+The game isn't built for this version yet	
 The game keeps working, but the next update has to build everything again. That can take 10 to 30 minutes or more. Only do this if you need the space.	
 The game left it out at the last start: {0}	
 The game may be very slow on this phone	
@@ -1670,6 +1992,7 @@ The game pack is ready. Press Play.
 The game plays without {0}: {1}	
 The game starts and waits for your friends.	
 The game starts and you join your friend.	
+The game starts right after.	
 The game starts with DLSS.	
 The game starts. Load your save, and you join by yourself.	
 The game starts. Load your save, then your friends can join.	
@@ -1677,13 +2000,15 @@ The game stopped on an instruction this phone's processor doesn't have. Update t
 The game stopped unexpectedly	
 The game stopped with an error (code {0}). The log has the details.	
 The game uses everything that matters in it.	
+The game uses the smaller copy now. Deleting {0} frees {1}. You can't undo it.	
 The game was stopped from outside (signal {0}).	
 The game will be built in the new folder. You can then delete {0}	
+The game's clock runs slower, so a day lasts longer. Four speeds: Slow is on, switch to another on the Mods page.	
 The game's code is out of date	
 The game's code isn't ready yet	
 The game's last run	
 The game's options: display, controls, sound	
-The gift truck mission has not been played here.	
+The game's settings file cannot be changed.	
 The highlighted button (Play, Build...)	
 The iPhone / iPad app is built and signed with Xcode, on a Mac.	
 The iPhone / iPad step failed	
@@ -1692,21 +2017,24 @@ The iPhone app and your game don't fit together
 The image is incomplete ({0} of {1}). Copy the whole file again.	
 The image is incomplete. Copy the whole file again.	
 The inbox is empty.	
+The included games work offline. Paste a trusted HTTPS address below to add a catalogue.	
 The install stopped.	
 The key was copied. Keep that copy safe and private: {0}	
 The language of the game's text	
 The launcher and recompiled code. Move the whole folder to move it.	
 The launcher can't open that page.	
 The launcher couldn't restart itself	
+The launcher will close, rebuild and reopen automatically. This may take a few minutes.	
+The licence files are missing. They come with every download.	
 The licences couldn't be accepted	
 The link is under DOWNLOAD, far down the page.	
 The list comes from RetroAchievements when you open this page.	
 The list of packs is missing.	
+The load order does not decide this. A single file wins over another mod's whole game archive, unless you choose otherwise here.	
 The log of the running task	
 The macOS version of the game is for Apple Silicon Macs (M1 and newer).	
 The missions are in Russian, shown in Latin letters.	
 The mod's optional extras, switched off at first.	
-The mod's own lettering is left out: it broke the game's text.	
 The names of your mods only, never their files.	
 The new name	
 The new version didn't build, so the previous one is back.	
@@ -1732,6 +2060,7 @@ The pack is damaged
 The pack is damaged. Copy it here again.	
 The pack is made from your disc. Keep it to yourself.	
 The pack is ready. Copy it to your phone and import it in the app. Don't share it.	
+The pack is too big for one file.	
 The package manager didn't finish	
 The packs couldn't be checked, so the game plays without them: {0}	
 The password does not fit {0}. Try again.	
@@ -1751,11 +2080,14 @@ The pictures and the PC version's world models are both used.
 The previous version ({0}) is kept beside this one.	
 The readme is long. Only the start is shown.	
 The recording is a separate file.	
+The release has no verified APK for this app.	
 The report is gone. Make it again.	
 The report is ready.	
 The right one for almost everyone.	
+The saves in {0} take the place of the ones you have now. Those are backed up first.	
 The server does not answer	
 The server does not answer. Same network and Tailscale still work.	
+The service sees your IP address. Only monthly totals are stored for up to 90 days. Turn this off at any time.	
 The signing key step failed	
 The smaller copy didn't match your disc image, so it was removed. Your disc image is unchanged.	
 The song is added.	
@@ -1763,16 +2095,26 @@ The source changed since the last build
 The source couldn't be replaced	
 The story is replaced while the mod is on. Your story saves are kept apart.	
 The task	
+The title app could not be opened.	
 The twelve letters your friend sent you. A whole invite or an address works too.	
 The unfinished copy is thrown away. Your .iso stays as it is.	
+The update failed. Recovery is incomplete. Check the update log before trying again.	
+The upscaler and the CRT filter rest while the picture is mirrored.	
+The whole world is mirrored left to right, and so are the controls. The HUD stays readable.	
 The window as you see it, in Media	
+Theme, background and size	
 There are only PC plug-ins in it. They can't run here.	
 There is already a profile with that name.	
+There is no Scholarship Edition content to export.	
+There is no Scholarship Edition pack in this file.	
 There is no code or invite in what you copied. Copy your friend's whole message and try again.	
 There is no game pack yet	
 There is no game pack yet.	
 There is no invite in what you copied. Copy your friend's whole message and try again.	
+There is no multiplayer in {0}. Open one of the other tabs.	
+There is no newer list online. This one stays.	
 There is no release APK yet: build it first.	
+There is not enough free space for the pack.	
 There is nothing to put here on this device.	
 There is only a readme or pictures in it.	
 There's no Desktop folder.	
@@ -1783,16 +2125,22 @@ They press Multiplayer, then Join a game, and type the code. It works while your
 They press Multiplayer, then Join a game. Your game is in the list there and asks for this code.	
 They press Multiplayer, then Join a game. Your game is in the list there.	
 They turn off for the session when you use cheats, the trainer, the tuning garage, a CLEO script, or a data or Lua mod that changes the game.	
+They turn off until you start the game again when you use the trainer or a cheat code, let Toni swim, show both cities, or play with a mod that changes handling, weapons or game data.	
 They turn off until you start the game again when you use the trainer, or play with a mod that changes missions or data.	
-Things people hold, such as phones, cigarettes and umbrellas, do not show.	
 This .chd can't be read. The copy may be damaged: copy it again, or choose your .iso.	
 This .chd only holds the changes to another .chd, so it can't be used alone. Choose your .iso, or make a .chd from it without a parent.	
 This .chd was made by a very old chdman. Choose your .iso, or make the .chd again with a current chdman.	
+This APK cannot update the installed app. Your data was left unchanged.	
 This Mac has an Intel processor	
 This PC has: {0}. FSR 1 works on every card.	
 This PC's processor is too old	
+This app	
 This app includes its source. Install the new release instead.	
+This backup is for another kind of computer	
+This backup is from another version	
+This backup is of another game	
 This build doesn't include DLSS	
+This build has no official launcher feed. Game updates still come from each game’s project.	
 This can't be undone.	
 This computer can't build yet	
 This computer can't build yet: {0}	
@@ -1804,6 +2152,8 @@ This device can't start the game from here yet.
 This device does not let the game use the local network.	
 This device has no network.	
 This device has {0}.	
+This device is unsupported.	
+This device needs a workaround.	
 This device only has mobile data. Join your friend's Wi-Fi, or use the same VPN.	
 This disc image can't be made smaller.	
 This disc is {0} ({1}). You need the PS2 USA version, {2}.	
@@ -1812,35 +2162,42 @@ This file is from the PC game. That's fine, you'll still see the right buttons.
 This file isn't in the app's folder, so delete it yourself.	
 This folder can't be opened.	
 This folder is read-only.	
+This game still opens in its own launcher.	
 This git folder is updated with git.	
 This installs Google's Android tools into this app's folder. It means accepting Google's licences.	
 This is a git checkout, but git isn't installed.	
 This is large ({0}). Share the recording on its own.	
 This is the default, next to the source.	
+This is the first release of our shared launcher. We're bringing the games together in stages, so some still open in a separate app.	
 This is the {0} disc, so {0} is open now.	
 This is the {0} disc. {1}	
 This isn't a PS2 game disc (no SYSTEM.CNF).	
 This isn't a disc image (.iso) or a PS2 executable.	
 This isn't a readable disc image ({0}).	
+This isn't a whole backup of the compiled game	
 This isn't the right disc	
 This mod	
 This mod is switched off.	
 This one is an emulator, not a real phone.	
 This only frees disk space ({0}). It does not make the game faster.	
 This only works when you both have the same version.	
-This pack is from another version. Prepare it again with a matching launcher.	
-This pack was made for phones with a newer processor than this one, and would crash it. Make it again with this version of the app, then choose it.	
+This pack was made by another version of Bully PS2 Recompiled. Export it again with the same version you have here.	
+This pack was made for another version of the app.	
+This pack was made for phones with a newer processor than this one, and would crash it.	
 This pack works with this version of the app: press Play. A newer pack has the latest changes to the game's recompiled code. Making it takes hours on a phone, so do it when it suits you; nothing asks again.	
-This phone can't run the game as it is	
+This page plays both cities together, so it needs both discs. With one disc, play that city on its own.	
 This phone can't run the game. See Settings > Device.	
 This processor is too old for the game	
 This release has no notes.	
 This release lists no checksum	
 This release lists no checksum, so the download can't be checked.	
 This short code only works in the same network: choose the game in the list above. Is your friend in another home? Then it takes the code with twelve letters.	
+This step takes about two minutes.	
 This takes a while	
 This update needs a new game pack. Your saves, settings and disc are still here. Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	
-This version of the app needs a newer pack. Make it again with this version, then choose it.	
+This version needs a new build: build the game in Setup. Nothing was changed.	
+This version needs the content added again. Pick the same folder.	
+This version of the app needs a newer pack.	
 This version of the game isn't supported by RetroAchievements.	
 This window comes back when the game ends.	
 This {0} file is a plain disc image. Rename it, or a copy, to end in .iso and choose that.	
@@ -1850,7 +2207,9 @@ Thousands of extra props on the map: trees, signs, rubbish, street furniture and
 Thousands of repairs to the map and its models: gaps, wrong textures, floating objects.	
 Tick "Install without a checksum" to go on anyway.	
 Time played	
+Time played: {0}	
 Time so far: {0}	
+Timers and rhythm fixed at high fps	
 To install it, have about {0} free: the app copies the file first.	
 To install: {0}	
 To share your build, sign it with your own key. Back the key up and never share it.	
@@ -1858,6 +2217,7 @@ To update the app, open the address in the phone's browser.
 Toni can swim with Vic's animations from your Vice City Stories disc. They are made before you play, or here.	
 Toni in Liberty City, Vic in Vice City.	
 Too many tries. Wait a few minutes and try again.	
+Total downloads: {0}	
 Trainer	
 Trainer menu	
 Translate the game	
@@ -1873,7 +2233,6 @@ Turning every mod off
 Turning every mod on	
 Turning off {0}	
 Turning on {0}	
-Turns off animations.	
 Two games run at once, so a strong computer helps.	
 Two mods change this: it loses to {0}	
 Two mods change this: it wins over {0}	
@@ -1895,17 +2254,25 @@ Unpacking
 Unpacking those programs.	
 Unplug the phone, plug it in again and retry.	
 Unplug the phone, unlock it and plug it in again.	
+Unsupported platform	
 Untested	
 Untested add-ons	
 Until then you can play with the old one.	
 Unzip it here and keep the folder it makes.	
 Unzip it here. Then download https://github.com/bylaws/linkernsbypass/archive/aa3975893d83ef1bc84c321ec60c65fbf1287887.zip and put its contents in lib/linkernsbypass inside the new folder.	
 Up to 8 players, each on their own device with their own copy. Everybody needs the same version of the game.	
+Up to four players online (experimental). Missions and saving are unavailable during shared play.	
+Up to {0} players, each on their own device with their own copy. Everybody needs the same version of the game.	
 Update	
+Update Apple's build tools	
 Update Visual Studio	
+Update Xcode in the App Store or Command Line Tools in Software Update, then check again.	
+Update and restart	
+Update available	
 Update available: {0}	
 Update it (Visual Studio, or Xcode's Command Line Tools).	
 Update it the same way you installed it. Nothing was changed.	
+Update ready	
 Update the app to the newest version and try again: older versions were built for newer phones only. If it stops the same way, make a report from the Logs page.	
 Update the build	
 Update the launcher to use it.	
@@ -1913,9 +2280,11 @@ Update the mod
 Update the pack	
 Update the selected profile with current settings	
 Update this git folder yourself.	
+Update to {0}	
 Update...	
 Updated. The launcher restarts to rebuild itself.	
 Updated. The launcher restarts, then rebuild the game from Home.	
+Updates	
 Updates from	
 Updating	
 Updating needs the build tools. Install them in Setup first.	
@@ -1923,26 +2292,35 @@ Updating takes a few minutes: only what changed is rebuilt.
 Updating with git	
 Updating...	
 Upscaler	
+Usage reporting	
 Use "Install packages" or "Install in a terminal" in Setup.	
 Use "Install the Command Line Tools" in Setup, then check again.	
 Use Vulkan	
 Use Xcode instead	
+Use a disc	
+Use a folder without the signs & ^ and ; in its path.	
 Use a ready-made APK	
+Use default catalogue	
 Use the default	
 Use the selected profile	
 Use these buttons	
 Use this folder	
 Use {0}	
 User name	
+Uses the full game archive for {0} when available.	
+Uses the mod's full game archive when available.	
+Uses xlenore covers on GitHub. GitHub receives the disc serial and your IP address.	
 Using {0}	
 V-sync is off while it runs: use a G-Sync or FreeSync display.	
 VERIFIED	
 VIDEO	
-Vehicle mission	
+Vehicle mission / landing gear	
 Vehicles	
 Verified	
+Verified saves	
 Version	
 Version 1.4, September 2026. The older version from MixMods installs too.	
+Version: {0}	
 Versions differ. Prepare the pack or rebuild the app.	
 Vic's swimming, Vice City's cars	
 Vice City shows up on the horizon after about a minute.	
@@ -1950,23 +2328,29 @@ Videos
 Videos ({0})	
 Videos {0}	
 View on GitHub	
+Violet	
 Visual Studio couldn't be used	
 Visual Studio has no C++ tools	
 Visual Studio's C++ tools aren't installed	
 Vulkan: for DLSS and frame generation, or when Direct3D 11 gives you trouble.	
 VulkanHeaders vulkan-sdk-1.4.350.1	
 VulkanMemoryAllocator v3.3.0	
+WHAT DO YOU WANT TO SET UP?	
 WHAT HAPPENED?	
 WHAT IS CHANGED	
 WHAT TO INCLUDE	
 WHAT'S NEW	
-WHEN THE GAME STARTS	
 WHICH PHONE?	
 WORKS	
 Wait a moment and try again.	
 Wait for "{0}" to finish, then drop the mods again.	
 Wait for "{0}" to finish.	
+Wait until the launcher is done, then add the pack again.	
+Walk slowly	
+Warn before playing	
 Was in the game at the last start	
+Waves	
+We pick PS2 games that benefit from modern controls, widescreen, higher frame rates or mods. Each game gets its own native port.	
 Weapons	
 What did you do, and what happened?	
 What did your friend send you?	
@@ -1975,11 +2359,16 @@ What is sent, and only to retroachievements.org: your user name and password onc
 What the game said at its last start:	
 What to check	
 What your save uses (Menu > Language)	
+When the game starts	
 When two mods change the same thing, the one added later wins. You can pick the other one here.	
 When you close your game, it ends for everybody.	
 Where are your friends?	
 Where the game goes	
 Which one wins?	
+Whole game	
+Why would you like this game?	
+Widescreen and higher resolutions	
+Widescreen up to 32:9 and an unlocked frame rate	
 Windows asks whether friends may reach the game. Say yes.	
 Windows' firewall blocks the game, so friends cannot reach you. Find the game in the list there and tick it for private and public networks.	
 Windows, Mac and iPhone ask the host once whether to allow the game. It needs a yes.	
@@ -1989,6 +2378,8 @@ With 5 or more, host on a computer with a fast line: your game sends everything 
 With a sideload tool and your Apple ID	
 Works	
 Works in part	
+Works on this device	
+Works, only with {0}	
 Works; a newer pack is available	
 World	
 Worth fixing	
@@ -2004,7 +2395,6 @@ Xcode is installed
 Xcode isn't installed	
 Xcode needs a look first.	
 Xcode still has to make the permission to install on your device.	
-YOUR DATA	
 YOUR MODS	
 YOUR MUSIC	
 Yes (team {0})	
@@ -2023,7 +2413,6 @@ You have {0}. Updating rebuilds the launcher. Your disc, saves, mods and setting
 You haven't accepted Xcode's licence yet	
 You may need to trust your certificate on the device. The last step shows how.	
 You need a Mac with Xcode to build for iOS	
-You need both discs. You can also drop an .iso on this window.	
 You need the .iso	
 You play as him in both cities. Cutscenes keep each city's own hero.	
 You play in your own save. Missions wait until you leave the others.	
@@ -2040,6 +2429,8 @@ Your address, to type by hand: {0}
 Your category	
 Your compiler is too old	
 Your computer	
+Your copy: {0}	
+Your data	
 Your data is copied. The old folders are untouched.	
 Your data was copied to {0}. Nothing was deleted.	
 Your default profile was applied to this install.	
@@ -2065,6 +2456,7 @@ Your own app
 Your own graphics settings. Trying a look keeps them.	
 Your phone	
 Your report is ready	
+Your saves and settings are not in it. It's made from your disc: keep it for yourself and don't share it.	
 Your saves on the phone stay.	
 Your sign-in has run out.	
 Your sign-in has run out. Enter your password to sign in again.	
@@ -2081,6 +2473,7 @@ adb is missing. It comes with the Android SDK's platform-tools.
 all off	
 all on	
 an earlier version	
+and {0} more	
 and {0} more (MANIFEST.txt lists them all)	
 another game	
 arithmetic error	
@@ -2130,6 +2523,7 @@ ready
 ready to install	
 segmentation fault	
 signal {0}	
+size not known	
 size not listed	
 spirv_cross vulkan-sdk-1.4.350.1	
 sse2neon v1.9.1	
@@ -2173,6 +2567,7 @@ zlib v1.3.1 (Android source)
 {0} file the game cannot use	
 {0} files	
 {0} files the game cannot use	
+{0} files, {1}	
 {0} frames	
 {0} free	
 {0} free on that drive  (a build needs about {1})	
@@ -2181,6 +2576,7 @@ zlib v1.3.1 (Android source)
 {0} h ago	
 {0} h {1} min	
 {0} has a password. Type it to install it.	
+{0} hidden by filters	
 {0} in all	
 {0} in the game takes a screenshot	
 {0} is added. It is in the game from the next start.	
@@ -2222,6 +2618,7 @@ zlib v1.3.1 (Android source)
 {0} shown	
 {0} so far	
 {0} stopped (exit code {1})	
+{0} takes the place of the game that is here now. Your saves and settings stay as they are.	
 {0} thing left out	
 {0} thing to check	
 {0} things left out	
@@ -2247,26 +2644,8 @@ zlib v1.3.1 (Android source)
 {0}: the launcher can't tell; follow the steps.	
 {0}: updating rebuilds the game.	
 {0}: your saves	
+{0}: {1} of {2} MB	
 {0}: {1}. It applies when the game starts next.	
 {0}h {1}m	
 {0}m {1}s	
 {0}s	
-The whole world is mirrored left to right, and so are the controls. The HUD stays readable.	
-A script for Derpy's Script Loader: drop the .zip here, you do not need the loader.	
-By derpy54320.	
-The upscaler and the CRT filter rest while the picture is mirrored.	
-Jimmy mixes the fighting moves of the cliques, with new combos and grabs.	
-Made for the PC; its files work here. Drop the .rar here: the main version is on, the other versions are on the Mods page.	
-By Devolzre.	
-Only one difficulty version at a time: each one changes the same file.	
-Start the game once with only the main version on.	
-A mini game in three modes: find the bearded lady who ran away from the carnival. Your best time is kept.	
-A script for Derpy's Script Loader: drop the .rar here, you do not need the loader.	
-By Sycamore Tree.	
-The game's clock runs slower, so a day lasts longer. Four speeds: Slow is on, switch to another on the Mods page.	
-Called Time Dilation on this page. Drop the .zip here: all four speeds are installed, Slow is on.	
-By SterlingC32.	
-Keep only one speed on at a time.	
-The radar's map is drawn mirrored on the left of the screen.	
-The clock stands still in the opening; the slower clock has not been seen yet.	
-Only the start has been tried: a whole round of the game was not played.	

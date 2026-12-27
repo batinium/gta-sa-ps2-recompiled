@@ -48,8 +48,12 @@
 // `timing tracedump <file>`: per-frame trace (traceFrame). SA_PACE_LOG gets S (step, ms) and F (flip) notes. SA_TIMING_LOG=1 prints the
 // game's frame rate, step and clock rate every 2 s.
 #include "game/sa_ramview.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_pardraw.h"
+#include "game/sa_sceneskip.h"
 #include "game/sa_timing.h"
+#include "game/sa_timing_hud_core.h"
+#include "game/sa_schoolflight_failure.h"
 #include "debug/watch.h" // armWatch: the `watch` command
 #include "game/sa_unfocused.h"
 #include "util/strfmt.h" // sa_str::fmt
@@ -82,6 +86,7 @@
 #include "rhi/present_log.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -91,6 +96,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -159,6 +165,17 @@ namespace gtasa::timing
         // time).
         std::atomic<int> g_fixedMs{0};
         std::atomic<int> g_jitterMs{0}, g_jitterEvery{0}; // [sa] `timing jitter <ms> <every>`: with a fixed step, every N-th frame lasts <ms> (measurements: uneven frames)
+        // [sa] Fast forward (setFastForward, scenes: sa_sceneskip.h): up to g_ffTimes frames of kFfFrameMs in the real time of one, each a
+        // whole game frame as at 30 fps. A device that takes longer for one gets longer ones (kFfFrameMsMost), so it is never slower than real time.
+        constexpr int kFfFrameMs = 33, kFfFrameMsMost = 50;
+        std::atomic<int> g_ffTimes{0};
+        int g_ffMs = 0;           // this frame's (game thread); 0: no fast forward
+        int64_t g_ffStartNs = 0;  // the last frame's start
+        int fixedMs() // what every frame lasts; 0: the clock decides
+        {
+            const int test = g_fixedMs.load(std::memory_order_relaxed);
+            return test > 0 ? test : g_ffMs;
+        }
         uint64_t g_fixedClockMs = 0; // the fixed-step clock, advanced at each CTimer::Update (game thread)
 
         // even pacing and present-time stamps (see the top of the file); game thread unless atomic
@@ -197,7 +214,9 @@ namespace gtasa::timing
         // host time, game time, step, the player's (or his vehicle's) position and speed, and up to 24 watched floats
         // (`p:<off>` the ped, `v:<off>` his vehicle (the ped when on foot), `m:<off>` that one's matrix, `a:<addr>` absolute; hex).
         // `timing script <ms>:<buttons>:<left x>:<left y>,...`: what the pad holds from that game time on, counted from the start of
-        // the next trace (report bits as in `padhold`, sticks -1..1, y down), so a run gets the same input at every step.
+        // the next trace (report bits as in `padhold`, sticks -1..1, y down), so a run gets the same input at every step. Its answer
+        // is the newest frame of a running trace, and `timing hold <ms>` lets the game wait (2 s at most) for a new script when the last
+        // is that old in game time: a driver outside the game then decides equally often at every step and on every computer.
         // Measurements only.
         constexpr size_t kTraceWatches = 24;
         struct TraceRec
@@ -223,6 +242,7 @@ namespace gtasa::timing
         };
         std::vector<PadStep> g_padScript; // g_traceMutex
         std::atomic<bool> g_padScriptOn{false};
+        std::atomic<uint32_t> g_padScriptHold{0};
         uint32_t g_padScriptStart = 0; // the game time of the trace's first frame, 0: not begun (g_traceMutex)
         std::vector<TraceWatch> g_traceWatch;
         // SA_TIMING_DIAG=1: `timing forcelog <frames>` logs every ApplyMoveForce (0x24C580) / force-at-point (0x24C7C0) on
@@ -268,6 +288,8 @@ namespace gtasa::timing
         // the paced rate: the cap, unlimited = maxFps()
         double effectiveFps()
         {
+            if (const int times = g_ffTimes.load(std::memory_order_relaxed); times > 0 && hostPaced())
+                return std::min(1000.0 / kFfFrameMs * times, maxFps());
             const int cap = g_cap.load(std::memory_order_relaxed);
             const double fps = cap == kCapUnlimited ? maxFps() : std::min<double>(cap, maxFps());
             const int idle = g_idleFps.load(std::memory_order_relaxed);
@@ -299,7 +321,7 @@ namespace gtasa::timing
             if (g_appliedMilli.exchange(milli, std::memory_order_relaxed) == milli)
                 return;
             static const bool tickPace = sa_env::defaultOn("SA_TIMING_HOSTTICK");
-            const bool ticks = tickPace && fps >= kMinLoopFps;
+            const bool ticks = tickPace && fps >= kMinLoopFps && g_ffTimes.load(std::memory_order_relaxed) == 0;
             ps2SetPresentOnGameFrames(host);
             gsHwSetShowEveryFrame(host);
             gsHwPauseInterpolation(host && fps < kMinLoopFps);
@@ -457,15 +479,7 @@ namespace gtasa::timing
             if (call.finished && (Unlock || !(mode & 1u) || GPR_U32(ctx, 2) == 0u)) // (locked to read, or not locked: nobody writes)
                 ps2chain::endTextureWrite(key);
         }
-        // the walk in flight completed: its DMAC handler runs at the next checkpoint. False: none in flight.
-        bool finishChainDma(uint8_t *rdram, PS2Runtime *runtime)
-        {
-            if (!ps2chain::asyncWalkPending())
-                return false;
-            ps2chain::finishAsyncWalk();
-            runtime->drainCompletedDmacHandlers(rdram);
-            return true;
-        }
+        using core::rw::flip::finishChainWalk;
 
         // 0x34DC80, packet buffer flush: it waits for the other buffer, which waits for a pending flip (core::rw::flip raises
         // that first, then runs these around the original). SA_PARDRAW's drawing thread runs it here (the marks of
@@ -474,18 +488,39 @@ namespace gtasa::timing
         {
             if (!ps2IsSide(runtime))
                 return false;
-            finishChainDma(rdram, runtime);
+            finishChainWalk(rdram, runtime);
             g_sideInFlush = true;
             g_origFlush(rdram, ctx, runtime);
             noteQueuedChains(rdram);
             g_sideInFlush = false;
             return true;
         }
+        // [sa] The flush below a hook that holds the checkpoints back (callWhole, CheckpointDefer): the handlers it waits for would never
+        // run. A car taken away with its number plate in a packet on its way (0x1C5D80 .. 0x355848) stood still for good. So the handlers
+        // run here, before the flush looks; nothing else of the game runs in between (core::rw::flip::runHeldHandlers). SA_WAITS_IN_HOOKS=0: not.
+        void waitInHook(uint8_t *rdram, PS2Runtime *runtime)
+        {
+            static const bool on = sa_env::defaultOn("SA_WAITS_IN_HOOKS");
+            if (on && !pardraw::g_deferredRuns) // (deferred runs: ownInterrupts, sa_pardraw.cpp)
+                core::rw::flip::runHeldHandlers(rdram, runtime, {addr::kPacketQueueNext, addr::kPacketQueueEnd, addr::kPacketQueueWaits});
+        }
         void beforePacketFlush(uint8_t *rdram, PS2Runtime *runtime)
         {
-            finishChainDma(rdram, runtime); // (it spins on the DMA queue otherwise, the emulated clock running ahead)
+            finishChainWalk(rdram, runtime); // (it spins on the DMA queue otherwise, the emulated clock running ahead)
+            waitInHook(rdram, runtime);
             g_flushHalf = rdram[addr::kPacketHalf];
             g_inFlush = true;
+        }
+        // for the test `heldflush`: the count of a raster in the texture cache that a packet uses now
+        const uint32_t *usedRaster(const uint8_t *rdram)
+        {
+            const auto word = [&](uint32_t a) { return sa_guest::load<uint32_t>(rdram, a & PS2_RAM_MASK, (a & PS2_RAM_MASK) < PS2_RAM_SIZE - 4u); };
+            const uint32_t entries = word(addr::kTexCache + addr::kTexCacheEntries), ext = word(addr::kTexCacheExt);
+            for (uint32_t i = 0, n = std::min(word(addr::kTexCache + addr::kTexCacheAll), 4096u); entries && i < n; ++i)
+                if (const uint32_t raster = word(entries + i * addr::kTexCacheEntrySize); raster >= addr::kGuestRamLow && !(raster & 0x0F000003u))
+                    if (const uint32_t uses = word(raster + ext); uses != 0u && uses < 64u)
+                        return reinterpret_cast<const uint32_t *>(rdram + ((raster + ext) & PS2_RAM_MASK));
+            return nullptr;
         }
         void afterPacketFlush(uint8_t *rdram)
         {
@@ -569,7 +604,7 @@ namespace gtasa::timing
         {
             const int64_t start = static_cast<int64_t>(hostNs());
             g_frameStartNs = start;
-            if (!host || !g_stampOn.load(std::memory_order_relaxed) || g_fixedMs.load(std::memory_order_relaxed) > 0)
+            if (!host || !g_stampOn.load(std::memory_order_relaxed) || fixedMs() > 0)
             {
                 g_frameStampNs = start;
                 g_lastPredNs = 0;
@@ -608,7 +643,7 @@ namespace gtasa::timing
                 return true;
             if (g_fixedMs.load(std::memory_order_relaxed) > 0)
                 return false;
-            const int ticks = ps2HostTickState();
+            const int ticks = g_ffMs > 0 ? -1 : ps2HostTickState();
             if (ticks >= 0)
                 return ticks == 0 || (g_evenOn.load(std::memory_order_relaxed) && g_even.k > 1);
             return g_schedule.wouldWait(hostNs(), static_cast<uint64_t>(1e9 / effectiveFps()));
@@ -645,7 +680,7 @@ namespace gtasa::timing
             const int64_t entry = static_cast<int64_t>(hostNs());
             if (g_fixedMs.load(std::memory_order_relaxed) > 0)
                 g_schedule.reset(); // fixed step: unpaced
-            else if (ps2WaitHostTick())
+            else if (g_ffMs <= 0 && ps2WaitHostTick())
             {
                 g_schedule.reset();
                 evenPace(entry, true);
@@ -696,6 +731,15 @@ namespace gtasa::timing
                 pos[i] = rdF(at + 4u * i);
         }
 
+        /** One frame of the trace as a line of its csv file (under g_traceMutex). */
+        std::string traceLine(const TraceRec &r)
+        {
+            std::string line = fmt("%llu,%u,%.6f,%u,%.5f,%.5f,%.5f,%.6f,%.6f,%.6f", static_cast<unsigned long long>(r.ns), r.timeMs, r.step, r.inVeh,
+                                   r.pos[0], r.pos[1], r.pos[2], r.vel[0], r.vel[1], r.vel[2]);
+            for (size_t i = 0; i < g_traceWatch.size() && i < kTraceWatches; ++i)
+                line += fmt(",%.9g", r.w[i]);
+            return line;
+        }
         void traceFrame(uint64_t now)
         {
             std::lock_guard<std::mutex> lock(g_traceMutex);
@@ -725,6 +769,195 @@ namespace gtasa::timing
                     r.w[i] = rdF(base + w.off);
             }
             g_trace.push_back(r);
+        }
+        // Passive aircraft history for F9. Sample at 10 Hz, retain at most five seconds, and never write files during play.
+        // Gas is the game's pedal value, not an engine-power measurement. Gear and engine power are not yet verified.
+        using schoolflight::FlightSample;
+        using schoolflight::SchoolSample;
+        constexpr size_t kFlightSamples = 50;
+        std::array<FlightSample, kFlightSamples> g_flight{};
+        std::mutex g_flightMutex;
+        size_t g_flightHead = 0, g_flightCount = 0;
+        uint32_t g_flightVehicle = 0, g_flightModel = 0;
+        uint64_t g_flightLastNs = 0; // game thread only
+        bool g_flightActive = false;
+
+        // [sa] SCRIPT_NAME stores the lowercase name in the running script.
+        constexpr char kFlightSchoolScriptName[] = "desert5";
+
+        schoolflight::LastFailure &lastSchoolFailure()
+        {
+            static schoolflight::LastFailure last(sa_env::is1("SA_BARREL_FAIL_SNAPSHOT"));
+            return last;
+        }
+        std::array<SchoolSample, kFlightSamples> g_school{};
+        size_t g_schoolHead = 0, g_schoolCount = 0;
+
+        // Called on the game thread, under g_flightMutex, at the same 10 Hz as the flight history.
+        // Keep the last samples after leaving the aircraft: the script can fail and move CJ immediately.
+        void sampleSchool(uint64_t now)
+        {
+            namespace script = addr::byfile::missionwait;
+            namespace school = addr::byfile::schoolflight;
+            if (rd32(addr::kMissionLocals + 4u * school::kLesson) != 11u)
+                return;
+            uint32_t s = rd32(addr::kActiveScripts);
+            for (int i = 0; g_ram && i < 100 && sa_guest::inRam(s, 0xE0u); ++i, s = rd32(s))
+            {
+                if (!sa_guest::load<uint8_t>(g_ram, s + script::kScriptIsMission, true) ||
+                    std::memcmp(g_ram + s + script::kScriptName, kFlightSchoolScriptName, sizeof(kFlightSchoolScriptName)) != 0)
+                    continue;
+                const uint32_t pc = rd32(s + script::kScriptIp) - rd32(s + script::kScriptBase);
+                if (pc < school::kRollBegin || pc > school::kRollEnd)
+                    continue;
+                SchoolSample row{now, pc,
+                                 static_cast<int32_t>(rd32(addr::kMissionLocals + 4u * school::kRollDone)),
+                                 static_cast<int32_t>(rd32(addr::kMissionLocals + 4u * school::kDone)),
+                                 static_cast<int32_t>(rd32(addr::kMissionLocals + 4u * school::kFailed)),
+                                 rdF(addr::kScriptSpace + school::kRollForward),
+                                 rdF(addr::kScriptSpace + school::kRollReverse)};
+                if (!std::isfinite(row.forward) || !std::isfinite(row.reverse))
+                    return;
+                g_school[g_schoolHead] = row;
+                g_schoolHead = (g_schoolHead + 1) % kFlightSamples;
+                g_schoolCount = std::min(g_schoolCount + 1, kFlightSamples);
+                return;
+            }
+        }
+
+        void readFlightPad(FlightSample &s)
+        {
+            const auto pad = [](uint32_t off) {
+                return sa_guest::load<int16_t>(g_ram, addr::kPad0 + off, sa_guest::inRam(addr::kPad0 + off, 2u));
+            };
+            s.lx = pad(addr::kPadLeftStickX);
+            s.ly = pad(addr::kPadLeftStickY);
+            s.cross = pad(addr::kPadCross);
+            s.square = pad(addr::kPadSquare);
+            s.l2 = pad(addr::kPadL2);
+            s.r2 = pad(addr::kPadR2);
+        }
+
+        bool readFlightBody(uint32_t veh, FlightSample &s)
+        {
+            const uint32_t mat = rd32(veh + addr::net::kEntMatrix);
+            if (!sa_guest::inRam(veh, addr::net::kVehSubClass + 4u) || !sa_guest::inRam(mat, 0x40u))
+                return false;
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                s.pos[i] = rdF(mat + addr::net::kMatrixPos + i * 4u);
+                s.vel[i] = rdF(veh + addr::net::kMoveSpeed + i * 4u);
+            }
+            s.rightZ = rdF(mat + 0x08u);
+            s.frontZ = rdF(mat + 0x18u);
+            s.upZ = rdF(mat + 0x28u);
+            s.gas = rdF(veh + addr::net::kVehGas);
+            s.health = rdF(veh + addr::net::kVehHealth);
+            for (unsigned i = 0; i < 3; ++i)
+                if (!std::isfinite(s.pos[i]) || !std::isfinite(s.vel[i]))
+                    return false;
+            return std::isfinite(s.rightZ) && std::isfinite(s.frontZ) && std::isfinite(s.upZ) &&
+                   std::isfinite(s.gas) && std::isfinite(s.health);
+        }
+
+        bool isFlightVehicle(uint32_t veh)
+        {
+            const uint32_t type = veh ? rd32(veh + addr::net::kVehSubClass) & 0xFFu : 0u;
+            return veh && (type == 3u || type == 4u || type == 7u || type == 8u);
+        }
+
+        void sampleFlight(uint64_t now)
+        {
+            if (g_flightLastNs && now - g_flightLastNs < 100000000ull)
+                return;
+            g_flightLastNs = now;
+            uint32_t ped, veh;
+            playerEntities(ped, veh);
+            const bool aircraft = isFlightVehicle(veh);
+            std::lock_guard<std::mutex> lock(g_flightMutex);
+            sampleSchool(now);
+            if (!aircraft)
+            {
+                g_flightActive = false; // keep the last few seconds after leaving the aircraft
+                return;
+            }
+            const uint32_t model = sa_guest::load<uint16_t>(g_ram, veh + 0x22u, sa_guest::inRam(veh, 0x24u));
+            if (!g_flightActive || veh != g_flightVehicle || model != g_flightModel)
+            {
+                g_flightHead = g_flightCount = 0;
+                g_flightVehicle = veh;
+                g_flightModel = model;
+            }
+            g_flightActive = true;
+            FlightSample s{};
+            s.ns = now;
+            s.ms = rd32(addr::kTimerMs);
+            if (!readFlightBody(veh, s))
+                return;
+            readFlightPad(s);
+            g_flight[g_flightHead] = s;
+            g_flightHead = (g_flightHead + 1) % kFlightSamples;
+            g_flightCount = std::min(g_flightCount + 1, kFlightSamples);
+        }
+
+        std::string flightStatus()
+        {
+            std::lock_guard<std::mutex> lock(g_flightMutex);
+            const uint64_t now = hostNs();
+            std::string out = fmt("ok active=%d model=%u samples=%zu rate=10Hz gas=pedal engine_power=unknown gear=unknown velocity=m_per_20ms",
+                                  g_flightActive ? 1 : 0, g_flightModel, g_flightCount);
+            for (size_t i = 0; i < g_flightCount; ++i)
+            {
+                const FlightSample &s = g_flight[(g_flightHead + kFlightSamples - g_flightCount + i) % kFlightSamples];
+                if (now < s.ns || now - s.ns > 5000000000ull)
+                    continue;
+                out += fmt(" ;; age_ms=%.0f game_ms=%u pos=%.1f,%.1f,%.1f vel=%.3f,%.3f,%.3f "
+                           "right_z=%.3f front_z=%.3f up_z=%.3f gas=%.3f health=%.1f "
+                           "pad_lx=%d pad_ly=%d cross=%d square=%d l2=%d r2=%d",
+                           (now - s.ns) / 1e6, s.ms, s.pos[0], s.pos[1], s.pos[2], s.vel[0], s.vel[1], s.vel[2],
+                           s.rightZ, s.frontZ, s.upZ, s.gas, s.health, s.lx, s.ly, s.cross, s.square, s.l2, s.r2);
+            }
+            for (size_t i = 0; i < g_schoolCount; ++i)
+            {
+                const SchoolSample &s = g_school[(g_schoolHead + kFlightSamples - g_schoolCount + i) % kFlightSamples];
+                if (now < s.ns || now - s.ns > 5000000000ull)
+                    continue;
+                out += fmt(" ;; school83 age_ms=%.0f pc=%u phase=%d done=%d failed=%d roll_forward=%.2f roll_reverse=%.2f event=%s",
+                           (now - s.ns) / 1e6, s.pc, s.phase, s.done, s.failed, s.forward, s.reverse, s.event);
+            }
+            if (const auto last = lastSchoolFailure().view(now))
+            {
+                const auto &r = last->failure;
+                const auto &s = r.school;
+                const auto &f = r.flight;
+                out += fmt(" ;; school83_last_failure age_ms=%.0f game_ms=%u pc=%u first_ring=%d roll_done=%d phase=%d "
+                           "done=%d failed=%d roll_forward=%.2f roll_reverse=%.2f event=%s "
+                           "pad_lx=%d pad_ly=%d cross=%d square=%d l2=%d r2=%d",
+                           last->ageNs / 1e6, f.ms, s.pc, r.firstRing, s.phase, s.phase, s.done, s.failed,
+                           s.forward, s.reverse, s.event, f.lx, f.ly, f.cross, f.square, f.l2, f.r2);
+                if (r.aircraft)
+                    out += fmt(" model=%u pos=%.2f,%.2f,%.2f vel=%.3f,%.3f,%.3f right_z=%.3f front_z=%.3f up_z=%.3f gas=%.3f health=%.1f",
+                               r.model, f.pos[0], f.pos[1], f.pos[2], f.vel[0], f.vel[1], f.vel[2],
+                               f.rightZ, f.frontZ, f.upZ, f.gas, f.health);
+                else
+                    out += " aircraft=unavailable";
+            }
+            return out;
+        }
+
+        /** The game thread waits here for the driver outside (`timing hold`). */
+        void waitForDriver()
+        {
+            const uint32_t hold = g_padScriptHold.load(std::memory_order_relaxed);
+            for (int tries = 0; hold && g_padScriptOn && tries < 4000; ++tries)
+            {
+                {
+                    std::lock_guard<std::mutex> lock(g_traceMutex);
+                    if (!g_padScriptStart || g_trace.size() >= g_traceWant || rd32(addr::kTimerMs) - g_padScriptStart < hold)
+                        return;
+                }
+                std::this_thread::sleep_for(std::chrono::microseconds(500));
+            }
         }
 
         void noteForce(uint8_t *rdram, R5900Context *ctx)
@@ -864,7 +1097,7 @@ namespace gtasa::timing
             if (host && ps2chain::asyncWalkPending() && paceWouldWait())
             {
                 g_dmaBeforeSleep = true;
-                finishChainDma(rdram, runtime);
+                finishChainWalk(rdram, runtime);
                 ctx->pc = addr::kFnTimerUpdate;
 #ifdef PS2X_SIDE_SCRATCHPAD // the SA_PARDRAW experiment: a flag per thread (runtime/ps2_side_scratchpad.h)
                 t_ps2CheckpointUnwind = true;
@@ -879,6 +1112,13 @@ namespace gtasa::timing
             // before the pad is read. No-ops without Reflex (SA_REFLEX_THREADS=0: the present thread does it all, as before)
             present::latencyMark(rhi::LatencyMark::FrameEnd);
             g_heldNs += unfocused::hold(*runtime); // "When unfocused": Pause
+            sceneskip::frame(); // [sa] may switch fast forward on or off, for this frame on
+            if (const bool ff = host && g_ffTimes.load(std::memory_order_relaxed) > 0; ff != (g_ffMs > 0))
+            {
+                g_ffMs = ff ? kFfFrameMs : 0;
+                g_ffStartNs = static_cast<int64_t>(hostNs());
+                g_schedule.reset();
+            }
             if (host)
             {
                 paceFrame(runtime);
@@ -887,7 +1127,12 @@ namespace gtasa::timing
             else if (g_appliedMilli.load(std::memory_order_relaxed) != -1)
                 applyPresentRate();
             present::latencyMark(rhi::LatencyMark::FrameStart);
-            if (const int fixed = g_fixedMs.load(std::memory_order_relaxed); fixed > 0)
+            if (g_ffMs > 0)
+            {
+                const int64_t start = static_cast<int64_t>(hostNs());
+                g_ffMs = std::clamp(static_cast<int>((start - std::exchange(g_ffStartNs, start)) / 1000000), kFfFrameMs, kFfFrameMsMost);
+            }
+            if (const int fixed = fixedMs(); fixed > 0)
             {
                 static uint32_t jitterCount = 0;
                 const int every = g_jitterEvery.load(std::memory_order_relaxed), jit = g_jitterMs.load(std::memory_order_relaxed);
@@ -950,8 +1195,12 @@ namespace gtasa::timing
                 g_stepMin.store(step, std::memory_order_relaxed);
             if (step > g_stepMax.load(std::memory_order_relaxed))
                 g_stepMax.store(step, std::memory_order_relaxed);
+            sampleFlight(now);
             if (g_traceWant)
+            {
                 traceFrame(now);
+                waitForDriver();
+            }
             if (const uint32_t left = g_forceFrames.load(std::memory_order_relaxed))
             {
                 uint32_t ped, veh;
@@ -1013,7 +1262,7 @@ namespace gtasa::timing
             g_origStep(rdram, ctx, runtime);
             // [sa] CTimer's ticks are whole ms (8.33 ms frames come as 8, 8, 9: the step 0.40 / 0.40 / 0.45, +-6 %, 60 fps +-3 %):
             // the step from the host time of the frame instead (the same within 1 ms, the game clock keeps its whole ms)
-            if (g_exactSet && g_stepSmooth.load(std::memory_order_relaxed) && hostPaced() && g_fixedMs.load(std::memory_order_relaxed) <= 0)
+            if (g_exactSet && g_stepSmooth.load(std::memory_order_relaxed) && hostPaced() && fixedMs() <= 0)
             {
                 const int64_t prev = g_exactPrevNs;
                 g_exactPrevNs = g_exactNs;
@@ -1050,6 +1299,7 @@ namespace gtasa::timing
         }
 
         // 0x4699D0, swimming (see kFnSwimResistance): the ped's frame displacement as at the PS2's 30 fps step during it
+        core::hook::WholeSite g_swimSite{"swimming"};
         PS2_GUEST_CC void swimResistance(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             static const bool on = sa_env::defaultOn("SA_TIMING_SWIM");
@@ -1061,7 +1311,7 @@ namespace gtasa::timing
             const float x = rdF(ped + kPedAnimShiftX), y = rdF(ped + kPedAnimShiftY);
             wrF(ped + kPedAnimShiftX, x * k);
             wrF(ped + kPedAnimShiftY, y * k);
-            g_origSwim(rdram, ctx, runtime); // reads them only
+            core::hook::callWhole(g_swimSite, g_origSwim, rdram, ctx, runtime); // reads them only
             wrF(ped + kPedAnimShiftX, x);
             wrF(ped + kPedAnimShiftY, y);
         }
@@ -1090,8 +1340,9 @@ namespace gtasa::timing
         // while playing continues from the last count (no jump); in PS2 mode with no switch yet the count is the original's.
         bool hostClockNow()
         {
-            return g_fixedMs.load(std::memory_order_relaxed) > 0 || g_clockMode == 2 || (g_clockMode == 0 && (hostPaced() || g_cap.load(std::memory_order_relaxed) != 30));
+            return fixedMs() > 0 || g_clockMode == 2 || (g_clockMode == 0 && (hostPaced() || g_cap.load(std::memory_order_relaxed) != 30));
         }
+        core::hook::WholeSite g_ticksSite{"clock ticks"};
         uint64_t hostTicks(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             static int last = -1;
@@ -1110,7 +1361,7 @@ namespace gtasa::timing
                 {
                     if (last < 0)
                     {
-                        g_origTicks(rdram, ctx, runtime);
+                        core::hook::callWhole(g_ticksSite, g_origTicks, rdram, ctx, runtime);
                         lastValue = GPR_U64(ctx, 2);
                     }
                     base = lastValue;
@@ -1120,18 +1371,18 @@ namespace gtasa::timing
                 // fixed step: the fixed clock instead (continuous both ways: the host clock restarts from it)
                 static int lastFixed = 0;
                 static uint64_t fixedBase = 0, fixed0 = 0;
-                const int fixed = g_fixedMs.load(std::memory_order_relaxed);
-                if (fixed != lastFixed)
+                const int fixed = fixedMs();
+                if ((fixed > 0) != (lastFixed > 0))
                 {
                     if (fixed > 0)
                     {
                         fixedBase = lastValue;
-                        fixed0 = g_fixedClockMs;
+                        fixed0 = g_fixedClockMs - (g_inUpdate ? static_cast<uint64_t>(fixed) : 0u); // (this frame's is in it already)
                     }
                     else
                     {
                         base = lastValue;
-                        host0 = nowNs;
+                        host0 = nowNs - (g_inUpdate ? 16000000u : 0u); // the first frame after it is no empty one
                     }
                     lastFixed = fixed;
                 }
@@ -1149,7 +1400,7 @@ namespace gtasa::timing
             }
             else
             {
-                g_origTicks(rdram, ctx, runtime);
+                core::hook::callWhole(g_ticksSite, g_origTicks, rdram, ctx, runtime);
                 const uint64_t emu = GPR_U64(ctx, 2);
                 if (last == 1)
                 {
@@ -1181,7 +1432,7 @@ namespace gtasa::timing
                 std::fprintf(g_animTrace, "S %u %x %.3f\n", static_cast<unsigned>(g_updates.load()), GPR_U32(ctx, 31), hostNs() / 1e6);
             // [sa] stamped frames: CTimer's last ticks are the frame's present time (ahead of now): the time since the
             // frame started instead
-            if (hostClockNow() && g_frameStampNs > g_frameStartNs && g_frameStartNs > 0 && g_fixedMs.load(std::memory_order_relaxed) <= 0)
+            if (hostClockNow() && g_frameStampNs > g_frameStartNs && g_frameStartNs > 0 && fixedMs() <= 0)
             {
                 const int64_t since = static_cast<int64_t>(hostNs()) - g_frameStartNs;
                 SET_GPR_S64(ctx, 2, static_cast<int64_t>(static_cast<int32_t>(static_cast<uint32_t>(since / 1000000 * static_cast<int64_t>(kTicksPerMs)))));
@@ -1194,19 +1445,17 @@ namespace gtasa::timing
 
         // The HUD's draw: above 30 fps its flashing items (frame counter & 4 / & 8) flashed faster. While it draws it
         // sees a counter whose low 6 bits advance 30 times a game second (from the game clock); the real one is put back
-        // after it. SA_TIMING_HUD30=0: the real counter (flashing at the frame rate).
+        // after it. The camera's frame-identity guard keeps the same answer with that temporary counter.
+        // SA_TIMING_HUD30=0: the real counter (flashing at the frame rate).
+        core::hook::WholeSite g_hudSite{"HUD draw", core::hook::WholeSite::Kind::Watch};
         PS2_GUEST_CC void hudDraw(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             static const bool on = sa_env::defaultOn("SA_TIMING_HUD30");
             if (!on || (g_cap.load(std::memory_order_relaxed) == 30 && !hostPaced()))
                 return g_origHud(rdram, ctx, runtime);
-            uint32_t real;
-            std::memcpy(&real, rdram + addr::kFrameCounter, 4);
             const uint32_t at30 = static_cast<uint32_t>(static_cast<uint64_t>(rd32(addr::kTimerMs)) * 3u / 100u);
-            const uint32_t shown = (real & ~0x3Fu) | (at30 & 0x3Fu);
-            std::memcpy(rdram + addr::kFrameCounter, &shown, 4);
-            g_origHud(rdram, ctx, runtime);
-            std::memcpy(rdram + addr::kFrameCounter, &real, 4);
+            const HudFrameClock hudClock(rdram + addr::kFrameCounter, rdram + addr::kCineyCamProcessedFrame, at30);
+            core::hook::callWhole(g_hudSite, g_origHud, rdram, ctx, runtime);
         }
 
         std::string status()
@@ -1240,6 +1489,65 @@ namespace gtasa::timing
         }
     }
 
+    // A failure can set and clear the mission locals between two 10 Hz samples. Observe the
+    // validated native assignment before it runs; the snapshot still contains the old flags.
+    // The opt-in retained row clears when the native lesson initializes its first-ring flag.
+    void schoolFailure(uint32_t script, uint32_t ip)
+    {
+        namespace scriptFields = addr::byfile::missionwait;
+        namespace school = addr::byfile::schoolflight;
+        if (!g_ram || !sa_guest::inRam(script, 0xE0u) || !sa_guest::inRam(ip, 7u))
+            return;
+        const uint32_t base = rd32(script + scriptFields::kScriptBase);
+        if (!base || ip < base)
+            return;
+        const uint32_t pc = ip - base;
+        const char *event = pc == school::kReverseFail ? "before_fail_reverse" :
+                            pc == school::kAirFail ? "before_fail_airborne" :
+                            pc == school::kBoundsFail ? "before_fail_bounds" : nullptr;
+        const bool reset = pc == school::kRollReset && lastSchoolFailure().enabled();
+        if ((!event && !reset) || !g_ram[script + scriptFields::kScriptIsMission] ||
+            std::memcmp(g_ram + script + scriptFields::kScriptName, kFlightSchoolScriptName, sizeof(kFlightSchoolScriptName)) != 0 ||
+            rd32(addr::kMissionLocals + 4u * school::kLesson) != 11u)
+            return;
+        // Fail closed if a mod changes the command at the supported disc's offset.
+        if (!schoolflight::matchesAssignment(g_ram + ip, reset ? school::kFirstRing : school::kFailed, reset ? 0u : 1u))
+            return;
+        if (reset)
+        {
+            std::lock_guard<std::mutex> lock(g_flightMutex);
+            lastSchoolFailure().reset();
+            return;
+        }
+        SchoolSample row{hostNs(), pc,
+                         static_cast<int32_t>(rd32(addr::kMissionLocals + 4u * school::kRollDone)),
+                         static_cast<int32_t>(rd32(addr::kMissionLocals + 4u * school::kDone)),
+                         static_cast<int32_t>(rd32(addr::kMissionLocals + 4u * school::kFailed)),
+                         rdF(addr::kScriptSpace + school::kRollForward),
+                         rdF(addr::kScriptSpace + school::kRollReverse), event};
+        if (!std::isfinite(row.forward) || !std::isfinite(row.reverse))
+            return;
+        std::lock_guard<std::mutex> lock(g_flightMutex);
+        g_school[g_schoolHead] = row;
+        g_schoolHead = (g_schoolHead + 1) % kFlightSamples;
+        g_schoolCount = std::min(g_schoolCount + 1, kFlightSamples);
+        if (lastSchoolFailure().enabled())
+        {
+            schoolflight::Failure last{};
+            last.school = row;
+            last.flight.ns = row.ns;
+            last.flight.ms = rd32(addr::kTimerMs);
+            last.firstRing = static_cast<int32_t>(rd32(addr::kMissionLocals + 4u * school::kFirstRing));
+            readFlightPad(last.flight); // valid Pad0 even if the failed aircraft is no longer available
+            uint32_t ped, veh;
+            playerEntities(ped, veh);
+            last.aircraft = isFlightVehicle(veh) && readFlightBody(veh, last.flight);
+            if (last.aircraft)
+                last.model = sa_guest::load<uint16_t>(g_ram, veh + 0x22u, sa_guest::inRam(veh, 0x24u));
+            lastSchoolFailure().retain(last);
+        }
+    }
+
     // [sa jrec] the game time stamp (ns) the current game frame sent with its picture (game thread, after CTimer::Update)
     int64_t lastFrameStampNs() { return g_lastPushedStampNs; }
 
@@ -1268,8 +1576,8 @@ namespace gtasa::timing
 
     double gameFps()
     {
-        const uint64_t now = hostNs();
         std::lock_guard<std::mutex> lock(g_fpsMutex);
+        const uint64_t now = hostNs(); // sample after the ring is locked: noteFrame may have just appended a newer stamp
         int n = 0;
         uint64_t oldest = now;
         for (int i = 1; i <= g_fpsCount; ++i)
@@ -1287,6 +1595,23 @@ namespace gtasa::timing
         return span >= 0.95 ? n / std::max(span, 1.0) : (n - 1) / std::max(span, 1e-3);
     }
 
+    double longestFrameMs()
+    {
+        std::lock_guard<std::mutex> lock(g_fpsMutex);
+        const uint64_t now = hostNs(); // sample after the ring is locked: noteFrame may have just appended a newer stamp
+        uint64_t later = 0, longest = 0;
+        for (int i = 1; i <= g_fpsCount; ++i)
+        {
+            const uint64_t t = g_fpsTimes[(g_fpsHead - i + kFpsRing) % kFpsRing];
+            if (i > 1)
+                longest = std::max(longest, later - t);
+            later = t;
+            if (now - t > 1000000000ull) // gameFps' second
+                break;
+        }
+        return static_cast<double>(longest) / 1e6;
+    }
+
     void setFrameCap(int fps)
     {
         fps = normalizeCap(fps);
@@ -1301,6 +1626,14 @@ namespace gtasa::timing
         gsHwFewFrames(fps != kCapUnlimited && fps <= 60);
     }
 
+    bool setFastForward(int times)
+    {
+        const int next = hostPaced() ? std::max(0, times) : 0;
+        if (g_ffTimes.exchange(next, std::memory_order_relaxed) != next)
+            g_appliedMilli.store(-2, std::memory_order_relaxed); // pacing mode changes even if the cap is unchanged
+        return next > 0;
+    }
+
     int frameCap() { return g_cap.load(std::memory_order_relaxed); }
 
     void limitUnseenFrames()
@@ -1310,7 +1643,7 @@ namespace gtasa::timing
             shown = gsHwShownSerial();
             slowBy(slowDevice().show);
         }
-        static const bool on = sa_env::defaultOn("SA_IDLE_CAP") && !platform::windowHidden();
+        static const bool on = sa_env::defaultOn("SA_IDLE_CAP") && (!platform::windowHidden() || platform::windowHeld());
         if (!on || !g_ram)
             return;
         enum { Seen, Menu, Minimised };
@@ -1326,6 +1659,8 @@ namespace gtasa::timing
 
     void install(PS2Runtime &runtime)
     {
+        sceneskip::install(); // [sa] the scene skip control command
+
         g_runtime = &runtime;
         g_ram = runtime.memory().getRDRAM();
         if (const auto e = sa_env::equalsAny("SA_TIMING_PACE", {"vblank"}))
@@ -1434,6 +1769,7 @@ namespace gtasa::timing
             flip.flipMuted = &pardraw::muted; // SA_PARDRAW (sa_pardraw.h): the drawing thread's handler run is not a game frame
             flip.flipElsewhere = &pardraw::flipOnSide; // ... and that thread takes its own flips
             flip.ownFlush = &sideFlush;
+            flip.usedRaster = &usedRaster;
             core::rw::flip::install(runtime, flip);
             if (g_origSwim)
                 runtime.replaceFunction(addr::kFnSwimResistance, &swimResistance);
@@ -1469,8 +1805,12 @@ namespace gtasa::timing
         installIdleCamFix(runtime);
         installEngineSoundFix(runtime);
         installRadarFix(runtime);
+        installBedsFix(runtime);
+        installHoseFix(runtime);
         installScriptsFix(runtime);
+        installRhythmFix(runtime);
         installScriptCamFix(runtime);
+        installScriptClocksFix(runtime);
         installTimeCycleFix(runtime);
         g_appliedMilli.store(-2, std::memory_order_relaxed); // apply once now
         applyPresentRate();
@@ -1515,6 +1855,8 @@ namespace gtasa::timing
 
         // timing [reset | cap N]
         ps2control::addCommand("timing", [](const std::string &args, ps2control::Reply reply) {
+            if (args == "flight") // [sa] F9: recent aircraft state, no guest writes
+                return reply(flightStatus());
             if (args == "reset")
             {
                 g_updates.store(0);
@@ -1555,7 +1897,7 @@ namespace gtasa::timing
                 g_padScriptStart = 0;
                 return reply(fmt("ok trace=%u watch=%zu", static_cast<unsigned>(g_traceWant.load()), watch.size()));
             }
-            if (args.rfind("script", 0) == 0)
+            if (args == "script" || args.rfind("script ", 0) == 0) // not `scripts` and `scriptcam` (below)
             {
                 std::vector<PadStep> steps;
                 for (const char *p = args.c_str() + 6; *p;)
@@ -1571,8 +1913,14 @@ namespace gtasa::timing
                 std::lock_guard<std::mutex> lock(g_traceMutex);
                 g_padScript = steps;
                 g_padScriptOn = !steps.empty();
-                g_padScriptStart = 0;
-                return reply(fmt("ok steps=%zu", steps.size()));
+                g_padScriptStart = g_trace.empty() ? 0u : rd32(addr::kTimerMs); // in a running trace at once: no frame without a pad
+                // a driver outside the game sets the pad and sees the newest frame in one question
+                return reply(fmt("ok steps=%zu", steps.size()) + (g_trace.empty() ? std::string() : " " + traceLine(g_trace.back())));
+            }
+            if (args.rfind("hold ", 0) == 0)
+            {
+                g_padScriptHold = static_cast<uint32_t>(std::max(0, std::atoi(args.c_str() + 5)));
+                return reply(fmt("ok hold_ms=%u", g_padScriptHold.load()));
             }
             if (args == "sky" || args.rfind("sky ", 0) == 0)
                 return reply(skyCommand(args.size() > 4 ? args.substr(4) : std::string()));
@@ -1582,10 +1930,18 @@ namespace gtasa::timing
                 return reply(engineSoundCommand(args.size() > 7 ? args.substr(7) : std::string()));
             if (args == "radar" || args.rfind("radar ", 0) == 0)
                 return reply(radarCommand(args.size() > 6 ? args.substr(6) : std::string()));
+            if (args == "beds" || args.rfind("beds ", 0) == 0)
+                return reply(bedsCommand(args.size() > 5 ? args.substr(5) : std::string()));
+            if (args == "hose" || args.rfind("hose ", 0) == 0)
+                return reply(hoseCommand(args.size() > 5 ? args.substr(5) : std::string()));
             if (args == "scripts" || args.rfind("scripts ", 0) == 0)
                 return reply(scriptsCommand(args.size() > 8 ? args.substr(8) : std::string()));
+            if (args == "rhythm" || args.rfind("rhythm ", 0) == 0)
+                return reply(rhythmCommand(args.size() > 7 ? args.substr(7) : std::string()));
             if (args == "scriptcam" || args.rfind("scriptcam ", 0) == 0)
                 return reply(scriptCamCommand(args.size() > 10 ? args.substr(10) : std::string()));
+            if (args == "clocks" || args.rfind("clocks ", 0) == 0)
+                return reply(scriptClocksCommand(args.size() > 7 ? args.substr(7) : std::string()));
             if (args == "timecyc" || args.rfind("timecyc ", 0) == 0)
                 return reply(timecycCommand(args.size() > 8 ? args.substr(8) : std::string()));
             if (args == "phys" || args.rfind("phys ", 0) == 0)
@@ -1628,13 +1984,7 @@ namespace gtasa::timing
                     std::fprintf(f, ",w%zu", i);
                 std::fprintf(f, "\n");
                 for (const TraceRec &r : g_trace)
-                {
-                    std::fprintf(f, "%llu,%u,%.6f,%u,%.5f,%.5f,%.5f,%.6f,%.6f,%.6f", static_cast<unsigned long long>(r.ns), r.timeMs, r.step,
-                                 r.inVeh, r.pos[0], r.pos[1], r.pos[2], r.vel[0], r.vel[1], r.vel[2]);
-                    for (size_t i = 0; i < g_traceWatch.size() && i < kTraceWatches; ++i)
-                        std::fprintf(f, ",%.9g", r.w[i]);
-                    std::fprintf(f, "\n");
-                }
+                    std::fprintf(f, "%s\n", traceLine(r).c_str());
                 std::fclose(f);
                 return reply(fmt("ok frames=%zu", g_trace.size()));
             }
@@ -1646,6 +1996,17 @@ namespace gtasa::timing
                 g_jitterEvery.store(std::max(0, every), std::memory_order_relaxed);
                 return reply(fmt("ok jitter_ms=%d every=%d", g_jitterMs.load(), g_jitterEvery.load()));
             }
+            if (args.rfind("packet ", 0) == 0) // tests of waitInHook: packets of this many bytes fill up, and are waited for, more often; 0: the game's own
+            {
+                static const uint32_t s_own = sa_guest::load<uint32_t>(g_ram, addr::kPacketHalfSize, true);
+                const int n = std::atoi(args.c_str() + 7);
+                const uint32_t size = n > 0 ? std::clamp(static_cast<uint32_t>(n) & ~15u, 0x4000u, s_own) : s_own;
+                std::memcpy(g_ram + addr::kPacketHalfSize, &size, 4);
+                return reply(sa_str::fmt("ok %u of %u bytes", size, s_own));
+            }
+            if (args == "waits")
+                return reply(sa_str::fmt("ok %llu in hooks, %llu not ended", static_cast<unsigned long long>(core::rw::flip::heldWaits().ran),
+                                         static_cast<unsigned long long>(core::rw::flip::heldWaits().left)));
             if (args.rfind("step ", 0) == 0)
             {
                 g_fixedMs.store(std::max(0, std::atoi(args.c_str() + 5)), std::memory_order_relaxed);

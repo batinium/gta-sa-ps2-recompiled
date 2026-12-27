@@ -1,9 +1,12 @@
+#include "iop_compat_test_support.h"
+#include "emulator/imports/iop_ioman.h"
 #include "emulator/core/iop_cpu.h"
 #include "emulator/core/iop_kernel.h"
 #include "emulator/core/iop_memory.h"
 #include "emulator/imports/iop_cdvd.h"
 #include "emulator/imports/iop_imports.h"
 #include "emulator/imports/iop_loadcore.h"
+#include "emulator/imports/iop_stdio.h"
 #include "emulator/imports/iop_timrman.h"
 #include "emulator/services/iop_rpc.h"
 #include "ps2x/iop/iop_host.h"
@@ -71,7 +74,7 @@ namespace
     public:
         uint32_t executeGuestFunction(uint32_t address,
                                       uint32_t a0,
-                                      uint32_t,
+                                      uint32_t a1,
                                       uint32_t,
                                       uint32_t,
                                       uint32_t gp) override
@@ -79,6 +82,7 @@ namespace
             ++calls;
             lastAddress = address;
             lastArgument = a0;
+            lastUser = a1; // [gta-recomp]
             lastGp = gp;
             return callbackResult;
         }
@@ -88,6 +92,7 @@ namespace
         uint32_t lastAddress = 0u;
         uint32_t lastArgument = 0u;
         uint32_t lastGp = 0u;
+        uint32_t lastUser = 0u;
     };
 
     bool expect(bool condition, std::string_view message)
@@ -96,6 +101,43 @@ namespace
             return true;
         std::cerr << "FAIL: " << message << '\n';
         return false;
+    }
+
+    // [gta-recomp] A command callback belongs to the registering IOP module.
+    bool testSifCommandDelivery()
+    {
+        NullHost host;
+        IopMemory memory;
+        IopKernel kernel(memory);
+        IopRpcBridge rpc(host, memory, kernel);
+        RecordingExecutor executor;
+        IopCpuState cpu{};
+        cpu.gpr[4] = 0;
+        cpu.gpr[5] = memory.allocate(16);
+        cpu.gpr[6] = 0x9900;
+        cpu.gpr[28] = 0x18000;
+        if (!rpc.dispatchSifCmdImport(10, cpu))
+            return false;
+        SifTransfer packet{SifTransferKind::Command, SifTransferPhase::AfterCopy, 0, memory.allocate(48), 48};
+        memory.write32(packet.destinationAddress, 48);
+        memory.write32(packet.destinationAddress + 8, 0);
+        rpc.onSifTransfer(packet, executor);
+        if (!expect(executor.calls == 1 && executor.lastAddress == cpu.gpr[5] &&
+                    executor.lastArgument == packet.destinationAddress && executor.lastUser == cpu.gpr[6] &&
+                    executor.lastGp == cpu.gpr[28], "SIF handler receives packet, registration argument and gp"))
+            return false;
+        packet.size = 16;
+        rpc.onSifTransfer(packet, executor);
+        packet.size = 48;
+        packet.phase = SifTransferPhase::BeforeCopy;
+        rpc.onSifTransfer(packet, executor);
+        packet.phase = SifTransferPhase::AfterCopy;
+        rpc.removeServersInRange(cpu.gpr[5], 4);
+        rpc.onSifTransfer(packet, executor);
+        if (!rpc.dispatchSifCmdImport(10, cpu) || !rpc.dispatchSifCmdImport(11, cpu))
+            return false;
+        rpc.onSifTransfer(packet, executor);
+        return expect(executor.calls == 1, "ignore malformed, premature and unregistered commands");
     }
 
     bool testLoadcoreRebootLibraryMode()
@@ -356,12 +398,82 @@ namespace
         kernel.endTimeslice(*outer, 0xFFFFFFFCu);
         return expect(!kernel.isThreadCpu(outer->cpu) && !kernel.isThreadCpu(inner->cpu), "a thread still counts as running after all slices");
     }
+
+    class LogHost final : public NullHost
+    {
+    public:
+        void log(LogLevel, std::string_view text) override { last = text; }
+        std::string last;
+    };
+
+    // [gta-recomp] A stream may seek relative to the end and read a partial final block.
+    bool testDiscStream()
+    {
+        iop_test::Host host;
+        host.file = {1, 2, 3, 4};
+        IopMemory memory;
+        RecordingExecutor executor;
+        IopIoman io(host, memory);
+        IopImportRegistry imports(memory);
+        IopCpuState cpu{};
+        const auto call = [&](uint16_t op, uint32_t fd, uint32_t arg, uint32_t count) {
+            cpu.gpr[4] = fd;
+            cpu.gpr[5] = arg;
+            cpu.gpr[6] = count;
+            return io.dispatchImport({"ioman", op, 0x104}, imports, cpu, executor) ? static_cast<int32_t>(cpu.gpr[2]) : -2;
+        };
+        const char name[] = "cdrom0:/TEST.BIN;1";
+        (void)memory.writeRam(0x2000, name, sizeof(name));
+        constexpr uint32_t table = 0x1000;
+        memory.write32(table, kExportMagic);
+        memory.write16(table + 8, 0x104);
+        (void)memory.writeRam(table + 12, "ioman", 6);
+        for (uint32_t i = 0; i <= 8; ++i)
+            memory.write32(table + 20 + 4 * i, 0x3000 + 4 * i);
+        if (!expect(imports.registerExportTable(table) && call(4, 0x2000, 1, 0) == -2 &&
+                    call(6, 3, 0x2200, 1) == -2 && call(8, 3, 0, 0) == -2 && call(5, 3, 0, 0) == -2 &&
+                    imports.releaseExportTable(table), "guest file exports take priority"))
+            return false;
+        const int fd = call(4, 0x2000, 1, 0);
+        const char other[] = "mc0:/SAVE";
+        (void)memory.writeRam(0x2100, other, sizeof(other));
+        return expect(call(4, 0x2100, 1, 0) == -2, "leave memory cards to their driver") &&
+               expect(fd >= 3 && call(4, 0x2000, 2, 0) == -1, "disc access mode") &&
+               expect(call(8, fd, -2, 2) == 2 && call(8, fd, -3, 1) == -1, "signed seek") &&
+               expect(call(6, fd, IopMemory::RamSize - 1, 8) == -1, "destination bounds") &&
+               expect(call(6, fd, 0x2200, 8) == 2 && memory.read16(0x2200) == 0x0403, "partial read") &&
+               expect(call(6, fd, 0x2200, 8) == 0 && call(5, fd, 0, 0) == 0, "EOF and close") &&
+               expect(call(6, fd, 0x2200, 8) == -1, "closed descriptor");
+    }
+
+    // [sa] printf's line in the log has its values: three from registers, the rest from the caller's stack
+    bool testPrintfValues()
+    {
+        IopMemory memory;
+        LogHost host;
+        IopStdio stdio(host, memory);
+        constexpr uint32_t format = 0x2000u, name = 0x2100u, stack = 0x3000u, fourth = 42u, fifth = 7u;
+        const char formatText[] = "%s in %d of %x: %d%% %d\n", nameText[] = "Step_Snow";
+        (void)memory.writeRam(format, formatText, sizeof(formatText));
+        (void)memory.writeRam(name, nameText, sizeof(nameText));
+        (void)memory.writeRam(stack + 16u, &fourth, sizeof(fourth));
+        (void)memory.writeRam(stack + 20u, &fifth, sizeof(fifth));
+        IopCpuState cpu{};
+        cpu.gpr[4] = format;
+        cpu.gpr[5] = name;
+        cpu.gpr[6] = static_cast<uint32_t>(-3);
+        cpu.gpr[7] = 0xABu;
+        cpu.gpr[29] = stack;
+        return expect(stdio.dispatchImport(4u, cpu), "printf was not handled") &&
+               expect(host.last == "[IOP printf] Step_Snow in -3 of ab: 42% 7\n", "printf's values are wrong in the log") &&
+               expect(cpu.gpr[2] == host.last.size() - 13u, "printf returned the wrong length");
+    }
 }
 
 int main()
 {
-    if (!testLoadcoreRebootLibraryMode() || !testCdvdSpecialControl() || !testCdvdSearchFile() ||
-        !testTimrmanPeriodicCallback() || !testNestedSlice())
+    if (!testDiscStream() || !testSifCommandDelivery() || !testLoadcoreRebootLibraryMode() || !testCdvdSpecialControl() || !testCdvdSearchFile() ||
+        !testTimrmanPeriodicCallback() || !testNestedSlice() || !testPrintfValues())
         return 1;
     std::cout << "ps2xIOP import tests passed\n";
     return 0;

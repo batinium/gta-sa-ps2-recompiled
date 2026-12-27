@@ -23,6 +23,7 @@ namespace launcher::modpacks
         bool leaveOff = false;
         int priority = -1;
         std::string note;
+        std::string onlyWith;                 // the other mod this add-on is for ("" none): off at first although it works
         bool choice = false;                  // the page asks whether to install it (a part of many GB)
         long unpackedMb = -1, memoryMb = -1;  // a choice: what it takes on the disk, the memory a computer should have for it
     };
@@ -30,9 +31,12 @@ namespace launcher::modpacks
     struct Recipe
     {
         std::string id, name, version, page, pageNote, summary, performanceNote, credits; // version "": any
+        std::string category; // as written: the section of the page (model/catalogue_view.h categoryOf); an unknown one is no error
         std::string tag; // shown in a chip on the card ("" none)
         bool mod = false;                  // one mod (Mods > Catalogue, launcher/data/mods), not a pack
         std::vector<std::string> knownIssues, leaveOut, inside; // shown on the card; step leave_out; files that make a match sure
+        bool wholeArchive = false;         // step whole_archive: the mod's own gta3.img ... is used (mod.ini img_full=1)
+        std::vector<std::string> archiveOf; // the same step with a "part": only of the parts whose name holds this
         bool authorPage = true;            // `page` is the author's own, else a page about the mod
         std::vector<std::string> replaces; // an installed mod of another pack with this in its name is the same thing
         std::vector<std::string> authors;
@@ -44,6 +48,7 @@ namespace launcher::modpacks
         std::vector<std::pair<std::string, std::string>> platforms; // windows macos linux android ios -> works works_in_part not_yet untested limited
         std::vector<Part> parts;
         std::vector<std::pair<std::string, std::string>> never; // what is never installed, and why
+        std::vector<std::string> titles;   // [stories] the games of a launcher with several it is for (core::Title::id); none: all
     };
 
     // An entry whose "needs_launcher" is newer than this launcher: not in recipes() (nothing of it is read or installed), only
@@ -52,13 +57,18 @@ namespace launcher::modpacks
     {
         std::string id, name, needs;
         bool mod = false;
+        std::vector<std::string> titles; // as Recipe::titles
     };
     const std::vector<Waiting> &newerEntries();
 
     // the host of an https link ("" when it is none): the only one a fetch of the catalogue may reach (core::Game::catalogueUrl)
     std::string linkHost(const std::string &url);
 
-    // The list "Refresh catalogue" fetches (site/catalogue.json, published with the website). Its text is used only when its
+    // DiscTailor supplies project-keyed lists in one response. Direct launches keep their own endpoint.
+    inline constexpr char sharedCatalogueUrl[] = "https://raw.githubusercontent.com/batinium/DiscTailor/unified/mods.json";
+
+    // The list "Refresh catalogue" fetches ("site" in tools/games/<game>.json; core::Game::catalogueUrl). "game" in it must be this
+    // launcher's (core::Game::catalogueNamed), and no entry at all is fine only in a list that says so ("recipes": []). Its text is used only when its
     // serial is higher than the built-in one: then it replaces the built-in list, so an entry taken out online goes away too. An
     // entry this build cannot read keeps the built-in one of that id. `why` says why a text was not used ("" = it is just not newer).
     // false: nothing changed. Main thread only: recipes() pointers do not outlive it.
@@ -70,10 +80,15 @@ namespace launcher::modpacks
     const std::vector<std::string> &problems();
     const Recipe *recipeById(const std::string &id);
 
+    // [stories] an entry with these `titles` is for the open game (App::gameId): its list, a drop and an install only know those
+    bool forTitle(const std::vector<std::string> &titles, const std::string &open);
+
     // works, works_in_part, not_yet, untested: from the parts (a pack with a part that does not work is never "works")
     std::string recipeBadge(const Recipe &r);
     // an add-on nobody has tried: off at first, the player's to switch on
     inline bool untestedAddon(const Part &p) { return p.leaveOff && p.status == "untested" && !p.match.empty(); }
+    // any add-on with a line of its own on the card: that, or one that is only for use beside another mod
+    inline bool addonPart(const Part &p) { return untestedAddon(p) || !p.onlyWith.empty(); }
     // the part an installed folder came from (its name holds the part's `match`); null: "everything else", or not in the recipe
     const Part *partOfFolder(const Recipe &r, const std::string &folder);
     // https link with a plain host, nothing else

@@ -25,10 +25,14 @@ CHAINS = {
     0x100FD0: ((G + "sa_texarena.cpp", G + "sa_drawdist.cpp"), "the heap checks run around the arena's answer (a block in the arena does not move)"),
     0x10CED0: ((G + "sa_texarena.cpp", G + "sa_drawdist.cpp"), "the heap checks run around the arena's allocation"),
     0x10D2C0: ((G + "sa_texarena.cpp", G + "sa_drawdist.cpp"), "the heap checks run around the arena's free"),
+    0x19A1C0: ((G + "sa_net_stats.cpp", G + "sa_newweapons.cpp"), "the level that everyone has in a fight is asked for from inside a new weapon's own table; else each calls the one before"),
     0x166730: ((G + "sa_ee_native.cpp", G + "sa_timing_physics.cpp"), "the frame rate fix of the drive force calls the self-call wrapper"),
     0x169010: ((G + "sa_timing.cpp", G + "sa_timing_physics.cpp"), "the burnout fix calls the force log (SA_TIMING_DIAG=1 only)"),
+    0x1F9DD0: ((G + "sa_timing_scripts.cpp", G + "sa_timing_script_ms.cpp"), "the lost milliseconds are added to the clocks, then the pass runs"),
+    0x1FA720: ((G + "sa_timing_scripts.cpp", G + "sa_timing_script_ms.cpp"), "the lost milliseconds are added to the clocks, then the script runs or rests"),
     0x1FA870: ((G + "sa_scriptguard.cpp", G + "sa_cleo.cpp"), "CLEO commands of a main.scm are taken out first, the rest goes through the guard"),
     0x1FFB30: ((G + "sa_scriptguard.cpp", G + "sa_timing_scripts.cpp"), "the frame rate fix scales the command's numbers, then calls the guard, which is the whole function and calls nothing: it has to stay first"),
+    0x1FFB70: ((G + "sa_scriptguard.cpp", G + "sa_timing_scripts.cpp"), "as 0x1FFB30, for the force on a lowrider"),
     0x201AC0: ((G + "sa_controls.cpp", G + "sa_trainer.cpp"), "the free camera runs after the camera of the mouse and the stick"),
     0x21C780: ((G + "sa_jitterrec.cpp", G + "sa_overlaysync.cpp", G + "sa_camtrace.cpp"), "three recorders: each calls the one before, then notes the camera"),
     0x231500: ((G + "sa_ee_scene.cpp", G + "sa_population.cpp"), "the spawn rules correct the answer of the native version"),
@@ -36,13 +40,15 @@ CHAINS = {
     0x271130: ((G + "sa_drawdist.cpp", G + "sa_foliage.cpp"), "the real distance of a fading entity goes to the bounded list"),
     0x273CF0: ((G + "sa_drawdist.cpp", G + "sa_foliage.cpp"), "the real distance of a fading entity goes to the bounded list"),
     0x27DEA0: ((G + "sa_mapcol.cpp", G + "sa_spawnguard.cpp"), "the guard refuses what is not an entity, the map mods' bounds are set for the rest"),
+    0x581600: ((G + "sa_missionwait.cpp", G + "sa_cleo.cpp"), "a PC main.scm's line gets this disc's number first, then the wait for it starts anew"),
     0x2A2C30: ((G + "sa_trainer_quest.inc", G + "sa_net_map.cpp"), "either one may leave the check for closed areas out; else each calls the one before"),
     0x2A66A0: ((G + "sa_ee_native.cpp", G + "sa_hudscript.cpp"), "the line is noted for the HUD, then the self-call wrapper draws it"),
-    0x2A6E20: ((G + "sa_glyphs.cpp", G + "sa_hudscript.cpp"), "who prints is noted, then the button symbols are drawn"),
+    0x2A6E20: ((G + "sa_glyphs.cpp", G + "sa_hudscript.cpp", G + "sa_menumouse.cpp"), "who prints is noted, then the button symbols are drawn; the pause menu's tab names are noted for the mouse (they only call the one before)"),
     0x2AFFA0: ((G + "sa_hudscript.cpp", G + "sa_timing.cpp"), "the HUD's blinking at 30 fps is set around the frame the HUD scripts see"),
-    0x2C1420: ((G + "sa_ee_native.cpp", G + "sa_drawdist.cpp"), "the streaming guard calls the self-call wrapper"),
+    0x2C1420: ((G + "sa_ee_native.cpp", G + "sa_newweapons.cpp", G + "sa_drawdist.cpp"), "the streaming guard calls the self-call wrapper; a mod's model of a disc weapon is asked for between them"),
     0x27B450: ((G + "sa_timing.cpp", G + "sa_pardraw.cpp"), "SA_PARDRAW only: the drawing thread's frame ends here, the game's goes on to the timer"),
     0x300050: ((G + "sa_loading.cpp", G + "sa_drawdist.cpp"), "the read is noted, then timed; the timed one (SA_LOAD_LOG) calls the game's own code: it has to stay first"),
+    0x325200: ((G + "sa_timing_physics.cpp", G + "sa_timing_script_ms.cpp"), "the lost milliseconds are added to a burning bike's counter after its control, the standing still fix included"),
     0x344090: ((G + "sa_ee_scene.cpp", G + "sa_rwcheck.cpp", G + "sa_pardraw.cpp"), "a looped list is repaired before the native version walks it; SA_PARDRAW notes drawing's frames in it first"),
     0x3C7B20: ((G + "sa_newids.cpp", G + "sa_drawdist.cpp"), "old collision is freed, then the big buffer is used; that one calls the game's own code: it has to stay first"),
     0x3C7D70: ((G + "sa_newids.cpp", G + "sa_drawdist.cpp"), "as 0x3C7B20, the older file format"),
@@ -68,12 +74,22 @@ AT_RUN_TIME = {
 # What was looked at for each game: (CHAINS, AT_RUN_TIME). A game that is not here (Stories, not ported yet) is only listed, never judged.
 REVIEWED = {
     "sa": (CHAINS, AT_RUN_TIME),
-    "bully": ({0x36C0C0: (("games/bully/timing_fights.cpp", "games/bully/direct_keys.cpp"), "which way a stick has to spin is noted, then the frame rate fix runs")},
-              {("games/bully/script_trace.cpp", "address"): "BULLY_TRACE_SCRIPT, a debug tool: the functions the game itself hands to Lua"}),
+    "bully": ({0x288970: (("games/bully/timing_fights.cpp", "games/bully/script_presses.cpp"), "the script's Cross request is noted, then the stick timing fix runs if enabled"),
+               0x36C0C0: (("games/bully/timing_fights.cpp", "games/bully/direct_keys.cpp"), "which way a stick has to spin is noted, then the frame rate fix runs"),
+               0x1888B0: (("games/bully/net_traffic.cpp", "games/bully/freeze_guards.cpp"), "the empty seat is repaired before the traffic hook checks the rider"),
+               0x1D4000: (("games/bully/mouse_look.cpp", "games/bully/noclip.cpp"), "noclip runs first, then calls the mouse camera"),
+               0x398030: (("games/bully/menu_mouse.cpp", "games/bully/text_words.cpp"), "text substitutions call the menu's width recorder"),
+               0x39EDE0: (("games/bully/scholarship.cpp", "games/bully/freeze_guards.cpp"), "the freeze guard handles its mission case, then calls the Scholarship check"),
+               0x404EE0: (("games/bully/se_map.cpp", "games/bully/net_places.cpp"), "the multiplayer map calls the Scholarship blips before adding player marks"),
+               0x43F230: (("games/bully/quicksave.cpp", "games/bully/se_save.cpp"), "the Scholarship save calls quicksave's fill before recording levels")},
+              {("games/bully/script_trace.cpp", "address"): "BULLY_TRACE_SCRIPT, a debug tool: the functions the game itself hands to Lua",
+               ("games/bully/net_coop.cpp", "address"): "install's hook lambda receives each address and saves the previous function in g_original by Hook",
+               ("games/bully/net_deeds.cpp", "address"): "install's hook lambda receives each address and saves the previous function in g_original by Hook"}),
 }
 
 # name -> the places of the address and of the new function; ps2_overlay::wrap takes the function found at an address, not the address
-DIRECT = {"replaceFunction": (0, 1), "registerFunction": (0, 1), "lookupFunction": (0, None), "ps2_overlay::wrap": (0, 1)}
+DIRECT = {"replaceFunction": (0, 1), "registerFunction": (0, 1), "lookupFunction": (0, None), "ps2_overlay::wrap": (0, 1),
+          "core::hook::replace": (1, 2)}
 IDENT = r"[A-Za-z_]\w*"
 REF = re.compile(r"(?:::)?%s(?:::%s)*" % (IDENT, IDENT))
 

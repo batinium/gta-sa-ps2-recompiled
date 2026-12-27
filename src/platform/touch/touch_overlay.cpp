@@ -288,6 +288,11 @@ namespace touch
                 drawButtonIcon(p, *ic, x, y, r * 0.58f, p.c(std::min(1.0f, a + 0.3f), kNeonWhite));
                 return;
             }
+            if (c.word)
+            {
+                p.word(c.label.c_str(), x, y, r * 1.6f, r * 0.5f, p.c(std::min(1.0f, a + 0.3f), rgb));
+                return;
+            }
             switch (gl)
             {
             case Glyph::Triangle:
@@ -303,16 +308,23 @@ namespace touch
             }
         }
 
+        // the glass and the lit frame of a button that is not round; its colour
+        uint32_t plate(const Pen &p, Glyph gl, float x, float y, float hw, float hh, float round, float th, float t)
+        {
+            const uint32_t rgb = neonRgb(gl);
+            const float a = p.alpha(t);
+            p.glassRect(x - hw, y - hh, x + hw, y + hh, round, rgb, a, t);
+            p.frame(x - hw + th, y - hh + th, x + hw - th, y + hh - th, round - th, rgb, a, t, th);
+            return rgb;
+        }
+
         // a shoulder button (L1 / L2 / R1 / R2, both triggers): a rounded tab with its mark
-        void pill(const Pen &p, const ControlSpec &c, const Placed &k, float t, const Icon *ic)
+        void pill(const Pen &p, const ControlSpec &c, const Placed &k, float t, const Icon *ic, int ctx)
         {
             const float sink = 1.0f - 0.04f * t;
             const float x = k.cx, y = k.cy, hw = k.halfW() * sink, hh = k.halfH() * sink, a = p.alpha(t);
             const Glyph gl = controlGlyph(c.bits);
-            const uint32_t rgb = neonRgb(gl);
-            const float round = hh * 0.9f, th = std::max(p.line * 1.2f, hh * 0.1f);
-            p.glassRect(x - hw, y - hh, x + hw, y + hh, round, rgb, a, t);
-            p.frame(x - hw + th, y - hh + th, x + hw - th, y + hh - th, round - th, rgb, a, t, th);
+            const uint32_t rgb = plate(p, gl, x, y, hw, hh, hh * 0.9f, std::max(p.line * 1.2f, hh * 0.1f), t);
             // a trigger (L2 / R2) has a second, inner line along its top: the PS2's deeper trigger
             if (gl == Glyph::L2 || gl == Glyph::R2 || gl == Glyph::L2R2)
                 p.seg(ImVec2(x - hw * 0.55f, y - hh * 0.62f), ImVec2(x + hw * 0.55f, y - hh * 0.62f), rgb, a * 0.5f, t, p.line);
@@ -328,12 +340,29 @@ namespace touch
                 }
                 drawButtonIcon(p, *ic, x - c.arrow * hw * 0.16f, y, hh * 0.82f, p.c(std::min(1.0f, a + 0.3f), kNeonWhite), left);
             }
+            else if (c.word)
+                p.word(detail::state().tr(c.labelIn(ctx)).c_str(), x, y + hh * 0.04f, hw * 1.45f, hh * 1.05f, ink);
             else if (gl == Glyph::Start) // the marks on the PS2's own buttons: a right-pointing triangle, a flat bar
                 p.dl->AddTriangleFilled(ImVec2(x - hh * 0.36f, y - hh * 0.44f), ImVec2(x + hh * 0.46f, y), ImVec2(x - hh * 0.36f, y + hh * 0.44f), ink);
             else if (gl == Glyph::Select)
                 p.dl->AddRectFilled(ImVec2(x - hh * 0.52f, y - hh * 0.2f), ImVec2(x + hh * 0.52f, y + hh * 0.2f), ink, hh * 0.15f);
             else
                 p.word(controlGlyphName(gl), x, y + hh * 0.04f, hw * 1.45f, hh * 1.05f, ink);
+        }
+
+        // [stories] a pedal: a tall plate with its picture and three grip lines, sinking at the foot while held
+        void pedal(const Pen &p, const ControlSpec &c, const Placed &k, float t, const Icon *ic)
+        {
+            const float x = k.cx, hw = k.halfW() * (1.0f - 0.04f * t), hh = k.halfH() * (1.0f - 0.04f * t), y = k.cy + k.halfH() * 0.03f * t, a = p.alpha(t);
+            const Glyph gl = controlGlyph(c.bits);
+            const float th = std::max(p.line * 1.2f, hw * 0.07f);
+            const uint32_t rgb = plate(p, gl, x, y, hw, hh, hw * 0.4f, th, t);
+            for (int i = 0; i < 3; ++i)
+                p.dl->AddLine(ImVec2(x - hw * 0.5f, y + hh * (0.42f + 0.17f * i)), ImVec2(x + hw * 0.5f, y + hh * (0.42f + 0.17f * i)), p.c(0.5f * a, rgb), th * 0.8f);
+            if (ic)
+                drawButtonIcon(p, *ic, x, y - hh * 0.28f, hw * 0.55f, p.c(std::min(1.0f, a + 0.3f), kNeonWhite));
+            else
+                faceSymbol(p, gl, x, y - hh * 0.28f, hw * 0.5f, a, t, std::max(p.line * 1.3f, hw * 0.09f));
         }
 
         void stick(const Pen &p, const ControlSpec &c, const Placed &k, const Controller &ctl, float t)
@@ -364,6 +393,18 @@ namespace touch
             p.dl->AddCircleFilled(ImVec2(kx, ky), kr, p.c((0.12f + 0.3f * t) * a, kNeonStick), p.segments(kr));
             p.ring(kx, ky, kr - p.line, kNeonStick, a, t, p.line * 1.5f);
             p.dl->AddCircle(ImVec2(kx, ky), kr * 0.5f, p.c(0.35f * a, kNeonStick), 24, p.line);
+        }
+
+        // [stories] the camera's stick, there only while a thumb is on it
+        void lookStick(const Pen &p, const Controller &ctl, float r)
+        {
+            const float x = ctl.lookStickCx(), y = ctl.lookStickCy(), a = p.alpha(0.0f), kr = r * 0.42f;
+            const float kx = x + ctl.lookStickX() * r * 0.75f, ky = y + ctl.lookStickY() * r * 0.75f;
+            if (p.style != Outline)
+                p.dl->AddCircleFilled(ImVec2(x, y), r, p.c((p.style == Neon ? 0.3f : 0.12f) * a, kBody), p.segments(r));
+            p.ring(x, y, r - p.line * 1.2f, kNeonStick, a * 0.85f, 0.0f, p.line * 1.3f);
+            p.dl->AddCircleFilled(ImVec2(kx, ky), kr, p.c(0.35f * a, kNeonStick), p.segments(kr));
+            p.ring(kx, ky, kr - p.line, kNeonStick, a, 0.6f, p.line * 1.5f);
         }
 
         // the D-pad: a glass cross with a neon outline, a filled arrow in each arm; a held arm lights up
@@ -402,9 +443,19 @@ namespace touch
             p.poly(outline, 12, true, kNeonDpad, a, held ? std::max(t, 0.5f) : 0.0f, std::max(p.line * 1.2f, r * 0.045f));
         }
 
+        // [stories] quick save and quick load: an arrow into a tray, an arrow out of it (way: 1 down, -1 up)
+        void trayGlyph(const Pen &p, float x, float y, float tr, float way, ImU32 ink, float th)
+        {
+            const ImVec2 tray[4] = {ImVec2(x - tr * 0.5f, y + tr * 0.1f), ImVec2(x - tr * 0.5f, y + tr * 0.5f), ImVec2(x + tr * 0.5f, y + tr * 0.5f), ImVec2(x + tr * 0.5f, y + tr * 0.1f)};
+            p.dl->AddPolyline(tray, 4, ink, 0, th);
+            const float mid = y - tr * 0.16f, tip = mid + way * tr * 0.36f, base = mid + way * tr * 0.02f;
+            p.dl->AddLine(ImVec2(x, mid - way * tr * 0.36f), ImVec2(x, base), ink, th * 1.2f);
+            p.dl->AddTriangleFilled(ImVec2(x, tip), ImVec2(x - tr * 0.28f, base), ImVec2(x + tr * 0.28f, base), ink);
+        }
+
         // the top row: small glass pills with a neon outline, each with our own glyph - three dots (hide / show), a gear
         // (settings), a four-point spark (trainer), two people (multiplayer)
-        void topRow(const Pen &p, const Layout &l, const Schema &s, const Controller &ctl)
+        void topRow(const Pen &p, const Layout &l, const Schema &s, const Controller &ctl, bool fast)
         {
             const float th = std::max(p.line, 1.5f * p.dp);
             for (size_t i = 0; i < l.tops.size(); ++i)
@@ -412,13 +463,16 @@ namespace touch
                 if (!l.topShown(static_cast<int>(i), ctl.editing() ? -1 : ctl.context()))
                     continue;
                 const float hw = l.tops[i].halfW(), hh = l.tops[i].halfH(), tr = hh * 1.15f, x = l.tops[i].cx, y = l.tops[i].cy;
-                const float ta = (l.topsOff[i] ? 0.3f : ctl.hidden() ? 0.7f : 1.0f) * ctl.options().topOpacity;
-                const float t = i < 16 ? g_top[i] : 0.0f;
+                const float ta = (l.topsOff[i] ? 0.3f : !ctl.buttonsOn() ? 0.7f : 1.0f) * std::min(1.0f, ctl.options().topOpacity * (i < ctl.edits().tops.size() ? ctl.edits().tops[i].opacity : 1.0f));
                 const std::string &id = s.top[i].id;
+                const float t = std::max(i < 16 ? g_top[i] : 0.0f, fast && id == "fast_forward" ? 0.7f : 0.0f);
                 const uint32_t rgb = id == "hide"       ? kNeonL1
                                      : id == "settings" ? kNeonL2
                                      : id == "trainer"  ? kNeonR1
                                      : id == "multiplayer" ? kNeonR2
+                                     : id == "quick_save" ? kNeonTri
+                                     : id == "quick_load" ? kNeonCross
+                                     : id == "fast_forward" ? kNeonR3
                                                         : kNeonWhite;
                 p.dl->AddRectFilled(ImVec2(x - hw, y - hh), ImVec2(x + hw, y + hh), p.c(0.5f * ta, kBody), hh);
                 if (t > 0.01f)
@@ -429,7 +483,7 @@ namespace touch
                 {
                     for (int d = -1; d <= 1; ++d)
                         p.dl->AddCircleFilled(ImVec2(x + d * tr * 0.5f, y), tr * 0.13f, inkc, 16);
-                    if (ctl.hidden())
+                    if (!ctl.buttonsOn())
                         p.dl->AddLine(ImVec2(x - hw * 0.6f, y + hh * 0.55f), ImVec2(x + hw * 0.6f, y - hh * 0.55f), p.c(0.85f, kNeonWhite), th);
                 }
                 else if (id == "settings")
@@ -453,6 +507,14 @@ namespace touch
                     p.dl->AddConcavePolyFilled(pts, 8, inkc);
                     p.dl->AddCircleFilled(ImVec2(x + tr * 0.42f, y - tr * 0.34f), tr * 0.1f, p.c(0.95f * ta, kNeonR2), 12);
                 }
+                else if (id == "quick_save" || id == "quick_load")
+                    trayGlyph(p, x, y, tr, id == "quick_save" ? 1.0f : -1.0f, inkc, th);
+                else if (id == "fast_forward")
+                    for (int d = -1; d <= 1; d += 2)
+                    {
+                        const float px = x + d * tr * 0.3f;
+                        p.dl->AddTriangleFilled(ImVec2(px - tr * 0.28f, y - tr * 0.36f), ImVec2(px + tr * 0.28f, y), ImVec2(px - tr * 0.28f, y + tr * 0.36f), inkc);
+                    }
                 else if (id == "multiplayer")
                     for (int d = -1; d <= 1; d += 2) // a head and shoulders each
                     {
@@ -550,6 +612,11 @@ namespace touch
                 p.dl->AddCircleFilled(ImVec2(cx, cy), g * 0.28f, col, 20);
                 if (icon == PanelIcon::EyeOff)
                     line(-0.8f, 0.8f, 0.8f, -0.8f);
+                break;
+            case PanelIcon::Fade: // [stories] half full, half clear
+                p.dl->PathArcTo(ImVec2(cx, cy), g * 0.8f, kPi * 0.5f, kPi * 1.5f, 24);
+                p.dl->PathFillConvex(col);
+                p.dl->AddCircle(ImVec2(cx, cy), g * 0.8f, col, 32, th * 0.8f);
                 break;
             case PanelIcon::Reset: arcArrow(p, cx, cy, g * 0.68f, -kPi * 0.35f, -kPi * 1.95f, col, th); break;
             default: break;
@@ -756,16 +823,17 @@ namespace touch
         p.muted = s.settings.icons == 0;
         animate(ctl, l.controls.size(), l.tops.size());
         if (ctl.topRowShown() || ctl.editing())
-            topRow(p, l, s.schema, ctl);
+            topRow(p, l, s.schema, ctl, s.game.fast);
         if (ctl.topRowShown())
             debugButton(p, ctl);
         const int ctx = ctl.context();
         // [sa] TOUCHICONS: menus keep the PS2 marks, their own prompts name those
         const bool actions = s.settings.icons == 0 &&
                              !(ctx >= 0 && ctx < static_cast<int>(s.schema.contexts.size()) && s.schema.contexts[ctx].symbols);
-        if (actions)
+        // [sa] Composite stunt inputs have no single PS2 symbol: retain their explicit action icon.
+        if (actions || (ctl.options().extras & extraBit(Extra::VehicleStunts)))
             buildIcons(s.settings.iconPack);
-        if (ctl.visible() && !ctl.hidden())
+        if (ctl.drawn())
         {
             for (size_t i = 0; i < l.controls.size(); ++i)
             {
@@ -774,21 +842,24 @@ namespace touch
                 const ControlSpec &c = s.schema.controls[i];
                 const Placed &k = l.controls[i];
                 const float t = g_press[i];
-                p.opacity = ctl.options().opacity * (l.off[i] ? 0.3f : 1.0f); // off: only the editor gets here
+                p.opacity = std::min(1.0f, ctl.options().opacity * ctl.edits().opacityOf(s.schema, i)) * (l.off[i] ? 0.3f : 1.0f); // off: only the editor gets here
                 const bool onFoot = ctx >= 0 && ctx < static_cast<int>(s.schema.contexts.size()) && s.schema.contexts[ctx].id == "on_foot";
+                if (ctl.always()) // it comes and goes with a scene: not as faint as what the player knows by heart
+                    p.opacity = std::max(p.opacity, 0.85f);
                 const Icon *ic = nullptr;
-                if (actions && g_atlas.tex)
+                if ((actions || c.extra == static_cast<int>(Extra::VehicleStunts)) && g_atlas.tex)
                 {
                     if (onFoot && c.weapon && s.game.weaponIcon)
                         ic = iconFor(s.game.weaponIcon);
                     if (!ic)
                         ic = iconFor(c.iconIn(ctx));
                 }
-                switch (c.shape)
+                switch (k.shape)
                 {
+                case Shape::Pedal: pedal(p, c, k, t, ic); break;
                 case Shape::Stick: stick(p, c, k, ctl, t); break;
                 case Shape::Disc: disc(p, c, k, t, ic); break;
-                case Shape::Pill: pill(p, c, k, t, ic); break;
+                case Shape::Pill: pill(p, c, k, t, ic, ctx); break;
                 case Shape::Dpad:
                     dpad(p, k, ctl.held(static_cast<int>(i)), t);
                     if (ic) // in a vehicle: the radio, in the middle of the cross
@@ -797,6 +868,14 @@ namespace touch
                 }
             }
         }
+        if (ctl.lookStickHeld() && ctl.visible())
+            for (const Placed &k : l.controls)
+                if (k.shape == Shape::Stick)
+                {
+                    p.opacity = ctl.options().opacity;
+                    lookStick(p, ctl, k.r);
+                    break;
+                }
         if (!ctl.editing())
             return;
         ImDrawList *fg = ImGui::GetForegroundDrawList();

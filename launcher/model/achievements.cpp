@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/achievements/account.h"
 #include "core/achievements/catalog.h"
+#include "core/achievements/eligibility.h"
 #include "core/achievements/journal.h" // read only: how many unlocks the game kept for sending
 #include "util/env.h"
 #include "util/https.h"
@@ -33,10 +34,13 @@ namespace launcher::achievements
         {
             std::unique_ptr<Account> account;
             std::unique_ptr<Catalog> catalog;
-            std::atomic<bool> built{false}, quit{false};
+            std::atomic<bool> built{false}, quit{false}, done{false}; // done: its thread has ended
         };
-        std::shared_ptr<Impl> g_impl;
+        std::shared_ptr<Impl> g_impl, g_last; // g_last: another title's, whose thread is still running
         std::filesystem::path g_dir;
+        const char *g_hash = nullptr; // the open title's
+        bool g_library = false;
+        bool g_waits = false;         // g_impl is made as soon as g_last's thread has ended: it reads the product's name too
         // a demo: no files, no network, every call answers from here
         bool g_demo = false;
         View g_demoView;
@@ -62,31 +66,37 @@ namespace launcher::achievements
         }
     }
 
-    void init(const std::filesystem::path &dir)
+    static void begin()
     {
-        if (g_impl)
-            return;
-        g_dir = dir;
+        g_waits = false;
+        g_last.reset();
 #ifdef __ANDROID__
         sa_android_https::installBackends(); // false until LauncherBridge handed the classes over: poll() tries again
 #endif
         g_impl = std::make_shared<Impl>();
         std::shared_ptr<Impl> impl = g_impl;
-        setProduct(::core::kGame.achievementsProduct); // its own User-Agent and its own place for the sign-in key
+        setProduct(g_library ? "DiscTailor" : ::core::achievementsProductOf(::core::openTitle()));
         const std::string origin = testOriginFrom(sa_env::strOr("SA_ACHIEVEMENTS_SERVER"));
         const std::string version = std::to_string(SA_VERSION_MAJOR) + "." + std::to_string(SA_VERSION_MINOR) + "." + std::to_string(SA_VERSION_PATCH);
-        std::thread([impl, dir, origin, version] {
+        std::thread([impl, dir = g_dir, hash = g_hash, onByDefault = g_library || ::core::openTitle().achievementsOn, origin, version] {
+            struct Done
+            {
+                Impl &i;
+                ~Done() { i.done.store(true, std::memory_order_release); }
+            } done{*impl};
             Account::Options o;
             o.dir = dir;
+            o.onByDefault = onByDefault;
             o.userAgent = buildUserAgent(version, systemName());
             o.testOrigin = origin;
             auto account = std::make_unique<Account>(o);
             Catalog::Options co;
             co.dir = dir;
             co.account = account.get();
-            co.hash = ::core::kGame.achievementsHash;
+            co.hash = hash ? hash : "";
             auto catalog = std::make_unique<Catalog>(co);
-            catalog->loadCache();
+            if (hash)
+                catalog->loadCache();
             if (impl->quit.load()) // the launcher closed before this was ready: it is simply dropped
                 return;
             impl->account = std::move(account);
@@ -95,8 +105,27 @@ namespace launcher::achievements
         }).detach();
     }
 
+    bool init(const std::filesystem::path &dir, bool library)
+    {
+        const char *hash = library ? nullptr : ::core::achievementsHashOf(::core::openTitle());
+        if (dir == g_dir && hash == g_hash && library == g_library)
+            return false;
+        const std::shared_ptr<Impl> last = g_impl;
+        shutdown();
+        g_dir = dir;
+        g_library = library;
+        g_hash = hash;
+        if (last && !last->done.load(std::memory_order_acquire))
+            g_last = last;
+        g_waits = g_last != nullptr;
+        if (!g_waits)
+            begin();
+        return true;
+    }
+
     void shutdown()
     {
+        g_waits = false;
         if (!g_impl)
             return;
         g_impl->quit.store(true);
@@ -124,10 +153,14 @@ namespace launcher::achievements
         if (!installed)
             installed = sa_android_https::installBackends();
 #endif
+        if (g_waits && g_last->done.load(std::memory_order_acquire))
+            begin();
         Impl *i = impl();
         if (!i)
             return;
         i->account->poll();
+        if (i->account->takeRevocation())
+            i->catalog->clear();
         i->catalog->tick();
     }
 
@@ -137,7 +170,7 @@ namespace launcher::achievements
             return false;
         Impl *i = impl();
         if (!i)
-            return g_impl && !g_impl->quit.load(); // the account is still being made
+            return g_waits || (g_impl && !g_impl->quit.load()); // the account is still being made
         return i->account->info().state == State::SigningIn || i->catalog->loading();
     }
 
@@ -150,6 +183,8 @@ namespace launcher::achievements
         if (!i)
             return v;
         const Info info = i->account->info();
+        v.canShare = i->account->canShare();
+        v.shared = i->account->shared();
         v.ready = true;
         v.state = info.state;
         v.enabled = info.enabled;
@@ -178,6 +213,18 @@ namespace launcher::achievements
         return std::string();
     }
 
+    bool strictSelected() { return !g_demo && core::ach::strictEligibility(g_dir); }
+    bool setStrict(bool strict) { return !g_demo && core::ach::saveStrictEligibility(g_dir, strict); }
+    bool clearLocalProgress(std::filesystem::path &backup, std::string &error)
+    {
+        if (g_demo || isBusy())
+        {
+            error = "The achievements page is busy.";
+            return false;
+        }
+        return core::ach::backupAndClearProgress(g_dir, backup, error);
+    }
+
     void setSwitch(bool on)
     {
         if (g_demo)
@@ -194,7 +241,7 @@ namespace launcher::achievements
         }
     }
 
-    bool startSignIn(const std::string &user, std::string &password)
+    bool startSignIn(const std::string &user, std::string &password, bool share)
     {
         struct Wipe
         {
@@ -204,7 +251,7 @@ namespace launcher::achievements
         if (g_demo)
             return false;
         Impl *i = impl();
-        return i ? i->account->signIn(user, password) : false;
+        return i ? i->account->signIn(user, password, share) : false;
     }
 
     void cancelSignIn()
@@ -213,20 +260,21 @@ namespace launcher::achievements
             i->account->cancelSignIn();
     }
 
-    void forgetSignIn()
+    bool forgetSignIn()
     {
         if (g_demo)
         {
             g_demoView.state = State::SignedOut;
             g_demoView.user.clear();
             g_demoList = CatalogData();
-            return;
+            return true;
         }
-        if (Impl *i = impl())
+        if (Impl *i = impl(); i && i->account->signOut())
         {
-            i->account->signOut();
-            i->catalog->clear(); // the kept list was this player's
+            i->catalog->clear();
+            return true;
         }
+        return false;
     }
 
     static const CatalogData &empty()
@@ -253,7 +301,7 @@ namespace launcher::achievements
 
     bool refreshList(bool force)
     {
-        if (g_demo)
+        if (g_demo || !g_hash)
             return false;
         Impl *i = impl();
         return i && i->catalog->start(force);
@@ -279,7 +327,7 @@ namespace launcher::achievements
         if (g_demo || url.empty())
             return std::string();
         Impl *i = impl();
-        if (!i || !i->account->enabled())
+        if (!g_hash || !i || !i->account->enabled())
             return std::string();
         return i->account->server().badge(url);
     }
@@ -295,18 +343,20 @@ namespace launcher::achievements
         static double at = -100;
         static uint32_t cached = 0;
         static std::string forUser;
+        static const char *forHash = nullptr;
         const double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         const std::string user = i->account->info().user;
-        if (t - at < 3.0 && user == forUser)
+        if (t - at < 3.0 && user == forUser && g_hash == forHash)
             return cached;
         at = t;
         forUser = user;
+        forHash = g_hash;
         cached = 0;
         if (!user.empty() && std::filesystem::exists(g_dir / "journal.dat"))
         {
             core::ach::Journal j(g_dir / "journal.dat");
             j.load();
-            cached = uint32_t(j.count(user, ::core::kGame.achievementsHash));
+            cached = uint32_t(j.count(user, g_hash));
         }
         return cached;
     }

@@ -16,8 +16,9 @@ namespace launcher::achievements
     using core::ach::Failure;
     using core::ach::State;
 
-    // Where the data home's achievements folder is (the game reads the same one): set once, by the app at start (App::build / "achievements").
-    void init(const std::filesystem::path &dir);
+    // Where the open title's achievements folder is (its game reads the same one): by the app at the start, and again when another title's
+    // tab is opened (core::openTitle()): the last one's requests are cancelled, nothing of its account stays. false: the same folder again, nothing done.
+    bool init(const std::filesystem::path &dir, bool library = false);
     void shutdown(); // cancels what is pending; never waits for the network
 
     // false until the account has been made (a moment after the start); the screens then show the setting as off
@@ -35,16 +36,21 @@ namespace launcher::achievements
         Failure failure = Failure::None;
         uint32_t points = 0;
         bool refreshing = false;
+        bool canShare = false, shared = false;
     };
     View accountView();
     // The plain sentence for a failure ("" for None), in the launcher's language
     std::string failureLine(Failure f);
 
     void setSwitch(bool on);
+    bool strictSelected();
+    bool setStrict(bool strict);
+    bool clearLocalProgress(std::filesystem::path &backup, std::string &error);
+
     // The password is wiped (the argument and every copy the module made) whatever happens. false: nothing was sent (off, or already signing in).
-    bool startSignIn(const std::string &user, std::string &password);
+    bool startSignIn(const std::string &user, std::string &password, bool share = false);
     void cancelSignIn();
-    void forgetSignIn();
+    bool forgetSignIn();
     // The player's list: kept answers first, a refresh on opening and on Refresh (not more often than every few minutes)
     const core::ach::CatalogData &catalogList();
     core::ach::Failure listFailure();

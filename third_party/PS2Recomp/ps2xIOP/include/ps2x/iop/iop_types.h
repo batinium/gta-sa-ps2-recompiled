@@ -110,6 +110,7 @@ namespace ps2x::iop
     {
         SetDma = 0,
         GetOtherData = 1,
+        Command = 2, // [gta-recomp] AfterCopy with a framed command at destinationAddress in IOP RAM
     };
 
     enum class SifTransferPhase : uint32_t

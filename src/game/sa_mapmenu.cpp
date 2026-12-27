@@ -42,6 +42,8 @@ namespace gtasa::mapmenu
         constexpr float kOffX = 0.0f, kOffY = 0.0f;
 
         const bool g_off = sa_env::off("SA_MAPMENU");
+        // [sa] The crosshair follows the pointer while dragging. Set this to 1 to pan the map under a moving crosshair instead.
+        const bool g_dragPan = sa_env::is1("SA_MAPMENU_DRAG_PAN");
         // [sa] one wheel notch steps the zoom by this share of its range (500 .. 1100, kMapZoom), written at once: it held L2 for
         // 5 polls before, which the game's zoom ramp turned into 0-14 of 600 (SA_MAPMENU_WHEEL_STEP=0: that old hold; percent, 1..50)
         constexpr float kZoomMin = 500.0f, kZoomMax = 1100.0f;
@@ -88,22 +90,22 @@ namespace gtasa::mapmenu
             float lastWorldX = 0, lastWorldY = 0;
         } g_s;
 
-        Pointer pointer()
-        {
-            Pointer p;
-            if (g_injOn.load(std::memory_order_relaxed))
-            {
-                p.valid = true;
-                p.x = static_cast<float>(g_injX.load(std::memory_order_relaxed));
-                p.y = static_cast<float>(g_injY.load(std::memory_order_relaxed));
-                p.buttons = g_injButtons.load(std::memory_order_relaxed);
-                return p;
-            }
-            // the 4:3 picture of a menu inside the game's frame, as the presenter places it
-            return core::picturemouse::mouseInPicture(present::displayAspect(false), present::displayAspect(true));
-        }
-
         bool markerSet(const uint8_t *ram) { return rdu(ram, kTargetBlip) != 0u; }
+    }
+
+    Pointer pointer()
+    {
+        Pointer p;
+        if (g_injOn.load(std::memory_order_relaxed))
+        {
+            p.valid = true;
+            p.x = static_cast<float>(g_injX.load(std::memory_order_relaxed));
+            p.y = static_cast<float>(g_injY.load(std::memory_order_relaxed));
+            p.buttons = g_injButtons.load(std::memory_order_relaxed);
+            return p;
+        }
+        // the 4:3 picture of a menu inside the game's frame, as the presenter places it
+        return core::picturemouse::mouseInPicture(present::displayAspect(false), present::displayAspect(true));
     }
 
     bool waypoint(const uint8_t *ram, float &x, float &y)
@@ -251,10 +253,15 @@ namespace gtasa::mapmenu
             const float dx = p.x - s.downX, dy = p.y - s.downY;
             if (!s.moved && std::fabs(dx) + std::fabs(dy) > 5.0f)
                 s.moved = true;
-            if (s.moved) // drag: the map follows the pointer (the crosshair, and with it the view, goes the other way)
+            if (s.moved && g_dragPan) // the old behaviour: the map follows the pointer, the crosshair goes the other way
             {
                 wrf(ram, kMapCursorX, std::clamp(s.startCx - dx * perPx, -2990.0f, 2990.0f));
                 wrf(ram, kMapCursorY, std::clamp(s.startCy + dy * perPx, -2990.0f, 2990.0f));
+            }
+            else if (s.moved && p.valid) // use the current map origin, as for a click; the game can scroll the view while dragging
+            {
+                wrf(ram, kMapCursorX, std::clamp((p.x - ox - kOffX) * perPx, -2990.0f, 2990.0f));
+                wrf(ram, kMapCursorY, std::clamp((oy - p.y + kOffY) * perPx, -2990.0f, 2990.0f));
             }
         }
         if (s.down && !left)

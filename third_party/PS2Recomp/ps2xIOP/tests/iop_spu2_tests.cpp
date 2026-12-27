@@ -83,6 +83,31 @@ namespace
         spu.write16(0x762u + 0x28u, 0x3FFF);
     }
 
+    // [gta-recomp] No samples or DMA are needed to drive the capture clock.
+    void testVoiceCaptureIrq()
+    {
+        for (uint32_t core = 0; core < 2; ++core)
+        {
+            IopSpu2 spu;
+            constexpr auto step = IopSpu2::kCyclesPerSample;
+            const uint32_t base = core == 0 ? 0x400u : 0xc00u;
+            wrHiLo(spu, core, 0x19C, base);
+            wr(spu, core, 0x19A, 0x40);
+            spu.advanceTo(step);
+            check(spu.takeIrq(), "silent voice 1 reaches the capture base");
+            spu.advanceTo(step * 512u);
+            check(!spu.takeIrq(), "capture does not wrap early");
+            spu.advanceTo(step * 513u);
+            check(spu.takeIrq(), "capture repeats after 512 samples");
+            wrHiLo(spu, core, 0x19C, base + 0x201u);
+            spu.advanceTo(step * 514u);
+            check(spu.takeIrq(), "voice 3 uses the same cursor");
+            wr(spu, core, 0x19A, 0);
+            spu.advanceTo(step * 1026u);
+            check(!spu.takeIrq(), "disabled capture interrupt stays quiet");
+        }
+    }
+
     void testDryAndGauss()
     {
         IopSpu2 spu;
@@ -494,6 +519,7 @@ namespace
 
 int main()
 {
+    testVoiceCaptureIrq();
     testPlainRuns();
     testPlainSpeed();
     testDryAndGauss();

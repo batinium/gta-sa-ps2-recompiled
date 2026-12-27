@@ -18,6 +18,10 @@ and the same three steps. An entry is a recipe in [`launcher/data/mods/`](../lau
 entry, and the badge comes from its parts. Nothing of a mod is hosted: the player gets the file from the author.
 How to prepare one: [MOD_CATALOGUE.md](MOD_CATALOGUE.md).
 
+Open a card to read its known problems, parts that are off at first, and files the launcher skips. **Not tried yet** means the
+part has not been tested. When you choose an archive, the card also lists matching folders where available. A mod's full game
+archive is identified on the card when the recipe uses it.
+
 ## How to install a pack
 
 1. Open the launcher, go to **Mods**, then **Catalogue**, and press the pack's row.
@@ -58,7 +62,7 @@ password, one part of several, a damaged download). You can always unpack it you
 | It can't be read | The download did not finish: download it again |
 | Can't open it | The line says why. Download it again, or unpack it yourself and choose the folder |
 | PARTLY for a part of RoSA (in the mods menu) | Normal: its textures are used, some of its models are not. Version 0.1.1 says NOT SUPPORTED and does not show RoSA's textures: update the game |
-| Roads and walls look blurry with HD textures | F2 > Graphics > Quality: set **Texture detail** to 8x or 16x, then raise **Render scale** (this one costs more speed) |
+| Roads and walls look blurry with HD textures | F2 > Graphics > Quality and speed: set **Texture detail** to 8x or 16x, then raise **Render scale** (this one costs more speed) |
 | The game is slow with RoSA on | Switch RoSA off. It takes 10 GB of memory and more; a computer with a lot of memory gives it more |
 | The True Definitive Edition closes the game in a casino or a house, shows rocks over Las Venturas, or stops at the full loading bar | Faults of the game before it knew these parts of Proper Fixes; RoSA has no part in them, so switching it off does not help. Update the game |
 
@@ -66,6 +70,9 @@ password, one part of several, a damaged download). You can always unpack it you
 
 - It opens the page in your browser and you download the file there. We host and copy nothing of a pack: the parts belong to their
   authors, and several forbid it. RoSA's author asks that it is not put into mod packs or posted again.
+- A mod of the catalogue that is put in the mods folder's inbox (`_install`) and installed with **Install all** is installed with its entry's
+  steps too, so its `leave_off` parts stay off: in the launcher and in a game's own F5 > Mods page (Bully), through one piece of code
+  (`mod_packs.cpp` hands its recipes to `launcher/model/mods_native.cpp`, `setPackResolver`).
 - **Look in Downloads** compares the names of the files in your Downloads folder. It opens none of them.
 - Of a whole PC game folder it installs what is in `modloader/` and `CLEO/` (docs/MODS.md, "A whole PC game folder"). A script set in a
   folder of its own inside `CLEO/` is a part of its own: `leave_off` with the set's name (`Urbanize`) switches its scripts off
@@ -91,6 +98,22 @@ The badge on the card is computed from the parts, never written by hand: **Works
 and nothing is never installed, **Works in part** when something works but not everything, **Does not work** when nothing does, **Not
 tried yet** when nobody has looked.
 
+**GTA Stories** has the same page for Liberty City and Vice City, over its own mods tool (`mods.py`, on Android
+`ModStore.java`; `GamePart::ownModsTool`). That tool takes `install FILE` with the id, name and version, `leave_off`, `leave_out` and
+`replaces`; it knows no `priority` and no `whole_archive`, so an entry with those is an error
+(`python3 games/stories/tools/mods_catalogue_check.py`). There is no **Another pack** row: any other mod is added under **My mods**. Its
+list is empty for now ("may_be_empty" in `stories.json`), and the page says so.
+
+**Finding something.** The entries stand in one section per category, by name, with their number; a press on a section's name folds
+it, and what was folded stays so (`folded_categories` in `launcher.ini`). The search looks in the name, the authors, the summary, the
+category and the older names (`replaces`): several words in any order, capitals and accents do not matter. While something is
+searched for every section is open. The filter button opens *Works on this device*, *Installed*, *Not installed* and *Update
+available* (one that would change nothing is not offered), the order (*Name* or *Download size*, unknown sizes last) and *Fold all
+categories*. With a filter on, a line says how many entries it hides, with **Clear**. An open card stays whatever is filtered. A list
+whose entries have no category at all is shown as one plain list in its own order, without the filter button.
+The rules are in `launcher/model/catalogue_view.*` (`python3 tools/catalogue_view_check.py`); the page is pressed by
+`python3 tools/launcher_catalogue_check.py`, also with a made-up list of 300 entries.
+
 ## The format (`format`: 1)
 
 A recipe is data. Any key that is not listed here is refused, as is code, markup, a command or a path in a text. The checker is
@@ -101,24 +124,26 @@ A recipe is data. Any key that is not listed here is refused, as is code, markup
 | `format` | `1` |
 | `id` | lower-case letters, digits and `-`; written to `mod.ini` of every installed part as `pack_id=` |
 | `name`, `version` | shown on the card; written as `pack=` and `pack_version=`. `version` is `null` when any version will do |
+| `category` | the section of the page the entry stands in: `vehicles`, `weapons`, `peds`, `maps`, `audio`, `scripts`, `ui`, `missions` (missions, or tools that play or make them), `whole_game` (a total conversion, or a pack that changes most of the game) or `other`; the categories of **My mods** ([MODS.md](MODS.md), "Categories"). Every entry has one. A launcher never refuses an entry for it: without one, or with one it does not know, the entry stands under **Other** |
 | `authors` | a list of names |
 | `page` | the author's page, `https://` only, a plain host (no user name, no spaces), or `null` while it is not confirmed |
 | `page_is` | `author` (when it is left out) or `mod`: what the button calls that page |
 | `tag` | a short name (16 characters) shown in a chip on the card, such as `DYOM` (optional) |
 | `replaces` | names of mods that are the same thing from another pack: when this install brings one, theirs goes to `mods-removed` (optional) |
 | `page_note` | with a `page`: where the download is on it (optional). When `page` is `null`: what to search for |
+| `titles` | only in a launcher of several games (GTA Stories: `lcs`, `vcs`): which of them the entry is for (optional; without it all). Its list, a dropped file and an install only know the open game's entries. The ids come from `titles` in the game's `tools/games/<game>.json`; any other launcher's entry with the key is refused. A mod that behaves differently in the two games gets one entry for each |
 | `summary`, `credits` | what it is; who owns the parts (`null` when `authors` says it) |
 | `download_mb`, `unpacked_mb`, `min_memory_mb` | whole numbers, or `null` when not known. Never a guess. `unpacked_mb` is what is written here, without the parts that are a `choice` |
 | `recognise` | how to tell the file: `layout` (`game_folder`, `any`, or `single`: the file holds this mod and nothing else, in whatever folders), `folder_names` (lower-case; parts of the names of the folders inside `modloader/`; for `single` whole words in any folder or file name), `min_names` (how many must be found), `file_names` (lower-case; words in the downloaded file's name, for "Look in Downloads" and a second chance), `size_mb_min` / `size_mb_max` or `null`, `inside` (lower-case paths of files in the archive: all present is a sure match). Names inside the archive, never a hash alone: versions change |
 | `platforms` | `windows`, `macos`, `linux`, `android`, `ios`: `works`, `works_in_part`, `not_yet`, `untested` or `limited` (phones: the memory and space limit is shown instead of a promise) |
-| `parts` | one line each: `match` (a part's name, matched in the folder names; `null` for everything else), `main` (does the pack stand or fall with it), `status` (`works`, `partly`, `not_yet`, `untested`), `leave_off` (installed but switched off at first), `priority` (0 to 100, load order), `note` (one short sentence about what is missing, or `null`: the page lists such parts by name under their status), `choice` (`true`: a part of many gigabytes the player can leave out on the page; needs `unpacked_mb`, what it takes on the disk; `memory_mb` is the memory a computer should have for it). A choice starts on where there is room for it, else off. `alternative` (`true`: another version of the mod, as a slower or faster clock, that works but only one at a time; it is installed left off, and the player switches versions on the mod's page |
+| `parts` | one line each: `match` (a part's name, matched in the folder names; `null` for everything else), `main` (does the pack stand or fall with it), `status` (`works`, `partly`, `not_yet`, `untested`), `leave_off` (installed but switched off at first), `priority` (0 to 100, load order), `note` (one short sentence about what is missing, or `null`: the page lists such parts by name under their status), `choice` (`true`: a part of many gigabytes the player can leave out on the page; needs `unpacked_mb`, what it takes on the disk; `memory_mb` is the memory a computer should have for it). A choice starts on where there is room for it, else off. `alternative` (`true`: another version of the mod, as a slower or faster clock, that works but only one at a time; it is installed left off, and the player switches versions on the mod's page. `only_with` (the name of another mod: the part is an add-on for use beside it): it is `leave_off` and not `main`, its status is `works` or `untested`, and the card lists it as "Works, only with ...". An older launcher that does not know the key reads the entry all the same and shows the part's status and `note`, so it needs no `needs_launcher` |
 | `never_installed` | `what` and `note`: what is never installed (plug-ins) |
 | `known_issues` | short lines about what is wrong, shown on the card (optional) |
-| `steps` | fixed things the launcher does (optional): `{"do": "leave_out", "file": "name"}` ([MOD_CATALOGUE.md](MOD_CATALOGUE.md)) |
+| `steps` | fixed things the launcher does (optional): `{"do": "leave_out", "file": "name"}`, `{"do": "whole_archive"}` (the pack's own whole-game archive, a PC `gta3.img`, is used: `img_full=1` in every part; for a pack that ships its fixes inside it; with `"part": "text"` only in the parts whose name holds the text) ([MOD_CATALOGUE.md](MOD_CATALOGUE.md)) |
 | `performance_note` | one sentence or `null` |
 | `source` | where the statuses come from |
 
-Rules the checker enforces: a part that is `not_yet` and has a `match` must be `leave_off`; a pack with a part that does not
+Rules the checker enforces: a part that is `not_yet` and has a `match` must be `leave_off`; a part that `works` is not, unless it is an `alternative` or has `only_with`; a pack with a part that does not
 work is never "Works" (an add-on that is `leave_off` does not count when it is `untested`, or when it is `not_yet` and `known_issues` says what is missing: it keeps its own mark); at least one folder name or file name to recognise it by; links https only.
 
 **Statuses come from [MOD_INDEX.md](MOD_INDEX.md)** ("Packs"). When a part is fixed, change its one line (`status`, and
@@ -140,15 +165,28 @@ that escape, installing twice, an update).
 
 ## The online list (Refresh catalogue)
 
-Mods > Catalogue has a refresh button (**Refresh catalogue**). It fetches `site/catalogue.json`, published with the
-website, so a new entry reaches players without a new release. To add or change one (the full guide for a single mod:
-[MOD_CATALOGUE.md](MOD_CATALOGUE.md)):
+Mods > Catalogue has a refresh button (**Refresh catalogue**). It fetches the game's published list, so a new entry reaches
+players without a new release. Each game has its own, in its own public repository:
+
+| Game | The file (`site` in `tools/games/<game>.json`) | Where the launcher reads it |
+|---|---|---|
+| San Andreas | `site/catalogue.json` | the website, `https://batinium.github.io/gta-sa-ps2-recompiled/catalogue.json` |
+| Bully | `catalogue.json` | `https://raw.githubusercontent.com/batinium/bully-ps2-recompiled/main/games/bully/catalogue.json` |
+| GTA Stories | `catalogue.json` | `https://raw.githubusercontent.com/batinium/gta-stories-recompiled/main/games/stories/catalogue.json` |
+
+To add or change an entry (the full guide for a single mod: [MOD_CATALOGUE.md](MOD_CATALOGUE.md); another game than San
+Andreas: its own folder, and `--game bully` or `--game stories` behind the command):
 
 1. Add or edit the JSON file in `launcher/data/mods/` (one mod) or `launcher/data/mod_packs/` (a pack).
-2. `python3 tools/mod_packs.py publish` (checks the recipes, writes `site/catalogue.json` with a new serial and the launcher's
-   built-in copy).
-3. Commit, and push the public repository: the site workflow publishes it.
+2. `python3 tools/mod_packs.py publish` (checks the recipes, writes the published list, with a new serial when an entry changed, and
+   the launcher's built-in copy).
+3. Commit, and push the public repository. San Andreas' site workflow publishes the file; the others are live with the push (GitHub
+   may hand out the older file for about five minutes).
 
 The launcher uses a fetched list only when its serial is higher than the built-in one. It then replaces the built-in list, so a
-removed entry disappears too. An entry it cannot read (written for a newer launcher) keeps the built-in version. New install
+removed entry disappears too. `"game"` in the list says whose it is (`sa`, `bully`, `stories`): a launcher refuses another game's
+list. Only San Andreas' launcher also takes a list without the key, as its older lists are; its launchers up to 0.1.3 do not look at it.
+GTA Stories' list has no entry yet (`"recipes": []`, allowed by `may_be_empty` in its `stories.json`): the page says "Nothing here yet", and the
+first entry that is published appears with the next press. When the file is not there (404), the page says that there is no newer
+list and keeps the one it has. An entry it cannot read (written for a newer launcher) keeps the built-in version. New install
 behaviour still needs a release: the list is data only.

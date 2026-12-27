@@ -268,6 +268,7 @@ namespace render
     {
         g_glyphs.clear();
         raster::shutdown();
+        atlas.pixels = {}; // fontsInit makes it again
         g_ready = false;
     }
 

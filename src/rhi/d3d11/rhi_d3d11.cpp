@@ -553,8 +553,17 @@ namespace rhi
                 auto &t = static_cast<D3DTexture &>(texture);
                 D3D11_TEXTURE2D_DESC td{};
                 t.texture->GetDesc(&td);
-                td.Width = width;
-                td.Height = height;
+                if (td.SampleDesc.Count > 1u)
+                    return false;
+                // [stories] a depth buffer is only copied whole, and without a box (copyTexture): the part is taken out of that
+                const bool depth = t.desc().format == Format::D32F;
+                if (depth && (x + width > td.Width || y + height > td.Height))
+                    return false;
+                if (!depth)
+                {
+                    td.Width = width;
+                    td.Height = height;
+                }
                 td.Usage = D3D11_USAGE_STAGING;
                 td.BindFlags = 0;
                 td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -563,15 +572,15 @@ namespace rhi
                 if (FAILED(m_device->CreateTexture2D(&td, nullptr, &staging)))
                     return false;
                 const D3D11_BOX box{x, y, 0, x + width, y + height, 1};
-                context()->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, t.texture.Get(), 0, &box);
+                context()->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, t.texture.Get(), 0, depth ? nullptr : &box);
                 D3D11_MAPPED_SUBRESOURCE m{};
                 if (FAILED(context()->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m)))
                     return false;
                 const uint32_t bpp = bytesPerPixel(t.desc().format);
                 const uint32_t pitch = rowPitch ? rowPitch : width * bpp;
+                const uint8_t *from = static_cast<const uint8_t *>(m.pData) + (depth ? size_t(y) * m.RowPitch + size_t(x) * bpp : 0u);
                 for (uint32_t row = 0; row < height; ++row)
-                    std::memcpy(static_cast<uint8_t *>(out) + row * pitch, static_cast<const uint8_t *>(m.pData) + row * m.RowPitch,
-                                width * bpp);
+                    std::memcpy(static_cast<uint8_t *>(out) + row * pitch, from + size_t(row) * m.RowPitch, width * bpp);
                 context()->Unmap(staging.Get(), 0);
                 return true;
             }

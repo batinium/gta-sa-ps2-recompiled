@@ -15,4 +15,4 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import headless  # noqa: E402
 
 if __name__ == "__main__":
-    headless.run_check(__doc__, "hudplace_check", ["tools/tests/hudplace_test.cpp"], deps=["src/game/sa_hudplace.h", "src/ui/rect.h"])
+    headless.run_check(__doc__, "hudplace_check", ["tools/tests/hudplace_test.cpp"], deps=["src/game/sa_hudplace.h", "src/core/hud/hud_place.h", "src/ui/rect.h"])

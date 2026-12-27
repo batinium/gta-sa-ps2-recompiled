@@ -44,15 +44,6 @@ namespace ui
             return r;
         }
 
-        void focusRing(const Rect &r, float amount, float radius)
-        {
-            if (amount <= 0.01f)
-                return;
-            const float g = px(3);
-            outline({r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g}, withAlpha(theme::kPink, 0.85f * amount), px(2),
-                    radius + g);
-        }
-
         struct ScrollState
         {
             float pos = 0, target = 0, content = 0;
@@ -75,8 +66,13 @@ namespace ui
             float lastWidth = -1, lastScale = 0, fraction = 0;
             bool rescale = false;
             bool keep = false;              // keepScroll: the place survives frames the area is not drawn in
+            size_t firstStop = 0;
+            Id lastFocus = 0;
+            ScrollState *parent = nullptr;
+            Rect focusedChild{};
         };
         std::unordered_map<Id, ScrollState> g_scrolls;
+        ScrollState *g_openScroll = nullptr;
     }
 
     // ---- text -----------------------------------------------------------------------------------------------------
@@ -123,6 +119,15 @@ namespace ui
             pen = drawText(kFontSemibold, size, pen, y + metrics(kFontSemibold, size).ascent, color,
                            text.substr(start, at - start)) + px(1.1f);
         }
+    }
+
+    void focusRing(const Rect &r, float amount, float radius)
+    {
+        if (amount <= 0.01f)
+            return;
+        const float g = px(3);
+        outline({r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g}, withAlpha(theme::kPink, 0.85f * amount), px(2),
+                radius + g);
     }
 
     // ---- controls -------------------------------------------------------------------------------------------------
@@ -304,8 +309,8 @@ namespace ui
                 selected = i;
                 changed = true;
             }
-            const float near = core::clamp01(1.0f - std::fabs(w.spring.value - float(i)));
-            const Color c = mix(mix(theme::kFaint, theme::kDim, in.w->hover), theme::kText, near);
+            const float closeness = core::clamp01(1.0f - std::fabs(w.spring.value - float(i)));
+            const Color c = mix(mix(theme::kFaint, theme::kDim, in.w->hover), theme::kText, closeness);
             label(kFontSemibold, px(theme::smallText()), cell.inset(px(8), 0), c, options[size_t(i)], Align::Centre);
             focusRing(cell.inset(px(2)), in.w->focus, radius);
         }
@@ -680,6 +685,10 @@ namespace ui
             }
         }
         s.frame = state.frame;
+        s.parent = g_openScroll;
+        g_openScroll = &s;
+        s.firstStop = state.focusOrder.size();
+        s.focusedChild = {};
         if (s.lastWidth >= 0 && s.content > 0 && (std::fabs(view.w - s.lastWidth) > 0.5f || state.scale != s.lastScale))
         {
             const float before = std::max(0.0f, s.content - s.view.h);
@@ -733,6 +742,26 @@ namespace ui
         ScrollState &s = g_scrolls[wid];
         popOffset();
         popClip();
+        g_openScroll = s.parent;
+        // Only a new keyboard or pad stop should move the list. A wheel or finger
+        // can still scroll away from the current focus without snapping back.
+        const auto &order = state.focusOrder;
+        const Id focus = state.focusVisible && std::find(order.begin() + std::ptrdiff_t(s.firstStop), order.end(), state.focus) != order.end()
+                             ? state.focus : 0;
+        if (focus)
+        {
+            // A nested list reveals its own row. Its parent sees the viewport,
+            // never the inner list's unscrolled content coordinates.
+            if (s.parent)
+                s.parent->focusedChild = s.view;
+            if (focus != s.lastFocus && !s.reveal && !s.touching && !s.dragging && !s.coasting && !s.panning)
+            {
+                const Rect row = s.focusedChild.h > 0 ? s.focusedChild : state.focusRect;
+                scrollIntoView(wid, row.y, row.bottom());
+                keepAnimating(); // apply the reveal next frame even with reduced motion
+            }
+        }
+        s.lastFocus = focus;
         s.content = contentBottom - s.view.y;
         const float maxScroll = std::max(0.0f, s.content - s.view.h);
         if (s.rescale)

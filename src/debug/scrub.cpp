@@ -285,7 +285,7 @@ namespace sa_debug
                 ++a;
             if (!startsAtNoCase(line, a, "net."))
                 return false;
-            for (const char *shown : {"net.players", "net.trainer", "net.hurt", "net.map"})
+            for (const char *shown : {"net.players", "net.trainer", "net.hurt", "net.map", "net.streets"})
                 if (startsAtNoCase(line, a, shown))
                 {
                     size_t b = a + std::string(shown).size();

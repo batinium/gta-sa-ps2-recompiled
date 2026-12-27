@@ -282,6 +282,31 @@ int main()
                     }
                 }
     }
+    {
+        std::printf("the names at the lower right\n");
+        const Rect names[] = {{474.0f, 380.0f, 616.0f, 420.0f}, {176.0f, 344.0f, 616.0f, 420.0f}, {426.0f, 340.0f, 618.0f, 374.0f}}; // short, two long lines, a vehicle's
+        for (const float aspect : {4.0f / 3.0f, 16.0f / 10.0f, 16.0f / 9.0f, 2420.0f / 1080.0f, 21.0f / 9.0f})
+            for (const bool touchy : {false, true})
+                for (const Rect &n : names)
+                {
+                    Input in;
+                    in.sx = (4.0f / 3.0f) / aspect;
+                    if (touchy)
+                    {
+                        in.keepOut = phoneControls(6.0f);
+                        in.allowed = {0.0f, 0.0f, 610.0f, 448.0f};
+                    }
+                    const std::vector<Rect> keep{squeezed(kBox[Radar], 0.0f, 448.0f, in.sx, 1.0f)};
+                    const Part p = placeLowerRight(in, true, n, keep);
+                    const std::string what = "aspect " + std::to_string(aspect) + (touchy ? " touch " : " ") + rectText(p.box);
+                    bool clear = p.clear && !overlaps(p.box, keep[0]);
+                    for (const Rect &b : in.keepOut)
+                        clear = clear && !overlaps(p.box, b);
+                    check(inside(p.box, in.allowed) && clear, what + " on the screen, off the radar and the buttons");
+                    if (!touchy)
+                        check(p.dx == 0.0f && p.dy == 0.0f && p.k == 1.0f && std::fabs(p.box.r - (640.0f - (640.0f - n.r) * in.sx)) < 0.01f, what + " as far from the edge as on the PS2");
+                }
+    }
     std::printf(g_fails ? "FAILED: %d\n" : "all ok\n", g_fails);
     return g_fails ? 1 : 0;
 }

@@ -139,6 +139,7 @@ namespace screens
             const Rect hit{r.x, r.y, r.w, px(28)};
             const ui::Interaction in = ui::interact(ui::id(s["key"].str() + "#slider"), hit, true, enabled);
             ui::Widget &w = *in.w;
+            w.adjustsValue = true; // left and right adjust this slider instead of moving focus
             int shown = current;
             const Rect track{hit.x + px(8), hit.cy() - px(2), hit.w - px(16), px(4)};
             if (in.held)

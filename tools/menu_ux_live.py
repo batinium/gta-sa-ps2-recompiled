@@ -13,8 +13,8 @@ from before the change):
 
   * desktop: no ABOUT panel (`trainer menu` help=0); the tuning page's right edge stays left of the middle of the window
     (the car is not covered); its width is under the old fixed 24 body sizes; F6 opens nothing;
-  * phone upright: the page is a bottom sheet (place=bottom) that starts at or under the game picture and spans the width;
-  * phone sideways: a left panel (place=left) right edge left of the middle.
+  * phone upright: the page is a bottom sheet (place=bottom) spanning the safe width, expanded upward when needed;
+  * phone sideways: an expanded panel (place=wide) spanning the safe width.
   * tuning categories (ui.tune_chips): the garage's page has chips (`trainer menu` chips=), Wheels among them; picking the
     Wheels chip (`trainer goto tuning/wheels`) lists the wheels in place (more than one row) and the chip is remembered after
     the menu is closed and opened again; Paint is a chip too (`--old-tuning`: SA_TUNE_CHIPS=0, no chips);
@@ -199,14 +199,10 @@ def layouts(r, size, checks, old_tuning):
         if upright:
             check(f.get("place") == "bottom", "%s: tuning is a bottom sheet (place=%s)" % (size, f.get("place")))
             check(pw > 0.9, "%s: the sheet spans the width (w=%.3f)" % (size, pw))
-            pic = min(float(f.get("pic1", "0")), 0.60)  # a tall picture: the sheet keeps its 40 % (menu_fit.cpp placeFor)
-            check(float(f.get("y0", "0")) + 1e-3 >= pic, "%s: the sheet starts under the picture or at its 40 %% minimum (y0=%s pic1=%s)" % (size, f.get("y0"), f.get("pic1")))
+            check(0 <= float(f.get("y0", "0")) < 1, "%s: the sheet starts on screen" % size)
         else:
-            check(f.get("place") == "left", "%s: tuning is a left panel (place=%s)" % (size, f.get("place")))
-            check(x0 + pw < 0.5, "%s: the panel's right edge (%.3f) is left of the middle: the car is not covered" % (size, x0 + pw))
-            fs = float(f.get("fs", "0") or 0)
-            if fs > 0:
-                check(pw * w < 24.0 * fs - 1.0, "%s: the tuning page is narrower than the old 24 body sizes (%.0f < %.0f px)" % (size, pw * w, 24.0 * fs))
+            check(f.get("place") == "wide", "%s: tuning uses the safe area (place=%s)" % (size, f.get("place")))
+            check(pw > 0.9, "%s: the panel spans the width (w=%.3f)" % (size, pw))
     if checks and "/Tuning" in m:
         if old_tuning:
             check("chips" not in f, "%s: SA_TUNE_CHIPS=0: no tuning chips (chip=%s)" % (size, f.get("chip")))

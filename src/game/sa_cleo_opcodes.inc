@@ -165,7 +165,7 @@ CLEO_OP(0x0208, "GENERATE_RANDOM_FLOAT_IN_RANGE", "ffF", Game)
 CLEO_OP(0x0209, "GENERATE_RANDOM_INT_IN_RANGE", "iiI", Game)
 CLEO_OP(0x03A4, "SCRIPT_NAME", "s", Game)
 CLEO_OP(0x0417, "LOAD_AND_LAUNCH_MISSION_INTERNAL", "i", Deny)
-CLEO_OP(0x0459, "TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME", "s", Deny)
+CLEO_OP(0x0459, "TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME", "s", Host) // CLEO scripts of that name end; game threads are not touched (a name no CLEO script has: nothing happens)
 // maths
 CLEO_OP(0x04DD, "GET_CHAR_ARMOUR", "cI", Game)
 CLEO_OP(0x0509, "GET_DISTANCE_BETWEEN_COORDS_2D", "ffffF", Game)
@@ -300,7 +300,7 @@ CLEO_OP(0x0869, "CLEAR_THIS_VIEW_FLOAT_VARIABLE", "g", Game)
 CLEO_OP(0x086B, "CLEAR_THIS_INTEGER_WATCHPOINT", "g", Game)
 CLEO_OP(0x086C, "CLEAR_THIS_FLOAT_WATCHPOINT", "g", Game)
 CLEO_OP(0x0180, "DECLARE_MISSION_FLAG", "g", Deny)          // would move the game's own mission flag
-CLEO_OP(0x0913, "START_NEW_STREAMED_SCRIPT", "i*", Deny)    // starts a game thread
+CLEO_OP(0x0913, "START_NEW_STREAMED_SCRIPT", "i*", Game)    // [sa] the game's own streamed script; index checked against main.scm's list (SA_CLEO_STREAMED=0: refused)
 
 // ---- used by the CLEO pack's call-a-gang / backup scripts ----
 CLEO_OP(0x0729, "TASK_USE_MOBILE_PHONE", "ci", Game)
@@ -403,6 +403,13 @@ CLEO_OP(0x0AD1, "PRINT_FORMATTED_NOW", "sn*", Host)
 CLEO_OP(0x0AD2, "GET_CHAR_PLAYER_IS_TARGETING", "pC", Deny)
 CLEO_OP(0x0AD3, "STRING_FORMAT", "Ss*", Host)
 CLEO_OP(0x0AD4, "SCAN_STRING", "ssI*", Host)                // text, format, how many were read, the variables (sa_cleo_plus.cpp)
+// [sa] text files (CLEO 4): a handle from 0A9A; a read stops at the end of the file, which 0AD6 then reports
+CLEO_OP(0x0AD5, "FILE_SEEK", "nnn", Host)                    // handle, offset, from 0 the start / 1 here / 2 the end; condition: the place exists
+CLEO_OP(0x0AD6, "IS_END_OF_FILE_REACHED", "n", Host)          // true after a read met the end of the file (as C's feof), or when the handle is bad
+CLEO_OP(0x0AD7, "READ_STRING_FROM_FILE", "nSn", Host)         // handle, where to, size: one line with its line end, size - 1 characters at most
+CLEO_OP(0x0AD8, "WRITE_STRING_TO_FILE", "ns", Host)
+CLEO_OP(0x0AD9, "WRITE_FORMATTED_STRING_TO_FILE", "ns*", Host) // the format of 0AD3
+CLEO_OP(0x0ADA, "SCAN_FILE", "nsI*", Host)                    // the format of 0AD4, read from the file's place on (sa_cleo_plus.cpp)
 CLEO_OP(0x0ADB, "GET_NAME_OF_VEHICLE_MODEL", "mS", Deny)
 CLEO_OP(0x0ADC, "TEST_CHEAT", "s", Host)
 CLEO_OP(0x0ADD, "SPAWN_VEHICLE_BY_CHEATING", "m", Deny)
@@ -412,12 +419,28 @@ CLEO_OP(0x0AE0, "REMOVE_TEXT_LABEL", "s", Host)
 CLEO_OP(0x0AE1, "GET_RANDOM_CHAR_IN_SPHERE_NO_SAVE_RECURSIVE", "ffffnnC", Deny) // 0AE1-0AE3: the shim walks the console pools
 CLEO_OP(0x0AE2, "GET_RANDOM_CAR_IN_SPHERE_NO_SAVE_RECURSIVE", "ffffnnV", Deny)
 CLEO_OP(0x0AE3, "GET_RANDOM_OBJECT_IN_SPHERE_NO_SAVE_RECURSIVE", "ffffnJ", Deny)
+// [sa] file search inside the mod folder (CLEO 4): a mask like "cleo\\saves\\*.txt"; names only, without "." and ".."
+CLEO_OP(0x0AE6, "FIND_FIRST_FILE", "sIS", Host)                // mask -> handle, first name; condition: a file matched
+CLEO_OP(0x0AE7, "FIND_NEXT_FILE", "nS", Host)                  // condition: one more name
+CLEO_OP(0x0AE8, "FIND_CLOSE", "n", Host)
 CLEO_OP(0x0AE9, "POP_FLOAT", "F", Deny)
 CLEO_OP(0x0AEA, "GET_PED_REF", "nC", Deny)                    // the shim: console pointer -> handle
 CLEO_OP(0x0AEB, "GET_VEHICLE_REF", "nV", Deny)
 CLEO_OP(0x0AEC, "GET_OBJECT_REF", "nJ", Deny)
 CLEO_OP(0x0AEE, "POW", "ffF", Host)
 CLEO_OP(0x0AEF, "LOG", "ffF", Host)
+CLEO_OP(0x0AED, "STRING_FLOAT_FORMAT", "fsS", Host)            // number, a format with one float field (%f %.2f %e %g ...) -> text
+// SA-MP's client plug-in (SAMPFUNCS): no multiplayer client here
+CLEO_OP(0x0AF6, "SAMP_FORCE_SPAWN_MY_PLAYER", "", Deny)
+CLEO_OP(0x0AF7, "SAMP_GET_BASE_ADDRESS", "I", Deny)
+CLEO_OP(0x0AF8, "SAMP_ADD_MESSAGE_TO_CHAT", "sn*", Deny)
+CLEO_OP(0x0AF9, "SAMP_SEND_CHAT_MESSAGE", "s*", Deny)
+CLEO_OP(0x0AFA, "SAMP_IS_AVAILABLE", "", Deny)
+CLEO_OP(0x0AFB, "SAMP_SEND_REQUEST_CLASS", "n", Deny)
+CLEO_OP(0x0AFC, "SAMP_SEND_SCM_EVENT", "nnnn", Deny)
+CLEO_OP(0x0AFD, "SAMP_SET_SPECIAL_ACTION", "n", Deny)
+CLEO_OP(0x0AFE, "SAMP_SEND_DEATH_BY_PLAYER", "nn", Deny)
+CLEO_OP(0x0AFF, "SAMP_GET_CAR_BY_ID", "nV", Deny)
 // integer bit operations (CLEO 4.3+)
 CLEO_OP(0x0B10, "BIT_AND", "nnI", Host)
 CLEO_OP(0x0B11, "BIT_OR", "nnI", Host)
@@ -433,6 +456,9 @@ CLEO_OP(0x0B1A, "BIT_NOT_COMPOUND", "w", Host)
 CLEO_OP(0x0B1B, "MOD_COMPOUND", "wn", Host)
 CLEO_OP(0x0B1C, "BIT_SHR_COMPOUND", "wn", Host)
 CLEO_OP(0x0B1D, "BIT_SHL_COMPOUND", "wn", Host)
+CLEO_OP(0x0B1E, "SIGN_EXTEND", "wn", Host)                     // variable, its size in bytes (1-3): the top bit of that size fills the rest
+CLEO_OP(0x0B20, "READ_CLIPBOARD_DATA", "nn", Deny)             // the computer's clipboard: not given to scripts
+CLEO_OP(0x0B21, "WRITE_CLIPBOARD_DATA", "nn", Deny)
 
 // ---- the console / mobile CLEO extension (ids shared by the Android, PSP and PS2 CLEO ports) ----
 // Operand order as those ports document it (result first). Memory access is limited to the game's 32 MB of RAM; writes

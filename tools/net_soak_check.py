@@ -176,7 +176,7 @@ def main():
             if not look():
                 break
             print("     round %d, %s MB, copies %s, %d wrong" % (rounds, "/".join("%.0f" % (gamectl.footprint_mb(g.proc.pid) or 0) for g in games),
-                                                             "/".join(field(g, "copycars") + "+" + field(g, "copypeople") for g in games), len(wrong)) +
+                                                             "/".join(field(g, "copycars") + "+" + field(g, "copypeople") for g in games), len(wrong)) + ", a guest said %s States,messages within a second at the most" % field(games[0], "most") +
                   ", room %s" % "/".join(field(g, "roomcars") + "+" + field(g, "roompeople") for g in games), flush=True)
     finally:
         for g in games:

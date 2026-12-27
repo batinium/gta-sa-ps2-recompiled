@@ -6,6 +6,7 @@
 // large pitch swings an earlier version used. After an underrun playback waits for the target fill before
 // resuming (one short gap instead of a crackle). PS2X_AUDIO_STATS=1 prints underruns / fill every 5 s.
 #include "runtime/ps2_audio_out.h"
+#include "runtime/ps2_audio_ahead.h"
 #include "runtime/ps2_game_held.h" // [sa]
 #include "runtime/ps2_control.h"
 
@@ -51,6 +52,7 @@ namespace
     std::atomic<uint64_t> g_underrunsTotal{0};
     std::atomic<float> g_queuedMs{0.0f};
     std::atomic<uint64_t> g_producedTotal{0};                // frames pushed since the first (ps2AudioProducedAheadMs)
+    std::atomic<double> g_letGoMs{0.0};                      // ps2AudioAheadOver
     std::chrono::steady_clock::time_point g_firstPush{};
 
     // [gta-recomp] PS2X_AUDIO_SIM=1: a virtual output device (a thread that pulls the callback at the real 48 kHz
@@ -336,7 +338,23 @@ double ps2AudioProducedAheadMs()
     if (!pushed)
         return 0.0;
     const double wallMs = std::chrono::duration<double, std::milli>(ps2x::hostNow() - g_firstPush).count();
-    return pushed * 1000.0 / kRate - wallMs;
+    return pushed * 1000.0 / kRate - wallMs - g_letGoMs.load(std::memory_order_relaxed);
+}
+
+bool ps2AudioAheadOver(double extraMs, double maxMs)
+{
+    constexpr double kJumpMs = 1000.0;
+    static const bool letGo = [] { const char *v = std::getenv("PS2X_IOP_LET_GO"); return !(v && v[0] == '0'); }();
+    const double ahead = ps2AudioProducedAheadMs();
+    if (letGo && ahead > kJumpMs)
+    {
+        g_letGoMs.store(g_letGoMs.load(std::memory_order_relaxed) + ahead, std::memory_order_relaxed);
+        static uint32_t s_count = 0;
+        if (++s_count <= 20u)
+            std::fprintf(stderr, "[audio] the IOP's clock is %.0f ms ahead of the wall clock: let go (%u)\n", ahead, s_count);
+        return false;
+    }
+    return ahead + extraMs > maxMs;
 }
 
 void ps2AudioPush(const int16_t *stereo, uint32_t frames)

@@ -1,21 +1,27 @@
-// Home: everything is ready. The name over the sunset, one big button for the next thing to do (Play, Update the
-// build, Check again) with the game's language and keys beside it, what was built under it, and the gallery tile. Setup,
-// Mods and Saves are in the title bar; a phone or a tablet has no title bar: its tab strip has Mods, Saves and Report, and
-// Home keeps cards only for the disc (or Setup) and the game pack (touchCards).
+// Title home with the next action, gallery and a single way back to the catalogue.
+// On phones the bottom tabs leave room for disc and game pack setup cards.
+#include "game_window.h"
 #include "shell.h"
+#include "library_wave.h"
 
 #include "core/i18n.h"
+#include "util/env.h"
 #include "model/fixes.h"
+#include "model/notes_images.h"
 #include "model/game_part.h"
+#include "model/netplay.h"
 #include "model/phone_hooks.h"
+#include "model/apk_update.h"
 #include "model/readiness.h"
 #include "model/system.h"
 #include "platform/platform.h"
+#include "screens/release_notes.h"
 
 #include <cctype>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <future>
 
 namespace screens
 {
@@ -33,43 +39,6 @@ namespace screens
             return measure(kFontBody, px(theme::smallText()), line) <= width ? 1 : 2;
         }
 
-        // a translucent card over the backdrop; clicking it does `action`
-        bool glassCard(std::string_view idLabel, Rect r, char32_t icon, Color iconColor, std::string_view title, std::string_view line)
-        {
-            const ui::Interaction in = ui::interact(ui::id(idLabel), r, true);
-            ui::Widget &w = *in.w;
-            const Rect box = glassPanel(r, w.hover, 0.78f, 0.70f);
-            // the desktop's card is 74 high with its icon 36 down; a finger's is as tall as it is, the icon in the middle
-            const bool touch = theme::touchFirst;
-            const float cy = touch ? box.cy() : box.y + px(36);
-            circle(box.x + px(34), cy, px(16), withAlpha(iconColor, 0.14f));
-            drawIcon(kFontIcons, px(15), box.x + px(34), cy, iconColor, icon);
-            const float lineW = box.w - px(80);
-            // a longer language: the second line of a card that has the room (the desktop's strip; a finger's card made
-            // 90 dp tall by touchCards)
-            const bool twoLines = cardLines(line, lineW) > 1 && (!touch || box.h >= px(88));
-            ui::label(kFontSemibold, px(theme::bodyText()), {box.x + px(60), touch ? cy - px(twoLines ? 30 : 21) : box.y + px(18), box.w - px(80), px(22)},
-                      theme::kText, title);
-            if (twoLines)
-            {
-                std::vector<std::string> parts = wrap(kFontBody, px(theme::smallText()), line, lineW);
-                if (parts.size() > 2)
-                    parts[1] += " " + parts[2];
-                parts.resize(2); // one word longer than the card: its second line is empty
-                const float lineY = touch ? cy - px(7) : box.y + px(40);
-                for (size_t i = 0; i < 2; ++i)
-                    ui::label(kFontBody, px(theme::smallText()), {box.x + px(60), lineY + float(i) * px(17), lineW, px(18)},
-                              theme::kDim, parts[i]);
-            }
-            else
-                ui::label(kFontBody, px(theme::smallText()), {box.x + px(60), theme::touchFirst ? cy + px(2) : box.y + px(40), lineW, px(20)},
-                          theme::kDim, line);
-            drawIcon(kFontIcons, px(11), box.right() - px(22), cy, withAlpha(theme::kDim, 0.4f + 0.6f * w.hover), theme::icon::kChevronRight);
-            if (w.focus > 0.01f)
-                outline(box.inset(-px(3)), withAlpha(theme::kPink, w.focus), px(2), px(theme::kRadius + 3));
-            return in.clicked;
-        }
-
         // a playing indicator in place of the button and the time played. Still: the launcher draws once a second
         // while the game plays, never continuously (the game wants the GPU)
         void playing(App &app, Rect r)
@@ -83,19 +52,23 @@ namespace screens
         }
     }
 
-    // Stop game: to the right of the playing indicator. Asks the game to close as the window's close button does; a game
+    // Stop game: to the right of the playing indicator, or under it as wide where the column ends before it (a phone upright, a long
+    // language): the room it takes there comes back. Asks the game to close as the window's close button does; a game
     // still there a few seconds later is ended (App::stopGame).
-    void stopGameButton(App &app, Rect indicator)
+    float stopGameButton(App &app, Rect indicator, float right)
     {
         const bool stopping = app.gameStopping();
         const std::string label = stopping ? tr("Stopping...") : tr("Stop game");
         const float h = px(40);
         const float w = std::max(px(150), ui::buttonWidth(label, theme::icon::kStop) + px(8));
-        if (ui::button(label, {indicator.right() + px(12), indicator.cy() - h / 2, w, h}, ButtonStyle::Secondary, theme::icon::kStop,
-                       !stopping))
+        const bool under = indicator.right() + px(12) + w > right + 1;
+        const Rect at = under ? Rect{indicator.x, indicator.bottom() + px(10), indicator.w, px(theme::tap(48))}
+                              : Rect{indicator.right() + px(12), indicator.cy() - h / 2, w, h};
+        if (ui::button(label, at, ButtonStyle::Secondary, theme::icon::kStop, !stopping))
             app.stopGame();
         if (stopping)
             ui::wakeAt(ui::state.wall + 0.25);
+        return under ? at.bottom() - indicator.bottom() : 0.0f;
     }
 
     namespace
@@ -110,7 +83,7 @@ namespace screens
                 return;
             const bool canApply = app.updateAvailable();
             const bool remake = !info.release.fromMain && app.updatePackAdvice(info.release) == update::PackAdvice::Remake;
-            const std::string label = info.release.fromMain ? tr("Update") : tr("Update") + " " + info.release.tag;
+            const std::string label = info.release.manualMove ? "DiscTailor" : info.release.fromMain ? tr("Update") : tr("Update") + " " + info.release.tag;
             const float size = px(theme::smallText()), h = px(26);
             const float w = px(24) + measure(kFontSemibold, size, label) + px(26);
             const Rect box{std::max(left, right - w), eyebrowY + px(7) - h / 2, w, h};
@@ -131,8 +104,14 @@ namespace screens
                 app.updateNoteOpen = true;
         }
 
-        // What an update brings, for an app that cannot apply it itself (a phone): the release's one sentence, whether the game pack
-        // has to be made again, and the way to the release page in the browser.
+        // A phone downloads only after the player asks. The worker verifies the private staging file before enabling Install.
+        struct PhoneApk
+        {
+            std::string url;
+            std::future<int> work;
+            int state = 0; // 0 idle, 1 downloading, 2 verified, 3 download failed, 4 checksum failed, 5 installer refused, 6 permission needed
+        } phoneApk;
+
         void updateNote(App &app, Rect window)
         {
             if (!app.updateNoteOpen)
@@ -144,6 +123,19 @@ namespace screens
                 return;
             }
             const update::Release &rel = info.release;
+            const launcher::phone::UpdateHooks *hooks = launcher::phone::updateHooks();
+            const bool inApp = !rel.manualMove && hooks && hooks->downloadApk && hooks->installApk;
+            const bool refresh = inApp && rel.assets.empty() && rel.rawNotes.empty(); // cached banner has no download details
+            const launcher::apkupdate::Offer offer = inApp ? launcher::apkupdate::apkOffer(rel, core::kGame.phoneApk, update::repoSlug()) : launcher::apkupdate::Offer{};
+            if (phoneApk.work.valid())
+            {
+                if (phoneApk.work.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                    phoneApk.state = phoneApk.work.get();
+                else
+                    ui::keepAnimating();
+            }
+            if (phoneApk.url != offer.url && phoneApk.state != 1)
+                phoneApk = PhoneApk{};
             std::string pack;
             Color packColour = theme::kDim;
             switch (app.updatePackAdvice(rel))
@@ -164,27 +156,88 @@ namespace screens
             const float text = px(theme::bodyText()), bh = px(theme::tap(42));
             const float lineH = rel.headline.empty() ? 0.0f : ui::paragraphHeight(kFontBody, text, w, rel.headline) + px(12);
             const float packH = pack.empty() ? 0.0f : ui::paragraphHeight(kFontBody, text, w, pack) + px(12);
-            const std::string getL = tr("Get the update"), closeL = tr("Close");
+            std::string status;
+            if (inApp && !offer.valid() && !refresh)
+                status = tr("The release has no verified APK for this app.");
+            else if (phoneApk.state == 1)
+                status = tr("Downloading the update");
+            else if (phoneApk.state == 2)
+                status = tr("The download is checked against the release's checksum.");
+            else if (phoneApk.state == 3)
+                status = tr("The download failed");
+            else if (phoneApk.state == 4)
+                status = tr("The download doesn't match its checksum");
+            else if (phoneApk.state == 5)
+                status = tr("This APK cannot update the installed app. Your data was left unchanged.");
+            else if (phoneApk.state == 6)
+                status = tr("Allow this app to install updates in Android settings, then return and press Install again.");
+            const float statusH = status.empty() ? 0.0f : ui::paragraphHeight(kFontBody, text, w, status) + px(12);
+            const bool ready = phoneApk.state == 2 || phoneApk.state == 5 || phoneApk.state == 6;
+            const std::string getL = rel.manualMove ? tr("Open the release page") : refresh ? tr("Check now") : inApp ? (ready ? tr("Install") : tr("Download it")) : tr("Get the update"), closeL = tr("Close");
             const float getW = ui::buttonWidth(getL, theme::icon::kOpen), closeW = ui::buttonWidth(closeL, 0);
             const bool stacked = getW + px(8) + closeW > w; // a longer language on a narrow phone: one above the other
             const float buttonsH = stacked ? 2 * bh + px(6) : bh;
-            const Rect box = core::centred(window, width, pad + px(34) + lineH + packH + px(6) + buttonsH + pad);
+            const Rect box = core::centred(window, width, pad + px(34) + lineH + packH + statusH + px(6) + buttonsH + pad);
             dialogPanel(box);
             float y = box.y + pad;
-            ui::label(kFontSemibold, px(18), {box.x + pad, y, w, px(26)}, theme::kText, trf("Update available: {0}", {rel.tag}));
+            ui::label(kFontSemibold, px(18), {box.x + pad, y, w, px(26)}, theme::kText, rel.manualMove ? "DiscTailor" : trf("Update available: {0}", {rel.tag}));
             y += px(34);
             if (lineH > 0)
                 ui::paragraph(kFontBody, text, {box.x + pad, y, w, 0}, theme::kDim, rel.headline);
             y += lineH;
             if (packH > 0)
                 ui::paragraph(kFontBody, text, {box.x + pad, y, w, 0}, packColour, pack);
+            y += packH;
+            if (statusH > 0)
+                ui::paragraph(kFontBody, text, {box.x + pad, y, w, 0}, theme::kDim, status);
             const float by = box.bottom() - pad - buttonsH, right = box.right() - pad;
             const Rect getB = stacked ? Rect{box.x + pad, by, w, bh} : Rect{right - getW, by, getW, bh};
             const Rect closeB = stacked ? Rect{box.x + pad, by + bh + px(6), w, bh} : Rect{right - getW - px(8) - closeW, by, closeW, bh};
-            if (ui::button(getL + "##update-get", getB, ButtonStyle::Primary, theme::icon::kOpen, true))
+            if (ui::button(getL + "##update-get", getB, ButtonStyle::Primary, theme::icon::kOpen,
+                           !inApp || refresh || (offer.valid() && phoneApk.state != 1)))
             {
-                app.openUpdatePage();
-                app.updateNoteOpen = false;
+                if (refresh)
+                {
+                    app.startUpdateCheck(true);
+                    app.updateNoteOpen = false;
+                }
+                else if (!inApp)
+                {
+                    app.openUpdatePage();
+                    app.updateNoteOpen = false;
+                }
+                else if (ready)
+                {
+                    const int result = hooks->installApk();
+                    phoneApk.state = result == 1 ? 2 : result == 2 ? 6 : 5;
+                }
+                else
+                {
+                    const std::filesystem::path folder = app.gameBuild() / "share";
+                    const auto download = hooks->downloadApk;
+                    phoneApk.url = offer.url;
+                    phoneApk.state = 1;
+                    phoneApk.work = std::async(std::launch::async, [folder, download, offer] {
+                        const auto part = folder / "phone-update.apk.part", final = folder / "phone-update.apk";
+                        std::error_code ec;
+                        std::filesystem::create_directories(folder, ec);
+                        if (ec || !download(offer.url, offer.size))
+                            return 3;
+                        std::string sha;
+                        if (!update::sha256File(part, sha) || update::checkHash(offer.sha, sha) != update::HashCheck::Match)
+                        {
+                            std::filesystem::remove(part, ec);
+                            return 4;
+                        }
+                        std::filesystem::rename(part, final, ec);
+                        if (ec)
+                        {
+                            std::filesystem::remove(part, ec);
+                            return 3;
+                        }
+                        return 2;
+                    });
+                }
             }
             if (ui::button(closeL + "##update-note-close", closeB, ButtonStyle::Ghost, 0, true))
                 app.updateNoteOpen = false;
@@ -224,8 +277,8 @@ namespace screens
             rect(window, theme::kScrim);
             if (ui::interact(ui::id("#updatescrim"), window, false).clicked || (platform::input.key(platform::kKeyEscape) && !ui::state.focusVisible))
                 app.closeUpdatePanel();
-            const float width = std::min(px(660), window.w - px(32));
-            const float height = std::min(window.h - px(32), px(620));
+            const float width = std::min(px(820), window.w - px(32)); // room for the notes' pictures
+            const float height = std::min(window.h - px(32), px(780));
             const Rect box = core::centred(window, width, height);
             dialogPanel(box);
             const float x = box.x + px(28), w = box.w - px(56);
@@ -252,6 +305,8 @@ namespace screens
                 howText = tr("This git folder is updated with git.");
             else
                 howText = tr("You can go back to the previous version.");
+            if (factsReady && !blocked && !noTools)
+                howText += " " + tr("The launcher will close, rebuild and reopen automatically. This may take a few minutes.");
             if (hash == App::UpdateHash::Listed || hash == App::UpdateHash::InAsset)
                 hashText = tr("The download is checked against the release's checksum.");
             else
@@ -275,9 +330,16 @@ namespace screens
             const ui::Id scroll = ui::id("#update-notes");
             ui::beginScroll(scroll, view);
             float ny = view.y + px(2);
-            const std::string notes = rel.fromMain ? tr("The newest commit may be unfinished. It's meant for testers.")
-                                                   : (rel.fullNotes.empty() ? tr("This release has no notes.") : rel.fullNotes);
-            ny += ui::paragraph(kFontBody, px(14), {x, ny, w, 0}, theme::kText, notes) + px(6);
+            static const bool plainNotes = sa_env::nonZero("SA_LAUNCHER_NOTES_PLAIN"); // the old drawing: the notes as plain text, no pictures
+            if (rel.fromMain || rel.rawNotes.find_first_not_of(" \t\r\n") == std::string::npos || plainNotes)
+                ny += ui::paragraph(kFontBody, px(14), {x, ny, w, 0}, theme::kText,
+                                    rel.fromMain ? tr("The newest commit may be unfinished. It's meant for testers.")
+                                                 : (rel.fullNotes.empty() ? tr("This release has no notes.") : rel.fullNotes)) + px(6);
+            else
+            { // the notes as GitHub shows them: headings, lists, links, pictures (release_notes.h)
+                launcher::notes_images::setCacheDir(app.gameBuild() / "release_notes_pictures", !app.keepSettings);
+                ny += notes::releaseNotes("#update-notes-md", rel.rawNotes, {x, ny, w, 0}, 14) + px(6);
+            }
             ui::endScroll(scroll, ny);
             float fy = view.bottom() + px(10);
 
@@ -394,6 +456,10 @@ namespace screens
             if (caps.hasReportPanel && reportAttention(app))
                 cards.push_back({"#card-report", theme::icon::kBug, theme::kAmber, tr("Report a problem"), tr("Logs, screenshots and notes in one zip"), 7});
 
+            const core::Title *add = titleToAdd(app); // [stories] the other city: offered last, first to go when there is no room
+            if (add)
+                cards.push_back({"#card-add-title", theme::icon::kDisc, theme::kDim, add->title, tr("Not set up yet. Add it with its own disc."), 8});
+
             const float gap = px(12), rowGap = px(16), maxW = px(420), minW = px(300);
             const float textInset = px(80); // the icon on the left, the chevron on the right
             const float bottom = r.bottom() - px(row ? 20 : 16);
@@ -440,6 +506,8 @@ namespace screens
                             openSetup(-1);
                         else if (std::string_view(c.id) == "#card-pack")
                             openSetup(kStepPack);
+                        else if (std::string_view(c.id) == "#card-add-title")
+                            addTitle(app, *add);
                         else
                             openSheet(Sheet::Report);
                     }
@@ -492,6 +560,7 @@ namespace screens
         App &app = *shell.app;
         if (app.partTab)
             return launcher::gamePart().drawTab(app, r);
+        const auto colors = libraryColors(app.settings.libraryPalette);
         applyPackDemo(app);
         updatePanel(app, r);
         updateNote(app, r);
@@ -513,38 +582,48 @@ namespace screens
         if (titlesW > 0 && !low)
             y += px(44);
         if (titlesW <= 0 || !low) // no height to spare: the titles stand in the small line's place
-            ui::eyebrow(left, y, theme::kPink, core::kGame.eyebrow);
+            ui::eyebrow(left, y, colors.accent, core::kGame.eyebrow);
         updatePill(app, left + (low ? titlesW : 0), left + (touch ? colW : std::min(colW, px(400))), y);
         popReveal();
         y += px(low ? 18 : 24);
         pushReveal(since, 1);
         {
+            const char *homeTitle = core::kGame.homeTitle ? core::kGame.homeTitle : app.title();
             // the name in the brand font when the player has one installed (kFontBrand), else in the display font
             float size = low ? (fontFound(kFontBrand) ? px(50) : px(42)) : fontFound(kFontBrand) ? px(66) : px(58);
-            if (touch) // a narrow phone: never wider than its column
-                size *= std::min(1.0f, colW / std::max(1.0f, measure(kFontBrand, size, app.title())));
+            // Fit the title to its column on phones, tablets and narrow desktop windows.
+            size *= std::min(1.0f, colW / std::max(1.0f, measure(kFontBrand, size, homeTitle)));
             const FontMetrics m = metrics(kFontBrand, size);
             // a soft glow under the name
-            shadow({left, y + m.ascent * 0.35f, measure(kFontBrand, size, app.title()), m.ascent * 0.6f},
-                   withAlpha(theme::kPink, 0.16f), px(26), px(10));
-            drawText(kFontBrand, size, left - px(2), y + m.ascent, theme::kText, app.title());
+            shadow({left, y + m.ascent * 0.35f, measure(kFontBrand, size, homeTitle), m.ascent * 0.6f},
+                   withAlpha(colors.accent, 0.19f), px(26), px(10));
+            drawText(kFontBrand, size, left - px(2), y + m.ascent, theme::kText, homeTitle);
             y += m.ascent + m.descent + px(4);
         }
         popReveal();
         pushReveal(since, 2);
         // a phone (touch): no keyboard, no drag and drop, no "computer"
         // once after an update its one sentence stands in the tagline's place (gone at the next start)
+        const bool notice = !app.newsOpen && !app.announcementText().empty();
         const bool news = app.newsOpen && !app.newsText.empty();
-        const std::string tagline = news    ? trf("New in {0}", {app.installedVersionText()}) + ": " + app.newsText
-                                            : tr("Built from your own disc");
-        const float tagSize = px(news ? 14 : 16), tagW = news ? std::min(colW, px(440)) : colW;
+        const std::string tagline = notice ? app.announcementText() : news ? trf("New in {0}", {app.installedVersionText()}) + ": " + app.newsText
+                                         : core::kGame.homeSubtitle ? tr(core::kGame.homeSubtitle) : tr("Built from your own disc");
+        const float closeW = notice ? px(theme::tap(36)) : 0;
+        const float tagSize = px(news || notice ? 14 : 16), tagW = notice ? colW - closeW - px(6) : news ? std::min(colW, px(440)) : colW;
+        if (notice && ui::iconButton("#dismiss-announcement", theme::icon::kClose, {left + colW - closeW, y, closeW, closeW}, tr("Dismiss")))
+            app.dismissAnnouncement();
         const float tagH = ui::paragraphHeight(kFontBody, tagSize, tagW, tagline, 1.3f);
         if (tagH > px(30)) // a longer language: two lines
-            ui::paragraph(kFontBody, tagSize, {left, y, tagW, 0}, news ? theme::kText : theme::kDim, tagline, 1.3f);
+            ui::paragraph(kFontBody, tagSize, {left, y, tagW, 0}, news || notice ? theme::kText : theme::kDim, tagline, 1.3f);
         else
-            ui::label(kFontBody, tagSize, {left, y, tagW, px(26)}, news ? theme::kText : theme::kDim, tagline);
+            ui::label(kFontBody, tagSize, {left, y, tagW, px(26)}, news || notice ? theme::kText : theme::kDim, tagline);
         popReveal();
         y += px(low ? 38 : 48) + (tagH > px(30) ? tagH - px(24) : 0);
+        if (!low)
+        {
+            rect({left, y - px(13), std::min(colW, px(320)), ui::hairline()}, withAlpha(colors.accent, .18f));
+            rect({left, y - px(14), px(36), px(2)}, withAlpha(colors.accent, .75f), px(1));
+        }
 
         // the one thing to do next
         pushReveal(since, 3);
@@ -564,7 +643,7 @@ namespace screens
         const std::string multiL = tr("Multiplayer");
         const float multiSize = px(15), multiW = ui::buttonWidth(multiL, theme::icon::kPeople, multiSize);
         const std::string chatL = "Discord"; // a name: the same in every language
-        const float chatW = ui::buttonWidth(chatL, theme::icon::kOpen, multiSize);
+        const float chatW = ui::buttonWidth(chatL, theme::icon::kDiscord, multiSize);
         // (a phone held sideways has no height to spare: Play gives up width, so that the three stay in one row)
         const float playW = phoneUpright() ? colW : phoneSideways() ? std::clamp(colW - px(24) - multiW - chatW, px(110), px(232)) : px(232);
         const Rect big{left, y, playW, px(low ? 52 : touch ? 60 : 56)};
@@ -587,14 +666,14 @@ namespace screens
         // cannot be pressed now, and the reason
         auto sideButtons = [&](Rect playB, const std::string &why) {
             const float gap = px(12), rowGap = px(10);
-            if (!launcher::caps().hasGamePages) // no Multiplayer page
+            if (!launcher::caps().hasMultiplayer) // no Multiplayer page
             {
                 if (!core::kGame.discord)
                     return playB;
                 const bool below = playB.right() + gap + chatW > colRight + 1;
                 const Rect d = below ? Rect{playB.x, playB.bottom() + rowGap, chatW, px(theme::tap(40))} : Rect{playB.right() + gap, playB.y, chatW, playB.h};
-                if (ui::button(chatL, d, ButtonStyle::Secondary, theme::icon::kOpen, true, multiSize))
-                    launcher::openUrl(core::kGame.discord);
+                if (ui::button(chatL, d, ButtonStyle::Secondary, theme::icon::kDiscord, true, multiSize))
+                    app.openDiscord();
                 ui::tooltip(ui::id(chatL), d, tr("Chat and ask for help (opens your browser)"));
                 return Rect{playB.x, playB.y, d.right() - playB.x, std::max(playB.bottom(), d.bottom()) - playB.y};
             }
@@ -607,23 +686,27 @@ namespace screens
                                 : Rect{playB.x, m.bottom() + rowGap, beneath ? m.w : chatW, px(theme::tap(beneath ? 48 : 40))};
             if (ui::button(multiL, m, ButtonStyle::Second, theme::icon::kPeople, why.empty(), multiSize))
                 openSheet(Sheet::Multiplayer);
-            ui::tooltip(ui::id(multiL), m, why.empty() ? tr("Play with up to seven friends") : why);
-            if (ui::button(chatL, d, ButtonStyle::Secondary, theme::icon::kOpen, true, multiSize))
-                launcher::openUrl(core::kGame.discord);
+            ui::tooltip(ui::id(multiL), m, !why.empty() ? why : launcher::netplay::saidPlayers() == 8 ? tr("Play with up to seven friends")
+                                                                                : trf("Play with up to {0} friends", {std::to_string(launcher::netplay::saidPlayers() - 1)}));
+            if (ui::button(chatL, d, ButtonStyle::Secondary, theme::icon::kDiscord, true, multiSize))
+                app.openDiscord();
             ui::tooltip(ui::id(chatL), d, tr("Chat and find people to play with (opens your browser)"));
             return Rect{playB.x, playB.y, std::max(m.right(), d.right()) - playB.x, std::max(m.bottom(), d.bottom()) - playB.y};
         };
-        if (app.gameRunning)
+        if (app.gameRunning && gamewindow::gameClosing()) // the player ended it, it writes its last files: Play in a moment
+            ui::button(playL, fit(playL, theme::icon::kPlay), ButtonStyle::Primary, theme::icon::kPlay, false, heroSize, kFontBrand);
+        else if (app.gameRunning)
         {
+            const Rect now{big.x, big.y, phoneUpright() ? colW : std::min(colW, px(300)), big.h};
             if (app.canShowGame())
             {
-                if (ui::button(tr("Back to the game"), {big.x, big.y, px(300), big.h}, ButtonStyle::Primary, theme::icon::kPlay, !app.gameStopping(), heroSize,
+                if (ui::button(tr("Back to the game"), now, ButtonStyle::Primary, theme::icon::kPlay, !app.gameStopping(), heroSize,
                                kFontBrand))
                     app.showGame();
             }
             else
-                playing(app, {big.x, big.y, px(300), big.h});
-            stopGameButton(app, {big.x, big.y, px(300), big.h});
+                playing(app, now);
+            extra = stopGameButton(app, now, colRight);
             below = app.canShowGame() ? trf("Playing  \xC2\xB7  {0}", {duration(ui::state.wall - app.gameStart)}) : tr("This window comes back when the game ends.");
         }
         else if (launcher::gamePart().drawPlay(app, big, below))
@@ -696,6 +779,11 @@ namespace screens
                     below = v.line;
                     belowColor = v.level == launcher::readiness::Level::Failed ? theme::kRed : theme::kAmber;
                 }
+            if (launcher::phone::deviceState().untested)
+            {
+                below = tr("This device is unsupported.");
+                belowColor = theme::kAmber;
+            }
             if (const uint64_t s = app.playedSeconds(); s >= 60 && belowColor == theme::kFaint)
                 below += (below.empty() ? "" : "  \xC2\xB7  ") + trf("Played {0}", {duration(double(s))});
         }
@@ -722,7 +810,7 @@ namespace screens
                 ui::label(kFontBody, px(theme::smallText()), {left, y, colW, px(20)}, belowColor, below);
         }
         // RetroAchievements: one quiet line when signed in or when the sign-in has run out; nothing when they are off
-        const float achH = low || !launcher::caps().hasAchievements ? 0.0f : achievementsHomeLine({left, y + px(22), colW, 0});
+        const float achH = low || !sheetAvailable(Sheet::Achievements) ? 0.0f : achievementsHomeLine({left, y + px(22), colW, 0});
         popReveal();
         y += px(40) + (achH > 0 ? px(10) : 0.0f);
 
@@ -814,6 +902,20 @@ namespace screens
                 }
                 popReveal();
                 x += w + gap;
+            }
+        }
+        else if (!desk.below) // keep the library below the main actions when there is room
+        {
+            const float bottom = r.bottom() - px(30);
+            const float top = std::max(y, desk.tileW > 0 ? desk.tileTop + desk.tileH : 0.0f) + px(24);
+            const float width = std::min(px(390), r.right() - desk.sideMargin - left);
+            if (width >= px(190) && bottom - px(74) >= top)
+            {
+                pushReveal(since, 5, 20);
+                if (glassCard("#home-library-card", {left, bottom - px(74), width, px(74)}, theme::icon::kGame,
+                              libraryColors(app.settings.libraryPalette).accent, tr("Game library"), tr("Browse games and releases")))
+                    openSheet(Sheet::Library);
+                popReveal();
             }
         }
         if (app.gameRunning)

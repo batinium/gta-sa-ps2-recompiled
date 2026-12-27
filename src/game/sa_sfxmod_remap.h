@@ -5,6 +5,9 @@
 #include <array>
 #include <cstddef>
 #include <iterator> // std::size
+#include <string_view>
+
+#include "util/str.h" // isOneOf
 
 namespace sa::sfxremap
 {
@@ -49,5 +52,31 @@ namespace sa::sfxremap
             if (b.bank == bank)
                 return pcSound >= 0 && pcSound < b.count ? b.console[pcSound] - 1 : pcSound;
         return pcSound;
+    }
+
+    // the console's sound packs by their folder names (PAKFILES.DAT)
+    inline constexpr const char *kPaks[] = {"feet", "genrl", "pain_a", "script", "spc_ea", "spc_fa", "spc_ga", "spc_na", "spc_pa"};
+
+    // Outside a Bank_N folder: does the file's name (lower case, no extension) say "bank and sound"? Only one made of nothing but a pack's
+    // name, these words, numbers and separators does (`bank_033_sound_005`, `genrl_096_001`, `33-5`). A mod's own voice files (`x2a001`, 411
+    // of them in one mod) were taken for bank 2 sound 1 and played in place of the game's sounds.
+    inline bool isBankFileName(std::string_view stem)
+    {
+        size_t at = 0;
+        for (const std::string_view pak : kPaks)
+            if (stem.substr(0, pak.size()) == pak)
+                at = pak.size();
+        std::string_view rest = stem.substr(at);
+        while (!rest.empty())
+        {
+            const auto letter = [](char c) { return !((c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == ' ' || c == '(' || c == ')'); };
+            size_t n = 0;
+            while (n < rest.size() && letter(rest[n]))
+                ++n;
+            if (n && !sa_util::isOneOf(rest.substr(0, n), {"bank", "sound", "snd", "sfx"}))
+                return false;
+            rest.remove_prefix(n ? n : 1);
+        }
+        return true;
     }
 }

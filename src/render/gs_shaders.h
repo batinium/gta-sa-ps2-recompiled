@@ -45,6 +45,7 @@ namespace render
         // [sa] smoke and fire at half size (gs_hw.cpp beginHalfEffects)
         rhi::ShaderCode fxDownPS;
         rhi::ShaderCode fxUpPS;
+        rhi::ShaderCode greenPalettePS; // [bully] a picture's green through a palette (gs_util.hlsl ps_green_palette)
         rhi::ShaderCode drawPSGrass[2][2]; // [sa] the ground grass: hardware sampler / Gather; dual source / C in the alpha (gs_hw.cpp grassDraw)
     };
 

@@ -6,13 +6,19 @@
 #include "core/guest/hook.h"
 #include "game/sa_cleo_memshim.h"
 #include "game/sa_mapsave.h"
+#include "game/sa_newids.h"
+#include "game/sa_paintjobs.h"
+#include "game/sa_quicksave_car.h"
+#include "game/sa_tuning.h"
 #include "game/sa_net.h"
+#include "game/sa_net_create.h"
 #include "game/sa_net_fight.h"
 #include "game/sa_overlay_swap.h"
 #include "game/sa_overlays.h"
 #include "game/sa_script.h"
 #include "game/sa_textmod.h"
 #include "game/sa_trainer.h"
+#include "game/sa_trainer_places.h"
 #include "core/input/tool_keys.h"
 #include "core/session/quick_save.h"
 #include "platform/platform.h"
@@ -20,7 +26,7 @@
 #include "runtime/ps2_control.h"
 #include "runtime/ps2_overlay_table.h"
 #include "settings/settings.h"
-#include "game/sa_ask_card.h"
+#include "ui/ask_card.h"
 #include "ui/gametext.h"
 #include "ui/settings_menu.h"
 #include "util/clock.h"
@@ -29,6 +35,8 @@
 #include "util/settings_rows.h"
 #include "util/strfmt.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -68,6 +76,16 @@ namespace gtasa::quicksave
         bool diverted() { return g_writing || g_reading; }
 
         double g_played = 0.0; // seconds of play since the last save of any kind
+
+        // a load that has a car to put back: it waits for the world around CJ, then a job creates the car and seats him
+        struct CarWait
+        {
+            gtasa::quicksave::car::Record rec;
+            double until = 0.0, since = 0.0; // gives up at; the world has been ready since
+            bool posted = false;
+        };
+        std::optional<CarWait> g_car;
+        std::string g_carLast = "none"; // what the last load did with the car (the control command shows it)
 
         Fn g_folder = nullptr, g_open = nullptr, g_size = nullptr, g_read = nullptr, g_write = nullptr, g_close = nullptr;
         constexpr uint32_t kOpenToWrite = 0x203u;
@@ -132,6 +150,7 @@ namespace gtasa::quicksave
 
         // ---- when ----
         uint32_t pedNow() { return rd32(a::kPlayersPed); }
+        // dup-ok: the quick save's own mission check (with script names); sa_net's missionRuns answers the multiplayer host
         bool missionRuns(std::string *names = nullptr) // and, for the checks, the names of all scripts
         {
             uint32_t s = rd32(a::kActiveScripts);
@@ -152,11 +171,54 @@ namespace gtasa::quicksave
             return (type <= 2 || type == 9 || type == 10) && std::fabs(sa_guest::rdf(vehicle + a::net::kMoveSpeed + 8)) < 0.06f;
         }
 
+        // ---- the car CJ sits in: the game's save has no place for it (sa_quicksave_car.h) ----
+        namespace car = ::gtasa::quicksave::car;
+        constexpr uint32_t kCarModel = 0x22u, kCarFlags394 = 0x394u, kCarNitroCount = 0x492u, kCarDirt = 0x4B8u, kCarNitroFlag = 0x80000u, kCarSize = 0xA80u;
+        bool quickCarOn()
+        {
+            static const bool on = sa_env::defaultOn("SA_QUICKSAVE_CAR"); // SA_QUICKSAVE_CAR=0: the car is neither kept nor put back
+            return on;
+        }
+        // the record of the car CJ sits in, "" on foot (or when the game thread cannot read it)
+        std::string captureCar()
+        {
+            const uint32_t ped = pedNow();
+            if (!quickCarOn() || !ped || !(rd32(ped + a::net::kPedFlags) & a::net::kPedInVehicle))
+                return "";
+            const uint32_t veh = rd32(ped + a::net::kPedVehicle), m = veh ? rd32(veh + a::net::kEntMatrix) : 0u;
+            if (!sa_guest::inRam(veh, kCarSize) || !sa_guest::inRam(m, 0x40))
+                return "";
+            car::Record r;
+            r.model = static_cast<int>(sa_guest::rd16(veh + kCarModel)), r.type = rd8(veh + kVehType);
+            if (rd32(veh + a::net::kVehDriver) != ped)
+                for (uint32_t k = 0; k < 8; ++k)
+                    if (rd32(veh + a::net::kVehPassengers + 4 * k) == ped)
+                        r.seat = static_cast<int>(k) + 1;
+            for (uint32_t row = 0; row < 3; ++row)
+                for (uint32_t c = 0; c < 3; ++c)
+                    r.m[3 * row + c] = sa_guest::rdf(m + 0x10u * row + 4u * c);
+            for (uint32_t c = 0; c < 3; ++c)
+                r.m[9 + c] = sa_guest::rdf(m + a::net::kMatrixPos + 4u * c);
+            for (uint32_t c = 0; c < 4; ++c)
+                r.colours[c] = rd8(veh + a::kVehColours + c);
+            r.hostPaintjob = sa::paintjobs::virtualOf(veh, r.model) > 0;
+            r.paintjob = tuning::paintjob(veh);
+            r.parts = tuning::fittedAll(veh);
+            r.nitro = tuning::nitroCharges(veh);
+            r.health = sa_guest::rdf(veh + a::net::kVehHealth);
+            r.dirt = sa_guest::rdf(veh + kCarDirt);
+            return car::toLine(r);
+        }
+
         // Why the game can't be saved at this moment, "" when it can
         const char *unsafeNow()
         {
             if (net::connected()) // the others' world goes on, and the place, the car and the weapons may belong to a race or a fight
                 return TR_NOOP("You can't save in a multiplayer game.");
+            if (net::create::creating()) // free roam: CJ stands half dressed before the camera
+                return TR_NOOP("You can't save right now.");
+            if (g_car) // a load that is still putting the car back: a save now would have CJ on foot
+                return TR_NOOP("You can't save right now.");
             const uint32_t ped = pedNow();
             if (!ped || trainer::pictureCovered() || rd8(kLeaveGame))
                 return TR_NOOP("You can't save right now.");
@@ -212,11 +274,42 @@ namespace gtasa::quicksave
         } g_writer;
 
         std::filesystem::path slotFolder() { return PS2Runtime::getIoPaths().mcRoot / files::kSlotFolder; }
+        // The car of a slot's save: the game's file has no place for it (and none of ours behind it), so quicksaves/slotN.car holds it, with the
+        // sum the game's bytes end in: a save the game writes over the slot later does not get this car.
+        std::filesystem::path slotCarFile(int slot) { return PS2Runtime::getIoPaths().mcRoot / files::kFolder / sa_util::pathOf("slot" + std::to_string(slot) + ".car"); }
+        uint32_t sumOf(const std::string &save) { return sa_util::le32(reinterpret_cast<const uint8_t *>(save.data()) + files::kSaveSize - 4); }
+        void slotCar(int slot, const std::string &save, const std::string &line)
+        {
+            const std::filesystem::path file = slotCarFile(slot);
+            std::error_code ec;
+            if (line.empty())
+                return void(std::filesystem::remove(file, ec));
+            std::filesystem::create_directories(file.parent_path(), ec);
+            sa_util::writeFileAtomic(file, "SA-QUICKSAVE-CAR 1\nsum=" + std::to_string(sumOf(save)) + "\n" + line + "\n");
+        }
+        // the car record of a save we are about to load: from the file's own trailer, for a slot from its sidecar; "" none
+        std::string savedCarLine(const std::filesystem::path &file, const std::string &bytes, const Info &info)
+        {
+            if (!quickCarOn())
+                return "";
+            if (!info.car.empty())
+                return info.car;
+            const int slot = files::saveSlotOf(sa_util::u8(file.filename()));
+            std::string text;
+            if (!slot || !sa_util::readFile(slotCarFile(slot), text) || text.rfind("SA-QUICKSAVE-CAR 1\nsum=", 0) != 0)
+                return "";
+            const size_t eol = text.find('\n', 19), end = eol == std::string::npos ? eol : text.find('\n', eol + 1);
+            if (end == std::string::npos || std::strtoull(text.c_str() + 23, nullptr, 10) != sumOf(bytes))
+                return "";
+            return text.substr(eol + 1, end - eol - 1);
+        }
         void writeOut(std::string save, Info info, int slot)
         {
             g_writer.wait();
             g_writer.t = std::thread([save = std::move(save), info, slot]() mutable {
                 const std::string why = slot ? files::storeSlot(slotFolder(), save, slot, info) : files::storeSave(quickFolder(), save, info);
+                if (slot && why.empty())
+                    slotCar(slot, save, info.car);
                 filesChanged();
                 logSave(why.empty() ? "saved " + sa_util::u8(info.path.filename()) : "not saved: " + why);
                 if (why.empty() && info.kind == Kind::Mission) // silent: it is made at every visit
@@ -312,6 +405,9 @@ namespace gtasa::quicksave
                     return g_card.out(), g_busy = false, saveFailed("no hooks"), s;
                 g_writing.emplace().reserve(files::kSaveSize);
                 g_lastMs = sa_clock::nowMsF();
+                job.info.car = captureCar(); // before the game is told he is on foot
+                if (!job.info.car.empty())
+                    logSave("car kept: " + job.info.car);
                 countAsOnFoot(true);
                 return s.done = false, s.addr = kFnSave, s;
             }
@@ -343,7 +439,6 @@ namespace gtasa::quicksave
         std::atomic<double> g_every{0.0}; // seconds, from the control command (checks); 0: the setting
         double autoSeconds() { return g_every > 0.0 ? g_every.load() : hiddenDefault("save.auto") ? 0.0 : settings::value("save.auto") * 60.0; }
         bool afterMission() { return settings::value("save.mission") != 0 && !hiddenDefault("save.mission"); }
-        bool beforeMission() { return settings::value("save.before") != 0 && !hiddenDefault("save.before"); }
         constexpr double kAfterMissionSeconds = 6.0; // the "mission passed" text and its music come first
 
         constexpr double kBeforeSeconds = 300.0;         // a mission that starts this soon after the save near its letter is the one it is for
@@ -351,17 +446,12 @@ namespace gtasa::quicksave
         bool g_visited = false;                          // saved for this visit to a letter
         void askAgain()
         {
-            ui::askcard::Ask ask;
-            ask.title = g_beforeSchool ? TR_NOOP("Test failed") : TR_NOOP("Mission failed"), ask.text = TR_NOOP("Go back to before it and try again?");
-            ask.yes = TR_NOOP("Try again"), ask.no = TR_NOOP("No");
-            ask.key = settings::value("controls.quickload_key");
-            ask.onYes = [] {
+            core::quicksave::offerRetry(g_beforeSchool != 0, [] { // [sa] the card is shared (core/session/quick_save.h)
                 g_retryOffer = false;
                 for (const Info &i : quickSaves())
                     if (i.kind == Kind::Mission)
                         return load(i.path);
-            };
-            ui::askcard::showCard(std::move(ask));
+            });
         }
         void watchMissions()
         {
@@ -381,7 +471,7 @@ namespace gtasa::quicksave
             const bool lost = died || !g_beforeSchool; // who walks out of a school has not failed
             if (!runs && running && now != passed && afterMission())
                 g_dueAt = sa_clock::nowSeconds() + kAfterMissionSeconds;
-            else if (!runs && running && now == passed && hasBefore && lost && beforeMission())
+            else if (!runs && running && now == passed && hasBefore && lost && core::quicksave::beforeMission())
                 tellUntil = sa_clock::nowSeconds() + 90.0, g_retryOffer = true, g_visited = true; // (no new save over it while he is still there)
             running = runs;
             if (tellUntil > 0.0 && !*unsafeNow()) // after the hospital or the police station
@@ -408,13 +498,19 @@ namespace gtasa::quicksave
                 if (!(rd8(t + n::kTraceFlags) & n::kTraceInUse) || (sprite != kSchool && !std::count(std::begin(kLetters), std::end(kLetters), sprite)))
                     continue;
                 const float x = sa_guest::rdf(t + n::kTracePos), y = sa_guest::rdf(t + n::kTracePos + 4);
-                if (const float far = std::hypot(x - pos[0], y - pos[1]); far < best) // Las Venturas, Bayside, San Fierro
-                    best = far, school = sprite != kSchool ? files::NoSchool : x > 0.0f ? files::Bike : y > 1500.0f ? files::Boat : files::Driving;
+                if (const float distance = std::hypot(x - pos[0], y - pos[1]); distance < best) // Las Venturas, Bayside, San Fierro
+                {
+                    best = distance;
+                    using School = trainer::places::School;
+                    const School which = trainer::places::schoolOfTrace(sprite, x, y);
+                    school = which == School::Driving ? files::Driving : which == School::Bike ? files::Bike
+                           : which == School::Boat ? files::Boat : files::NoSchool;
+                }
             }
             // the flying school has no icon of its own, only the airstrip's, which changes; its script runs while it is open
-            if (const float far = std::hypot(418.0f - pos[0], 2536.0f - pos[1]); far < best && far < 100.0f)
+            if (const float distance = std::hypot(418.0f - pos[0], 2536.0f - pos[1]); distance < best && distance < 100.0f)
                 if (std::string names; missionRuns(&names), (names + " ").find(" psch") != std::string::npos)
-                    best = far, school = files::Flying;
+                    best = distance, school = files::Flying;
             return best;
         }
         void beforeTick()
@@ -422,10 +518,10 @@ namespace gtasa::quicksave
             constexpr float kNear = 30.0f, kAway = 60.0f;
             const uint32_t at = rd32(pedNow() + a::net::kEntMatrix) + a::net::kMatrixPos;
             int school = 0;
-            const float pos[2] = {sa_guest::rdf(at), sa_guest::rdf(at + 4)}, far = missionLetter(pos, school);
-            if (far > kAway)
+            const float pos[2] = {sa_guest::rdf(at), sa_guest::rdf(at + 4)}, distance = missionLetter(pos, school);
+            if (distance > kAway)
                 g_visited = false;
-            else if (far < kNear && !g_visited && !*unsafeNow())
+            else if (distance < kNear && !g_visited && !*unsafeNow())
                 g_visited = true, g_beforeAt = sa_clock::nowSeconds(), g_beforeSchool = school, startSave(Kind::Mission);
         }
         void autosaveTick()
@@ -444,7 +540,7 @@ namespace gtasa::quicksave
                 calm = t;
             if (g_due && t - calm > 1.0)
                 startSave(Kind::Auto);
-            else if (beforeMission())
+            else if (core::quicksave::beforeMission())
                 beforeTick();
         }
 
@@ -470,6 +566,169 @@ namespace gtasa::quicksave
             }
         }
 
+        // ---- the car: after the load, once the world around CJ is there, the game's own vehicle spawn (the trainer's) puts it back ----
+        void carFailed(const std::string &why)
+        {
+            g_carLast = "failed: " + why;
+            logSave("car not restored: " + why);
+            g_car.reset();
+        }
+        struct CarJob
+        {
+            car::Record rec;
+            uint32_t veh = 0;
+            std::vector<std::array<uint32_t, 3>> calls; // the parts, four calls each: request, load, has-loaded, add
+            size_t k = 0;
+            bool loaded = true;
+            int phase = 0;
+        };
+        constexpr int kSettleFrames = 3; // a bike that never ran a frame of its own before CJ sits on it keeps a wrong centre of mass (public issue 56)
+        trainer::GuestStep carStep(CarJob &j, uint32_t scratch, uint32_t v0)
+        {
+            trainer::GuestStep s;
+            auto fail = [&](const std::string &why) {
+                carFailed(why);
+                return trainer::GuestStep{};
+            };
+            auto call = [&](uint32_t addr, uint32_t a0 = 0, uint32_t a1 = 0, uint32_t a2 = 0) {
+                s.done = false, s.addr = addr, s.a[0] = a0, s.a[1] = a1, s.a[2] = a2;
+                return s;
+            };
+            uint8_t *ram = trainer::guestRam();
+            const uint32_t ped = pedNow();
+            const car::Record &r = j.rec;
+            if (!ped || !g_car)
+                return fail("the player is gone");
+            if (j.phase >= 2 && (!sa_guest::inRam(j.veh, kCarSize) || sa_guest::rd16(j.veh + kCarModel) != static_cast<uint32_t>(r.model)))
+                return fail("the new car is gone");
+            for (;;)
+                switch (j.phase)
+                {
+                case 0: // the game's own vehicle cheat (the trainer's spawn): requests and loads the model, creates the car beside the player
+                    if ((r.model < 400 || r.model > 611) && newids::vehicleDonor(r.model) < 0)
+                        return fail(fmt<64>("model %d is not a vehicle", r.model));
+                    j.phase = 1;
+                    return call(a::kFnVehicleCheat, static_cast<uint32_t>(r.model));
+                case 1:
+                    if (!v0 || !sa_guest::inRam(v0, kCarSize) || sa_guest::rd16(v0 + kCarModel) != static_cast<uint32_t>(r.model))
+                        return fail("the game did not create the car");
+                    j.veh = v0, j.phase = 2;
+                    // the player's own: without this bit CJ in it is car theft and the police come (public issue 55)
+                    sa_guest::writeIn(ram, v0 + a::kVehFlags432, static_cast<uint8_t>(rd8(v0 + a::kVehFlags432) | a::kVehFlag432Taken));
+                    return call(a::kFnWorldRemove, v0);
+                case 2: // where and how it stood: out of the world, matrix written, back in (as the trainer's teleport moves a car)
+                {
+                    const uint32_t m = rd32(j.veh + a::net::kEntMatrix);
+                    if (!sa_guest::inRam(m, 0x40))
+                        return fail("the new car has no matrix");
+                    for (uint32_t row = 0; row < 3; ++row)
+                        for (uint32_t c = 0; c < 3; ++c)
+                            sa_guest::writeIn(ram, m + 0x10u * row + 4u * c, r.m[3 * row + c]);
+                    for (uint32_t c = 0; c < 3; ++c)
+                        sa_guest::writeIn(ram, m + a::net::kMatrixPos + 4u * c, r.m[9 + c]);
+                    for (uint32_t off : {0x44u, 0x48u, 0x4Cu, 0x50u, 0x54u, 0x58u}) // move and turn speed: it stands
+                        sa_guest::writeIn(ram, j.veh + off, 0.0f);
+                    for (uint32_t c = 0; c < 4; ++c)
+                        sa_guest::writeIn(ram, j.veh + a::kVehColours + c, static_cast<uint8_t>(r.colours[c]));
+                    sa_guest::writeIn(ram, j.veh + a::net::kVehHealth, r.health);
+                    if (r.dirt >= 0.0f)
+                        sa_guest::writeIn(ram, j.veh + kCarDirt, r.dirt);
+                    j.phase = 3;
+                    return call(a::kFnWorldAdd, j.veh);
+                }
+                case 3: // the paintjob
+                    j.phase = 4;
+                    if (r.paintjob >= 0)
+                    {
+                        sa::paintjobs::setVirtual(j.veh, r.model, r.hostPaintjob ? r.paintjob + 1 : 0);
+                        return call(a::kFnSetRemap, j.veh, r.hostPaintjob ? 0xFFFFFFFFu : static_cast<uint32_t>(r.paintjob));
+                    }
+                    break;
+                case 4: // the mod shop's parts, as the tuning garage fits them: ask for the model, load it, check, add
+                    if (j.k == 0 && j.calls.empty())
+                        for (int id : r.parts)
+                            for (const std::array<uint32_t, 3> &c : {std::array<uint32_t, 3>{a::kFnRequestVehicleUpgrade, static_cast<uint32_t>(id), 8u}, std::array<uint32_t, 3>{a::kFnLoadAllRequestedModels, 0u, 0u},
+                                                                      std::array<uint32_t, 3>{a::kFnHasVehicleUpgradeLoaded, static_cast<uint32_t>(id), 0u}, std::array<uint32_t, 3>{a::kFnAddVehicleUpgrade, j.veh, static_cast<uint32_t>(id)}})
+                                j.calls.push_back(c);
+                    if (j.k > 0 && (j.k - 1) % 4 == 2) // the call before was the check
+                        j.loaded = v0 != 0;
+                    while (j.k < j.calls.size() && j.k % 4 == 3 && !j.loaded)
+                        logSave(fmt<64>("car: part %u did not load", j.calls[j.k][1])), j.k += 1, j.loaded = true;
+                    if (j.k < j.calls.size())
+                    {
+                        const auto c = j.calls[j.k++];
+                        return call(c[0], c[1], c[2]);
+                    }
+                    j.phase = 5;
+                    break;
+                case 5: // nitro charges left (the nitro part gave the full ones), then a few frames of the car's own before CJ sits in it
+                    if (r.nitro > 0 && (rd32(j.veh + kCarFlags394) & kCarNitroFlag))
+                        sa_guest::writeIn(ram, j.veh + kCarNitroCount, static_cast<int8_t>(r.nitro));
+                    j.phase = 6;
+                    s.done = false, s.wait = kSettleFrames;
+                    return s;
+                case 6: // CJ at the wheel at once (the trainer's seat call, warp flag set: no walk-in)
+                    if (rd32(ped + a::net::kPedFlags) & a::net::kPedInVehicle)
+                        return fail("the player already sits in another vehicle");
+                    for (uint32_t off = 0; off < 0x40; off += 4)
+                        sa_guest::writeIn(ram, scratch + 0x100 + off, uint32_t(0));
+                    sa_guest::writeIn(ram, scratch + 0x110, j.veh);
+                    sa_guest::writeIn(ram, scratch + 0x118, uint8_t(1));
+                    j.phase = 7;
+                    return call(a::kFnSetPedInAsDriver, scratch + 0x100, ped);
+                default:
+                {
+                    const bool in = (rd32(ped + a::net::kPedFlags) & a::net::kPedInVehicle) && rd32(ped + a::net::kPedVehicle) == j.veh;
+                    if (!in)
+                        return fail("CJ did not take the seat");
+                    g_carLast = fmt<96>("ok model=%d veh=%08x", r.model, j.veh);
+                    logSave("car restored: " + g_carLast);
+                    g_car.reset();
+                    script::call(0x02EB, {}, [](const script::Result &) {}); // RESTORE_CAMERA_JUMPCUT
+                    script::call(0x0373, {}, [](const script::Result &) {}); // SET_CAMERA_BEHIND_PLAYER
+                    return trainer::GuestStep{};
+                }
+                }
+        }
+        // every frame after a load that had a car: when the world around CJ has stood ready for a second, the job
+        void carTick()
+        {
+            if (!g_car)
+                return;
+            const double t = sa_clock::nowSeconds();
+            if (t > g_car->until)
+                return carFailed("the world was not ready in time");
+            if (g_car->posted)
+                return;
+            const uint32_t ped = pedNow();
+            bool ready = ped && !trainer::pictureCovered() && !rd8(kLeaveGame) && !rd8(a::kFadeValue) && !sa_guest::rd16(a::kPad0DisableControls) && !rd32(a::kCurrArea) &&
+                         rd32(ped + a::net::kPedHealth) > 0 && !(rd32(ped + a::net::kPedFlags) & a::net::kPedInVehicle);
+            if (ready) // CJ stands where the car stood
+            {
+                const uint32_t at = rd32(ped + a::net::kEntMatrix) + a::net::kMatrixPos;
+                const car::Record &r = g_car->rec;
+                ready = std::hypot(sa_guest::rdf(at) - r.m[9], sa_guest::rdf(at + 4) - r.m[10]) < 25.0f && std::fabs(sa_guest::rdf(at + 8) - r.m[11]) < 25.0f;
+            }
+            if (!ready)
+                return void(g_car->since = 0.0);
+            if (g_car->since == 0.0)
+                g_car->since = t;
+            if (t - g_car->since < 1.0)
+                return;
+            g_car->posted = true;
+            auto job = std::make_shared<CarJob>();
+            job->rec = g_car->rec;
+            const auto post = [job] {
+                if (!trainer::postGuest([job](uint32_t scratch, uint32_t v0, int) { return carStep(*job, scratch, v0); }))
+                    carFailed("the trainer queue is full");
+            };
+            uint32_t handle = 0; // what CJ did a moment ago must not go on in the car
+            if (cleo::memshim::handleOf({trainer::guestRam(), PS2_RAM_SIZE}, 'c', ped, handle) &&
+                script::call(0x0792, {script::Arg::integer(static_cast<int32_t>(handle))}, [post](const script::Result &) { post(); })) // CLEAR_CHAR_TASKS_IMMEDIATELY
+                return;
+            post();
+        }
+
         void startLoad(const std::filesystem::path &file)
         {
             Reading r;
@@ -484,6 +743,14 @@ namespace gtasa::quicksave
             uint8_t *ram = trainer::guestRam();
             Info info;
             files::readSaveInfo(r.bytes, info);
+            g_car.reset(), g_carLast = "none";
+            if (car::Record rec; quickCarOn() && car::fromLine(savedCarLine(file, r.bytes, info), rec))
+            {
+                if (rec.seat != 0)
+                    logSave("car not kept: CJ was a passenger"), g_carLast = "passenger";
+                else
+                    g_car = CarWait{rec, 0.0, 0.0, false}, g_carLast = "waiting";
+            }
             g_heading = info.heading;
             g_reading = std::move(r);
             g_readUntil = sa_clock::nowSeconds() + kLoadSeconds;
@@ -516,13 +783,14 @@ namespace gtasa::quicksave
                 if (sa_clock::nowSeconds() > g_readUntil)
                     return g_reading.reset(), logSave(g_last = "the game did not read the save");
                 if (g_reading->closed >= 2)
-                    g_reading.reset(), g_played = 0.0, g_due = false, g_dueAt = 0.0, g_turnUntil = g_heading < 0.0f ? 0.0 : sa_clock::nowSeconds() + 10.0, logSave(g_last = "loaded");
+                    g_reading.reset(), g_played = 0.0, g_due = false, g_dueAt = 0.0, g_turnUntil = g_heading < 0.0f ? 0.0 : sa_clock::nowSeconds() + 10.0, logSave(g_last = "loaded"), g_car ? void(g_car->until = sa_clock::nowSeconds() + 45.0) : void();
                 return;
             }
             if (g_busy)
                 return;
             if (g_turnUntil > 0.0)
                 turnPlayer();
+            carTick();
             static bool offered = false;
             if (!offered && pedNow() && !trainer::pictureCovered())
                 offered = true, offerNewer();
@@ -551,7 +819,7 @@ namespace gtasa::quicksave
             missionRuns(&names);
             const uint32_t ped = pedNow();
             return fmt<512>("ok flags=%08x vehicle=%d busy=%d played=%.0f last=[%s] area=%u gangwar=%u controls=%04x fade=%u mission=%d scene=%u why=[%s] scripts=", rd32(ped + a::net::kPedFlags), rd32(ped + a::net::kPedFlags) & a::net::kPedInVehicle ? rd8(rd32(ped + a::net::kPedVehicle) + kVehType) : -1, g_busy, g_played, g_last.c_str(), rd32(a::kCurrArea),
-                            rd32(kGangWarState), sa_guest::rd16(a::kPad0DisableControls), rd8(a::kFadeValue), sa_guest::onMission(), rd32(a::kCutsceneLoadStatus), unsafeNow()) + names;
+                            rd32(kGangWarState), sa_guest::rd16(a::kPad0DisableControls), rd8(a::kFadeValue), sa_guest::onMission(), rd32(a::kCutsceneLoadStatus), unsafeNow()) + names + " car=[" + g_carLast + "]";
         }
     }
 
@@ -613,7 +881,10 @@ namespace gtasa::quicksave
         h.load = [](const std::filesystem::path &p) { load(p); };
         h.quickSaves = [] { return quickSaves(); };
         h.saveTo = [](int slot) { saveTo(slot); };
-        h.slots = [] { return slots(); };
+        h.slots = [] {
+            const auto all = slots();
+            return std::vector<Info>(all.begin(), all.end());
+        };
         h.beforeMission = true;
         return h;
     }
@@ -621,8 +892,7 @@ namespace gtasa::quicksave
     void registerSettings()
     {
         core::quicksave::registerAutosaveSettings();
-        const settings::Rows saving{"Game", "Saving"};
-        saving.toggle("save.before", TR_NOOP("Save before a mission"), TR_NOOP("Saves when you come near a mission letter on the map or a school. If the mission fails, you can go back and try again. Only the newest is kept."), 1, "SA_AUTOSAVE_BEFORE");
+        core::quicksave::registerBeforeMission(TR_NOOP("Saves when you come near a mission letter on the map or a school. If the mission fails, you can go back and try again. Only the newest is kept."));
         core::quicksave::registerQuickKeys();
     }
 

@@ -307,7 +307,12 @@ namespace sa::vehfeat
             out.paintjob = s.paintjob;
             const float fwdSpeed = dot3(s.vel, s.F) * 50.0f; // m/s along the car
             const bool handbrake = (s.flags[0] & 0x20u) != 0;
-            out.brake = s.brake > 0.1f || (handbrake && s.driver);
+            // [sa] BRAKELAMPS: the brake lamps as the game lights its own cars (CVehicle::DoVehicleLights 0x17D660 and
+            // DoTailLightEffect 0x17D210 test the same three things): brake pedal above 0, handbrake off and a driver in the
+            // seat. A parked car without a driver stays dark. SA_VEHFEAT_BRAKE_OLD=1: the pedal
+            // above 0.1 or the handbrake with a driver, as before (lit on empty parked cars)
+            static const bool brakeOld = sa_env::is1("SA_VEHFEAT_BRAKE_OLD");
+            out.brake = brakeOld ? (s.brake > 0.1f || (handbrake && s.driver)) : (s.brake > 0.0f && !handbrake && s.driver);
             out.reverse = s.driver && (s.gas < -0.05f || (s.gear == 0 && fwdSpeed < -0.5f));
             out.lights = (s.flags[0] & 0x40u) != 0;
             out.siren = (s.flags[5] & 0x80u) != 0;

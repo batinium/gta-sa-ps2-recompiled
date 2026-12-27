@@ -59,6 +59,8 @@ namespace core::modinstall
         std::vector<std::pair<std::string, int>> priority;    // PART -> load priority 0-100
         std::vector<std::string> skip;                        // parts of a PC game folder the player left out: the folder's name holds this
         std::vector<std::string> leaveOut;                    // files of these names (lower case) are not installed
+        bool wholeArchive = false;                            // step whole_archive: mod.ini img_full=1 in every part (its own gta3.img ... is used)
+        std::vector<std::string> archiveOf;                   // the same, only in the parts whose name holds one of these
         std::vector<std::string> replace;                     // mods of other packs with this in their name are set aside when this install brings one
     };
     // what a whole PC game folder left out: "models/", 4000 files, the bytes, why
@@ -100,6 +102,10 @@ namespace core::modinstall
     // Installs a .zip, an Install Creator installer (.exe, read and never run: mod_clickteam.h), a folder or a single mod file into
     // `modsRoot` (created when missing). Blocking (call it off the UI thread); thread-safe for different sources. Never throws.
     Result install(const std::filesystem::path &source, const std::filesystem::path &modsRoot, const Options &options);
+
+    // Extract a ZIP into a new private staging directory without applying a game's file layout.
+    // Callers validate the staged contents before publishing them. Unsafe paths and links are refused.
+    std::string stageZip(const std::filesystem::path &source, const std::filesystem::path &dest, const Options &options);
 
     // After an install that was stopped (killed, crashed, the power went). Before all its mods were in place it is undone: the new
     // ones go, the older parts of the pack come back. Once they were (the journal says "committed") only the rest of the work is done
@@ -188,16 +194,17 @@ namespace core::modinstall
     struct ManagerIni
     {
         std::vector<std::pair<std::string, std::string>> enabled, priority, allow; // allow: mod -> "perm,perm"
+        std::vector<std::pair<std::string, std::string>> wins; // winner -> loser, a winner can stand there more than once (mod_rank.h)
     };
-    // [enabled] [priority] [allow] `key = value` lines in file order (both sides trimmed, nothing unquoted); a missing file
+    // [enabled] [priority] [allow] [wins] `key = value` lines in file order (both sides trimmed, nothing unquoted); a missing file
     // is empty
     ManagerIni readManagerIni(const std::filesystem::path &path);
     // The player took the script access of the mod in `modDir` away (its [allow] line, mod_status.h accessRevoked)
     bool scriptsRevoked(const std::filesystem::path &modDir);
-    // the file's text: the header comment, then the three sections (an [allow] line with an empty value is left out).
+    // the file's text: the header comment, then the sections (an [allow] line with an empty value is left out, [wins] without a line too).
     // Templated on the value type: the loader keeps enabled / priority as numbers.
-    template <class Enabled, class Priority, class Allow>
-    std::string managerIniText(const Enabled &enabled, const Priority &priority, const Allow &allow)
+    template <class Enabled, class Priority, class Allow, class Wins>
+    std::string managerIniText(const Enabled &enabled, const Priority &priority, const Allow &allow, const Wins &wins)
     {
         std::ostringstream out;
         out << "; written by the in-game mod manager; it overrides mods.ini, modloader.ini and mod.ini\n[enabled]\n";
@@ -210,6 +217,10 @@ namespace core::modinstall
         for (const auto &kv : allow)
             if (!kv.second.empty())
                 out << kv.first << "=" << kv.second << "\n";
+        if (!wins.empty())
+            out << "\n[wins]\n";
+        for (const auto &kv : wins)
+            out << kv.first << "=" << kv.second << "\n";
         return out.str();
     }
 

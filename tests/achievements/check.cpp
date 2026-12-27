@@ -3,12 +3,17 @@
 // no game data. The user name and token below are labels of the fake server's canned answer, not credentials.
 // Run: python3 tools/achievements_check.py
 #include "core/achievements/client.h"
+#include "core/achievements/eligibility.h"
 #include "game/sa_achievements_tables.h"
+#include "../../games/stories/common/achievements_id.h"
+#include "../../games/stories/common/stories_achievements_rules.h"
 
 #include "rc_client.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
@@ -405,6 +410,38 @@ namespace
         expect(rig.events.unlocks.empty() && rig.server.counts["awardachievement"] == 0, "still nothing after the reload");
     }
 
+    void casualEligibilityAndLocalReset()
+    {
+        Rig rig({{701, "Casual", "0xH000100=1"}});
+        rig.lock.setStrict(false);
+        bool notified = false;
+        rig.lock.setObserver([&](const std::string &) { notified = true; });
+        expect(rig.open(), "casual: open");
+        rig.frames();
+        rig.lock.cheatUsed("a gameplay mod");
+        rig.mem.w8(0x100, 1);
+        rig.frames();
+        expect(!rig.lock.locked() && rig.lock.reason() == "a gameplay mod" && !notified, "casual retains the reason without blocking or warning");
+        expect(rig.events.unlocks.size() == 1 && rig.server.counts["awardachievement"] == 1, "casual evaluates and sends the real trigger to the fake server");
+
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::temp_directory_path() / ("ach-eligibility-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::error_code ec;
+        expect(!core::ach::strictEligibility(dir), "local eligibility defaults to casual");
+        expect(core::ach::saveStrictEligibility(dir, true) && core::ach::strictEligibility(dir), "strict preference persists");
+        fs::create_directories(dir / "catalog", ec);
+        std::ofstream(dir / "journal.dat") << "pending";
+        std::ofstream(dir / "catalog" / "unlocks.json") << "cached";
+        std::ofstream(dir / "settings.ini") << "user=fake";
+        fs::path backup;
+        std::string error;
+        expect(core::ach::backupAndClearProgress(dir, backup, error), "local reset makes a backup");
+        expect(fs::exists(backup / "journal.dat") && fs::exists(backup / "catalog" / "unlocks.json") &&
+               !fs::exists(dir / "journal.dat") && !fs::exists(dir / "catalog" / "unlocks.json"), "only backed-up progress is cleared");
+        expect(fs::exists(dir / "settings.ini") && core::ach::strictEligibility(dir), "account settings and eligibility survive reset");
+        fs::remove_all(dir, ec);
+    }
+
     void lockRefusesAnAwardThatSlippedThrough()
     {
         // the lock comes in the middle of a frame: rc_client has already decided the unlock. Not shown, and the request never reaches the server.
@@ -657,6 +694,53 @@ namespace
         late.held(r);
         expect(true, "a late answer after destruction is ignored");
     }
+
+    // Liberty City Stories and Vice City Stories (games/stories/common): the discs' names, the rule table, the memory's end, the games' own codes
+    void bothStoriesCities()
+    {
+        namespace st = stories::ach;
+        const auto hashLike = [](const char *h) { return std::strlen(h) == 32 && std::strspn(h, "0123456789abcdef") == 32; };
+        expect(hashLike(stories::kLibertyAchievements.hash) && hashLike(stories::kViceAchievements.hash), "each city has a hash as RetroAchievements writes it");
+        expect(std::strcmp(stories::kLibertyAchievements.hash, stories::kViceAchievements.hash) != 0 &&
+                   std::strcmp(stories::kLibertyAchievements.product, stories::kViceAchievements.product) != 0,
+               "the cities are two games there, each with its own name and sign-in");
+        std::vector<std::string> ids;
+        bool rowsRight = true;
+        for (const auto &r : st::kRules)
+        {
+            rowsRight = rowsRight && (r.counts == (*r.reason != 0)) && *r.what && std::find(ids.begin(), ids.end(), r.id) == ids.end();
+            ids.push_back(r.id);
+        }
+        expect(rowsRight, "every row has its own id, and a reason exactly when it counts");
+        for (const char *id : {"trainer-action", "trainer-switch", "button-cheat", "mod-gameplay-data", "multiplayer", "both-cities", "swimming", "driveby-rate"})
+            expect(core::ach::rules::reasonOf(st::kRuleTable, id) != nullptr, "what changes the game counts");
+        for (const char *id : {"free-camera", "save-anywhere", "visual-mods", "frame-rate", "display", "no-such-row"})
+            expect(core::ach::rules::reasonOf(st::kRuleTable, id) == nullptr, "what does not change it does not");
+        expect(st::onlyPresentation("ENGLISH.GXT") && st::onlyPresentation("cdrom0:\\MODELS\\hud.xtx;1") && !st::onlyPresentation("DATA/MAIN.SCM") &&
+                   !st::onlyPresentation("GAME.DTZ") && !st::onlyPresentation("NONAME") && !st::onlyPresentation("X.GX"),
+               "a replaced text or picture is no cheat, a replaced script is one");
+
+        // a made-up code, written as the games write theirs: each letter raised by its place's number
+        std::string ram(64, '\0');
+        const std::string typed = "ABCDEFGH";
+        for (size_t i = 0; i < typed.size(); ++i)
+        {
+            ram[i] = typed[i];
+            ram[32 + i] = static_cast<char>(typed[i] + st::kCheatOffsets[i]);
+        }
+        const auto read = [&ram](uint32_t a) { return static_cast<uint8_t>(ram.at(a)); };
+        expect(st::cheatCodeMatches(read, 0, 32), "a typed code is seen");
+        ram[7] = 'X';
+        expect(!st::cheatCodeMatches(read, 0, 32), "one wrong button: no code");
+        expect(!st::cheatCodeMatches(read, 0, 60), "an empty code is none");
+
+        // the cities' 32 MB: the last word of the memory is read, and no byte past it
+        Rig rig({{951, "S", "0xX1fffffc=42"}}, {}, 32u << 20);
+        expect(rig.open(), "open");
+        rig.mem.w32(0x01FFFFFCu, 42);
+        rig.frames();
+        expect(rig.events.unlocks.size() == 1 && rig.events.unlocks[0].id == 951, "a trigger on the last word of 32 MB unlocks");
+    }
 }
 
 int main()
@@ -670,6 +754,7 @@ int main()
     realTablesTranslate();
     readsPastTheEndAndOddSizes();
     lockStopsUnlocks();
+    casualEligibilityAndLocalReset();
     lockRefusesAnAwardThatSlippedThrough();
     processGlobalLock();
     offDoesNothing();
@@ -680,6 +765,7 @@ int main()
     cheatBeforeTheCoreExists();
     serverErrorsAndConnection();
     destroyedCoreIgnoresLateAnswers();
+    bothStoriesCities();
     std::printf("achievements: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

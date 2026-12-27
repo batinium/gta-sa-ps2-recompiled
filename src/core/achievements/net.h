@@ -82,6 +82,7 @@ namespace core::ach
         std::string badge(const std::string &url);
         // Drops the requests that have not started and the answers not handed over yet (a sign-out); their `done` is never called.
         void cancelPending();
+        void restrictSession(std::function<bool()> current);
 
         // for tests and the control channel
         uint64_t requestsSent() const { return sent_.load(); }
@@ -96,11 +97,15 @@ namespace core::ach
     private:
         struct Job
         {
+            uint64_t generation;
+            std::function<bool()> current;
             Request request;
             std::function<void(const Response &)> done;
         };
         struct Done
         {
+            uint64_t generation;
+            std::function<bool()> current;
             std::function<void(const Response &)> done;
             Response response;
         };
@@ -116,6 +121,8 @@ namespace core::ach
         std::atomic<int> lastFailure_{0};
         std::mutex mutex_;
         std::condition_variable wake_;
+        std::atomic<uint64_t> generation_{0};
+        std::function<bool()> current_;
         std::deque<Job> jobs_;
         std::deque<Done> finished_;
         std::vector<std::thread> workers_;

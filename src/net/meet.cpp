@@ -2,6 +2,7 @@
 #include "net/meet.h"
 
 #include "net/meet_address.h"
+#include "net/meet_games.h"
 #include "util/bytes.h"
 
 #include <algorithm>
@@ -131,7 +132,8 @@ namespace sa_net
                 w.at.push_back({sa_util::le32(q + 1), sa_util::le16(q + 5)});
         return true;
     }
-    // version, players, most players, locked, u32 the game's version, u64 session, name[16]
+    // version, players, most players, locked, u32 the game's version, u64 session, name[16], the version as text[12], the game's number.
+    // (0.1.2 reads up to the name and leaves the rest, and has zeros there.)
     std::string sealCard(const Key &k, const MeetCard &c, uint64_t session)
     {
         std::vector<uint8_t> p = {kBoxVersion, static_cast<uint8_t>(c.players), static_cast<uint8_t>(c.maxPlayers), static_cast<uint8_t>(c.locked)};
@@ -139,6 +141,12 @@ namespace sa_net
         char name[kNameBytes];
         writeName(name, c.name);
         p.insert(p.end(), name, name + kNameBytes);
+        if (const MeetGame *const g = meetGame(c.game); g && c.version.size() <= kCardVersionBytes)
+        {
+            p.insert(p.end(), c.version.begin(), c.version.end());
+            p.resize(32 + kCardVersionBytes, 0);
+            p.push_back(g->number);
+        }
         return sealBox(k, std::move(p), kCardBytes);
     }
     bool openCard(const Key &k, const std::string &hex, MeetCard &c, uint64_t &session)
@@ -153,6 +161,12 @@ namespace sa_net
             return false;
         c.name = name, c.players = p[1], c.maxPlayers = p[2], c.locked = p[3] != 0, c.gameVersion = sa_util::le32(p.data() + 4);
         session = sa_util::le64(p.data() + 8);
+        std::string said;
+        for (size_t i = 32; i < 32 + kCardVersionBytes && p[i]; ++i)
+            said += static_cast<char>(p[i]);
+        if (!std::all_of(said.begin(), said.end(), [](char ch) { return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '.' || ch == '-'; }))
+            said.clear(); // the player will read it
+        gameOfNumber(c.gameVersion, p[32 + kCardVersionBytes], said, c.game, c.version);
         return true;
     }
 
@@ -176,7 +190,9 @@ namespace sa_net
             a.again = a.again * 10 + (first[i] - '0');
         a.again = std::clamp(a.again, 3, 60);
         a.word = digits < first.size() ? first.substr(digits + 1) : std::string();
-        if (!a.word.empty() && a.word != "seen" && a.word != "waiting")
+        // "seen", "waiting": a guest's box; else the section the card was in ("old": the one of the requests that name no game)
+        if (!a.word.empty() && a.word != "seen" && a.word != "waiting" && a.word != "old" &&
+            std::none_of(std::begin(kMeetGames), std::end(kMeetGames), [&a](const MeetGame &g) { return a.word == g.section; }))
             return false;
         for (size_t i = 1; i + 1 < lines.size(); ++i)
         {
@@ -240,6 +256,7 @@ namespace sa_net
             sa_https::Response answer;
             std::vector<uint32_t> ips;
             MeetKeys keys;
+            int more = 0; // requests besides the one
         };
         std::mutex mutex;
         std::condition_variable news;
@@ -247,13 +264,22 @@ namespace sa_net
         std::deque<Done> done;
         bool busy = true, quit = false, over = false, host = false;
         std::atomic<bool> cancel{false};
-        std::string url, code, room;
+        std::string url, code, room, section; // section "": there is none for this game
+        std::atomic<bool> old{false};         // asked without a section; the other thread changes it only between two requests
         Transport transport;
 
-        sa_https::Response request(const Job &j, int seconds)
+        sa_https::Response request(const Job &j, int seconds, int &more)
+        {
+            sa_https::Response a = send(j, seconds);
+            // Only this exact answer is a server that does not know the section. A lost request or a page of somebody in between is not: the two players would look past each other
+            if (!old && a.error == sa_https::Error::None && a.status == 400 && a.body == "bad\n")
+                old = true, ++more, a = send(j, seconds);
+            return a;
+        }
+        sa_https::Response send(const Job &j, int seconds)
         {
             sa_https::Request r;
-            r.url = url + "/v1/" + j.what;
+            r.url = url + (old ? std::string("/v1/") : "/v2/" + section + "/") + j.what;
             r.method = "POST", r.formBody = j.form;
             r.userAgent = "GTASARecompiled-meeting";
             r.timeoutSeconds = seconds, r.maxBytes = 8192, r.maxRedirects = 0;
@@ -291,13 +317,13 @@ namespace sa_net
                 if (j.what == "stun")
                     d.ips = lookUpHost(kStunHost);
                 else
-                    opened |= host, d.answer = request(j, 10);
+                    opened |= host, d.answer = request(j, 10, d.more);
                 std::lock_guard<std::mutex> lock(mutex);
                 busy = false;
                 done.push_back(std::move(d));
             }
-            if (opened)
-                cancel = false, (void)request({"gone", "room=" + room}, 3);
+            if (int more = 0; opened)
+                cancel = false, (void)request({"gone", "room=" + room}, 3, more);
             std::lock_guard<std::mutex> lock(mutex);
             over = true;
             news.notify_all();
@@ -318,6 +344,9 @@ namespace sa_net
         m_session = host ? randomNumber() : 0;
         m_work = std::make_shared<Work>();
         m_work->url = m_setup.url, m_work->code = code, m_work->transport = m_setup.transport, m_work->host = host;
+        if (const MeetGame *const g = meetGame(m_setup.game))
+            m_work->section = g->section;
+        m_work->old = m_work->section.empty();
         std::thread([w = m_work] { w->run(); }).detach();
         return true;
     }
@@ -441,6 +470,7 @@ namespace sa_net
                     m_pace = now + 15000.0;
                 continue;
             }
+            m_requests += d.more;
             MeetAnswer a;
             const bool ok = d.answer.error == sa_https::Error::None && d.answer.status == 200;
             if (m_host)
@@ -473,11 +503,17 @@ namespace sa_net
             }
             if (d.answer.error == sa_https::Error::None && d.answer.status == 404)
             {
+                const bool had = m_session != 0; // its card was there: the host is in the other place, or has just gone
                 m_fails = 0, m_session = 0;
                 m_state = Meeting::NoGame, m_next = now + (++m_rounds < 12 ? 5000.0 : 15000.0);
+                // the server may have been changed since, or only one of its computers was the old one
+                if (m_work->old && !m_work->section.empty() && (had || ++m_nones % 4 == 0))
+                    m_work->old = false, m_next = had ? now : m_next;
                 continue;
             }
-            const bool forWays = ok && d.answer.body.find(' ', 3) != std::string::npos; // "ok 5 seen": the answer to our box
+            const std::string first = d.answer.body.substr(0, d.answer.body.find('\n'));
+            const auto says = [&first](const std::string &word) { return first.size() > word.size() && first.compare(first.size() - word.size(), word.size(), word) == 0; };
+            const bool forWays = ok && (says(" seen") || says(" waiting")); // the answer to our box
             if (!ok || !readAnswer(d.answer.body, forWays ? kWaysDigits : kCardDigits, a) || a.boxes.size() != 1)
             {
                 failed(now);
@@ -492,8 +528,11 @@ namespace sa_net
                     continue;
                 }
                 m_fails = 0, m_session = session, m_rounds = 0;
-                m_state = m_card.gameVersion != m_version ? Meeting::OtherVersion : m_accepted ? Meeting::Waiting : Meeting::Found;
-                m_next = m_accepted && m_state != Meeting::OtherVersion ? now : now + 15000.0;
+                if (a.word == "old" && m_card.gameVersion == m_version)
+                    m_work->old = true; // the host's game found a server without sections
+                const bool other = m_card.gameVersion != m_version;
+                m_state = other && !m_setup.game.empty() && !m_card.game.empty() && m_card.game != m_setup.game ? Meeting::OtherGame : other ? Meeting::OtherVersion : m_accepted ? Meeting::Waiting : Meeting::Found;
+                m_next = m_accepted && !other ? now : now + 15000.0;
                 m_seenAt = m_roundAt = 0;
                 continue;
             }
@@ -548,7 +587,7 @@ namespace sa_net
                 if (otherWays)
                     m_sent = ways, m_sentChanging = changing, m_box = sealWays(m_keys.host, {m_session, 0, changing, ways});
                 MeetCard c = own;
-                c.gameVersion = m_version;
+                c.gameVersion = m_version, c.game = m_setup.game, c.version = m_setup.version;
                 if (m_cardBox.empty() || !sameCard(c, m_sentCard)) // the same boxes as long as nothing changes: the server has less to write
                     m_sentCard = c, m_cardBox = sealCard(m_keys.card, c, m_session);
                 m_next = now + 60000.0;
@@ -595,7 +634,7 @@ namespace sa_net
         }
         if (m_seenAt && (now - m_seenAt > kNoWayMs || (m_peerChanging && m_stun.size() > 1 && m_stun[0].own.port && m_stun[1].own.port && m_stun[0].own != m_stun[1].own && now - m_seenAt > kNoWaySureMs)))
             m_state = Meeting::NoWay;
-        if (busy || m_state == Meeting::OtherVersion)
+        if (busy || m_state == Meeting::OtherVersion || m_state == Meeting::OtherGame)
             return;
         if (!m_session)
         {

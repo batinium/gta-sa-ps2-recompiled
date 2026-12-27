@@ -1,6 +1,8 @@
 #include "Common.h"
 #include "LibC.h"
 #include "ps2_log.h"
+#include "runtime/ps2_big_angle.h" // [sa]
+#include "runtime/ps2_guest_read.h" // [sa]
 
 namespace ps2_stubs
 {
@@ -775,7 +777,7 @@ namespace ps2_stubs
 
         if (hostPtr && fp && size > 0 && count > 0)
         {
-            items_read = ::fread(hostPtr, size, count, fp);
+            items_read = ps2_guest_read::file(hostPtr, static_cast<size_t>(size) * count, fp) / size; // [sa]
         }
         else
         {
@@ -961,8 +963,14 @@ namespace ps2_stubs
         constexpr float kPi = 3.14159265358979323846f;
         constexpr float kHalfPi = kPi * 0.5f;
         constexpr float kInvHalfPi = 2.0f / kPi;
-        const int32_t n = static_cast<int32_t>(std::nearbyintf(x * kInvHalfPi));
-        const float y0 = x - (static_cast<float>(n) * kHalfPi);
+        // [sa] An angle of 2^22 or more, up to the PS2's largest numbers, which the host reads as NaN: reduced as the PS2 does, to a rest
+        // of at most an eighth turn. PS2X_BIG_ANGLES=0: the old way (NaN, or a turn count that does not fit its integer).
+        static const bool s_bigAngles = [] { const char *v = std::getenv("PS2X_BIG_ANGLES"); return !(v && v[0] == '0'); }();
+        float rest = 0.0f;
+        const bool big = s_bigAngles && ps2AngleIsBig(x);
+        const int32_t bigTurns = big ? ps2ReduceBigAngle(x, rest) : 0;
+        const int32_t n = big ? bigTurns : static_cast<int32_t>(std::nearbyintf(x * kInvHalfPi));
+        const float y0 = big ? rest : x - (static_cast<float>(n) * kHalfPi);
         const float y1 = 0.0f;
 
         const uint32_t yOutAddr = getRegU32(ctx, 4);

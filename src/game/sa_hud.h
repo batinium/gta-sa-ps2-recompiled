@@ -13,6 +13,8 @@
 // channel: "hud ...".
 #pragma once
 
+#include "ui/rect.h"
+
 #include <cstdint>
 
 class PS2Runtime;
@@ -45,11 +47,13 @@ namespace gtasa::hud
     // [sa] Lua HUD drawing (sa_lua_hud.cpp) follows the same layout and hide switch. Any thread.
     int layout();
     bool hudShown();
-    // [sa] The radar and the top-right cluster of an in-game frame go to the second screen (render/gs_hud_second.h) instead of
-    // the picture. Help text, subtitles, timers, the crosshair and every menu stay. Main thread (sa_screen2.cpp).
-    void setSecondScreen(bool on);
+    // [sa] The parts of an in-game frame that go to the second screen (render/gs_hud_second.h) instead of the picture, a bit per block of
+    // sa_hudplace.h. Help text, subtitles, timers, the crosshair and every menu stay. Main thread (ui/second_screen_page.h Game::taken).
+    void setSecondScreen(uint32_t parts);
     // [sa] Where the layout put the radar and the cluster's blocks (weapon, bars, clock, money, stars), in the picture's 640 x 448
     // units, 6 boxes l, t, r, b. True when a block is off its PS2 place (the boxes are then the real ones); false: SA's places
     // (sa_hudplace.h kBox). The achievement pop-ups keep clear of them. Any thread (read from the main thread).
     bool blockBoxes(float (&box)[6][4]);
+    // The radar, or a block of the cluster, stands at this place of the screen (UI coordinates): the frame rate strip goes elsewhere. Main thread.
+    bool spotTaken(const ui::Rect &r);
 }

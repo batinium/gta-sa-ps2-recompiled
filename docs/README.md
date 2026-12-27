@@ -5,6 +5,7 @@ The pages of GTA San Andreas PS2 Recompiled.
 | Page | What it covers |
 |---|---|
 | [GETTING_STARTED.md](GETTING_STARTED.md) | first run on a computer and on a phone, in one page |
+| [SA_PLAY_CHECKLIST.md](SA_PLAY_CHECKLIST.md) | story missions, school lessons and side activities to check during a playthrough; scoped player confirmations |
 | [FEATURES.md](FEATURES.md) | every feature in one list: what it does, where to find it, since which version (generated from [features.json](features.json) by `tools/gen_features.py`) |
 | [MODS_GUIDE.md](MODS_GUIDE.md) | what works with mods, adding one, conflicts, crashes |
 | [LAUNCHER.md](LAUNCHER.md) | the launcher app on every platform: disc check, build with progress, mods, settings, saves, logs; touch, turning and resizing, the SDL3 and native backends, the phone's game pack, the command line |
@@ -38,7 +39,7 @@ The pages of GTA San Andreas PS2 Recompiled.
 | [server/meeting](../server/meeting/README.md) | the meeting point, the small server that helps two games in different homes find each other: what it sees and stores, running your own |
 | [SETTINGS.md](SETTINGS.md) | the F2 settings menu, the Look choice (PS2 / PC-like / My own), the CRT filter, aspect ratio and HUD |
 | [UX_MENUS.md](UX_MENUS.md) | design note for the menu round of 2026-11-29: sizes, rail, keys that open the pages, desktop and phone; what can be switched back |
-| [ENV_OVERRIDES.md](ENV_OVERRIDES.md) | `env.txt`: environment switches without a shell, the F2 page System > Advanced > Overrides, how old `sa.ini` defaults are updated |
+| [ENV_OVERRIDES.md](ENV_OVERRIDES.md) | `env.txt`: environment switches without a shell, the F2 page Support > Overrides, how old `sa.ini` defaults are updated |
 | [PRIVACY.md](PRIVACY.md) | the launcher's update check and the downloads of an update you start, and what they send |
 | [TRAINER.md](TRAINER.md) | the F5 trainer, teleport places and interiors, free camera, script commands |
 | [LANGUAGES.md](LANGUAGES.md) | design note: showing fan translations (other alphabets, CJK, Arabic) given the console game's 8-bit text and font; limits, what packs ship, a staged plan |

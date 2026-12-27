@@ -5,6 +5,7 @@
 #include "util/vec3.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -22,7 +23,15 @@ namespace sa_net
         constexpr int kReadsPerPoll = 512;        // a flood cannot hold up the frame
         constexpr double kGuestPerSecond = 500.0, kCrowdsPerSecond = 60.0, kStrangerPerSecond = 80.0; // datagrams a guest / all strangers together may send: seven guests at once ask twice a second each, and check beside it
 
-        constexpr size_t kEventsWaiting = 512, kEventWindow = 32, kCrowdsWaiting = 16 * kMaxPlayers;
+        // Of these, States and messages (each counted once, however often it had to come). A game sends 60 States; what a player does in the wildest
+        // fight is well below half of the messages (Counters::mostEvents, `most=` of `net`). A State too many is dropped, a message too many is not confirmed and comes again
+        constexpr double kStatesPerSecond = 150.0, kEventsPerSecond = 200.0;
+
+        constexpr double kTidyMs = 500.0, kBriefMs = 1000.0;
+        constexpr double kStuckMs = 3000.0; // with a full queue: nothing confirmed for this long
+        constexpr size_t kEventsWaiting = 512, kEventWindow = 32, // of one player for one other; of all, on the way
+                          kCrowdsWaiting = 16 * kMaxPlayers;
+        constexpr size_t kEventsKept = 16384, kKeptOfOne = kEventsKept / 2; // come, and not taken by the game yet: a pause of minutes
         constexpr size_t kAroundBytes = 28; // UDP and IP put this much around every datagram
         // An event that is not confirmed goes out again after so long, the first time before any answer can be here: what is lost (a shot,
         // a crash) would be seen too late otherwise.
@@ -89,12 +98,14 @@ namespace sa_net
 
     void Session::forgetOthers()
     {
+        static std::atomic<uint32_t> s_connections{0};
+        m_connection = ++s_connections;
         m_id = -1;
         m_token = 0, m_seq = 0, m_present = 0;
         m_line = {};
         m_clock = {};
-        m_rules = 0;
-        m_crowd.clear(), m_events.clear(), m_voteNews.clear();
+        m_rules = m_choices = 0;
+        m_crowd.clear(), m_events.clear(), m_kept.fill(0), m_voteNews.clear();
         m_vote = {}, m_voteSeen = 0;
         m_links = {};
         std::memset(m_names, 0, sizeof m_names);
@@ -130,7 +141,7 @@ namespace sa_net
         useCode(code);
         m_phase = Phase::Hosting;
         m_id = 0;
-        m_maxPlayers = std::max(2, std::min(maxPlayers, kMaxPlayers));
+        m_maxPlayers = std::max(2, std::min({maxPlayers, kMaxPlayers, int{m_limits.mostPlayers}})); // [bully] a game may have room for fewer
         m_nets = ownNetworks();
         return true;
     }
@@ -320,10 +331,19 @@ namespace sa_net
     // ---- events ----
     bool Session::queueEvent(Link &l, const ModEvent &e)
     {
-        if (l.out.size() >= kEventsWaiting)
+        if (l.behind[e.from].size() >= kEventsWaiting)
             return false;
-        l.out.push_back({e});
+        l.behind[e.from].push_back(e);
+        moveUp(l);
         return true;
+    }
+    void Session::moveUp(Link &l)
+    {
+        for (size_t none = 0; none < l.behind.size() && l.out.size() < kEventWindow; l.turn = (l.turn + 1) % l.behind.size())
+            if (std::deque<ModEvent> &next = l.behind[l.turn]; next.empty())
+                ++none;
+            else
+                l.out.push_back({next.front()}), next.pop_front(), none = 0;
     }
     bool Session::sendEvent(ModEvent e)
     {
@@ -334,66 +354,138 @@ namespace sa_net
             return false;
         if (m_phase == Phase::Joined)
             return queueEvent(m_links[0], e) && (atOnce(0, e), true);
-        bool all = true;
+        // To everybody or to nobody: who is told that it did not go sends it again, and the others would get it twice
+        for (int i = 1; i < kMaxPlayers; ++i)
+            if ((e.to == kToAll || e.to == i) && !roomFor(i, m_id) && m_guests[i].here)
+                return false;
+        bool any = e.to == kToAll || e.to == m_id;
         for (int i = 1; i < kMaxPlayers; ++i)
             if (m_guests[i].here && (e.to == kToAll || e.to == i))
-                all = queueEvent(m_links[i], e) && (atOnce(i, e), all);
-        return all;
+                any = queueEvent(m_links[i], e), atOnce(i, e);
+        return any;
+    }
+    // Host: is there room for one more of `from`? A guest who confirms nothing any more, and whose queue is full, has missed something. Their line counts as cut: they come back by
+    // themselves and are told everything anew, and the others do not wait for them
+    bool Session::roomFor(int seat, int from)
+    {
+        const Link &l = m_links[seat];
+        if (!m_guests[seat].here || l.behind[static_cast<size_t>(from)].size() < kEventsWaiting)
+            return true;
+        if (l.out.front().tries && m_now - l.out.front().left > kStuckMs)
+            dropGuest(seat, Reason::Timeout, m_now);
+        return false;
     }
     double Session::answerMs(int player) const
     {
         const double own = m_links[m_phase == Phase::Joined ? 0 : std::clamp(player, 0, kMaxPlayers - 1)].wayMs;
         return (own < 0 ? 80.0 : std::min(own, 400.0)) * (m_phase == Phase::Joined && player != 0 ? 2.0 : 1.0); // another guest's go through the host
     }
+    double Session::wayMs(int player) const
+    {
+        if (m_phase == Phase::Joined)
+            return player == 0 ? m_pingMs : -1;
+        return m_phase == Phase::Hosting && player > 0 && player < kMaxPlayers && m_guests[player].here ? m_links[player].wayMs : -1;
+    }
     bool Session::takeEvent(ModEvent &out)
     {
+        while (!m_events.empty() && stale(m_events.front()))
+            --m_kept[m_events.front().event.from], m_events.pop_front();
         if (m_events.empty())
             return false;
-        out = m_events.front();
-        m_events.pop_front();
+        out = m_events.front().event;
+        --m_kept[out.from], m_events.pop_front();
         return true;
+    }
+    bool Session::stale(const Came &c) const { return m_limits.keep && m_now - c.event.came > kBriefMs && m_limits.keep(c.event).how == Keep::Brief; }
+    // A game that stands takes nothing, for minutes maybe. What comes is confirmed all the same, so nobody waits for it; of what only says how
+    // something is now, the newest is enough. Messages less than half a second old stay as they came: a move that begins and ends in one frame is two
+    void Session::keepEvent(const ModEvent &e, uint32_t seq)
+    {
+        if (m_limits.keep && !m_events.empty() && m_now - m_events.front().event.came > kTidyMs)
+        {
+            const Keep k = m_limits.keep(e);
+            bool old = false; // a newer one of the same overtook it
+            const auto same = [&](const Came &c) {
+                if (k.how != Keep::Last || c.event.id != e.id || c.event.from != e.from)
+                    return false;
+                const Keep other = m_limits.keep(c.event);
+                return other.how == Keep::Last && other.key == k.key;
+            };
+            m_events.erase(std::remove_if(m_events.begin(), m_events.end(), [&](const Came &c) {
+                               bool goes = stale(c);
+                               if (!goes && same(c))
+                               {
+                                   const bool newer = static_cast<int32_t>(seq - c.seq) > 0;
+                                   old = old || !newer;
+                                   goes = newer && m_now - c.event.came > kTidyMs;
+                               }
+                               m_kept[c.event.from] -= goes;
+                               return goes;
+                           }),
+                           m_events.end());
+            if (old)
+                return;
+        }
+        if (m_kept[e.from] >= kKeptOfOne) // another guest has filled a half: the others need room as well
+            return;
+        ++m_kept[e.from];
+        m_events.push_back({e, seq});
+        m_events.back().event.came = m_now;
     }
     void Session::eventMessage(Link &l, const Message &m, int seat)
     {
         if (m.type == Type::EventAck)
         {
             const uint32_t done = m.seq - l.first;
-            if (done == 0 || done > std::min(l.out.size(), kEventWindow))
+            if (done == 0 || done > l.out.size())
                 return;
             if (const Waiting &w = l.out[done - 1]; w.tries == 1) // sent twice: which one is answered is not known
                 l.wayMs = l.wayMs < 0 ? m_now - w.left : l.wayMs + (m_now - w.left - l.wayMs) * 0.25;
             l.out.erase(l.out.begin(), l.out.begin() + static_cast<std::ptrdiff_t>(done));
             l.first = m.seq;
-            return;
+            return moveUp(l);
         }
         l.ack = true; // also for one that came twice: the first answer was lost
         const uint32_t ahead = m.seq - l.expect;
-        if (ahead >= kEventWindow || m_events.size() >= kEventsWaiting || l.early.count(m.seq)) // full: not confirmed, it comes again
+        if (ahead >= kEventWindow || m_events.size() >= kEventsKept || (!seat && m_kept[0] >= kKeptOfOne) || l.early.count(m.seq)) // full: not confirmed, it comes again
             return;
+        if (Guest &g = m_guests[seat]; seat)
+        {
+            if (!allowed(g.events, g.eventsAt, kEventsPerSecond, m_now)) // the same: it comes again, a little later
+                return static_cast<void>(++m_count.limited);
+            countSaid(g, g.saidEvents);
+        }
         // One before it is missing. The game's own (a shot, a push) do not wait for it, they would be late; a mod's keep their order.
         const bool now = ahead == 0 || m.event.id < kAnyOrderBelow;
         if (now)
-            deliver(m.event, seat);
+            deliver(m.event, seat, m.seq);
         l.early.emplace(m.seq, now ? std::nullopt : std::optional<ModEvent>(m.event));
         for (auto it = l.early.find(l.expect); it != l.early.end(); it = l.early.find(++l.expect))
         {
             if (it->second)
-                deliver(*it->second, seat);
+                deliver(*it->second, seat, it->first);
             l.early.erase(it);
         }
     }
-    void Session::deliver(const ModEvent &e, int seat)
+    void Session::countSaid(Guest &g, uint32_t &said)
+    {
+        if (m_now - g.second >= 1000.0)
+            g.second = m_now, g.saidStates = g.saidEvents = 0;
+        ++said;
+        m_count.mostStates = std::max(m_count.mostStates, g.saidStates), m_count.mostEvents = std::max(m_count.mostEvents, g.saidEvents);
+    }
+    void Session::deliver(const ModEvent &e, int seat, uint32_t seq)
     {
         if (seat ? e.from != seat : e.from == m_id)
             return;
         if (e.id == kEventVote) // between a guest and the host only: never passed on
             return voteWord(e);
         if (e.to == kToAll || e.to == m_id)
-            m_events.push_back(e);
+            keepEvent(e, seq);
         if (seat) // the host passes it on
             for (int i = 1; i < kMaxPlayers; ++i)
-                if (i != seat && m_guests[i].here && (e.to == kToAll || e.to == i))
-                    queueEvent(m_links[i], e);
+                if (i != seat && m_guests[i].here && (e.to == kToAll || e.to == i) && roomFor(i, seat))
+                    queueEvent(m_links[i], e); // full: only what this one says is lost, and only for a guest who is that far behind
     }
     void Session::serveLink(int partner, double now)
     {
@@ -405,7 +497,7 @@ namespace sa_net
             sendTo(partner, m, now);
             l.ack = false;
         }
-        for (size_t k = 0; k < std::min(l.out.size(), kEventWindow); ++k)
+        for (size_t k = 0; k < l.out.size(); ++k)
         {
             Waiting &w = l.out[k];
             if (now < w.again)
@@ -792,7 +884,7 @@ namespace sa_net
                 g.here = true, g.at = from, g.token = randomToken(), g.nonce = m.nonce, g.visitor = visitor;
                 if (m_known.size() < kMostKnown && std::find(m_known.begin(), m_known.end(), visitor.who) == m_known.end())
                     m_known.push_back(visitor.who);
-                g.allowance = kGuestPerSecond, g.crowds = kCrowdsPerSecond, g.allowedAt = g.crowdsAt = now;
+                g.allowance = kGuestPerSecond, g.crowds = kCrowdsPerSecond, g.states = kStatesPerSecond, g.events = kEventsPerSecond, g.allowedAt = g.crowdsAt = g.statesAt = g.eventsAt = now;
                 g.welcome.nonce = m.nonce, g.welcome.newToken = g.token, g.welcome.playerId = static_cast<uint8_t>(i);
                 g.welcome.maxPlayers = static_cast<uint8_t>(m_maxPlayers);
                 g.welcome.hostNonce = static_cast<uint64_t>(m_random()) << 32 | m_random();
@@ -851,6 +943,9 @@ namespace sa_net
                 return;
             }
             g.heard = now;
+            if (!allowed(g.states, g.statesAt, kStatesPerSecond, now))
+                return static_cast<void>(++m_count.limited);
+            countSaid(g, g.saidStates);
             takeState(m.state, now);
             passState(m, seat, now);
         }
@@ -932,7 +1027,7 @@ namespace sa_net
                     m_remotes[i] = {};
             m_present = m.players;
             std::memcpy(m_names, m.names, sizeof m_names);
-            m_clock = m.clock, m_rules = m.rules;
+            m_clock = m.clock, m_rules = m.rules, m_choices = m.choices;
         }
         else if (m.type == Type::Crowd)
         {
@@ -1000,7 +1095,7 @@ namespace sa_net
                 }
                 data = plain.data(), bytes = plain.size();
             }
-            const Decoded d = decodeMessage(data, bytes, m);
+            const Decoded d = decodeMessage(data, bytes, m, m_limits);
             if (d == Decoded::OtherProtocol && m_phase == Phase::Hosting && m.type == Type::Hello && n >= static_cast<int>(kOldHelloBytes))
             {
                 Message a;
@@ -1092,7 +1187,7 @@ namespace sa_net
             m.time = clock;
             m.players = m_phase == Phase::Hosting ? players() : 0;
             if (m_phase == Phase::Hosting)
-                std::memcpy(m.names, m_names, sizeof m_names), m.clock = m_clock, m.rules = m_rules;
+                std::memcpy(m.names, m_names, sizeof m_names), m.clock = m_clock, m.rules = m_rules, m.choices = m_choices;
             std::memcpy(m.names[m_id], m_own, kNameBytes);
             toAll(m);
         }
@@ -1102,7 +1197,9 @@ namespace sa_net
         for (int i = 1; m_phase == Phase::Hosting && i < kMaxPlayers; ++i)
             if (m_guests[i].here)
                 serveLink(i, now);
-        if (local && due(m_nextState, kStateEveryMs, now))
+        // A quarter of a State's time early is on time: a game of 60 pictures a second never makes one after exactly 16.7 ms, and one that came
+        // 0.1 ms too soon left its State to the next picture, a gap of 33 ms for the others, who are shown him that much later.
+        if (local && now >= m_nextState - kStateEveryMs / 4.0 && due(m_nextState, kStateEveryMs, std::max(now, m_nextState)))
         {
             Message m;
             m.type = Type::State;
@@ -1110,7 +1207,7 @@ namespace sa_net
             m.state.id = static_cast<uint8_t>(m_id);
             m.state.seq = ++m_seq;
             m.state.time = clock;
-            if (validState(m.state)) // nobody would take it
+            if (validState(m.state, m_limits)) // nobody would take it
                 m_phase == Phase::Hosting ? passState(m, 0, now) : sendTo(0, m, now);
         }
         m_udp.flush(now);

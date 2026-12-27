@@ -57,7 +57,7 @@ namespace sa::sfxmod
         using ps2x::iop::detail::IopSpu2;
 
         // the console's sound paks (AUDIO/CONFIG/PAKFILES.DAT order); a mod names one by a folder of that name
-        const char *const kPaks[] = {"feet", "genrl", "pain_a", "script", "spc_ea", "spc_fa", "spc_ga", "spc_na", "spc_pa"};
+        using sa::sfxremap::kPaks;
         constexpr uint32_t kBankHeader = 4804; // u16 count, pad, 400 x {u32 offset, u32 loop, u16 rate, u16 headroom}
         constexpr uint32_t kMaxSounds = 400;
         constexpr size_t kKeyBytes = 64;     // bytes hashed at a key-on
@@ -137,6 +137,11 @@ namespace sa::sfxmod
             (void)stem;
             return "";
         }
+        bool bankName(const std::string &stem) // SA_SFXMOD_ANYNAME=1: any name with two numbers, as before
+        {
+            static const bool any = sa_env::is1("SA_SFXMOD_ANYNAME");
+            return any || sa::sfxremap::isBankFileName(stem);
+        }
         // `GENRL/<any>/Bank_096/sound_001.wav`, `Bank_096/1.wav`, or a file `bank_096_sound_001.wav` / `genrl_096_001.wav`
         bool parseTarget(const std::string &rel, Target &t, std::string &why)
         {
@@ -160,7 +165,7 @@ namespace sa::sfxmod
             int sound = -1;
             if (bank >= 0 && !n.empty())
                 sound = n.back();
-            else if (bank < 0 && n.size() >= 2)
+            else if (bank < 0 && n.size() >= 2 && bankName(stem))
             {
                 bank = n[n.size() - 2];
                 sound = n.back();

@@ -99,11 +99,24 @@ namespace present
     bool capture(const Picture &picture, int srcWidth, int srcHeight, float aspect, int width, int height, std::vector<uint8_t> &rgb,
                  float frameAspect = 0.0f);
 
+    // [sa] The player's screenshot (F8, issue #70): the game's picture alone - no bars of the window's shape, the same at any
+    // window size - at its render size shown at display aspect `aspect` (pictureShotSize: the source's pixels, one side stretched to
+    // that aspect, never shrunk), with the HUD as shown: the window's Dear ImGui output over the picture's place in a windowWidth x
+    // windowHeight window (fitRect with frameAspect) is mapped onto the shot, what lies outside it (bars, menus beside it) is not.
+    // `width` / `height` get the shot's size; RGB rows top-down.
+    void pictureShotSize(int srcWidth, int srcHeight, float aspect, int &width, int &height);
+    bool capturePicture(const Picture &picture, int srcWidth, int srcHeight, float aspect, int windowWidth, int windowHeight,
+                        float frameAspect, std::vector<uint8_t> &rgb, int &width, int &height);
+
     // [sa] Problem capture (core/capture/problem_capture.h): capture()'s picture drawn into GPU target `slot` (0..255, made / remade at
     // width x height) and kept there, with no readback: cheap enough for every frame. readKept() reads one back (waits for
-    // the GPU; RGB rows top-down); dropKept(n) frees the targets from slot n on.
+    // the GPU; RGB rows top-down), or readKeptAsync() queues a copy. dropKept(n) frees targets from slot n on.
     bool keep(int slot, const Picture &picture, int srcWidth, int srcHeight, float aspect, int width, int height, float frameAspect = 0.0f);
     bool readKept(int slot, std::vector<uint8_t> &rgb, int &width, int &height);
+    bool keptTextureSize(int slot, uint32_t &width, uint32_t &height);
+    // Queue the copy in the current GPU command buffer. Metal's normal command buffer retains the source and
+    // destination through completion; other current backends copy synchronously. An abandoned result is safe to release.
+    std::shared_ptr<rhi::Readback> readKeptAsync(int slot);
     void dropKept(int from);
 
     // [sa] Gameplay recording (core/capture/record.h): capture()'s picture drawn into the recording target at width x height
@@ -123,11 +136,11 @@ namespace present
     // below it). On by default on Android; the platform layer turns it on for any touch screen (iOS, SA_UI_TOUCH=1).
     void setUprightPictureTop(bool top);
 
-    // Brightness probe (automation rig, docs/NATIVE_PORT_ROADMAP.md milestone 1): the picture's middle region
+    // Brightness probe (automation rig): the picture's middle region
     // (HUD margins left out) shrunk to 32x24 and read back; mean luma 0..255. Stalls the GPU briefly: opt-in.
     bool frameLuma(const Picture &picture, int srcWidth, int srcHeight, float &mean);
 
-    // Display aspect of the game picture (docs/SETTINGS_MENU_WIDESCREEN.md): 4:3 as on a PS2's TV, or the widescreen
+    // Display aspect of the game picture (docs/SETTINGS.md): 4:3 as on a PS2's TV, or the widescreen
     // ratio. displayAspect(false) is for frames without 3D (loading screens, menus): always 4:3. Any thread.
     void setDisplayAspect(float aspect);
     // [sa] frames without 3D in the widescreen ratio too: for a game whose own 16:9 option already squeezes its menus (Bully)

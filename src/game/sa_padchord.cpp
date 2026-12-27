@@ -120,10 +120,10 @@ namespace gtasa::padchord
     {
         const settings::Rows pad{"Controllers", "Menus"};
         {
-            settings::Spec s = pad.spec("controls.pad_menu_chord", "Open the menus with the pad", "Hold Select and press Start to open the F5 menu. Select and L3 make a quick save.",
+            settings::Spec s = pad.spec("controls.pad_menu_chord", "Open the menus with the pad", "Hold Select and press Start to open the trainer menu. Select and L3 make a quick save.",
                                         settings::Type::Choice, 1, "SA_PAD_CHORD");
             s.choices = {{"Hold + press", 1}, {"Off", 0}};
-            s.helpExtra = [] { return ui::prompts::trainerMenuOn() ? std::string() : std::string(TR_NOOP("The trainer menu is switched off (Interface > Menus): the chord opens the settings menu (F2) instead; Select + R3 still captures.")); };
+            s.helpExtra = [] { return ui::prompts::trainerMenuOn() ? std::string() : std::string(TR_NOOP("The trainer menu is switched off (General > Interface): the chord opens the settings menu instead; Select + R3 still captures.")); };
             settings::add(std::move(s));
         }
         // in the order of the setting's values (0..7)
@@ -137,7 +137,7 @@ namespace gtasa::padchord
                    "The button you hold first.",
                    buttons, 0, "SA_PAD_CHORD_HOLD");
         pad.choice("controls.pad_chord_open", "Menu chord: then press",
-                   "The button that then opens the F5 menu.",
+                   "The button that then opens the trainer menu.",
                    buttons, 1, "SA_PAD_CHORD_OPEN");
     }
 

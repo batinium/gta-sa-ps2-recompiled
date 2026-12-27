@@ -76,7 +76,13 @@ if not defined GAME_ID (
   echo Part of this folder is missing. Unpack the whole download again.
   exit /b 1
 )
-if defined GAME_LONG_FOLDER echo [!] This folder's path is long: move the folder to a short path such as C:\sa (Windows stops at 260 characters when it builds).
+rem opened by hand in a folder RecompLauncher set up: the same data folder and build (tools\recomplauncher.py)
+if not exist recomplauncher-data.txt goto nolink
+if not exist "%~dp0tools\recomplauncher.py" goto nolink
+chcp 65001 >nul
+for /f "usebackq delims=" %%L in (`%PY% -I -X utf8 tools\recomplauncher.py env --batch`) do set "%%L"
+:nolink
+if defined GAME_LONG_FOLDER echo [!] This folder's path is long: move the folder to a short path such as C:\%GAME_ID% (Windows stops at 260 characters when it builds).
 if "%DO%"=="pull" (
   if not exist "%~dp0.git" (echo This folder is not a git clone, so there is nothing to pull: update it from the launcher ^(Settings ^> Updates^). & exit /b 1)
   git pull --ff-only || (echo git pull failed: fix that first. & exit /b 1)
@@ -92,6 +98,14 @@ if errorlevel 1 (
 rem the update may have replaced this file: the new copy builds and starts (no call: this one is not read again)
 "%~f0" --updated %NO_LAUNCH%
 :updated
+rem A current launcher can open immediately. Explicit updates and build-only requests still run below.
+if defined DO goto fullsetup
+if defined NO_LAUNCH goto fullsetup
+%PY% -I -X utf8 tools\start_launcher.py %GAME_ID% >nul 2>nul
+if errorlevel 1 goto fullsetup
+start "" "%~dp0%GAME_LAUNCHER%.exe"
+exit /b 0
+:fullsetup
 rem libraries in deps\ (a Windows bundle of GTA Stories 0.3.3) that this version no longer fits: fetched again
 if not defined GAME_UPDATE goto depsok
 if not exist "deps\manifest.json" goto depsok

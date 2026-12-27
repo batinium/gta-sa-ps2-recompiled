@@ -1,11 +1,12 @@
 {
  "format": 1,
- "serial": 1797805989,
+ "serial": 1798171757,
  "recipes": [
   {
    "format": 1,
    "id": "rosa-project-evolved",
    "name": "RoSA Project Evolved",
+   "category": "maps",
    "version": null,
    "authors": [
     "J\u00e9ssica Nat\u00e1lia (Firefly)"
@@ -39,9 +40,9 @@
     "size_mb_max": null
    },
    "platforms": {
-    "windows": "works_in_part",
+    "windows": "works",
     "macos": "works",
-    "linux": "untested",
+    "linux": "works",
     "android": "limited",
     "ios": "limited"
    },
@@ -87,7 +88,9 @@
   {
    "format": 1,
    "id": "tde-20th-anniversary",
+   "needs_launcher": "0.1.3",
    "name": "True Definitive Edition for GTA San Andreas (20th Anniversary)",
+   "category": "whole_game",
    "version": "2.0.2",
    "authors": [
     "Lethality5001"
@@ -123,7 +126,7 @@
    "platforms": {
     "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
+    "linux": "works_in_part",
     "android": "limited",
     "ios": "limited"
    },
@@ -135,13 +138,13 @@
     {
      "match": "Proper Fixes",
      "main": true,
-     "status": "partly",
-     "note": "About 300 objects are missing."
+     "status": "works",
+     "note": null
     },
     {
      "match": "RoSA",
      "main": true,
-     "status": "partly",
+     "status": "works",
      "choice": true,
      "unpacked_mb": 11180,
      "memory_mb": 16384,
@@ -180,8 +183,8 @@
     {
      "match": "Map Improvements",
      "main": false,
-     "status": "partly",
-     "note": "No extra lights at night."
+     "status": "works",
+     "note": null
     },
     {
      "match": "Urbanize",
@@ -193,14 +196,21 @@
     {
      "match": "CLEO scripts",
      "main": false,
-     "status": "partly",
-     "note": "The Interaction Menu works (backslash key or D-pad down). RadarZoom, Reload Mod, Amazing Screenshot and the tram scripts do not."
+     "status": "works",
+     "note": "The Interaction Menu opens with the backslash key or D-pad down."
     },
     {
-     "match": "Project 2DFX",
+     "match": "Optional Script Improvements",
      "main": false,
-     "status": "untested",
-     "note": null
+     "status": "partly",
+     "note": "Faster Clothes Change runs. RadarZoom, Reload Mod, Amazing Screenshot and Dynamic Tram Signs need the PC game."
+    },
+    {
+     "match": "2DFX",
+     "main": false,
+     "status": "not_yet",
+     "leave_off": true,
+     "note": "There are only PC plug-ins in it. They can't run here."
     },
     {
      "match": null,
@@ -215,6 +225,12 @@
      "note": "They only run in the PC game."
     }
    ],
+   "steps": [
+    {
+     "do": "whole_archive",
+     "part": "Proper Fixes"
+    }
+   ],
    "performance_note": "About 25 to 40% fewer fps.",
    "credits": "RoSA Project Evolved is by J\u00e9ssica Nat\u00e1lia (Firefly).",
    "source": "docs/MOD_INDEX.md#packs"
@@ -224,6 +240,7 @@
    "id": "dyom-fog",
    "needs_launcher": "0.1.3",
    "name": "FOG",
+   "category": "missions",
    "tag": "DYOM",
    "version": null,
    "authors": [
@@ -248,9 +265,9 @@
    "platforms": {
     "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
    },
    "parts": [
     {
@@ -273,6 +290,7 @@
    "id": "dyom",
    "needs_launcher": "0.1.3",
    "name": "DYOM (Design Your Own Mission)",
+   "category": "missions",
    "tag": "DYOM",
    "version": "8.1",
    "authors": [
@@ -295,9 +313,9 @@
    "platforms": {
     "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
    },
    "parts": [
     {
@@ -324,13 +342,14 @@
    "format": 1,
    "id": "gta-dark-knight-begins",
    "name": "The Dark Knight Begins",
+   "category": "whole_game",
    "version": "3.0",
    "authors": [
     "The Dark Knight Begins team (see the mod's read me)"
    ],
    "page": "https://www.nexusmods.com/gtasanandreas/mods/2471",
    "page_is": "mod",
-   "summary": "Batman total conversion: the suit, the Tumbler and the Batpod. The cars and the script load. Missions have not been played here.",
+   "summary": "Batman total conversion: the suit, the Tumbler and the Batpod. The cars, the script, the weapons in the Batcave and the mod's lettering load. The mod has no missions.",
    "credits": "The cars, models and scripts are by the people named in the mod's read me.",
    "recognise": {
     "layout": "any",
@@ -343,11 +362,11 @@
     ]
    },
    "platforms": {
-    "windows": "untested",
+    "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
    },
    "parts": [
     {
@@ -364,16 +383,12 @@
     }
    ],
    "known_issues": [
-    "The mod's own lettering is left out: it broke the game's text.",
     "Movies do not change.",
     "In the Batcave the feet sink a little into the floor.",
-    "Missions, weapons and suits are not tried."
-   ],
-   "steps": [
-    {
-     "do": "leave_out",
-     "file": "fonts.txd"
-    }
+    "The car menu (Cross with L3) opens empty: press right on the D-pad for the Tumbler, further for the Batpod, then L1.",
+    "In a new game Cesar may phone: answer yes or no with the keys shown, or the text stays, as on the PC.",
+    "Suits are not tried.",
+    "Switching it on or off takes effect at the next start of the game."
    ],
    "kind": "mod"
   },
@@ -382,6 +397,7 @@
    "id": "project-props",
    "needs_launcher": "0.1.3",
    "name": "Project Props",
+   "category": "maps",
    "version": "4.2",
    "authors": [
     "user-grinch"
@@ -404,11 +420,11 @@
     ]
    },
    "platforms": {
-    "windows": "untested",
+    "windows": "works",
     "macos": "works",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works",
+    "android": "works",
+    "ios": "works"
    },
    "parts": [
     {
@@ -416,27 +432,34 @@
      "main": false,
      "status": "untested",
      "leave_off": true,
+     "only_with": "BDL map",
+     "priority": 60,
      "note": "Only for use with another mod, so it is switched off at first."
     },
     {
      "match": "LOD Trees",
      "main": false,
-     "status": "untested",
+     "status": "works",
      "leave_off": true,
+     "only_with": "Proper Fixes",
+     "priority": 60,
      "note": "Only for use with another mod, so it is switched off at first."
     },
     {
      "match": "Sidewalk Weeds Compatibility",
      "main": false,
-     "status": "untested",
+     "status": "not_yet",
      "leave_off": true,
-     "note": "Only for use with another mod, so it is switched off at first."
+     "priority": 60,
+     "note": null
     },
     {
      "match": "Urbanize",
      "main": false,
-     "status": "untested",
+     "status": "works",
      "leave_off": true,
+     "only_with": "Urbanize",
+     "priority": 60,
      "note": "Only for use with another mod, so it is switched off at first."
     },
     {
@@ -446,6 +469,10 @@
      "note": null
     }
    ],
+   "known_issues": [
+    "The Sidewalk Weeds part does nothing here: this game cannot add its new weeds to the pavements.",
+    "Switching it on or off takes effect at the next start of the game."
+   ],
    "never_installed": [],
    "source": "docs/MOD_INDEX.md#map-mods",
    "kind": "mod"
@@ -453,7 +480,9 @@
   {
    "format": 1,
    "id": "proper-fixes",
+   "needs_launcher": "0.1.3",
    "name": "Proper Fixes",
+   "category": "maps",
    "version": "2026-06",
    "authors": [
     "MixMods"
@@ -475,11 +504,11 @@
     ]
    },
    "platforms": {
-    "windows": "untested",
+    "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
    },
    "parts": [
     {
@@ -503,8 +532,13 @@
     }
    ],
    "known_issues": [
-    "About 300 objects are missing.",
-    "Some cutscene movements stay as in the original game."
+    "Some cutscene movements stay as in the original game.",
+    "Switching it on or off takes effect at the next start of the game."
+   ],
+   "steps": [
+    {
+     "do": "whole_archive"
+    }
    ],
    "source": "docs/MOD_INDEX.md#map-mods",
    "kind": "mod"
@@ -514,6 +548,7 @@
    "id": "sa-snow-conversion",
    "needs_launcher": "0.1.3",
    "name": "SA Snow Conversion",
+   "category": "maps",
    "version": null,
    "authors": [
     "Junior_Djjr and others (MixMods)"
@@ -535,11 +570,11 @@
     ]
    },
    "platforms": {
-    "windows": "untested",
+    "windows": "works",
     "macos": "works",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works",
+    "android": "works",
+    "ios": "works"
    },
    "parts": [
     {
@@ -565,14 +600,13 @@
      "main": false,
      "status": "not_yet",
      "leave_off": true,
-     "note": "Does not run here, so it is switched off at first."
+     "note": "A Windows plug-in: it never runs here. Switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead."
     },
     {
      "match": "Cold Water",
      "main": false,
-     "status": "not_yet",
-     "leave_off": true,
-     "note": "Does not run here, so it is switched off at first."
+     "status": "works",
+     "note": null
     },
     {
      "match": null,
@@ -583,8 +617,7 @@
    ],
    "never_installed": [],
    "known_issues": [
-    "Snow falls only while the part \"SA Snow Conversion - Effects\" is switched on.",
-    "No breath steam and no icy water (Cold Steam, Cold Water).",
+    "No breath steam from Cold Steam (a Windows plug-in): switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.",
     "On a computer the launcher asks for the password. A phone cannot open a copy with one."
    ],
    "source": "docs/MOD_INDEX.md#map-mods",
@@ -595,6 +628,7 @@
    "id": "urbanize",
    "needs_launcher": "0.1.3",
    "name": "Urbanize",
+   "category": "maps",
    "version": "12-25",
    "authors": [
     "Junior_Djjr"
@@ -616,10 +650,10 @@
    },
    "platforms": {
     "windows": "works_in_part",
-    "macos": "untested",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "macos": "works_in_part",
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
    },
    "parts": [
     {
@@ -631,8 +665,7 @@
    ],
    "never_installed": [],
    "known_issues": [
-    "Things people hold, such as phones, cigarettes and umbrellas, do not show.",
-    "A few scenes do not appear: gas stations and broken-down cars.",
+    "Phones, cigarettes, boxes and bottles show in people's hands, and so do things from the mod's own files, such as watering cans.",
     "For fewer or more people, copy Urbanize.ini from a folder in (settings) into CLEO/Urbanize of the installed mod."
    ],
    "source": "docs/MOD_INDEX.md#map-mods",
@@ -643,6 +676,7 @@
    "id": "xmas-megapack",
    "needs_launcher": "0.1.3",
    "name": "Xmas MegaPack",
+   "category": "maps",
    "version": "2023-12-30",
    "authors": [
     "frank06n"
@@ -665,11 +699,11 @@
     ]
    },
    "platforms": {
-    "windows": "untested",
+    "windows": "works",
     "macos": "works",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works",
+    "android": "works",
+    "ios": "works"
    },
    "parts": [
     {
@@ -681,10 +715,7 @@
    ],
    "never_installed": [],
    "known_issues": [
-    "No snow: that is a separate mod.",
-    "The Santa hat may not show.",
-    "Lights with moving pictures stand still.",
-    "The gift truck mission has not been played here."
+    "No snow: that is a separate mod."
    ],
    "source": "docs/MOD_INDEX.md#map-mods",
    "kind": "mod"

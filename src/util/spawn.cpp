@@ -176,11 +176,19 @@ namespace sa_spawn
         return static_cast<int>(code);
     }
     #else
+    // [bully] Unless the game has a handler of its own that keeps it running and names the writer (src/debug/crash.cpp)
+    static void ignoreClosedPipes()
+    {
+        struct sigaction now{};
+        if (sigaction(SIGPIPE, nullptr, &now) == 0 && now.sa_handler == SIG_DFL)
+            std::signal(SIGPIPE, SIG_IGN);
+    }
+
     Output run(const std::vector<std::string> &args, const std::string &stdinText, size_t maxOut, int timeoutSeconds, const std::atomic<bool> *cancel)
     {
         Output out;
         static std::once_flag once;
-        std::call_once(once, [] { std::signal(SIGPIPE, SIG_IGN); }); // a curl that ended early must not kill the process
+        std::call_once(once, ignoreClosedPipes); // a curl that ended early must not kill the process
         int in[2] = {-1, -1}, op[2] = {-1, -1};
         if (pipe(in) != 0 || pipe(op) != 0)
             return out;
@@ -260,7 +268,7 @@ namespace sa_spawn
     {
         finish();
         static std::once_flag once;
-        std::call_once(once, [] { std::signal(SIGPIPE, SIG_IGN); }); // a program that ended early: an error from write, not the end of the game
+        std::call_once(once, ignoreClosedPipes); // a program that ended early: an error from write, not the end of the game
         int in[2] = {-1, -1};
         if (pipe(in) != 0)
             return false;

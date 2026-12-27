@@ -21,6 +21,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -71,6 +72,74 @@ static std::vector<uint8_t> makeCol3(int ns, int nb, int nf, float half = 2.0f)
     return o;
 }
 
+using core::rw::pc::Atomic;
+using core::rw::pc::Clump;
+using core::rw::pc::Frame;
+using core::rw::pc::Geometry;
+
+// [sa] CARPARTS: pcPartAlias on clumps shaped like the four sample mods' frame trees (names and parents only)
+static Clump clumpOf(std::initializer_list<std::tuple<const char *, int, uint32_t>> frames) // name, parent, triangles (0: no atomic)
+{
+    Clump c;
+    for (const auto &[name, parent, tris] : frames)
+    {
+        Frame f;
+        f.name = name;
+        f.parent = parent;
+        c.frames.push_back(f);
+        if (tris)
+        {
+            Geometry g;
+            g.numTriangles = tris;
+            c.geometries.push_back(g);
+            Atomic a;
+            a.frame = int(c.frames.size()) - 1;
+            a.geometry = int(c.geometries.size()) - 1;
+            c.atomics.push_back(a);
+        }
+    }
+    return c;
+}
+static std::string aliasName(const Clump &c, const char *n)
+{
+    const int j = pcPartAlias(c, n);
+    return j < 0 ? std::string("-") : c.frames[size_t(c.atomics[size_t(j)].frame)].name;
+}
+static void partAliasTest()
+{
+    // Audi R8 (over cheetah): body chassis_ok below chassis_dummy, its wheel "wheels" below wheel_rf_dummy
+    const Clump r8 = clumpOf({{"audi r8", -1, 0}, {"chassis_dummy", 0, 0}, {"chassis_ok", 1, 9000}, {"lights", 2, 3000}, {"interior", 2, 8000},
+                              {"bump_front_dummy", 1, 0}, {"bump_front_ok", 5, 7000}, {"wheel_rf_dummy", 0, 0}, {"wheels", 7, 2000},
+                              {"hub_rf", 0, 900}, {"headlights", 0, 0}});
+    CHECK(aliasName(r8, "chassis") == "chassis_ok", "R8 chassis -> %s", aliasName(r8, "chassis").c_str());
+    CHECK(aliasName(r8, "bump_front_ok") == "-", "a name the file has is the caller's: %s", aliasName(r8, "bump_front_ok").c_str());
+    CHECK(aliasName(r8, "wheel") == "-", "a wheel by name (wheels) is the caller's: %s", aliasName(r8, "wheel").c_str());
+    CHECK(aliasName(r8, "door_lf_dam") == "-", "no _dam: none (%s)", aliasName(r8, "door_lf_dam").c_str());
+    // Audi RSQ (over hotring): the wheel is "wh" below wheel_rf_dummy
+    const Clump rsq = clumpOf({{"rsq", -1, 0}, {"wheel_rf_dummy", 0, 0}, {"wh", 1, 40}, {"wheel_lf_dummy", 0, 0}, {"chassis_dummy", 0, 0},
+                               {"chassis", 4, 8000}, {"chassis_vlo", 4, 7000}});
+    CHECK(aliasName(rsq, "wheel") == "wh", "RSQ wheel -> %s", aliasName(rsq, "wheel").c_str());
+    // Peugeot 405 (over nebula): one wheel per dummy by name: left to the per-dummy wheels
+    const Clump p405 = clumpOf({{"nebula", -1, 0}, {"wheel_rf_dummy", 0, 0}, {"wheel_rf", 1, 600}, {"wheel_lb_dummy", 0, 0}, {"wheel_lb", 3, 600},
+                                {"chassis_dummy", 0, 0}, {"chassis", 5, 4000}, {"door_rf_dummy", 6, 0}, {"door_rf_hi_ok", 7, 300}});
+    CHECK(aliasName(p405, "wheel") == "-", "405 wheel -> %s", aliasName(p405, "wheel").c_str());
+    // no chassis* name: the biggest unknown atomic directly below chassis_dummy, not a door / bumper / _vlo
+    const Clump anon = clumpOf({{"car", -1, 0}, {"chassis_dummy", 0, 0}, {"door_lf_ok", 1, 9999}, {"shell", 1, 5000}, {"trim", 1, 200},
+                                {"shell_vlo", 1, 8000}});
+    CHECK(aliasName(anon, "chassis") == "shell", "unnamed body -> %s", aliasName(anon, "chassis").c_str());
+    // body_hi_ok beats a smaller body part; a _dam / _vlo body never
+    const Clump hi = clumpOf({{"car", -1, 0}, {"chassis_dummy", 0, 0}, {"body_hi_ok", 1, 5000}, {"body_hi_dam", 1, 6000}, {"chassis_vlo", 1, 7000}});
+    CHECK(aliasName(hi, "chassis") == "body_hi_ok", "body_hi_ok -> %s", aliasName(hi, "chassis").c_str());
+    // a console part without a state: its _ok / _hi_ok atomic
+    const Clump st = clumpOf({{"car", -1, 0}, {"misc_a_ok", 0, 10}, {"boot_hi_ok", 0, 10}});
+    CHECK(aliasName(st, "misc_a") == "misc_a_ok" && aliasName(st, "boot") == "boot_hi_ok", "state suffix: %s %s", aliasName(st, "misc_a").c_str(),
+          aliasName(st, "boot").c_str());
+    CHECK(aliasName(st, "chassis") == "-", "no body at all: none");
+    // HINGEKIND
+    CHECK(partKind("exhaust_ok") == PartKind::Exhaust && partKind("bonnet_ok") == PartKind::Bonnet && partKind("bonet_hi_ok") == PartKind::Bonnet &&
+          partKind("door_lr_dam") == PartKind::Door && partKind("skla") == PartKind::Other, "part kinds");
+}
+
 static void selfTest()
 {
     std::string err;
@@ -116,6 +185,7 @@ static void selfTest()
     std::memcpy(&far[120], &x, 4); // the sphere's centre x (the first sphere starts at 120)
     CHECK(!convertCol3ToColl(far.data(), far.size(), body, pc, err), "a sphere far outside the bounds is refused");
     CHECK(!parseCollBody(body.data(), 10, back, err), "short COLL body refused");
+    partAliasTest();
     std::printf("self test: %s\n", g_fail ? "FAILED" : "ok");
 }
 

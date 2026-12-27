@@ -16,10 +16,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gamectl  # noqa: E402
 from net_feel_check import SPOT, last_row, new_shots, trace_rows, wrap  # noqa: E402
-from net_play_check import together, waitFor  # noqa: E402
+from net_play_check import field, together, waitFor  # noqa: E402
 
 ADDRESS, MOD, UZI, SIDE = "127.0.0.1:7837", "harmtest", 28, 7.0
-HOLD = "game.native(0x04D7, T, 1)"  # FREEZE_CHAR_POSITION
+HOLD = "game.native(0x0173, T, %d) game.native(0x04D7, T, 1)"  # SET_CHAR_HEADING: seen from the side a person is 0.2 m wide, and the crosshair stood beside them; FREEZE_CHAR_POSITION
 
 
 def lua(g, code):
@@ -39,6 +39,12 @@ def target_mod(folder):
     return mod
 
 
+def with_target_mod(a, count, prefix, **more):
+    """so many hidden games for the options of gamectl.hidden_parser, all with the mod that lua() talks to"""
+    mod = target_mod(os.path.join(a.data if os.access(a.data, os.W_OK) else ".", "..", prefix + "_mod"))
+    return [gamectl.HiddenGame(a.exe, a.iso, a.data, a.port + i, mods=[mod], keep=a.keep, prefix="%s_%d_" % (prefix, i), save=a.save, **more) for i in range(count)]
+
+
 def passes(row, shot, at, car):
     """does this bullet go through a car (side on) or a standing person? The game's line starts at the camera and goes through the crosshair,
     not at the gun: from a car the two are a metre apart beside somebody 6 m away"""
@@ -56,8 +62,8 @@ def passes(row, shot, at, car):
 class Shooter:
     """`number` leans out, brings the crosshair onto a place by where the last bullet went, and keeps it there"""
 
-    def __init__(self, g, number):
-        self.g, self.number, self.file = g, number, None
+    def __init__(self, g, number, fine=0.009):  # fine: how far off (radians) still counts as on it; a rifle's spread needs that much
+        self.g, self.number, self.file, self.fine = g, number, None, fine
 
     def start(self, name):
         self.file = os.path.join(self.g.work, name + ".trace")
@@ -76,7 +82,7 @@ class Shooter:
                 gun = row["cam"][1:4]
                 off = wrap(math.atan2(-(at[0] - gun[0]), at[1] - gun[1]) - math.atan2(-(shot[5] - gun[0]), shot[6] - gun[1]))
                 up = math.atan2(at[2] - gun[2], math.dist(at[:2], gun[:2])) - math.atan2(shot[7] - gun[2], math.dist(shot[5:7], gun[:2]))
-                good = good + 1 if abs(off) < 0.009 and abs(up) < 0.02 else 0
+                good = good + 1 if abs(off) < self.fine and abs(up) < 0.02 else 0
                 if not good:
                     self.g.send("mouse %d %d 1" % (round(-off * 200), round(-up * 200)))
                     time.sleep(0.15)  # the next bullet that knows of it
@@ -126,8 +132,7 @@ def main():
     ap.add_argument("--link", type=int, nargs=3, metavar=("DELAY", "JITTER", "LOSS"))
     a = ap.parse_args()
     check = gamectl.Checks()
-    mod = target_mod(os.path.join(a.data if os.access(a.data, os.W_OK) else ".", "..", "harm_mod"))
-    games = [gamectl.HiddenGame(a.exe, a.iso, a.data, a.port + i, mods=[mod], keep=a.keep, prefix="harm_%d_" % i, save=a.save) for i in range(3)]
+    games = with_target_mod(a, 3, "harm")
     host, guest, third = games
 
     def place(g, what="vehicle.position(player.vehicle())"):
@@ -140,7 +145,7 @@ def main():
         if kind == "car":
             lua(host, "T = world.spawnVehicle(400, %.2f, %.2f, %.2f, 0) vehicle.setHealth(T, 1000)" % (at + (SPOT[2],)))
         else:
-            lua(host, "T = world.spawnPed(7, 4, %.2f, %.2f, %.2f) ped.setHealth(T, 1000) %s" % (at + (SPOT[2] - 1, HOLD)))
+            lua(host, "T = world.spawnPed(7, 4, %.2f, %.2f, %.2f) ped.setHealth(T, 1000) %s" % (at + (SPOT[2] - 1, HOLD % (270 if x < here[0] else 90))))
         time.sleep(3)
         x, y, z = place(host, "%s.position(T)" % ("vehicle" if kind == "car" else "ped"))
         return x, y, z - (0.4 if kind == "car" else 0.0)
@@ -165,7 +170,7 @@ def main():
         here = place(host)
         host.send("net host " + ADDRESS)
         host.send("net rules 6")
-        driver, measured = Shooter(host, 0), {}
+        driver, measured = Shooter(host, 0, 0.0035), {}
         for kind in ("car", "ped"):
             at = target(kind, here[0] - SIDE, here[1])
             health = left(kind)
@@ -204,7 +209,7 @@ def main():
         if not check(waitFor(lambda: " me=ride" in guest.send("net"), 10), "the guest sits next to the driver"):
             print(guest.send("net"))
             return 1
-        rider = Shooter(guest, 1)
+        rider = Shooter(guest, 1, 0.0035)
         for kind in ("car", "ped"):
             at = target(kind, here[0] + SIDE, here[1])
             got = cost_of_hits(check, "passenger: the host's " + kind, rider, at, kind == "car", left(kind), heal(kind))
@@ -220,6 +225,7 @@ def main():
                            lambda: lua(third, "player.setHealth(100)"), 4.0, 40.0)
         want = measured["ped"]
         check(got and got[1] > 0, "a passenger's bullets hurt another player: %.1f a hit (a person: %.1f)" % (got[1] if got else 0, want[1] if want else 0))
+        print("     a guest said %s States,messages within a second at the most" % field(host, "most"), flush=True)
         for g in games:
             check(g.send("trainer status").startswith("ok ped="), "game %d still runs" % games.index(g))
     finally:

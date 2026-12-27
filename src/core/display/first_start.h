@@ -15,7 +15,12 @@ namespace core::display::firststart
 
     bool gentleStart(); // this computer should start gently (gpu_pick.h isGentleStart); a game lowers its heavy settings
 
-    // Main thread, the renderer is up. A computer: display.scale for this window, its screen and the graphics chip (startScale),
+    // Main thread. The render scale for this window, its screen and the graphics chip (startScale, with gentleStart's cap): 0 Match
+    // window, else times the PS2's 640x448; -1 while the renderer is not up. `log`: the game's line tag ("[profile]"), one line
+    // about the pick; nullptr: none. [bully] also for the Look row's "Best for this device".
+    int chooseScale(bool heavy, const char *log = nullptr);
+
+    // Main thread, the renderer is up. A computer: display.scale for this window, its screen and the graphics chip (chooseScale),
     // written unless the settings file names one (`log`: the game's line tag, "[profile]";
     // `heavy`: startScale's).
     void pickScale(const char *log, bool heavy = false);
@@ -29,4 +34,16 @@ namespace core::display::firststart
     // Once per settings file (the line `mark` is written then): a computer gets pickScale, a phone or tablet the values of its
     // level, each only where the file names nothing. `heavy`: startScale's. `skip`: a test run (nothing is picked, SA_START_SCALE=1 picks anyway).
     void frame(const char *mark, const std::vector<Value> &(*valuesOf)(core::profile::Level), bool heavy, bool skip);
+
+    // [bully] The same for a game whose render scale is another setting, or whose settings file is not read through settings::load
+    // (Bully's settings.json): what frame() asks of the game.
+    struct Game
+    {
+        const char *mark = nullptr;                                     // the state line written once the pick is made
+        const std::vector<Value> &(*valuesOf)(core::profile::Level) = nullptr; // a phone's or tablet's values by its level
+        bool heavy = false;                                             // startScale's
+        void (*setScale)(int scale) = nullptr; // a computer's pick (chooseScale's number); nullptr: display.scale
+        bool (*named)(const char *key) = nullptr; // the settings file holds this setting; nullptr: settings::state(key) is not empty
+    };
+    void frame(const Game &game, bool skip);
 }

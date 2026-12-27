@@ -3,6 +3,7 @@
 // checks, and the log in a drawer that rises from the bottom. A failure slides in a card with what went wrong and what
 // to do; success says so and offers what's next.
 #include "shell.h"
+#include "library_wave.h"
 
 #include "core/i18n.h"
 #include "model/system.h"
@@ -88,6 +89,7 @@ namespace screens
         if (!app.task)
             return;
         launcher::Task &t = *app.task;
+        const auto colors = libraryColors(app.settings.libraryPalette);
         const double since = shell.mode == Mode::Task ? shell.modeSince : ui::state.time;
         const double now = ui::state.wall;
         const bool failed = t.finished && !t.ok() && !t.cancelled;
@@ -103,19 +105,28 @@ namespace screens
         // the log drawer takes the bottom of the window when it's open
         // (a failure's card needs the room: the drawer is smaller beside it, and on a narrow window - a phone - closed until asked)
         const bool narrow = r.w < px(600);
-        const bool drawerOpen = shell.showLog || (failed && !narrow);
+        const bool shortWindow = r.h < px(560);
+        const bool scrollFailure = failed;
+        const bool autoLog = failed && !narrow && !shortWindow;
+        const bool drawerOpen = shell.showLog || autoLog;
         ui::spring(g_drawer, drawerOpen ? 1.0f : 0.0f, 220, 0.86f);
-        const float drawerH = failed ? std::min(r.h * 0.30f, px(220)) : std::min(r.h * 0.42f, px(300));
+        const float drawerH = shortWindow ? std::min(r.h * .28f, px(120))
+                            : failed ? std::min(r.h * 0.30f, px(220)) : std::min(r.h * 0.42f, px(300));
         const float drawerY = r.bottom() - drawerH * core::clamp01(g_drawer.value);
 
-        const float width = std::min(r.w - px(80), px(820));
-        Rect col{r.cx() - width * 0.5f, r.y + px(34), width, drawerY - r.y - px(34)};
+        const float width = std::min(r.w - px(r.w < px(600) ? 32 : 80), px(820));
+        Rect col{r.cx() - width * 0.5f, r.y + px(scrollFailure && (narrow || shortWindow) ? 8 : 34), width, drawerY - r.y - px(34)};
+        // Reserve the action bar and log drawer. The header, error card and stages
+        // scroll together when the card cannot fit above those controls.
+        const ui::Id failureScroll = ui::id("#task-failure-scroll");
+        if (scrollFailure)
+            ui::beginScroll(failureScroll, {col.x, col.y, col.w, std::max(px(32), drawerY - px(74) - col.y)});
         float y = col.y;
 
         pushReveal(since, 0);
         const std::string &eyebrow = tr(!t.finished ? "IN PROGRESS" : t.cancelled ? "STOPPED" : failed ? "DIDN'T WORK" : "DONE");
         const std::string planNote;
-        const Color eyebrowColor = !t.finished ? theme::kPink : failed ? theme::kRed : t.cancelled ? theme::kDim : theme::kTeal;
+        const Color eyebrowColor = !t.finished ? colors.accent : failed ? theme::kRed : t.cancelled ? theme::kDim : theme::kTeal;
         y = header({col.x, y, col.w, 0}, eyebrow, eyebrowColor, t.title, planNote);
         popReveal();
         y -= px(6);
@@ -150,7 +161,7 @@ namespace screens
                     line += "  \xC2\xB7  " + tr("taking longer than last time");
                 ui::label(kFontBody, px(theme::smallText()), {tx, base - px(18), col.right() - tx, px(20)}, theme::kFaint, line);
                 y = base + m.descent + px(14);
-                ui::progressBar(ui::id("#bar"), {col.x, y, col.w, px(8)}, float(t.done) / float(t.total), theme::kPink, theme::kPinkHi);
+                ui::progressBar(ui::id("#bar"), {col.x, y, col.w, px(8)}, float(t.done) / float(t.total), colors.accent, mix(colors.accent, rgb(0xffffff), .20f));
             }
             else
             {
@@ -161,7 +172,7 @@ namespace screens
                     line += "  \xC2\xB7  " + tr("one long step: optimising the whole game");
                 ui::label(kFontBody, px(theme::smallText()), {col.x, y, col.w, px(20)}, theme::kFaint, line);
                 y += px(30);
-                ui::progressBar(ui::id("#bar"), {col.x, y, col.w, px(8)}, -1, theme::kPink, theme::kPinkHi);
+                ui::progressBar(ui::id("#bar"), {col.x, y, col.w, px(8)}, -1, colors.accent, mix(colors.accent, rgb(0xffffff), .20f));
             }
             y += px(36);
             popReveal();
@@ -282,6 +293,12 @@ namespace screens
             render::popOffset();
             popReveal();
             y += h + px(24);
+            if (scrollFailure)
+            {
+                for (size_t i = 0; i < t.stages.size(); ++i)
+                    y += stageRow(t, i, {col.x, y, col.w - px(14), 0}, now, failed);
+                ui::endScroll(failureScroll, y + px(8));
+            }
             if (t.manualBlocked)
             {
                 shell.manualHint = true; // Home offers the page until the session ends
@@ -314,6 +331,67 @@ namespace screens
                 return; // the task is gone
             }
         }
+        else if (!t.cancelled && t.kind == "build")
+        {
+            // Keep the next actions together, with full-width rows when a translation needs more room.
+            pushReveal(g_finishedAt, 0, 12);
+            const std::string message = doneMessage(t, elapsed);
+            const float pad = px(18), innerW = col.w - 2 * pad;
+            const bool badgeBeside = innerW >= px(300);
+            const float textX = col.x + pad + (badgeBeside ? px(52) : 0);
+            const float textW = innerW - (badgeBeside ? px(52) : 0);
+            const float msgH = ui::paragraphHeight(kFontSemibold, px(17), textW, message);
+            const float introH = std::max(msgH, badgeBeside ? px(40) : 0) + (badgeBeside ? 0 : px(46));
+            struct DoneAction { const char *label; char32_t icon; ButtonStyle style; int action; };
+            std::vector<DoneAction> actions;
+            if (canPlay(app))
+                actions.push_back({"Play", theme::icon::kPlay, ButtonStyle::Primary, 0});
+            actions.push_back({"Manage game", theme::icon::kGame, ButtonStyle::Secondary, 1});
+            actions.push_back({"Close", 0, ButtonStyle::Ghost, 2});
+            const float gap = px(8), bh = px(theme::tap(40));
+            std::vector<Rect> positions;
+            float used = 0;
+            int row = 0;
+            for (const auto &a : actions)
+            {
+                const float w = std::min(innerW, ui::buttonWidth(tr(a.label), a.icon));
+                if (used > 0 && used + gap + w > innerW)
+                    ++row, used = 0;
+                if (used > 0) used += gap;
+                positions.push_back({col.x + pad + used, y + pad + introH + px(14) + row * (bh + gap), w, bh});
+                used += w;
+            }
+            const Rect box{col.x, y, col.w, 2 * pad + introH + px(14) + (row + 1) * bh + row * gap};
+            shadow(box.offset(0, px(4)), theme::shade(.32f), px(12), px(18));
+            rectEx(box, colors.surface, mix(colors.surface, colors.top, .22f), px(18),
+                   withAlpha(colors.accent, .24f), ui::hairline());
+            ui::statusBadge(ui::id("#donebadge"), box.x + pad + px(20), box.y + pad + px(20), px(20), ui::Status::Good);
+            ui::paragraph(kFontSemibold, px(17), {textX, box.y + pad + (badgeBeside ? 0 : px(46)), textW, 0}, theme::kText, message);
+            shell.outcome = {true, true, false, t.kind, std::string(), message};
+            int chosen = -1;
+            for (size_t i = 0; i < actions.size(); ++i)
+            {
+                const auto &a = actions[i];
+                if (ui::button(tr(a.label) + "##done", positions[i], a.style, a.icon))
+                    chosen = a.action;
+            }
+            if (canPlay(app) && platform::input.key(platform::kKeyEnter) && !ui::state.focusVisible && ui::inputAllowed())
+                chosen = 0;
+            popReveal();
+            y += box.h + px(24);
+            if (chosen == 0)
+            {
+                play(app);
+                return;
+            }
+            if (chosen == 1 || chosen == 2)
+            {
+                app.dismissTask();
+                if (chosen == 1)
+                    openSheet(Sheet::Settings);
+                return;
+            }
+        }
         else
         {
             // done (or stopped): a check that draws itself, what happened, and what's next
@@ -331,44 +409,29 @@ namespace screens
             Rect actions{box.x + px(88), box.bottom() - px(52), box.w - px(110), px(38)};
             bool ok = false;
             const bool enter = platform::input.key(platform::kKeyEnter) && !ui::state.focusVisible && ui::inputAllowed();
-            if (!t.cancelled && t.kind == "build" && canPlay(app))
+            ok = ui::button(tr("OK") + "##done", core::cutRight(actions, ui::buttonWidth(tr("OK")) + px(20)), ButtonStyle::Primary) || enter;
+            core::cutRight(actions, px(8));
+            if (t.kind == "report" && !t.cancelled &&
+                ui::button(tr("Show the report"), core::cutRight(actions, ui::buttonWidth(tr("Show the report"), theme::icon::kFolder)),
+                           ButtonStyle::Secondary, theme::icon::kFolder))
+                launcher::revealFile(launcher::pathFrom(t.result["path"].str()));
+            if (t.kind == "android_pack" && !t.cancelled &&
+                ui::button(tr("Show the pack"), core::cutRight(actions, ui::buttonWidth(tr("Show the pack"), theme::icon::kFolder)),
+                           ButtonStyle::Secondary, theme::icon::kFolder))
+                launcher::revealFile(launcher::pathFrom(t.result["path"].str()));
+            if (t.cancelled && (t.kind == "build" || t.kind == "tools"))
             {
-                const float w = ui::buttonWidth(tr("Play"), theme::icon::kPlay);
-                if (ui::button(tr("Play") + "##done", core::cutRight(actions, w), ButtonStyle::Primary, theme::icon::kPlay) || enter)
+                if (ui::button(tr("Start again"), core::cutRight(actions, ui::buttonWidth(tr("Start again"), theme::icon::kRefresh)),
+                               ButtonStyle::Secondary, theme::icon::kRefresh))
                 {
-                    play(app);
+                    const std::string kind = t.kind;
+                    app.dismissTask();
+                    if (kind == "build")
+                        app.startBuildAgain();
+                    else
+                        app.startInstallTools();
                     popReveal();
                     return;
-                }
-                core::cutRight(actions, px(8));
-                ok = ui::button(tr("Close") + "##done", core::cutRight(actions, ui::buttonWidth(tr("Close"))), ButtonStyle::Ghost);
-            }
-            else
-            {
-                ok = ui::button(tr("OK") + "##done", core::cutRight(actions, ui::buttonWidth(tr("OK")) + px(20)), ButtonStyle::Primary) || enter;
-                core::cutRight(actions, px(8));
-                if (t.kind == "report" && !t.cancelled &&
-                    ui::button(tr("Show the report"), core::cutRight(actions, ui::buttonWidth(tr("Show the report"), theme::icon::kFolder)),
-                               ButtonStyle::Secondary, theme::icon::kFolder))
-                    launcher::revealFile(launcher::pathFrom(t.result["path"].str()));
-                if (t.kind == "android_pack" && !t.cancelled &&
-                    ui::button(tr("Show the pack"), core::cutRight(actions, ui::buttonWidth(tr("Show the pack"), theme::icon::kFolder)),
-                               ButtonStyle::Secondary, theme::icon::kFolder))
-                    launcher::revealFile(launcher::pathFrom(t.result["path"].str()));
-                if (t.cancelled && (t.kind == "build" || t.kind == "tools"))
-                {
-                    if (ui::button(tr("Start again"), core::cutRight(actions, ui::buttonWidth(tr("Start again"), theme::icon::kRefresh)),
-                                   ButtonStyle::Secondary, theme::icon::kRefresh))
-                    {
-                        const std::string kind = t.kind;
-                        app.dismissTask();
-                        if (kind == "build")
-                            app.startBuildAgain();
-                        else
-                            app.startInstallTools();
-                        popReveal();
-                        return;
-                    }
                 }
             }
             popReveal();
@@ -381,7 +444,7 @@ namespace screens
         }
 
         // the stages as a timeline, scrolling if there are many
-        if (!t.stages.empty())
+        if (!scrollFailure && !t.stages.empty())
         {
             pushReveal(since, 2);
             const float listBottom = drawerY - px(84);
@@ -403,7 +466,7 @@ namespace screens
         {
             Rect bar{col.x, drawerY - px(64), col.w, px(40)};
             const std::string &logLabel = tr(drawerOpen ? "Hide details" : "Show details");
-            if ((!failed || narrow) && ui::button(logLabel, core::cutLeft(bar, ui::buttonWidth(logLabel, theme::icon::kList)), ButtonStyle::Ghost, theme::icon::kList))
+            if (!autoLog && ui::button(logLabel, core::cutLeft(bar, ui::buttonWidth(logLabel, theme::icon::kList)), ButtonStyle::Ghost, theme::icon::kList))
                 shell.showLog = !shell.showLog;
             if (!t.finished && t.kind != "install") // a few seconds, redone at the next start: nothing to cancel
             {

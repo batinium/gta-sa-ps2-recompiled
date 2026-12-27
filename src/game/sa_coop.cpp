@@ -204,21 +204,21 @@ namespace gtasa::coop
                 return "Controller disconnected: " + c.name + (playerTwoActive() && pads == 0 ? ". Player 2 has no controller now." : ".");
             if (pads >= 2)
                 return "Controller 2 connected: " + c.name + ". It plays player 2. Start two players: stand in a red two-player "
-                       "marker and press a button on it, or F2 > Controllers > Start co-op now.";
+                       "marker and press a button on it, or F2 > Controls > Players > Start co-op now.";
             switch (mode)
             {
             case kShared:
                 return "Controller connected: " + c.name + ". It plays player 1 with the keyboard (Controller mode: Shared). For "
-                       "two players choose Auto or Two players in F2 > Controllers.";
+                       "two players choose Auto or Two players in F2 > Controls > Players.";
             case kTwoPlayers:
                 return "Controller connected: " + c.name + ". It plays player 2, the keyboard player 1. Start two players: stand in "
-                       "a red two-player marker and press a button on it, or F2 > Controllers > Start co-op now.";
+                       "a red two-player marker and press a button on it, or F2 > Controls > Players > Start co-op now.";
             case kSwapped:
                 return "Controller connected: " + c.name + ". Controller mode Swapped needs two controllers.";
             default:
                 return "Controller connected: " + c.name + ". It plays player 1 with the keyboard. Player 2? Play player 1 on the "
                        "keyboard, stand in a red two-player marker (Los Santos: Idlewood, Commerce) and press a button on it, or "
-                       "F2 > Controllers > Start co-op now.";
+                       "F2 > Controls > Players > Start co-op now.";
             }
         }
 

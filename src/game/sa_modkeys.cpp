@@ -260,7 +260,7 @@ namespace gtasa::modkeys
                         const bool word = u.how == How::Cheat, lua = u.how == How::LuaKey;
                         if (!word && !lua && u.how != How::ScriptKey && u.how != How::PadDigit)
                             continue;
-                        std::string ask = word ? u.text : std::string(platform::keyName(sameKey(u.key)));
+                        std::string ask = word ? u.text : std::string(platform::keyId(sameKey(u.key))); // the rules hold fixed names
                         if (word)
                             for (char &ch : ask)
                                 ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
@@ -298,7 +298,7 @@ namespace gtasa::modkeys
                 if (a.tier != b.tier)
                     return a.tier < b.tier;
                 if (a.u.key != b.u.key)
-                    return std::string(platform::keyName(a.u.key)) < std::string(platform::keyName(b.u.key));
+                    return std::string(platform::keyId(a.u.key)) < std::string(platform::keyId(b.u.key));
                 return lower(a.u.mod) < lower(b.u.mod);
             });
             // the same key of the same mod from several files (or scan + run time): one row, the first file named
@@ -467,7 +467,7 @@ namespace gtasa::modkeys
         if (!g_seenIds.insert(id).second || g_seen.size() >= 2048)
             return;
         Use u;
-        u.mod = mod, u.file = "scripts/main.lua", u.how = How::LuaKey, u.key = key, u.text = platform::keyName(key), u.seen = true;
+        u.mod = mod, u.file = "scripts/main.lua", u.how = How::LuaKey, u.key = key, u.text = platform::keyId(key), u.seen = true;
         g_seen.push_back(std::move(u));
         ++g_seenStamp;
         modkeymap::noteUse(mod, platform::keyName(key));

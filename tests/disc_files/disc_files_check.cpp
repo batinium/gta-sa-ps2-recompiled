@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <map>
+#include <string_view>
 
 namespace fs = std::filesystem;
 namespace df = core::discfiles;
@@ -98,12 +100,38 @@ namespace
     {
         const std::string dir = fileOf(disc, dirPath), img = fileOf(disc, imgPath);
         for (size_t p = 0; p + 32 <= dir.size(); p += 32)
-            if (dir.c_str() + p + 8 == name)
+            if (std::string(dir.data() + p + 8, strnlen(dir.data() + p + 8, 24)) == name) // 24 letters: no zero behind it
             {
                 const uint8_t *r = reinterpret_cast<const uint8_t *>(dir.data() + p);
                 return img.substr(sa_util::le32(r) * kSector, sa_util::le32(r + 4) * kSector);
             }
         return "none";
+    }
+
+    // [core] a file with its own index (IndexedFile): "Hash", count, {key, offset, bytes}; here the key of a name is its first letter
+    uint32_t firstLetter(std::string_view name) { return name.empty() ? 0u : static_cast<uint8_t>(name[0]); }
+    std::string indexedFile()
+    {
+        std::string out = "Hash";
+        for (const uint32_t v : {2u, uint32_t{'a'}, 0x800u, 5u, uint32_t{'c'}, 0x1000u, 3u})
+            out.append(reinterpret_cast<const char *>(&v), 4); // the test runs on little-endian machines
+        out.resize(0x800, '\0');
+        out += "aaaaa";
+        out.resize(0x1000, '\0');
+        return out + "ccc";
+    }
+    std::map<uint32_t, std::string> indexedEntries(const std::string &file)
+    {
+        std::map<uint32_t, std::string> out;
+        if (file.size() < 8 || file.compare(0, 4, "Hash") != 0)
+            return out;
+        const uint8_t *p = reinterpret_cast<const uint8_t *>(file.data());
+        for (uint32_t i = 0; i < sa_util::le32(p + 4); ++i)
+        {
+            const uint8_t *r = p + 8 + size_t{i} * 12;
+            out[sa_util::le32(r)] = file.substr(sa_util::le32(r + 4), sa_util::le32(r + 8));
+        }
+        return out;
     }
 
     int printOverlay(const char *iso, const char *mods)
@@ -144,7 +172,8 @@ int main(int argc, char **argv)
                                                     {"ACT", {{"ACT.DIR", whole.first}, {"ACT.IMG", whole.second}}},
                                                     {"DATA", {{"OBJECT.DAT", "disc's"}, {"SAME.DAT", "x"}, {"M.BIN", "m"}, {"M1.BIN", "m"}}},
                                                     {"OTHER", {{"SAME.DAT", "y"}}},
-                                                    {"CODE", {{"MAIN.OLF", "code"}}}}));
+                                                    {"CODE", {{"MAIN.OLF", "code"}}},
+                                                    {"SND", {{"S.BIN", indexedFile()}}}}));
     gtasa::IsoImage iso;
     check(iso.open(work / "disc.iso"), "the disc made here opens");
     const df::Rules rules = {{{"SCRIPTS/SCRIPTS.DIR", "SCRIPTS/SCRIPTS.IMG", " .lur ", "SCRIPTS/COPY.IMG"}, {"ACT/ACT.DIR", "ACT/ACT.IMG", " .cat ", "", true}},
@@ -186,6 +215,15 @@ int main(int argc, char **argv)
         check(o.archiveSize(dir).added == 1 && o.archiveSize(dir).largest == 5 * kSector, "what the game must have room for");
         check(fileOf(o, "DATA/OBJECT.DAT") == "longer than the disc's", "a plain file");
         check(fileOf(o, "DATA/M1.BIN") == "music", "a file the disc has twice");
+        {
+            const auto lsnOf = [&](const char *path) {
+                uint32_t lsn = 0, bytes = 0;
+                bool isFolder = false;
+                return o.findFile(path, lsn, bytes, isFolder) ? lsn : 0u;
+            };
+            check(lsnOf("SCRIPTS/COPY.IMG") && lsnOf("SCRIPTS/COPY.IMG") != lsnOf(img) && lsnOf("DATA/M1.BIN") != lsnOf("DATA/M.BIN"),
+                  "copies keep first sectors of their own, as on the disc (DISTINCTCOPIES)");
+        }
         check(fileOf(o, "CODE/MAIN.OLF") == "code" && fileOf(o, "OTHER/SAME.DAT") == "y", "the program and a name that is on the disc twice stay");
         const df::ModUse &small = o.mods()[0], &big = o.mods()[1];
         check(big.files == 4 && big.same == 2 && big.fixed.size() == 1 && big.unused.size() == 2, "what the report says of a mod");
@@ -208,6 +246,56 @@ int main(int argc, char **argv)
         df::writeResults(mods, o);
         const std::string results = sa_util::readFile(mods / "modresults.ini");
         check(sa_util::contains(results, "files_left") && sa_util::contains(results, "some_replaced"), "the launcher gets its answers");
+    }
+    {
+        const fs::path sounds = work / "sounds";
+        sa_util::writeFile(sounds / "Pack" / "Audio" / "S" / "b.x", "bbbb");
+        sa_util::writeFile(sounds / "Pack" / "Audio" / "S" / "c.x", "CCCCCC");
+        sa_util::writeFile(sounds / "Pack" / "Audio" / "T" / "d.x", "not this file's folder");
+        df::Rules withIndex = rules;
+        withIndex.indexed = {{"SND/S.BIN", "s", " .x ", "", &firstLetter}};
+        const df::Overlay o(iso, withIndex, sounds);
+        const auto e = indexedEntries(fileOf(o, "SND/S.BIN"));
+        check(e.size() == 3 && e.count('a') && e.at('a') == "aaaaa" && e.count('b') && e.at('b') == "bbbb" && e.count('c') && e.at('c') == "CCCCCC",
+              "a file with its own index: the disc's entry, a new one and a replaced one");
+        check(o.mods()[0].files == 2 && o.mods()[0].unused.size() == 1, "... and only the entries in the folder of its name");
+        check(indexedEntries(fileOf(df::Overlay(iso, withIndex, ""), "SND/S.BIN")).at('c') == "ccc", "... the disc's own without mods");
+    }
+    {
+        // names of 22, 23 and 24 letters (the field: 24, the zero only when there is room), and what lies behind a short name
+        const std::string n22 = "Barricade_Triggers.dat", n23 = "SP_School_HallwaysA.dat", n24 = "PrefectsSchoolGround.dat";
+        const auto full = archive({{n22, filled('1', 10)}, {n24, filled('2', 3000)}, {n23, filled('3', 10)}, {"x.dat", filled('4', 10)}});
+        const fs::path names = work / "names";
+        sa_util::writeFile(work / "names.iso", makeDisc({{"DAT", {{"T.DIR", full.first}, {"T.IMG", full.second}}}}));
+        gtasa::IsoImage other;
+        check(n22.size() == 22 && n23.size() == 23 && n24.size() == 24 && other.open(work / "names.iso"), "a disc with long names");
+        const std::string tooLong = "PrefectsSchoolGrounds.dat"; // 25 letters
+        sa_util::writeFile(names / "One" / "T" / "x.dat", filled('X', 10));
+        sa_util::writeFile(names / "One" / "T" / "added.dat", filled('N', 10));
+        sa_util::writeFile(names / "One" / "T" / tooLong, filled('L', 10));
+        for (const bool tight : {false, true})
+        {
+            const df::Rules r = {{{"DAT/T.DIR", "DAT/T.IMG", " .dat ", "", tight}}};
+            const df::Overlay o(other, r, names);
+            const std::string now = fileOf(o, "DAT/T.DIR");
+            check(now.size() == 5 * 32 && (tight || now.substr(0, 3 * 32) == full.first.substr(0, 3 * 32)), "... every entry nobody changed, byte for byte");
+            for (size_t i = 0; i < 3; ++i)
+                check(now.size() >= (i + 1) * 32 && now.substr(i * 32 + 8, 24) == full.first.substr(i * 32 + 8, 24), "... a name as the disc has it, all 24 bytes");
+            check(cut(entryIn(o, "DAT/T.DIR", "DAT/T.IMG", n24)) == filled('2', 3000) && cut(entryIn(o, "DAT/T.DIR", "DAT/T.IMG", n23)) == filled('3', 10), "... and found by it");
+            check(cut(entryIn(o, "DAT/T.DIR", "DAT/T.IMG", "x.dat")) == filled('X', 10) && cut(entryIn(o, "DAT/T.DIR", "DAT/T.IMG", "added.dat")) == filled('N', 10) &&
+                      o.archiveSize("DAT/T.DIR").added == 1 && !o.mods()[0].unused.empty(),
+                  "... beside a changed and a new one; a new name with no room is left out and reported");
+        }
+        sa_util::writeFile(names / "One" / "T" / n24, filled('R', 10));
+        const df::Overlay o(other, {{{"DAT/T.DIR", "DAT/T.IMG", " .dat "}}}, names);
+        check(cut(entryIn(o, "DAT/T.DIR", "DAT/T.IMG", n24)) == filled('R', 10) && o.archiveSize("DAT/T.DIR").added == 1, "... and a mod can replace an entry with such a name");
+    }
+    {
+        const df::Overlay o(iso, rules, mods);
+        put("Big/Data/object.dat", "cut");
+        check(fileOf(o, "DATA/OBJECT.DAT") == "unreadable", "a mod's file that got shorter while the game runs: the read fails (and the log says why)");
+        put("Big/Data/object.dat", "longer than the disc's");
+        check(fileOf(o, "DATA/OBJECT.DAT") == "longer than the disc's", "... and the same read, asked for again once the file is whole, is answered");
     }
     put("modmanager.ini", "[enabled]\nOff=0\nBig=0\nSmall=0\n");
     check(!df::Overlay(iso, rules, mods).changesAnything(), "all off: the disc as it is again");

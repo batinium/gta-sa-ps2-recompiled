@@ -14,6 +14,14 @@ def outDir = (project.findProperty('saOutDir') ?: "${repoRoot}/build/android").t
 def gameId = (project.findProperty('recompGame') ?: 'sa').toString()
 def game = new JsonSlurper().parse(file("${repoRoot}/tools/games/${gameId}.json"), 'UTF-8')
 def phone = game.phone
+def unified = project.findProperty('dtUnified') == 'true'
+def dtPackage = project.findProperty('dtPreview') == 'true' ? 'io.github.batinium.disctailor.preview' : 'io.github.batinium.disctailor'
+def dtSigner = project.findProperty('dtSigner') ?: ''
+if (dtSigner && !(dtSigner ==~ /[a-f0-9]{64}/))
+    throw new GradleException("Expected DiscTailor signing certificate SHA-256")
+def migration = !unified && dtSigner && (gameId in ['sa', 'stories'])
+if (unified && (gameId != 'sa' || !dtSigner))
+    throw new GradleException("A unified build requires the base runtime and a signer pin")
 def has = { String feature -> phone.features.contains(feature) }
 def sdlDir = project.findProperty('saSdlDir')
 if (!sdlDir)
@@ -39,7 +47,7 @@ def buildTag = {
     def dirty = git('status', '--porcelain', '--untracked-files=no') ? '+dirty' : ''
     return "${branch}@${commit}${dirty}"
 }()
-def upstreamVersion = file("${repoRoot}/${game.version_file}").text.trim()
+def upstreamVersion = unified ? project.property('dtVersion').toString() : file("${repoRoot}/${game.version_file}").text.trim()
 // versionCode from the game's version file (major * 10000 + minor * 100 + patch: 0.1.0 is 100; -PsaVersionCode overrides it): a newer
 // source always installs over an older build signed with the same key. "version_code" (phone): that number "times" so much, plus the
 // one in the "build_number" file, for a game whose published app counted so
@@ -75,8 +83,20 @@ android {
 
     defaultConfig {
         // the game's own id (the Java package above is separate, and the same for every game)
-        applicationId = (project.findProperty('saAppId') ?: phone.id).toString()
-        resValue 'string', 'app_name', phone.label
+        applicationId = unified ? dtPackage : (project.findProperty('saAppId') ?: phone.id).toString()
+        resValue 'string', 'app_name', (unified ? 'DiscTailor' : phone.label)
+        manifestPlaceholders = [dtExportEnabled: migration ? 'true' : 'false',
+                                dtTransferLabel: gameId == 'sa' ? 'Transfer SA' : 'Transfer Stories']
+        if (unified) {
+            buildConfigField 'String', 'DT_SA_VERSION', '"' + file("${repoRoot}/VERSION").text.trim() + '"'
+            buildConfigField 'String', 'DT_STORIES_VERSION', '"' + file("${repoRoot}/games/stories/VERSION").text.trim() + '"'
+        }
+        buildConfigField 'boolean', 'UNIFIED', unified.toString()
+        buildConfigField 'String', 'DT_SIGNER_SHA256', '"' + dtSigner + '"'
+        buildConfigField 'String', 'DT_APP_ID', '"' + dtPackage + '"'
+        buildConfigField 'String', 'SA_SIGNER_SHA256', '"ee92500e2016aac2cedb2d4b377a6d357537ad1605f1b7129df2e55f2078ff88"'
+        buildConfigField 'String', 'STORIES_SIGNER_SHA256', '"3b2bc668caec71674cad65dc0502446aa403b2d355ab86663a3d709bfa2bb73f"'
+
         // The lowest Android the app installs on (tools/android_pins.py MIN_SDK; evidence in docs/ANDROID.md "Which
         // Android versions"). Installing is not running: DeviceCheck / LaunchGuard refuse a phone without Vulkan 1.3
         // with a plain message, and the manifest asks for Vulkan 1.3 (uses-feature) too.
@@ -107,7 +127,11 @@ android {
         main {
             java.srcDirs += "${sdlDir}/android-project/app/src/main/java"
             java.srcDirs += "${repoRoot}/android/shared/java" // the Java every game's app uses
-            java.srcDirs += phone.java ? "${repoRoot}/${phone.java}" : 'src/nopart/java' // GamePart: the game's own Java, or none
+            if (unified) {
+                manifest.srcFile "${outDir}/AndroidManifest.xml"
+                res.srcDirs += "${repoRoot}/internal/android/res"
+                java.srcDirs += ["${repoRoot}/internal/android/java", "${repoRoot}/games/stories/android/java"]
+            } else java.srcDirs += phone.java ? "${repoRoot}/${phone.java}" : 'src/nopart/java' // GamePart: the game's own Java, or none
             jniLibs.srcDirs += jniLibsDir
             res.srcDirs += iconRes // the launcher icon, drawn by launcher/make_icon.py at build time
             assets.srcDirs += "${outDir}/assets" // the on-phone pack build's kit (tools/android_phonebuild.py)

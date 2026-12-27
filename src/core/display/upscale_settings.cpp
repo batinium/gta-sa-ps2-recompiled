@@ -217,20 +217,19 @@ namespace core::upscale
         settings::add(s);
 
         s = imageUpscaling.spec("display.render_pct", "Render resolution",
-                                "Used with Match window. Lower is faster and softer.",
+                                "Lower is faster and softer.",
                                 settings::Type::Choice, 100, "SA_RENDER_PCT");
         s.choices = {{"100 %", 100}, {"85 %", 85}, {"77 % (ultra quality)", 77}, {"67 % (quality)", 67},
                      {"59 % (balanced)", 59}, {"50 % (performance)", 50}};
         s.locked = [] { return settings::value("display.scale") != 0; };
         s.lockedValue = 100;
-        s.lockedNote = "Greyed because Render scale (F2 > Graphics > Quality) is not \"Match window\": the other scales draw at a fixed "
-                       "multiple of 640x448 (the upscaler enlarges those too). The row \"Match window and 67 %\" below switches Render "
-                       "scale to Match window and sets 67 % in one step.";
+        s.lockedNote = "Greyed because Render scale (Graphics > Quality and speed) has a fixed size now. The row below makes it follow the "
+                       "window or screen and sets 67 %.";
         s.onChange = [](int v) { gsHwSetRenderPercent(v); };
         settings::add(s);
 
         // one step to a lighter picture (frame generation at a big window, or any slow GPU): never done by itself
-        s = imageUpscaling.spec("display.render_suggest", "Match window and 67 %",
+        s = imageUpscaling.spec("display.render_suggest", "Render at 67 % of the window",
                                 "Draws at 67 % and enlarges. Much faster, a little softer.",
                                 settings::Type::Action);
         s.button = "Apply";

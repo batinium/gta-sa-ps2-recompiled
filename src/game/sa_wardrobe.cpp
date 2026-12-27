@@ -221,6 +221,14 @@ namespace gtasa::trainer::wardrobe
         Clock::time_point g_namesAt{};
         std::string pieceName(const Item &it)
         {
+            // bare skin is a piece too; the game calls it after the part ("Torso"), which says nothing in a list of shirts
+            const std::string texture = sa_util::lower(it.texture);
+            if (texture == "player_torso")
+                return gt::tr("No shirt");
+            if (texture == "player_legs")
+                return gt::tr("No trousers");
+            if (texture == "foot")
+                return gt::tr("No shoes");
             std::lock_guard<std::mutex> lock(g_nameMx);
             if (Clock::now() - g_namesAt > std::chrono::seconds(3)) // the language or a text mod may have changed
             {
@@ -296,7 +304,7 @@ namespace gtasa::trainer::wardrobe
         }
 
         // Puts choice idx (-1: the plain piece / nothing) of a part on; the rebuild follows by itself.
-        void wear(int part, int idx, std::function<void(const std::string &)> reply = nullptr)
+        void wear(int part, int idx, std::function<void(const std::string &)> reply = nullptr, bool trainers = true)
         {
             auto fail = [&](const std::string &why) {
                 if (reply)
@@ -304,7 +312,7 @@ namespace gtasa::trainer::wardrobe
             };
             if (part < 0 || part >= kParts)
                 return fail("no such body part");
-            if (refused())
+            if (trainers ? refused() : !playerReady())
                 return fail("trainer is off or there is no player");
             const auto t = shopTable();
             if (!t->ok)
@@ -558,7 +566,47 @@ namespace gtasa::trainer::wardrobe
         }
     } // namespace
 
+    std::vector<ListedPiece> listedPieces()
+    {
+        std::vector<ListedPiece> all;
+        const auto t = shopTable();
+        for (int p = 0; p < kParts; ++p)
+            for (size_t i = 0; i < t->part[static_cast<size_t>(p)].size(); ++i)
+            {
+                const Item &it = t->part[static_cast<size_t>(p)][i];
+                const bool tattoo = p >= 4 && p <= 12;
+                all.push_back({p, it.texture, tattoo ? std::string() : it.model, static_cast<uint32_t>(it.texKey), tattoo ? 0u : static_cast<uint32_t>(it.modelKey),
+                               static_cast<int>(i) == t->plain[static_cast<size_t>(p)]});
+            }
+        return all;
+    }
+
     bool wardrobeEnabled() { return !g_off; }
+
+    bool pieceListRead()
+    {
+        const auto t = shopTable();
+        return t && t->ok;
+    }
+    int piecesFor(int part) { return static_cast<int>(shopTable()->part[static_cast<size_t>(part)].size()); }
+    int plainPiece(int part) { return shopTable()->plain[static_cast<size_t>(part)]; }
+    int pieceWorn(int part) { return wornIndex(*shopTable(), part, true); }
+    std::string pieceLabel(int part, int piece)
+    {
+        const auto t = shopTable();
+        const auto &v = t->part[static_cast<size_t>(part)];
+        return piece >= 0 && piece < static_cast<int>(v.size()) ? pieceName(v[static_cast<size_t>(piece)]) : gt::tr(piece == -1 ? "Nothing" : "Not in the list");
+    }
+    const char *bodyPartLabel(int part) { return kPartName[part]; }
+    int32_t pieceKey(int part, int piece)
+    {
+        const auto t = shopTable();
+        const auto &v = t->part[static_cast<size_t>(part)];
+        return piece >= 0 && piece < static_cast<int>(v.size()) ? v[static_cast<size_t>(piece)].texKey : 0;
+    }
+    void putPieceOn(int part, int piece) { wear(part, piece, nullptr, false); }
+    void buildAgain() { markChange(); }
+    bool building() { return g_wantRebuild.load() || g_building.load() || g_calls.load() > 0; }
 
     const char *wardrobePageTitle(int page, int arg)
     {
@@ -656,9 +704,7 @@ namespace gtasa::trainer::wardrobe
 
     void install()
     {
-        if (g_off)
-            return;
-        addFrameCallback(tick);
+        addFrameCallback(tick); // also with the page switched off: free roam's "Create your CJ" builds him with it
     }
 
     bool command(const std::string &verb, const std::string &rest, const std::function<void(const std::string &)> &reply)

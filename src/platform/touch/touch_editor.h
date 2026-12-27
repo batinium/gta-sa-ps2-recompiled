@@ -32,6 +32,7 @@ namespace touch
         Whole, // changes go to its whole group / to it alone
         SizeDown,
         SizeUp,
+        Fade, // [stories] minus and plus set the opacity / the size
         OnOff,
         ResetThis, // back home, at its laid-out size
         // the sheet
@@ -78,6 +79,7 @@ namespace touch
         Eye,
         EyeOff,
         Reset,
+        Fade,
     };
 
     struct PanelRect
@@ -129,6 +131,8 @@ namespace touch
         PanelRect selectionBox;
         bool hasGroup = false, whole = false, selectionOff = false, selectionChanged = false;
         int selectionSize = 100;           // %
+        bool canFade = false, fading = false; // [stories] a button's own opacity can be set; minus and plus do that now
+        int selectionOpacity = 100;        // % of the opacity below
         int size = 100, opacity = 65;      // %
         bool snap = true;
         bool canUndo = false;

@@ -5,7 +5,8 @@
 // What every request gets, on every platform:
 //   - https only (an "http://127.0.0.1" / "http://localhost" address only when the caller says the test switch is on);
 //   - the certificate and the host name are always checked (nothing here can turn that off);
-//   - only the hosts the caller names; a redirect is followed only within https and the SAME host, at most 2 hops, and the
+//   - only the hosts the caller names; a redirect is followed only within https and the SAME host (or, when the caller allows
+//     it, another host it names), at most 2 hops, and the
 //     body of a POST goes along unchanged (307 / 308) or the request becomes a plain GET (301 / 302 / 303);
 //   - a connect + total time limit, and a response size limit (a bigger answer is cut and refused);
 //   - no cookies, no cache, no credentials of the system, no request body in any log.
@@ -34,6 +35,9 @@ namespace sa_https
         std::vector<std::string> allowHosts; // lower case host names; a URL on another host is refused, also after a redirect
         bool allowLoopbackHttp = false;      // tests only: "http://127.0.0.1[:port]" and "http://localhost[:port]" are accepted
         int maxRedirects = 2;
+        // a redirect may also go to ANOTHER host of allowHosts (still https only): a picture that github.com sends on to its
+        // file store. Off: the same host only (the default for everything that sends something)
+        bool redirectToAllowedHosts = false;
     };
 
     enum class Error

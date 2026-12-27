@@ -19,7 +19,32 @@ file(GLOB SA_CORE_ACHIEVEMENTS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/sr
 # Script mods (src/core/scripts: Lua 5.0's compiler from third_party/lua50, the PC script loader's collections, its overlay drawing):
 # a game whose scripts are Lua 5.0 adds SA_CORE_SCRIPTS_SOURCES to its sources with recomp_core_scripts_includes(). San Andreas leaves it out.
 file(GLOB SA_CORE_SCRIPTS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/core/scripts/*.cpp")
-list(FILTER RECOMP_CORE_SOURCES EXCLUDE REGEX "/src/core/(mods|achievements|scripts)/")
+# Multiplayer (src/core/net: hosting, joining, the join code, the page; with the protocol and sockets of src/net, docs/MULTIPLAYER.md): a
+# game that has it adds SA_CORE_NET_SOURCES to its sources and defines core::host::net and ui::host::mppage. San Andreas' src/*.cpp list has both folders.
+file(GLOB SA_CORE_NET_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/core/net/*.cpp" "${CMAKE_SOURCE_DIR}/src/net/*.cpp")
+# Races and fights between players without mod scripts (src/core/net/match.cpp): the rules (src/core/net/rules, San Andreas' too) go into the
+# program as text, and Lua 5.4 runs them. In every folder list: SA_CORE_NET_SOURCES holds match.cpp; recomp_core_net_rules() adds the rest.
+function(recomp_core_net_rules)
+    set(body "")
+    foreach(f host race fight track way calm)
+        file(READ "${CMAKE_SOURCE_DIR}/src/core/net/rules/${f}.lua" text)
+        string(APPEND body "{\"${f}\", R\"RULEDATA(${text})RULEDATA\"},\n")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/core/net/rules/${f}.lua")
+    endforeach()
+    file(WRITE "${CMAKE_BINARY_DIR}/net_rules_data.cpp.tmp" "#include \"core/net/match.h\"\nnamespace core::net\n{\nconst RuleFile kRuleFiles[] = {\n${body}{nullptr, nullptr}};\n}\n")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_BINARY_DIR}/net_rules_data.cpp.tmp" "${CMAKE_BINARY_DIR}/net_rules_data.cpp")
+    file(GLOB lua_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/third_party/lua/*.c")
+    add_library(sa_lua STATIC ${lua_sources})
+    target_include_directories(sa_lua PUBLIC "${CMAKE_SOURCE_DIR}/third_party/lua")
+    set_target_properties(sa_lua PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    if(NOT MSVC)
+        target_compile_options(sa_lua PRIVATE -O2 -w)
+    endif()
+    target_sources(ps2EntryRunner PRIVATE "${CMAKE_BINARY_DIR}/net_rules_data.cpp")
+    set_source_files_properties("${CMAKE_BINARY_DIR}/net_rules_data.cpp" TARGET_DIRECTORY ps2EntryRunner PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON SKIP_PRECOMPILE_HEADERS ON)
+    target_link_libraries(ps2EntryRunner PRIVATE sa_lua)
+endfunction()
+list(FILTER RECOMP_CORE_SOURCES EXCLUDE REGEX "/src/core/(mods|achievements|scripts|net)/")
 
 # the include folder of Lua 5.0's sources for the script mods' module; after add_subdirectory(third_party/PS2Recomp)
 function(recomp_core_scripts_includes)
@@ -45,6 +70,31 @@ function(recomp_core_achievements)
     elseif(ANDROID)
         target_sources(ps2EntryRunner PRIVATE "${CMAKE_SOURCE_DIR}/src/android/https_android.cpp")
     endif()
+endfunction()
+
+# The menus' languages (src/ui/lang/*.lang, ui/gametext.h) go into the game as text: gametext_data.cpp, added to the list `sources`.
+# A second argument is a game's own folder of languages (the same file names): its lines, for the texts only that game has, go behind
+# the shared ones of the same language (games/stories/lang).
+function(recomp_core_languages sources)
+    file(GLOB files CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/ui/lang/*.lang")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${files})
+    set(body "#include \"ui/gametext.h\"\nnamespace ui::gametext\n{\nconst EmbeddedLang kEmbedded[] = {\n")
+    set(count 0)
+    foreach(f ${files})
+        file(READ "${f}" text)
+        get_filename_component(name "${f}" NAME)
+        if(ARGC GREATER 1 AND EXISTS "${ARGV1}/${name}")
+            file(READ "${ARGV1}/${name}" own)
+            string(APPEND text "\n${own}")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ARGV1}/${name}")
+        endif()
+        string(APPEND body "{R\"LANGDATA(${text})LANGDATA\"},\n")
+        math(EXPR count "${count} + 1")
+    endforeach()
+    string(APPEND body "{\"\"}};\nconst int kEmbeddedCount = ${count};\n}\n")
+    file(WRITE "${CMAKE_BINARY_DIR}/gametext_data.cpp.tmp" "${body}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_BINARY_DIR}/gametext_data.cpp.tmp" "${CMAKE_BINARY_DIR}/gametext_data.cpp")
+    set(${sources} ${${sources}} "${CMAKE_BINARY_DIR}/gametext_data.cpp" PARENT_SCOPE)
 endfunction()
 
 # After add_subdirectory(third_party/PS2Recomp): the include folders of recomp_core (the runtime's own come with it). Nothing when the

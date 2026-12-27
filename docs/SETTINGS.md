@@ -16,41 +16,93 @@ A keyboard and mouse panel on the left of the screen, in the same style as the F
 | Backspace | back one level; from the page list it closes the menu. Esc closes it from anywhere |
 | Delete | clear the highlighted key binding (optional bindings only) |
 | Mouse | hovering highlights; a click on a highlighted action, page or key binding does what Enter does; a choice or number changes only from its left / right arrow buttons, a switch only from the switch; right click goes back (or clears a key binding); the wheel or a drag scrolls; the header's back / X buttons (or anywhere on the title bar) go back / close |
-| Touch | a drag scrolls (never changes anything); a tap selects a row; the row's arrows / switch change it; a page opens with one tap; an action runs on a second tap or its Go button; the header has back and X. Bigger rows on a phone or tablet (*Interface > Menus > Touch-friendly menus*; docs/CONTROLS.md "Touch in the menus") |
+| Touch | a drag scrolls (never changes anything); a tap selects a row; the row's arrows / switch change it; a page opens with one tap; an action runs on a second tap or its Go button; the header has back and X. Bigger rows on a phone or tablet (*General > Interface > Touch-friendly menus*; docs/CONTROLS.md "Touch in the menus") |
 | Gamepad | D-pad, A (Enter), B (back), Start (close), LB / RB (page up / down) |
 
-The page list ends with a *Session* group (not settings: nothing in sa.ini): **Edit layout** (phones and tablets only: the touch controls' layout editor, also a row of *Controls > Touch layout*; a computer finds it in *Controls > Touch layout*) and **Exit to launcher** / **Quit the game** (asks for a second Enter or tap; docs/CONTROLS.md "Leaving a screen"). The first level lists the nine categories (below); the second shows the category's settings, in sub-categories. The help block under the rows says what the highlighted setting does and why it is locked when it is. A row marked `*` applies the next time the game starts. Every change shows a short popup at the right edge, the same popups the trainer uses.
+*Multiplayer* and *Saves* stand under Customize screen. The page list ends with a *Session* group (not settings: nothing in sa.ini): the game's other pages (achievements) and **Exit to launcher** / **Quit the game** (asks for a second Enter or tap; docs/CONTROLS.md "Leaving a screen"). The first level lists the eight categories (below); the second shows the category's settings, in sub-categories. The help block under the rows says what the highlighted setting does and why it is locked when it is. A row marked `*` applies the next time the game starts. Every change shows a short popup at the right edge, the same popups the trainer uses.
 
-## Categories (the menu's pages, 2026-11-30)
+## Categories (the menu's pages, 2026-11-30; eight since 2026-12-25)
 
-The first level of F2 is nine fixed categories, most used first. Inside a category the settings are in sub-categories; when a category
-has more than one, its sub-categories are folded rows (Enter, a tap or Right opens one, Left closes it; all start closed),
-and rare, technical or testing settings sit in a folded **Advanced** row that starts closed. Every setting is in exactly one place.
-This changes where a setting is listed and what the row is called, nothing else: keys, `sa.ini` names, defaults, ranges and what a
-setting does are as before, so a saved `sa.ini` loads the same. *Reset this page to defaults* restores every setting of the category,
-folded ones too (it asks for a second press).
+The first level of F2 is eight fixed categories: **Customize screen** first (what is on the screen and where: the on-screen buttons and the HUD), then most used first, and **Support** is last. Inside a category the settings are in
+sub-categories; when a category has more than one, its sub-categories are folded rows (Enter, a tap or Right opens one, Left closes
+it; all start closed but the first one of Customize screen), and rare or technical settings sit in a folded **Advanced** row that starts closed. Every setting has
+one home; a few have a second way in (*Move and resize buttons*, *Button size* and *Button opacity* are in Controls too, the HUD position in Display): the same row, not a copy. This changes where a setting is listed and what the row is called, nothing else: keys, `sa.ini` names, defaults,
+ranges and what a setting does are as before, so a saved `sa.ini` loads the same. *Reset this page to defaults* restores every
+setting of the category, folded ones too (it asks for a second press). In Bully, resetting a key removes its saved override so it follows the selected keyboard layout.
 
 | Category | Sub-categories (Advanced holds the rare rows) |
 |---|---|
-| Display | Window (screen mode, picture shape, HUD position, show HUD, when unfocused), Frame rate (V-sync, game frame rate, FPS counter), Upscaling, Frame generation |
-| Graphics | Look, Effects (motion blur, heat haze, glow, film grain), Quality (render scale, edge smoothing, texture detail, Mac colour), Filters (CRT filter and its strength), Draw distance (with model memory), Lights, Performance, Advanced (video card, model memory growth) |
-| Audio | Volume, cutscene volume, speaker layout |
-| Controls | Movement keys, Action keys, Vehicle keys, Turn signal keys, Mouse, Gyro aiming (mode, sensitivity, invert), Gamepad (layout, controller mode, co-op, button prompts), Players (which controller), Pad buttons, Pad shoulders and D-pad, Touch, Touch camera, Touch layout, Menu keys, Tool keys |
-| Gameplay | Population, Aiming, Vehicles, Advanced (the trainer's frozen weather / clock) |
-| Interface | Menus (size, layout, help panel, touch-friendly menus, trainer beep), Advanced (bottom sheet, tuning categories, old settings layout) |
-| Language | Game language |
-| Profiles | Profiles (select, load, save, new, default), Advanced (delete, export, import, restore backup) |
-| System | Start-up, Memory and limits (game memory, pool limits), Recording, Advanced (recording split and encoder, capacity in use, bug capture, reports, debug, restore every default, environment overrides) |
+| Customize screen | On-screen buttons (move and resize buttons, size, opacity, load and reset a layout, left- or right-handed), Button look (style, icons, import icon pack, size and opacity of the top buttons), Move HUD parts (a corner for each part, parts at the very edge, reset HUD layout), HUD (show HUD, HUD position, HUD layout) |
+| Display | Window (screen mode, picture shape, orientation on a phone or tablet, cutscene black bars, when unfocused, V-sync, game frame rate), Frame rate (show frame rate, what it shows, size), Second screen, Second screen HUD and Second screen buttons (only with a second display), HUD (show HUD, HUD position, HUD layout: the same rows as in Customize screen), Upscaling, Frame generation, Advanced (low latency, Reflex) |
+| Graphics | Quality and speed (Look, Performance, render scale, edge smoothing, texture detail, Mac colour, Draw on a second core), Effects (motion blur, heat haze, glow, film grain, dithering, grass, CRT filter and its strength), Distance (draw distance, light distance, distant lights), Advanced (the three distances, model memory, graphics card, renderer) |
+| Audio | Volume, cutscene volume, speaker layout, trainer beep (no folds) |
+| Controls | Movement keys (walk key too), Action keys, Vehicle keys (turn signals too), Mouse, Menu and tool keys, Gamepad (layout, stick response, sprint button, left stick click, controller mode, button prompts, menu buttons), Gyro aiming, Players (which controller, co-op), On-screen buttons, Touch camera, Touch gestures and vibration, Advanced (remap buttons, the menu chord, tool-key mode and modifiers, the debug, performance and bug-capture keys, menus lock the game's controls) |
+| Gameplay | Population, Aiming and camera, Vehicles (vehicle features, easier bicycles), Saving, Advanced (reload data mods, mod fonts) |
+| General | Interface (menu size, row height, help panel, trainer menu, touch-friendly menus), Language (game language, menu language), Profiles (select, load, save, new, default, restore every default), Start-up, Recording, Memory (game memory, limits), Advanced (bottom sheet, tuning categories, delete / export / import profile, restore backup) |
+| Support | Capacity in use, Bug capture, Reports and debug, Overrides (the `env.txt` switches). For bug reports and testing; you do not need these to play. |
 
-Where the old pages went: Image is Graphics (its Upscaling rows are Display > Upscaling); Sound is Audio (the trainer beep is
-Interface); Game is split between Gameplay (population, vehicle features), System (launch options, limits, capacity) and Language;
-Keyboard & mouse and Controllers and Touch controls are Controls (the aiming rows are Gameplay > Aiming); Recording and Expert and
-Overrides are System. Other documents still name the old pages (`Game > Limits`, `Image > Distance`, `Expert > Reports`): this table
-and the old -> new list in docs/UX_MENUS.md say where they are now. The control channel's `menu <page>` takes either name.
-The menu has no search: it has no text entry that works on a keyboard, a pad and a touch screen alike; the fixed categories and the
-folded sub-categories keep every page short instead.
+**Only what fits the device.** On a phone or tablet Controls starts with the on-screen buttons, and the groups of a keyboard, a mouse or a
+gamepad come once one is connected or was used. On a computer the groups of the on-screen buttons are there with a touch screen, once a
+finger touched, or with *On-screen controls* on Always. A page that leaves something out begins with **Show keyboard and gamepad settings**
+(on a computer **Show touch settings**), which lists everything until the game is closed; in Bully and the Stories games the launcher's Game settings always
+have every row.
 
-## Menu size (Interface > Menus)
+In free roam the list has one more page, **Create your CJ** ([MULTIPLAYER.md](MULTIPLAYER.md#free-roam)).
+
+Where the old pages went: Image is Graphics (its Upscaling rows are Display > Upscaling); Sound is Audio (the trainer beep too);
+Game is split between Gameplay (population, vehicle features), General (launch options, limits, language) and Support (capacity);
+Keyboard & mouse and Controllers and Touch controls are Controls (the aiming rows are Gameplay > Aiming and camera); Interface,
+Language, Profiles, System and Recording are General; Expert and Overrides are Support. Other documents still name the old pages
+(`Game > Limits`, `Image > Distance`, `Expert > Reports`): this table and the old -> new list in docs/UX_MENUS.md say where they
+are now. The control channel's `menu <page>` takes either name.
+
+## Search (at the top of every settings page)
+
+Tap **Search settings**, press Tab or F, or press Square on a pad. Up from the first selectable row also focuses the search field on a keyboard.
+Shift+Tab opens the highlighted row’s help card when its help is shortened. Type a word to list matching settings. Choosing one opens
+its page at that row. It knows the names, the help texts, the choices, the pages, old names and other words for the same thing ("fps",
+"blurry", "move buttons"), in English and in the menu's language, and forgives a typing error. With nothing typed it lists common searches.
+Results appear in the settings panel. Press Tab in the results to focus the field again. Backspace outside the text field, Escape or Circle returns to the previous settings page. The header's Close button or Start closes
+settings. Returning from Achievements restores the previous page or the search results that opened it. Reopening search keeps the last words so you can edit them or clear the field. A phone shows its own keyboard. On a pad Triangle
+picks letters and Start ends that. F is off when the player gave that key to a menu or a tool.
+`PS2X_SETTINGS_SEARCH_TOP=0` restores the first-row search entry and the previous Escape behaviour.
+
+- `src/ui/settings_search.{h,cpp}`: the search itself, plain C++. `src/ui/settings_search_words.cpp`: the other words, the old names and
+  places, the common searches. A setting that players look for under another word gets that word there, with a line in each file of `src/ui/lang`.
+- `src/ui/settings_search_view.{h,cpp}`: the field and results. `src/ui/settings_menu.cpp` gives it the rows and opens the row chosen.
+- Control channel: `menu search TEXT` opens it and answers the results (key, name, page), `menu searchpick N`, `menu searchstate`,
+  `menu searchrows` (every row, for the check).
+- `python3 tools/settings_search_check.py`: what a player types against what has to be among the first three, with a built game's rows.
+
+## Frame rate strip
+
+The first settings page has **Show FPS counter**, which opens *Display > Frame rate*. The same three rows are in San Andreas, Bully and GTA Stories (`src/ui/stats_bar.{h,cpp}`, its rules in
+`stats_bar_core.{h,cpp}`):
+
+| Row | Key, variable | Choices |
+|---|---|---|
+| Show frame rate | `display.fps_counter`, `SA_FPS_COUNTER` | Off (default) 0, Top left 1, Top right 2, Bottom left 3, Bottom right 4, Top centre 5 |
+| What it shows | `display.fps_counter_style`, `SA_FPS_COUNTER_STYLE` | Simple 0: the frame rate. Detailed 1: also the frame's time and the longest one, on a phone the graphics chip's time, its heat and battery, with frame generation the real rate, its kind and the screen's rate. GTA Stories starts with Detailed, as it did |
+| Size | `display.fps_counter_size`, `SA_FPS_COUNTER_SIZE` | Small 1, Medium 0 (2 mm on a phone, 1.6 % of the window's height on a computer), Large 2 |
+
+- **Place.** It keeps its corner while that is free. When a touch button or a part of the HUD needs the spot it takes the next free
+  corner and stays there; with all taken it goes down the right edge, or into a gap between the buttons; without room for that it is written smaller, at last the rate alone. Top centre goes under the top row's buttons.
+  In Bully the minimap's place counts as taken in films too, so that the strip does not jump between a film and the game: with the minimap at the
+  top right, Top right shows the strip at the top left.
+- **Colour.** Amber or red only for something wrong: a rate under 85 / 60 % of the one you chose (for "like the screen" and "unlimited": of
+  60) for a second, a hot phone, a battery at 20 / 10 %.
+- **What was saved before.** GTA Stories' `display.fps_details` is read as `display.fps_counter_style`; Bully's `bully.show_frame_rate` (and
+  the older `show_frame_rate`) becomes Top right or Off. San Andreas' keys are the same.
+- Control channel: `stats` answers where it stands and what it says; `stats set CORNER STYLE SIZE` sets the rows; `stats phone HEAT BATTERY GPU` shows a phone's numbers on a computer
+  (`stats phone` ends that). Checks: `python3 tools/stats_bar_check.py`, `bully_settings_check.py`.
+
+## Overlay colours
+
+F2, F5 and the FPS readout use a title-specific accent on shared dark surfaces. San Andreas uses sunset orange,
+Bully uses gold, Vice City Stories uses violet and cyan, Liberty City Stories uses red, and Piglet uses pink.
+`PS2X_MENU_TITLE_COLORS=0` restores the original sunset colours on the next start.
+
+## Menu size (General > Interface)
 
 `ui.scale` in sa.ini: 50, 60, 70, 80, 90, **100** (default), 110, 125, 150, 175, 200, 250 or 300 %. It sizes the text of every
 overlay menu (this menu, the trainer, the Mod Bay, the keyboard map, the report page and the popups) and changes at once.
@@ -69,14 +121,14 @@ The text is Inter (SIL Open Font License, THIRD_PARTY_NOTICES.md), drawn at the 
 160 there (`SA_UI_DPI=420` with it makes a screen under an inch wide); 400-450 is for a window sized in a phone's pixels
 (1080x2400).
 
-## Menu layout and the bottom sheet (Interface > Menus)
+## Menu layout and the bottom sheet (General > Interface)
 
-*Menu rows* (`ui.menu_fit`, `SA_MENU_FIT`): **Compact** (2, default) has short rows and little padding; **Roomy** (1) has tall
+*Menu row height* (`ui.menu_fit`, `SA_MENU_FIT`): **Compact** (2, default) has short rows and little padding; **Roomy** (1) has tall
 rows. Both make a menu as wide as its rows, with a two-line help. `ui.menu_sheet` (`SA_MENU_SHEET`, default on): on a touch
 screen held upright the menus are a bottom sheet under the game picture.
 docs/UX_MENUS.md has the layouts and the key map.
 
-## Trainer menu (Interface > Menus)
+## Trainer menu (General > Interface)
 
 `ui.trainer_menu` (default on, `SA_TRAINER_MENU=0`): off, the player cannot open the trainer menu (F5 or its rebound key, Insert, the pad chord, the
 touch button), so neither its Mods, CLEO and Tools pages: mods and CLEO scripts are managed from the launcher. F2 and everything else keeps working.
@@ -87,7 +139,7 @@ A pad's chord (Select + Start) opens F2 instead, so a pad can still switch it ba
 `ui.achievement_popups` (default on, `SA_ACH_POPUPS=0`) and `audio.achievement_sound` (default on, `SA_ACH_SOUND=0`): the cards of
 docs/UX_MENUS.md "Achievement pop-ups" and their sound. The two switches are on the Achievements page (F2 first page, F5 tab), Account chip; the keys are saved in sa.ini. The page itself: docs/ACHIEVEMENTS.md "The page and the in-game sign-in".
 
-## Help panel (Interface > Menus)
+## Help panel (General > Interface)
 
 `ui.help_panel` (default off since 2026-11-29, `SA_UI_HELP_PANEL=1`; docs/UX_MENUS.md: one place for the help): a card beside the settings menu and the trainer's ABOUT panel that names the highlighted row in full and
 explains it in more words (the value now, the default and the range for a setting; the settings a page holds for a page).
@@ -97,9 +149,9 @@ not fit its place is cut with an ellipsis, and the card shows the whole name.
 `python3 tools/ui_audit.py` (hidden runs, several window sizes and Menu sizes) checks that no text is cut and that every row
 has a help text.
 
-## Look (Graphics > Look)
+## Look (Graphics > Quality and speed > Look)
 
-`Look` is the first row of F2 > Graphics, and the same choice is in the launcher under *Settings > Look* (there it applies at the
+`Look` is the first row of F2 > Graphics, and the same choice is in the launcher under *Settings > Graphics* (there it applies at the
 next start). It sets the effects and the detail of the picture in one step:
 
 - **PS2**: the console's screen effects and distances.
@@ -114,6 +166,7 @@ next start). It sets the effects and the detail of the picture in one step:
 | Heat haze | On | Off | On |
 | Glow | On | Off | On |
 | Film grain | On | Off | On |
+| Dithering | PS2 pattern | as you have it | Smooth |
 | Texture detail | Bilinear | at least Anisotropic 8x (phones 2x) | Anisotropic 8x / Bilinear |
 | Edge smoothing (MSAA) | Off | at least 4x with a separate graphics card, else as you have it | Off |
 | Detail distance | 100% | at least 125% | 125% / 100% |
@@ -131,26 +184,37 @@ The switch writes the ordinary settings, there is nothing behind them: every row
 `sa.ini` as `look.own` (and `look.card`: whether the last choice was made for a separate graphics card). A setting an environment
 variable holds for this run is neither changed nor judged. Updating changes no look: an existing `sa.ini` shows the look it
 matches, else My own. Two things do change the picture when you update to 0.1.2: **Distant lights** are now off unless you switch
-them on (Graphics > Lights), and above 1x render scale the picture is sharper, because the PS2's colour layer now sits in place. A new install starts with the values of the last column, which is My own; that start is one constant
-(`kDefaultLook`, `src/settings/look.h`). A Performance button (Graphics > Performance) pressed later may change distances and texture
+them on (Graphics > Distance), and above 1x render scale the picture is sharper, because the PS2's colour layer now sits in place. A new install starts with the values of the last column, which is My own; that start is one constant
+(`kDefaultLook`, `src/settings/look.h`). A Performance button (Graphics > Quality and speed > Performance) pressed later may change distances and texture
 detail: the last press wins and the row then shows My own. The first start on a phone, which picks a Performance level by itself,
 leaves a look that was already chosen in the launcher alone.
 
 The table and the rules are one file for the game and the launcher (`src/settings/look.cpp`). `python3 tools/look_check.py
 [--exe build/sa]` checks them. Control channel: `setting graphics.look 0|1|2` (My own, PS2, PC-like).
 
+### Dithering (Graphics > Effects)
+
+The PS2 keeps 5 bits per colour in its display picture and hides the steps with a fine 4x4 dot pattern (dithering). `Dithering` has three
+choices: **Off** keeps 8 bits (smooth gradients, a little brighter than the console), **Smooth** (the default) shows the console's colours
+and darkness without the dots (the mean of the pattern), **PS2 pattern** draws the dots as the console did, one cell per PS2 pixel at every
+render scale. It changes at once, no restart. `SA_DISPLAY_DITHER=0|1|2` (Off, PS2 pattern, Smooth) overrides the row for a run. The PS2 look
+and the Battery performance profile choose PS2 pattern; Balanced and High keep Smooth. Bully has the same row (Graphics > Picture), also set by
+its PS2 look. Control channel: `setting graphics.dither 0|1|2`.
+
 The two older preset buttons (Original (PS2) look, Balanced look) are gone from the menu. `setting presets.authentic` and `setting
 presets.balanced` still do what they did: picture shape, HUD position, render scale, edge smoothing, texture detail and V-sync.
 
-## Mac colour (Graphics > Quality)
+## Mac colour (Graphics > Quality and speed)
 
 `Mac colour` (macOS only, default **Vivid**): the console's picture goes to the screen either as it is (Vivid, no colour space on the layer, what the PCSX2 emulator does) or tagged sRGB and converted to the screen's profile. On a wide-gamut screen (every current MacBook Pro / Air, Studio Display) Vivid shows the original's colours richer: the same teal sky or orange wall is about 15 % less saturated and slightly bluer when converted from sRGB. Choose sRGB for colours that are correct for an sRGB monitor. Switch: `SA_DISPLAY_COLOUR=0|1` (0 = sRGB, the earlier behaviour). Other platforms are not affected.
 
 ## First-install defaults
 
-A new install starts with `Picture shape` Match window, `HUD` Screen edges, `Realistic spawning` off and free aim (`Auto lock-on` Off; On on Android and iOS). On a computer (Windows, macOS, Linux) it also starts with `Game frame rate` Match display with V-sync on (the monitor's refresh rate; it was Unlimited before 0.1.3, and a player who picked Unlimited keeps it), `Render scale` chosen for the screen (below), `Texture detail` anisotropic 8x, `Detail distance` and `View distance` 125 %, `Game memory` 256 MB on a computer with 8 GB of RAM or more (else 128 MB, which is also what phones and tablets start with; System > Memory and limits; 256 MB gives the heap ~247 MB and Model memory up to +160 MB, 128 MB ~119 MB and +80 MB; the memory is used only when the game fills it), `Raise model memory when needed` on (Model memory stays +24 MB) and `Skip splash videos` on. Edge smoothing, motion blur and the frame counter stay off. A phone or tablet differs only in the graphics set: 1x, bilinear, 100 % distances, V-sync as before, `Game frame rate` 60 fps (not Match display: heat), splash videos skipped on Android only.
+A new install starts with `Picture shape` Match window, `HUD` Screen edges, `Realistic spawning` off and free aim (`Auto lock-on` Off; On on Android and iOS). On a computer (Windows, macOS, Linux) it also starts with `Game frame rate` Match display with V-sync on (the monitor's refresh rate; it was Unlimited before 0.1.3, and a player who picked Unlimited keeps it), `Render scale` chosen for the screen (below), `Texture detail` anisotropic 8x, `Detail distance` and `View distance` 125 %, `Raise model memory when needed` on, `Model memory` +80 MB (+24 MB on a computer with 8 GB or less) and `Skip splash videos` on. Edge smoothing, motion blur and the frame counter stay off. A phone or tablet differs only in the graphics set: 1x, bilinear, 100 % distances, V-sync as before, `Game frame rate` 60 fps (not Match display: heat), splash videos skipped on Android only.
 
-GTA Stories starts the same way since 2026-12-22: Match window, HUD at the screen edges, the display's frame rate (`display.fps` -1, up to 240) with V-sync on, anisotropic 8x and the `Render scale` of the table below, one row down (its picture costs the graphics chip about twice as much: an M5 Pro ran Liberty City at about 100 fps at 2x, 55 at 3x and 35 at 4x in a hidden window), on a computer, even frame pacing off. A phone or tablet gets its level's values at the first start (Battery 30 fps, 1x; Balanced 30 fps, 2x, anisotropic 2x; High 60 fps, 2x, anisotropic 4x). Until then: 4:3, 1x, bilinear, 60 fps with even pacing on. A settings file holds only what the player changed, so players who changed nothing get the new values; what is in the file stays, and a file with the Authentic preset's timing keeps the whole PS2 picture. `defaults.first_pick` in the file: the pick was made (`src/core/display/first_start.h`).
+GTA Stories starts the same way since 2026-12-22: Match window, HUD at the screen edges, the display's frame rate (`display.fps` -1, up to 240) with V-sync on, anisotropic 8x and the `Render scale` of the table below, one row down (its picture costs the graphics chip about twice as much: an M5 Pro ran Liberty City at about 100 fps at 2x, 55 at 3x and 35 at 4x in a hidden window), on a computer, even frame pacing off. A phone or tablet gets its level's values at the first start (Battery 30 fps, 1x; Balanced 60 fps, 1x; High 60 fps, 2x, anisotropic 4x). A player of 0.3.4 on a Battery phone keeps 60 fps: an update never lowers the frame rate cap (`first_defaults.cpp`, `phoneValues`). Until then: 4:3, 1x, bilinear, 60 fps with even pacing on. A settings file holds only what the player changed, so players who changed nothing get the new values; what is in the file stays, and a file with the Authentic preset's timing keeps the whole PS2 picture. `defaults.first_pick` in the file: the pick was made (`src/core/display/first_start.h`).
+
+Bully starts the same way since 2026-12-22 (games/bully/docs/SETTINGS.md): Match window, its screen's frame rate (`Like the screen`) with the new `V-sync` row on, the new `Texture detail` row at anisotropic 8x and a `Resolution` picked once for the graphics chip and the screen by the table below (`Window size` where it says Match window), on a computer; a phone or tablet gets its level's values (Battery 30 fps, 1x; Balanced 30 fps, 2x, anisotropic 2x; High 60 fps, 2x, anisotropic 4x). Until then: 60 fps without V-sync, bilinear, Window size everywhere. `Draw distance` starts at Normal (125 %) with the `Fog` on (phones: Original). Its `Look` row (Graphics > Look) has PS2, Best for this device and My own, and includes the picture shape, resolution, frame rate and draw distance, which San Andreas' looks leave alone (PS2: 4:3, 1x, the PS2's frame rate, bilinear, Draw distance Original, fog on). Display > HUD > `Minimap position` moves its radar; Bully has no other HUD block rows.
 
 The first window (when not full screen) is three quarters of the screen's width, 16:10, in all games; a file that still says the old 640x448 gets it too.
 
@@ -165,7 +229,7 @@ The first start of a new install on a computer chooses the `Render scale` from t
 
 It is chosen once and saved like a choice of the player's. A player with an sa.ini keeps theirs, and so do phones and tablets (their own profile pick). Hidden test runs keep 2x (`SA_START_SCALE=1`: choose there too).
 
-A player who already has an sa.ini keeps what the game did before: the first start with an existing file that is older than the current `defaults.version` (3) writes the old values for the settings that were never chosen, and the version line itself (the decision is made once per run, so reloading the settings after a profile load neither hands the old values back over a value changed in the menu nor loses them before the first save). The old values are 4:3, Keep 4:3, realistic spawning on and Auto lock-on (file without a version line), and 30 fps, Game memory 64 MB, 1x, bilinear, 100 % distances, splash videos shown and, on Windows and Linux, V-sync off (file without a version line or with `defaults.version=2`). A sa.ini that exists but is completely empty, or holds only the disc's `iso=` line, counts as a new install: nothing in it shows that an older version made it. Whatever writes a first setting into such a file by hand (the launcher's game language and Renderer choices) writes `defaults.version` with it (`profiles::needsDefaultsMark`), so the choice does not turn the install into an old one. Choosing a value in the menu works as before; the Original preset sets the console's own values (4:3, Keep 4:3, 1x, MSAA off, bilinear, V-sync at the platform default), the Balanced preset its own list, a page reset the current defaults.
+A player who already has an sa.ini keeps what the game did before: the first start with an existing file that is older than the current `defaults.version` writes the old values for the settings that were never chosen, and the version line itself (the decision is made once per run, so reloading the settings after a profile load neither hands the old values back over a value changed in the menu nor loses them before the first save). The old values are 4:3, Keep 4:3, realistic spawning on and Auto lock-on (file without a version line), and 30 fps, 1x, bilinear, 100 % distances, splash videos shown and, on Windows and Linux, V-sync off (file without a version line or with `defaults.version=2`). A sa.ini that exists but is completely empty, or holds only the disc's `iso=` line, counts as a new install: nothing in it shows that an older version made it. Whatever writes a first setting into such a file by hand (the launcher's game language and Renderer choices) writes `defaults.version` with it (`profiles::needsDefaultsMark`), so the choice does not turn the install into an old one. The same mark accompanies a new phone install’s title-specific disc selection. A marked file containing only setup choices gets current first-run defaults and keeps its chosen language, renderer or upscaler. An unmarked title-specific disc line from the older phone app keeps the older defaults. Choosing a value in the menu works as before; the Original preset sets the console's own values (4:3, Keep 4:3, 1x, MSAA off, bilinear, V-sync at the platform default), the Balanced preset its own list, a page reset the current defaults.
 
 ## Aspect ratio and the HUD
 
@@ -173,9 +237,11 @@ A player who already has an sa.ini keeps what the game did before: the first sta
 
 The 3D view widens with the picture: wider than 4:3 it keeps the 4:3 view's height and shows more to the sides, narrower it keeps the width and shows more above and below, so cars and people keep their shape at every aspect ratio. The game's own widescreen switch (its menu setting) only matters at 4:3, where it gives its squeezed 16:9 view as on the PS2. `SA_HORPLUS=0` (control command `horplus 0`): the game's 4:3 view stretched to the picture, as before.
 
-`HUD` decides what the HUD, text and menus do in a picture wider than 4:3: Keep 4:3 (in the middle), Screen edges (each element goes to the screen edge or corner it is near: the radar bottom left, money and clock top right ...; menus stay centred) or Stretch. At 4:3 there is nothing to move, so the row is greyed; choose Match window (or a widescreen ratio) first. A window that is almost 4:3 shows almost no difference. `Corners at the picture's edges` (Display > HUD, default **On**): the corner you choose for the minimap or another block (`Minimap position`, `Weapon position`, `Health bars position`, `Clock position`, `Money position`, `Wanted level position`) is a corner of the whole picture (the safe area on a phone is respected), also while `HUD` is Keep 4:3 and the picture is wider (or narrower) than 4:3: a bottom right minimap sits in the real bottom right corner of a 16:9 or 21:9 window instead of in the corner of the 4:3 area in the middle. Blocks left on `From the layout` stay where the HUD mode puts them; at 4:3 nothing changes; with HUD Screen edges or Stretch the corners were at the picture's edges already. Off: a chosen corner is a corner of the 4:3 area while HUD is Keep 4:3, as before. Switch: `SA_HUD_CORNER_EDGES=0|1` for a run; the control command `hud corneredges [0|1]` sets it live.
+`Cutscene black bars` (Display > Window, `display.cutscene_bars`, `SA_CUTSCENE_BARS=0|1`, default **Off**): the black bars the PS2 puts above and below cutscenes. Off shows the whole picture, which the game draws under them anyway, at every picture shape; On is the PS2's framing. It changes at once, also in the middle of a scene. Only the bars go: fades to black, the sniper scope, the camera's frame, loading screens, the intro movies and what mods draw stay, and subtitles keep their place.
 
-`Tutorial text position` and `Stats box position` (Display > HUD, `display.hud_help` / `display.hud_stats`, `SA_HUD_HELP_POS` / `SA_HUD_STATS_POS`, default **From the layout**): the corner, or the top centre, for the game's help box ("Press ... to ...") and for the stats box (Respect, Stamina, ...). The symbols of buttons in a help text move with it. Both keep clear of the minimap, the other HUD blocks and the touch controls, so on a phone `Top left` can be a little below the minimap. Subtitles, and with them the instructions of the driving, flight, boat and bike schools, stay at the bottom. `Reset` puts both back too.
+`HUD` decides what the HUD, text and menus do in a picture wider than 4:3: Keep 4:3 (in the middle), Screen edges (each element goes to the screen edge or corner it is near: the radar bottom left, money and clock top right, the names of the area, the vehicle and the mission bottom right ...; messages, subtitles and menus stay centred) or Stretch. At 4:3 there is nothing to move, so the row is greyed; choose Match window (or a widescreen ratio) first. A window that is almost 4:3 shows almost no difference. `HUD parts at the very edge` (Customize screen > Move HUD parts, default **On**): the corner you choose for the minimap or another block (`Minimap position`, `Weapon position`, `Health bars position`, `Clock position`, `Money position`, `Wanted level position`) is a corner of the whole picture (the safe area on a phone is respected), also while `HUD` is Keep 4:3 and the picture is wider (or narrower) than 4:3: a bottom right minimap sits in the real bottom right corner of a 16:9 or 21:9 window instead of in the corner of the 4:3 area in the middle. Blocks left on `From the layout` stay where the HUD mode puts them; at 4:3 nothing changes; with HUD Screen edges or Stretch the corners were at the picture's edges already. Off: a chosen corner is a corner of the 4:3 area while HUD is Keep 4:3, as before. Switch: `SA_HUD_CORNER_EDGES=0|1` for a run; the control command `hud corneredges [0|1]` sets it live.
+
+`Tutorial text position` and `Stats box position` (Customize screen > Move HUD parts, `display.hud_help` / `display.hud_stats`, `SA_HUD_HELP_POS` / `SA_HUD_STATS_POS`, default **Normal place**): the corner, or the top centre, for the game's help box ("Press ... to ...") and for the stats box (Respect, Stamina, ...). The symbols of buttons in a help text move with it. Both keep clear of the minimap, the other HUD blocks and the touch controls, so on a phone `Top left` can be a little below the minimap. Subtitles, and with them the instructions of the driving, flight, boat and bike schools, stay at the bottom. `Reset` puts both back too.
 
 In the two-player mode player 2's weapon icon, ammo and health / armour bars stay under player 1's in the top-right corner (all aspect ratios and HUD modes).
 
@@ -191,6 +257,12 @@ Above 1x (`Resolution`) the screen effects that copy the picture (the colour gra
 monitor is left alone), 1 Off, 2 Menus, 3 Menus and HUD (2 and 3 on any second display). Android with Vulkan. The row is hidden without a
 second display. `SA_SECOND_SCREEN=WxH[@dpi]` pretends there is one (tests). docs/ANDROID.md "A second screen".
 
+The rows after it are the same in San Andreas and GTA Stories, and take effect at once: `display.second_layout` (0 Large minimap, 1 Large
+status, 2 Same size, 3 Buttons only), `display.second_side` (0 the minimap left or at the bottom, 1 right or at the top),
+`display.second_show_radar|weapon|bars|clock|money|wanted` (on; off keeps the part on the main screen) and
+`display.second_button_trainer|settings|multiplayer|achievements` (on) `|quicksave|quickload|screenshot|fastforward` (off; fast forward in GTA
+Stories only): a button for it, eight at most.
+
 ## Motion blur (Graphics > Effects)
 
 `Motion blur` (default **Off**): the original game blends the previous picture over each new one, which smears the picture when you drive fast or turn the camera quickly. The PC version has none, so Off is the default. **PS2 (as the game)** draws it as the original does; **Strong** triples its strength. Only that blend changes: the night and sunset colours and the glow around lights are separate effects and look the same in all three. Takes effect at once. Switch: `SA_MOTION_BLUR=0|1|2` for a run; the control command `motionblur [0|1|2]` shows or sets it live.
@@ -198,6 +270,21 @@ second display. `SA_SECOND_SCREEN=WxH[@dpi]` pretends there is one (tests). docs
 ## Heat haze (Graphics > Effects)
 
 `Heat haze` (default **On**): on hot afternoons (the extra sunny weathers, 10:00 to 19:00, fading in and out over 20 game minutes) the original game makes the whole picture shimmer: 120 squares of it, each copied slightly enlarged over itself and blended in at about a third, drifting up the screen. **On** draws it as the original does; **Off** leaves the picture still, as many PC players set it with a mod. Takes effect at once. The motion blur setting no longer changes it (before, Strong made the squares almost opaque and Off removed the haze). Switch: `SA_HEAT_HAZE=0|1` for a run; the control command `heathaze [0|1]` shows or sets it live.
+
+## Car mods look (Graphics > Advanced > Mods)
+
+`Car mods look` (default **PC**): how PC car mods (replacement `.dff` / `.txd` vehicles) shine. **PC** gives them the shine they
+have in the PC version: a reflection on every material the model gives an environment map (at the model's own strength, a little
+stronger at grazing angles) and the sun's highlight on materials with a specular level. **Console** draws them matte, like the
+console's own cars (the look before this setting). The console's own cars look the same either way. Takes effect at once.
+Switch: `SA_MODDRAW_PCLOOK=0|1` for a run; the control command `moddraw pclook [on|off]` shows or sets it live.
+
+## Breath in the cold (Graphics > Advanced > Mods)
+
+`Breath in the cold` (default **Off**): outdoors, the player and the people within about 16 m breathe out a little steam every
+3 to 5 seconds (the game's own exhale effect, at the mouth). For winter mods such as SA Snow Conversion: it does the job of
+their PC plug-in *Cold Steam*, which cannot run here. Not indoors, not in a vehicle. Takes effect at once. Switch:
+`SA_COLD_BREATH=0|1` for a run; the control command `breath [0|1|now]` shows or sets it live (`now`: the player breathes out at once).
 
 ## Glow (Graphics > Effects)
 
@@ -214,7 +301,9 @@ belongs to their picture and is not touched. Takes effect at once. Switch: `SA_F
 
 The colours of the time of day (the game's colour grade) have no switch: a picture without that step is neither the PS2's nor the PC's. The PS2 draws its second layer half a pixel off, which softens the picture; above 1x that layer is drawn in place, so the detail stays (`SA_GRADE_ALIGN=0`: as the PS2).
 
-## CRT filter (Graphics > Filters)
+## CRT filter (Graphics > Effects)
+
+San Andreas, Bully and both Stories games share these filter choices. Dithering is also available in all three ports. On Apple devices, Mac colour selects the Metal colour treatment.
 
 `CRT filter` (default **Off**) shows the finished game picture, with its HUD, as an old TV would. The menus, the touch controls and
 the FPS text are drawn after it and stay sharp. Screenshots and recordings have it too. A Look does not change it.
@@ -235,7 +324,7 @@ control command `crt [time 0|1]` shows the state, and the filter's GPU time afte
 
 `Upscaler` (default **Off**): how the picture is enlarged to the window when it is drawn smaller than its place there (Render scale 1x-4x in a large window, or `Render resolution` below 100 %). Off is the smooth (bilinear) stretch as before. **FSR 1** enlarges along edges and sharpens (AMD FSR 1's method, own shaders; every computer). **MetalFX** is Apple's spatial scaler (Mac only; falls back to FSR 1 where the system has none). **MetalFX temporal** (Mac only) builds each output picture from several frames: the 3D is drawn at a sub-pixel offset that changes every frame and the renderer makes motion vectors and a depth copy for it; sharp on still scenes, may leave faint trails behind fast objects and particles; needs anti-aliasing (MSAA) off, else FSR 1 runs. The menus are drawn after the upscale at the window's resolution; the game's HUD is part of the picture and is enlarged with it. `Upscaler sharpness` (default 80 %) is the sharpening after either upscaler (0 % none). `Render resolution` (default 100 %, only with Render scale "Match window") draws the picture at that share of the window's resolution: 77 / 67 / 59 / 50 % are FSR's ultra quality / quality / balanced / performance ratios. Switches for a run: `SA_UPSCALE=0|1|2|3`, `SA_MV_ZBIAS` (motion pass depth offset), `SA_UPSCALE_SHARP=0..100`, `SA_RENDER_PCT=50..100`; the control command `upscale` shows and sets them live ([UPSCALING.md](UPSCALING.md)).
 
-## Draw distance (Graphics > Draw distance)
+## Draw distance (Graphics > Distance)
 
 `Draw distance` is the one row most players need. It sets the three distances below together:
 
@@ -262,13 +351,13 @@ Both cost frame time (more draws) and model memory. The PS2's model memory is sm
 
 With a long detail distance the game keeps more models built at once than its list of built models holds (1000), so it deletes the oldest whenever another is built. The game has a bug there that the PS2's distances rarely reach: when a street object (lamp post, fence, bin) is swapped between its placeholder and the real object, the one being deleted could be the model being handed over, and a little later the game froze for good (seen while driving through Los Santos at 300% with the large model memory). The model being handed over is now never the one deleted, and RenderWare's list of moved objects is checked every frame so that a loop in it is repaired and logged instead of freezing the game (`SA_RW_SHARED_GUARD=0` / `SA_RW_LOOP_GUARD=0`: the game's own code).
 
-`Model memory` (Graphics > Advanced; Original, +2 ... +28 MB; default +24 MB, 37.2 MB in all, 2.8 times the PS2's) is how much the game may fill with streamed buildings, trees and cars. The PS2's budget (13.2 MB) is a little less than the models around Grove Street need (about 14.9 MB), so every turn of the camera drops models that are out of view and streams them in again when they come back (trees and buildings pop or fade in). +2 MB or more keeps them; more lets a higher detail distance keep its models. Above +6 MB needs System > Memory and limits > Game memory at 64 MB (the ceilings: 64 MB +28, 128 MB +80, 256 MB +160) (with 32 MB the setting is held at +6). When memory runs short the game still frees models as before.
+`Model memory` (Graphics > Advanced; Original, +2 ... +80 MB; default +80 MB on a computer with more than 8 GB, else +24 MB, phones and tablets included) is how much the game may fill with streamed buildings, trees and cars. The PS2's budget (13.2 MB) is a little less than the models around Grove Street need (about 14.9 MB), so every turn of the camera drops models that are out of view and streams them in again when they come back (trees and buildings pop or fade in). +2 MB or more keeps them; more lets a higher detail distance keep its models. When memory runs short the game still frees models as before. Version 0.1.2 also offered +120 and +160 MB, which the game held at +80; such a line in sa.ini counts as +80.
 
-The row shows the value you chose, and its help line says what is really in force: *Asked +80 MB, using +28 MB: Game memory holds it at +28 MB (choose System > Memory and limits > Game memory 128 MB and restart)* when the RAM mode is the limit (32 MB holds +6, 64 MB holds +28, 128 MB holds +80), the heap's 4 MB headroom when the heap is the limit, or the budget and what is in use otherwise. The same line is in the log at start (`[sa-drawdist] model memory: ...`).
+The row shows the value you chose, and its help line says what is really in force: the budget and what is in use, that the game raised it by itself, or that the game's memory has no room for it. The same line is in the log at start (`[sa-drawdist] model memory: ...`).
 
-`Raise model memory when needed` (default on): when the budget is full and the game keeps dropping models that are in view and asking for them again (the pop-in of a long draw distance), it adds 4 MB at a time, up to what Game memory allows, and says so in the log. It never lowers the number you chose and starts again from it at the next start. When the heap has no more room it logs *streaming is memory-bound* and names the remedy (Game memory 128 MB). `SA_MODEL_MEM_AUTO=0` turns it off.
+`Raise model memory when needed` (default on): when the budget is full and the game keeps dropping models that are in view and asking for them again (the pop-in of a long draw distance), it adds 4 MB at a time, up to +80 MB, and says so in the log. It never lowers the number you chose and starts again from it at the next start. When the heap has no more room it logs *streaming is memory-bound*. `SA_MODEL_MEM_AUTO=0` turns it off.
 
-Switches: `SA_MODEL_MEM` (MB), `SA_LOD_DIST` / `SA_VIEW_DIST` (percent) set them for a run, `SA_DRAWDIST_GUARD=0` turns the pull-back off, `SA_STREAM_HEADROOM=<MB>` sets the heap kept free (default 24 with a heap of 96 MB or more, else 4; 0 = the budget may fill the heap), `SA_STREAM_CAP=0` goes back to the old 4 MB headroom without the heap formula (the budget never exceeds (heap - 13 MB - headroom) / 1.04: at Game memory 128 MB that is ~79 MB streamed in all, +66 MB of Model memory, whatever the setting; 256 MB gives +160; the help line of Model memory, `limits` and `drawdist` show it), `SA_ALPHA_LIST=200` keeps the game's transparent list size, `SA_HEAPGUARD=<n>` ends the run with a crash report when one frame goes through the heap-exhausted handler more than n times (default 150; 0 = the game's endless retry, a freeze), `SA_HEAPFREE=0` turns off the extra model removal when the allocators keep failing, `SA_HEAPTRACE=0` the 30 s heap line in the log, `SA_HEAPCHECK=<frames>` walks the game heap that often and logs the first corrupt block (`[sa-heap]`), `SA_DRAWDIST=0` hooks nothing (the PS2 behaviour exactly). The control command `drawdist` reports the multipliers (and, for the streamer: `mm=` setting / auto raise / RAM-mode cap / in force in MB, `sreq=` requests new / loaded / dropped, `lat=` request-to-loaded latency in frames and ms, `pend=` pending and the oldest's age in frames, `res_veh` / `res_ped` / `res_mdl` / `res_txd` loaded+pending counts), far clip, render list use, model memory and the pull-back's state (`drawdist reset` clears the maxima).
+Switches: `SA_MODEL_MEM` (MB), `SA_LOD_DIST` / `SA_VIEW_DIST` (percent) set them for a run, `SA_DRAWDIST_GUARD=0` turns the pull-back off, `SA_STREAM_HEADROOM=<MB>` sets the heap kept free (default 24 with a heap of 96 MB or more, else 4; 0 = the budget may fill the heap), `SA_STREAM_CAP=0` goes back to the old 4 MB headroom without the heap formula (the budget never exceeds (heap - 13 MB - headroom) / 1.04: with 128 MB of game memory that is ~79 MB streamed in all, +66 MB of Model memory, whatever the setting; the help line of Model memory, `limits` and `drawdist` show it), `SA_ALPHA_LIST=200` keeps the game's transparent list size, `SA_HEAPGUARD=<n>` ends the run with a crash report when one frame goes through the heap-exhausted handler more than n times (default 150; 0 = the game's endless retry, a freeze), `SA_HEAPFREE=0` turns off the extra model removal when the allocators keep failing, `SA_HEAPTRACE=0` the 30 s heap line in the log, `SA_HEAPCHECK=<frames>` walks the game heap that often and logs the first corrupt block (`[sa-heap]`), `SA_DRAWDIST=0` hooks nothing (the PS2 behaviour exactly). The control command `drawdist` reports the multipliers (and, for the streamer: `mm=` setting / auto raise / RAM-mode cap / in force in MB, `sreq=` requests new / loaded / dropped, `lat=` request-to-loaded latency in frames and ms, `pend=` pending and the oldest's age in frames, `res_veh` / `res_ped` / `res_mdl` / `res_txd` loaded+pending counts), far clip, render list use, model memory and the pull-back's state (`drawdist reset` clears the maxima).
 
 `Grass` (default on) is the grass that grows on the ground. Off: none is drawn; trees, bushes and other plants stay. (`SA_GRASS=0`, `plants hide`). Simple draws it in one go instead of two: easier on a weak graphics chip, and a thick wheat field looks a little softer. The Battery profile uses it. (`SA_GRASS=2`, `plants simple`, back with `plants full`).
 
@@ -284,7 +373,7 @@ In a car at high speed the detail distance is pulled in a little, and the grass 
 
 Switch: `SA_FOLIAGE_DIST` (percent) sets it for a run, `SA_FOLIAGE=0` leaves the game's own culling (the PS2's exactly), `SA_FOLIAGE_SCAN=0` keeps the game's 300-unit search (`foliage scan off|on` live; `foliage scan` reports the reach, squares, trees added per frame and the host time); `SA_FOLIAGE_DEFER=0` lets an EE checkpoint end or skip the far pass, as before, which made far trees blink for a frame; `SA_FOLIAGE_FINISH=0` (`foliage scan finish off`) lets a streaming request inside the game's scan end the far pass for that frame, as before (far trees blinking while the camera moves); `foliage scan log FILE FRAMES` writes one line per far pass). The control command `foliage` reports the state (`foliage off` / `foliage on` switch it live, `foliage track FILE FRAMES` writes every visibility decision of the next frames for analysis).
 
-## Distant lights (Graphics > Lights)
+## Distant lights (Graphics > Distance)
 
 `Light distance` (100-400%, default 300%; 100% = the PS2) is how far street lamps, neon, traffic signals and car lights stay lit as coronas. The PS2 drops a corona once it is further away than its own range (most lamps 100 m, car lights 150 m); within the setting's range the coronas the game would drop are drawn as distant glows instead. The game's 64 corona slots stay for the near lights, as on the PS2.
 
@@ -294,9 +383,9 @@ Switch: `SA_FOLIAGE_DIST` (percent) sets it for a run, `SA_FOLIAGE=0` leaves the
 
 Switches: `SA_LIGHT_DIST` (percent), `SA_DISTANT_LIGHTS=0|1`, `SA_DISTANT_LIGHT_MAX` (count) set them for a run, `SA_LODLIGHTS_LOOK=old` (live: `lodlights look old`, `lodlights look new`) draws the glows of `Distant lights` as 0.1.2 did, `SA_LODLIGHTS=0` hooks nothing (the PS2's coronas exactly). The control command `lodlights` reports the night factor, the glows drawn / wanted and where they came from (kept coronas, lamps, cars), the learned models, and the host time spent (`lodlights reset` clears the counters, `lodlights probe` lists the corona table use and learned models).
 
-## Faster frames (Graphics > Performance)
+## Draw on a second core (Graphics > Quality and speed)
 
-`Faster frames` (`graphics.draw_ahead`, env `SA_PARDRAW`, default **On** on computers, takes effect at the next start): one frame is drawn on a second processor
+`Draw on a second core` (before: Faster frames; `graphics.draw_ahead`, env `SA_PARDRAW`, default **On** on computers, takes effect at the next start): one frame is drawn on a second processor
 thread while the game works on the next one. It is for a processor that cannot keep up with your `Frame cap`. While the game reaches the cap by itself nothing is
 drawn ahead; when it does not, a short trial of a few seconds decides. The line under the setting says what it is doing now: at work, resting, or off and why.
 
@@ -304,18 +393,21 @@ It stays off with fewer than 4 logical processors, with less than 6 GB of memory
 Deck (not tried there). Where there is little to draw (the desert, the sea) it brings nothing: then it rests and tries again every minute. It stops until the next start when a frame
 had to be thrown away. Each of these writes a `[sa-pardraw]` line in the log. In multiplayer, in cutscenes, for photos, for a few script menus and while a water cannon is spraying the game draws the old way.
 
-Not for phones and tablets. `SA_PARDRAW=0` turns it off for a run, `SA_PARDRAW=1` draws every frame ahead that can be (for tests). `SA_PARDRAW_BUILD=0 python3
+Not for phones and tablets. `SA_PARDRAW=0` turns it off for a run, `SA_PARDRAW=1` draws every frame ahead that can be (for tests). `SA_READ_GUARD=0` reads files straight into
+the watched memory again (for tests: a save then says "Load Failed!" by chance). `SA_PARDRAW_BUILD=0 python3
 tools/build.py` builds without it. Numbers: docs/PERFORMANCE.md.
 
 ## Frame cap and the sky
 
+HUD blinking keeps the PS2's 30 Hz timing at higher frame rates. The camera's rule for hiding the HUD still follows the real game frame; the blink clock must not hide the whole HUD when its counter wraps. `SA_TIMING_HUD30=0` uses the real frame counter for blinking too (restart required).
+
 The PS2 game moves parts of its sky by a fixed amount each frame: the low cloud ring turns by the wind each frame and each star picks a new random brightness each frame. At 30 fps that is the original look; with `Frame cap` at 60, 144 or unlimited it ran 2 to 15 times faster (clouds turning, stars shimmering instead of twinkling). Above 30 fps these steps are now scaled to the frame's time and the stars change brightness once per 30 fps frame of game time, so the sky moves as on the PS2 at any frame cap. The moon, the sky colours and the clock already followed game time. `SA_TIMING_SKY=0` restores the per-frame behaviour; the control command `timing sky [0|1|reset]` switches it live and reports the measured rates.
 
-## Menu language (Interface > Menus)
+## Menu language (General > Language)
 
 `Menu language` (`ui.language` in sa.ini, default **As in the launcher**): the language of the game's own menus, notices and hints
 (F2, F5, toasts, hint lines; not the game's text, that is `Game language`). *As in the launcher* follows `language=` of `launcher.ini`
-(the launcher's Language tab; the system's language when it is not set), *English* or another entry fixes it. It changes at once, no
+(**Library > Launcher settings > Language**, or the system language if unset), *English* or another entry fixes it. It changes at once, no
 restart. `SA_MENU_LANG=<code>` forces one for a run (tests, pictures; `auto` for the default). English, Deutsch, Español, Français,
 Português (Brasil) and Türkçe are built in. A missing text shows in English.
 
@@ -329,12 +421,14 @@ the English one; a search matches both with `gametext::matches(english, needleLo
 Add a text: write it as the usual literal in a row, registry or table; `python3 tools/i18n.py extract-game` refreshes
 `src/ui/lang/en.lang` and `python3 tools/i18n.py check-game` lists what a language lacks (it fails on a missing text, a wrong `{0}` /
 `%d` or a line without a tab; the game shows a missing text in English). A text that the extractor cannot see, such as a table of plain
-strings, is listed in `TABLES` of `tools/i18n_game.py`; `tools/f2_layout_check.py` fails when a setting's text is in neither. Add a language: copy `en.lang` to `src/ui/lang/<code>.lang`, set `@code` and
+strings, is listed in `TABLES` of `tools/i18n_game.py`; Bully's own rows, helpers and tables (`games/bully`) are read by `bully_texts` there, shape by shape (a new Bully helper that takes a text needs its shape added); GTA Stories' are read by `stories_texts`, and those the shared files lack go into `games/stories/lang/<code>.lang`; `tools/f2_layout_check.py` fails when a setting's text is in neither. Add a language: copy `en.lang` to `src/ui/lang/<code>.lang`, set `@code` and
 `@name`, translate (CMake embeds every file in the binary on every platform; a file in `<settings folder>/lang/` replaces or adds one
 without a rebuild). The control command `i18n` (`lang CODE`, `trace on`, `misses`, `tr TEXT`) shows what a screen asked for and
 found no line for.
 
-## Game language (Language)
+## Game language (General > Language)
+
+In Vice City Stories its own row of that name stands under General > *Interface* (the player's guide). What follows is San Andreas'.
 
 `Game language` (`game.language` in sa.ini, default **Auto**): the language of the game's own text. The game has five language
 slots (American, French, German, Italian, Spanish; the value is 0 Auto, 1 American, 2 French, 3 German, 4 Italian, 5 Spanish). What each
@@ -376,20 +470,20 @@ English. A few lines still talk about the mouse. Your file itself isn't changed.
 exactly one), checks that it is a GXT v4 table and copies it into the `languages` folder as the file of the slot you choose
 (`FRENCH.GXT` ... `SPANISH.GXT`; the slot of a table the disc itself has is never offered). The panel says where the file is in the PC
 and the PS2 version, and a file named `french.gxt` picks the French slot by itself. The name you type is kept in
-`languages/names.ini` (`FRENCH=Name`, one line per slot) and replaces the slot's own name in the launcher's list and on Home; leave it
+`languages/names.ini` (`FRENCH=Name`, one line per slot) and replaces the slot's own name in the launcher's game language list; leave it
 empty for the slot's name. Each slot has its own letters in the console font (Spanish `ñ ¿`, French `é ç`, German `ä ß`, Italian `à ù`,
 docs/LANGUAGES.md), so a language goes in the slot whose accents it needs. A "Remove" button deletes the slot's file and name again.
 The in-game F2 row only lists the five slot names (it does not read `names.ini`). On Android and iPad the file or folder is picked with
 the system's document picker, like a mod or the disc. The tables of the community pack in docs/MODS_COMPAT.md were used to check
 this: each is an ordinary `american.gxt`-style table, installed in the slot of its own language.
 
-The launcher shows the same setting: a button on its Language page (the language's own name: English, Français,
+In the launcher, open **Manage game > Playing** (**Settings > Playing** on touch screens). Under **The language of the game's text**, the button showing the current choice (English, Français,
 Deutsch, Italiano, Español; "Automatic" for Auto) opens a panel with the five and Automatic. It writes `game.language`
 into the data home's sa.ini (a new install gets the file's `defaults.version` mark with it), so the F2 row, the launcher and a
-settings profile always agree; it is disabled while the game runs. The launcher's own language (Language tab) is a separate
+settings profile always agree; it is disabled while the game runs. The launcher's own language (**Library > Launcher settings > Language**) is a separate
 choice and the two never follow each other. A "follow the launcher" entry would only map German, French and Spanish
 launchers onto a game language (English, Portuguese and Turkish would all fall back to American, Italian is never reached),
-so there is none: the game's language is always the one shown beside Play.
+so there is none: the game uses the language shown under **Playing**.
 
 Switches: `SA_LANGUAGE=0..5` sets it for a run (overrides sa.ini, shown read-only in F2; `0` = Auto = the game's own
 behaviour exactly). The control command `language` reports the active choice, the setting, the game's variable and how often
@@ -409,18 +503,21 @@ The pools are read as they are (140 peds, car drivers and passengers included, a
 
 Switches: `SA_CAR_DENSITY`, `SA_PED_DENSITY`, `SA_SPAWN_DIST` (percent) set them for a run, `SA_POP_GUARD=0` turns the pool reserve off, `SA_POPULATION=0` hooks nothing (the PS2 behaviour exactly). The control command `density` reports the multipliers (setting x the game's), the pools' use and maxima, the ambient counts and how often the pool reserve held the generators back (`density reset` clears the maxima).
 
-Test runs: `tools/gamectl.py menu PAGE` opens the menu (hidden runs have no keyboard focus), `menu state` tells where the highlight is, `menu click FX FY [right]` clicks at that point (fractions of the window, as the mouse: it selects the row first, so it runs actions and pages but changes a value only on an arrow or a switch), `setting KEY [VALUE]` reads or sets a setting.
+Test runs: `tools/gamectl.py menu PAGE` opens the menu (hidden runs have no keyboard focus), `menu row KEY` opens it at one setting, `menu state` tells where the highlight is, `menu click FX FY [right]` clicks at that point (fractions of the window, as the mouse: it selects the row first, so it runs actions and pages but changes a value only on an arrow or a switch), `setting KEY [VALUE]` reads or sets a setting.
 
-## Limits (System > Memory and limits)
+## Limits
 
-`Game memory` (32 MB (PS2), 64 MB, 128 MB, 256 MB; default 256 MB; applies at the next start): the PS2 has 32 MB of RAM, of which the game's
-heap gets 23.3 MB for streamed models, people, cars, objects and AI tasks. In a full city about 1.6-2 MB of it is left
-over. 64 MB gives the heap 32 MB more (55.3 MB); that is what lets `Model memory` go above +6 MB and the pools grow
-without taking model memory. The PS2 development kit had 128 MB, so the game's code has nothing against it; nothing
-else changes (the game still starts the same way, saves are the same). With 32 MB the game makes room for models by itself, as on
-the PS2: nothing is dropped early to keep heap free (`SA_PS2_HEADROOM=1`: the rule before 0.1.2, which left holes in the road).
+Nothing to choose here since 0.1.3: everybody plays with the most the game can use. Up to 0.1.2 there were two rows under General > Memory,
+`Game memory` (32 to 256 MB) and `Limits for people, cars and objects`. What an older sa.ini says about them (`game.ram_mb`, `game.limits`) is
+ignored and removed at the first start; `sa.ini.bak` keeps the old file.
 
-`Pool limits` (PS2 (original), Raised, High; default Raised, applies at the next start) sizes the game's fixed lists:
+**Game memory: 256 MB** on every device, phones included. The PS2 has 32 MB, of which the game's heap gets 23.3 MB for streamed models,
+people, cars, objects and AI tasks; in a full city about 1.6-2 MB of it is left over. The PS2 development kit had 128 MB, so the game's code
+has nothing against more, and saves are the same. The memory is taken from the device only as the game fills it. If the system cannot
+give 256 MB (Windows: the commit of the RAM block fails; or under 1.5 GB of memory free) the game starts with 128 MB, logs
+`[sa-limits] game memory 256 MB: ... using 128 MB`, and F2 > Support > Capacity in use > Game heap says so. `SA_RAM_FALLBACK=0` skips that check.
+
+**Lists of the game: High.** The game keeps people, cars and objects in lists of a fixed size:
 
 | Pool | PS2 | Raised | High |
 |---|---|---|---|
@@ -436,8 +533,8 @@ the PS2: nothing is dropped early to keep heap free (`SA_PS2_HEADROOM=1`: the ru
 | routes (point / patrol / node), task allocators | 64 / 32 / 64, 16 | x2 | x4 |
 
 The disc's own map already fills 97% of the collision models and up to 90% of the pointer nodes and buildings, so a mod
-that adds objects runs out on the PS2 sizes. Raised costs about 1.6 MB of heap, High about 4 MB. A save made with more
-people or cars than the PS2 holds needs the same setting to load. Traffic and pedestrian density are not changed (the
+that adds objects runs out on the PS2 sizes. High costs about 4 MB of heap (Raised, the default up to 0.1.2: 1.6 MB). Saves from
+every size load. Traffic and pedestrian density are not changed (the
 game's own population limits decide those); the larger pools leave room for mods, scripts and trainer spawns.
 
 When a pool is full the game cannot create one more (on the PS2 that usually crashes later without a hint): the log
@@ -445,14 +542,12 @@ says `[sa-limits] <pool> pool full (n of n in use)` with the caller, and a toast
 a `game heap low` line and toast. `tools/gamectl.py limits` lists the RAM, the heap (free, largest block, lowest free
 seen), the model memory in use, and every pool as in use / most seen / size (`limits reset` clears the most-seen counts).
 
-The default is 256 MB on every device, phones included (before 0.1.2: 128 MB on a phone or a computer with less than 8 GB of RAM). An sa.ini keeps a stored 32, 64 or 256; one that has no `game.ram_mb` line (the file only stores values that differ from the default, so "128 by default" and "never chosen" look the same) follows the new default: choose 128 MB in System > Memory and limits to keep the smaller heap. If the system cannot give 256 MB (Windows: the commit of the RAM block fails; or under 1.5 GB of memory free) the game starts with 128 MB and logs `[sa-limits] game memory 256 MB: ... using 128 MB`; `SA_RAM_FALLBACK=0` skips that check. The game memory of the run is on the `[sa-limits] game heap` line and in `limits` (`ram=`, `streamcap=`). At 256 MB the heap holds about 202 MB of streamed models (Model memory up to +160 MB, the F2 row and `limits` show it).
-
-Switches: `SA_RAM_MB=32|64|128|256` (256: the heap grows to ~247 MB and Graphics > Advanced > Model memory goes up to +160 MB, for big mod sets; the RAM block is 256 MB of address space, committed only when touched; `PS2X_RAM_LAZY=0` allocates it the old way; 128: the heap grows to ~119 MB and Graphics > Advanced > Model memory goes up to +80 MB; opt-in, restart; the RAM block is 128 MB of address space but only touched pages count), `SA_LIMITS=0|1|2`, `SA_LIMITS_REPORT=0` (no pool-full / heap checks). A build with
+Switches for tests and reports, in [env.txt](ENV_OVERRIDES.md): `SA_RAM_MB=32|64|128|256` (the RAM block is 256 MB of address space, committed only when touched; `PS2X_RAM_LAZY=0` allocates it the old way; with 32 the game makes room for models by itself, as on the PS2, and nothing is dropped early to keep heap free: `SA_PS2_HEADROOM=1` is the rule before 0.1.2, which left holes in the road), `SA_LIMITS=0|1|2` (PS2, Raised, High), `SA_LIMITS_REPORT=0` (no pool-full / heap checks). The game memory of the run is on the `[sa-limits] game heap` line and in `limits` (`ram=`, `streamcap=`). A build with
 `-DPS2X_EE_RAM_MB=32` has the PS2's RAM size only.
 
 ## Quick saves and autosaves
 
-F2 > Saves, and Gameplay > Saving: `Autosave` (`save.auto`, env `SA_AUTOSAVE`: 0 off, 5, 10, 15 minutes of play; 10), `Autosave after a
+F2 > Saves, and Gameplay > Missions and saves: `Autosave` (`save.auto`, env `SA_AUTOSAVE`: 0 off, 5, 10, 15 minutes of play; 10), `Autosave after a
 mission` (`save.mission`, env `SA_AUTOSAVE_MISSION`; on) and `Save before a mission` (`save.before`, env `SA_AUTOSAVE_BEFORE`; on). A hidden
 test run makes none of these unless its setting is given. `SA_QUICKSAVE=0`
 takes all of it out. What they do: [SAVES.md](SAVES.md#quick-saves-and-autosaves).
@@ -466,7 +561,7 @@ trainer's Local 2 players page). The page's title bar shows the mode and what th
 connection / marker messages and no Auto (Auto then acts as Shared).
 
 Playing over the network has a page of its own, F2 > Multiplayer ([MULTIPLAYER.md](MULTIPLAYER.md)). It remembers your name, the number of
-players, the join code and the last address. Switches without the page: `SA_NET_HOST`, `SA_NET_JOIN`, `SA_NET_CODE`, `SA_NET_PLAYERS`, `SA_NET_WAIT`, `SA_NET_FREEROAM`.
+players, the join code and the last address; in Bully also *Share people and cars* (`net.streets`, on at the start, the host's choice before a game). Switches without the page: `SA_NET_HOST`, `SA_NET_JOIN`, `SA_NET_CODE`, `SA_NET_PLAYERS`, `SA_NET_WAIT`, `SA_NET_FREEROAM`.
 
 `Which controller` (`controls.pad_slot1` .. `controls.pad_slot4`, one row per connected controller: Auto / Player 1 /
 Player 2 / Ignored; `controls.pad_forget` puts them all back to Auto): which controller plays player 1 and player 2 and
@@ -474,6 +569,13 @@ which is never read (a phone's virtual controller). The rows are not sa.ini valu
 list of controllers connected now): the choices are kept by controller in the state line `controls.pad_choices`
 (`1;<vendor:product name>=p1|p2|ignore;...`, version 1; an unknown version is not read). Details in docs/CONTROLS.md
 "Which controller is which player".
+
+## Mouse in the game's menus (Controls > Mouse > Mouse in the game's menus)
+
+`Mouse in the game's menus` (`controls.menu_mouse`, env `SA_MENU_MOUSE=0|1`, On by default): the start menu, the pause menu and
+its pages, the save file lists and the yes / no cards take the mouse: point to choose, left click selects, right click goes
+back, the wheel moves (left / right on a value and on the tabs). Off: the keyboard and the pad only. Details in docs/CONTROLS.md
+"Menus with the mouse".
 
 ## Weapons in vehicles (Controls > Mouse > Change weapon in vehicles)
 
@@ -484,27 +586,29 @@ The wheel alone stays the radio. Off: only the aim button + wheel changes it (th
 On a Mac, Shift + a notched mouse wheel arrives as a sideways scroll; the game takes it as the wheel while Shift is held
 (`SA_WHEEL_SHIFT_X=0`: not). Touchpad swipes give one step per whole wheel notch of travel (`SA_WHEEL_ACCUM=0`: every scroll event a step, as before). At most two notches wait per direction, a notch the other way drops the waiting ones and one that waited over 0.3 s (a hitch) is dropped, so a flick stops changing the weapon / radio when your hand stops (`SA_WHEEL_QUEUE=0`: the old queue of 8). On the pause map one notch zooms by a tenth of the range (`SA_MAPMENU_WHEEL_STEP=percent`, 0 = the old short hold).
 
-## Aiming (Gameplay > Aiming > Auto lock-on)
+## Aiming (Gameplay > Aiming and camera > Auto lock-on)
 
 `Auto lock-on` (`controls.auto_lock`, env `SA_AUTO_LOCK`): 0 Off (free aim; the default of a new install on a computer), 1 On (always the game's lock-on; the default of a new install on Android and iOS), 2 Auto (the game's own lock-on while the last input was a
 gamepad or touch, free aim with the mouse after keyboard / mouse input; what an existing sa.ini keeps).
 Details in docs/CONTROLS.md "Mouse".
 
-`Health bar on aimed ped` (`controls.aim_health_bar`, env `SA_AIM_HEALTHBAR`): On (the default of a new install; a player who already has an sa.ini keeps Off until they switch it on) draws a small health bar, with an armour bar above it when the ped has armour, over the ped under the crosshair while a firearm is aimed in free aim. It fades in and out in 150 ms, drains smoothly, stays for 0.3 s when the crosshair slips off and never shows for dead peds. With the game's lock-on the game's own marker is the indicator and nothing extra is drawn. Details in docs/CONTROLS.md "Health bar on the aimed ped".
+`Health bar on aimed ped` (`controls.aim_health_bar`, env `SA_AIM_HEALTHBAR`): On (the default of a new install; a player who already has an sa.ini keeps Off until they switch it on) draws a small health bar, with an armour bar above it when the ped has armour, over the ped under the crosshair while aiming in free aim, including with empty hands. It fades in and out in 150 ms, drains smoothly, stays for 0.3 s when the crosshair slips off and never shows for dead peds. With the game's lock-on the game's own marker is the indicator and nothing extra is drawn. Details in docs/CONTROLS.md "Health bar on the aimed ped".
 
-`Aimed ped's health` (`controls.aim_bar_style`, env `SA_AIM_BAR_STYLE`, **Arrow** by default since 2026-12-22, also for players who never chose; an sa.ini that says `controls.aim_bar_style=0` keeps the bar): Bar is the health bar above; Arrow draws a small arrow over the aimed ped instead, coloured by its health (green, yellow, red: the colours of the game's own lock-on marker) and smaller for a ped farther away. Applies to free aim only (a lock-on always shows the game's own marker) and only while `Health bar on aimed ped` is on.
+`Aimed ped's health` (`controls.aim_bar_style`, env `SA_AIM_BAR_STYLE`, **Arrow** by default since 2026-12-22, also for players who never chose; an sa.ini that says `controls.aim_bar_style=0` keeps the bar): Bar is the health bar above; Arrow draws a small arrow over the aimed ped instead, coloured by its health (green, yellow, red: the colours of the game's own lock-on marker) and smaller for a ped farther away. PS2 arrows draw three rotating wedges around the target. Applies to free aim only (a lock-on shows the game's own marker) and only while `Health bar on aimed ped` is on.
 
-`Fair enemy aim on foot` (`game.fair_aim`, env `SA_FAIR_AIM=1`, default Off, as on the PS2): the game triples the range of a shot at the player (so the shot misses by a third as much) while he is in a car. It also does so after he got out, as long as that car still exists anywhere in the world, which makes enemies hit far more often. On counts a car only while the player really sits in it, for CJ, the second player in co-op and the other players in multiplayer. In a car nothing changes. Bikes never triple it, with or without the setting.
+`Typed cheat codes` (F2 > General > Interface, `game.typed_cheats`, env `SA_TYPED_CHEATS=0` turns it off, default On): the PC game's cheat words, typed while you play. TRAINER.md "Typed cheat codes".
+
+`Fair enemy aim on foot` (`game.fair_aim`, env `SA_FAIR_AIM=0` turns it off, default On; Off is the PS2): the game triples the range of a shot at the player (so the shot misses by a third as much) while he is in a car. It also does so after he got out, as long as that car still exists anywhere in the world, which makes enemies hit far more often. On counts a car only while the player really sits in it, for CJ, the second player in co-op and the other players in multiplayer. In a car nothing changes. Bikes never triple it, with or without the setting.
 
 ## Button prompts (Controls > Gamepad)
 
-`Button prompts` (`controls.prompts`, env `SA_PROMPTS`): 0 Auto (default: the device used last, a gamepad's maker picks
-the names), 1 PlayStation (the PS2 symbols), 2 Xbox, 3 Nintendo, 4 Keyboard & mouse (your key bindings for what CJ is
+`Button prompts` (`controls.prompts`, env `SA_PROMPTS`): 0 Automatic (default: follows the device used last; our own icons for an Xbox,
+Nintendo or PlayStation gamepad, your keys' names on a keyboard, the disc's icons on touch), 1 Original PS2 icons (the disc's own, whatever you play with; a keyboard has no such buttons), 2 Xbox, 3 Nintendo, 4 Keyboard & mouse (your key bindings for what CJ is
 doing). It changes the game's help texts, tutorials and menu prompts (docs/CONTROLS.md "Button prompts") and the button
 names in the footers of this menu and the trainer while a gamepad is the active device. `SA_GLYPHS=0`: the PS2 symbols
-whatever the setting.
+whatever the setting. `SA_PAD_ICONS=0`: no icons of ours, an Xbox or Nintendo gamepad's buttons in words.
 
-## Reports (Controls > Tool keys, System > Advanced > Reports)
+## Reports (Controls > Menu and tool keys, Support > Reports and debug)
 
 `Report a problem page` (no key on a new install: F5 > Tools; the old default F10 stays in an sa.ini from before `defaults.version` 5) shows the plugin health table (docs/REPORTING.md). `Switch a plugin off after` (10 / 25 /
 100 errors / never; default 25, env `SA_HEALTH_LIMIT`): a plugin that keeps failing (PC models, texture or sound mods,
@@ -512,7 +616,7 @@ CLEO, vehicle features) is switched off for the session instead of taking the ga
 8 / 15 / 30 s; default 8, env `SA_FREEZE_S`): no new frame for that long outside a loading screen writes a report to
 `crashes/`. Run log and safe mode have environment switches only (`SA_RUNLOG=0`, `SA_SAFE=1`).
 
-## Bug capture (Controls > Tool keys, System > Advanced > Bug capture)
+## Bug capture (Controls > Advanced, Support > Bug capture)
 
 `Bug capture` (default F9; pressed as Ctrl+Shift+F9 with *Tool keys* = Chord, the new-install mode) saves the frames around the press and the game's state in `captures/` next to `sa.ini`
 (docs/CONTROLS.md "Bug capture"). `Frames before the press` (off / 6 / 12 / 24; default 12, env `SA_BUGSHOT_BEFORE`):
@@ -523,7 +627,7 @@ never wider than the window. `SA_BUGSHOT_DIR`: another folder for the captures; 
 terminal's log lines. `SA_BUGSHOT_ALL_PRESENTS=1` (diagnostics): every presented picture is kept, also the repeats of one
 game frame (at 30 fps each game frame is presented twice; identical repeats are written as "same picture as").
 
-## Recording (System > Recording, Controls > Tool keys)
+## Recording (General > Recording, Controls > Menu and tool keys)
 
 `Record video` (default F12, Ctrl+Shift+F12 with *Tool keys* = Chord, `controls.record_key`) starts and stops a recording of the window and the sound into an
 `.mp4` (docs/RECORDING.md). The Recording page: `Start / stop recording` (a button; its help line shows the time, size
@@ -536,7 +640,7 @@ at the top, never in the video), `Split files after` (`record.max_minutes`: off 
 `SA_RECORD_MAX_MINUTES`) and `Encoder` (`record.encoder`: macOS System or ffmpeg; elsewhere ffmpeg; env
 `SA_RECORD_ENCODER`). Recordings are never deleted by the game; under 5 GB free it warns, under 2 GB it stops.
 
-## Profiles and updates (Profiles page)
+## Profiles and updates (General > Profiles)
 
 Everything you make lives in the **data home**, outside the program, so a reinstall or an update never starts you over:
 
@@ -558,7 +662,7 @@ removed key stays in the file as a `# removed in schema N: key=value` comment, e
 not know, a newer build's keys) is kept as it is. Nothing is reset to its default silently. Settings written by a
 *newer* build are not touched (the build only backs them up once). `SA_PROFILES=0` switches all of this off.
 
-**Profiles** (F2 > Profiles, and the launcher's Settings > Profiles): a named snapshot of `sa.ini`, the touch layout,
+**Profiles** (F2 > General > Profiles, and the launcher's Settings > Advanced > Settings profiles): a named snapshot of `sa.ini`, the touch layout,
 `launcher.ini` and `trainer.ini`. Save the current settings as a new profile or into the selected one, load one (the previous settings
 are backed up first), make one the default, delete one, restore the newest backup. A **default profile** refills the
 settings when `sa.ini` is missing (a clean reinstall that kept the data home). A profile never holds saves or anything that
@@ -596,3 +700,7 @@ network failure is tried again after 6 hours). What is sent: see [PRIVACY.md](PR
 
 
 `Camera centres behind CJ` (`controls.camera_centre`, env `SA_CAMERA_CENTRE`, Off by default): on foot, a moment (0.7 s) after the mouse or a touch drag stops, the game's own follow camera takes over and swings behind CJ while he runs, as on the PS2. Off: the camera stays where you left it. A gamepad always uses the game's camera (it already centres); Steady camera wins over this setting; not while aiming. Touch: same as `Camera follows the player`.
+
+## Lowrider timing (San Andreas)
+
+Gameplay > Missions and saves > Lowrider timing offers Original (the default) and Forgiving. Forgiving slightly widens the contest’s scoring windows. Use the right stick on a pad, arrow keys on a modern keyboard, or flick the mouse or touch screen in the direction shown. The opponent and score values remain unchanged. Strict local achievement eligibility pauses when a matching input uses an extended score band.

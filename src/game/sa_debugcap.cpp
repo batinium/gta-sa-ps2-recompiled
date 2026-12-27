@@ -19,6 +19,7 @@
 #include "util/clock.h"
 #include "ui/menu_touch.h"
 #include "ui/overlay_exit.h"
+#include "ui/settings_menu.h" // pagesCovered
 #include "ui/theme.h"
 
 #include "imgui.h"
@@ -206,7 +207,7 @@ namespace gtasa::debugcap
             if (g_popup && !wasOpen)
                 ui::overlay::swallow(); // [exit] the press that opened it is not its close
             wasOpen = g_popup;
-            if (!g_popup || !ImGui::GetCurrentContext())
+            if (!g_popup || !ImGui::GetCurrentContext() || ui::pagesCovered()) // the settings or the button editor are over it
                 return;
             // [exit] Esc, B / Circle and Start close it, like every overlay (ui/overlay_exit.h)
             if (ui::overlay::keys().any())

@@ -10,7 +10,7 @@ off the game does no work for it at all.
 
 ## While recording
 
-- A red dot with the time and the file size shows at the top of the screen. It is **not** in the video (Settings > System > Recording > Recording indicator turns it off).
+- A red dot with the time and the file size shows at the top of the screen. It is **not** in the video (Settings > General > Recording > Recording indicator turns it off).
 - When it starts, a line under the dot says where the file goes; when the file is finished, a message at the top says
   `Recording saved: <file>` (errors and disk-space warnings show there too). These messages are never in a video, a
   screenshot or a bug capture, so the next recording does not show the last one's path either.
@@ -31,7 +31,7 @@ off the game does no work for it at all.
 Set up from a release download, they are in `data/recordings/` of the data home, for example
 `%LOCALAPPDATA%\GTASARecompiled\data\recordings\` ([The data home](LAUNCHER.md#the-data-home)).
 
-Settings (F2) > System > Recording > Recordings folder shows the folder in use and the free space, and its button opens it.
+Settings (F2) > General > Recording > Recordings folder shows the folder in use and the free space, and its button opens it.
 Another folder: `record.dir=<folder>` in `sa.ini` (or `SA_RECORD_DIR=<folder>` for one run).
 
 The game never deletes recordings. Limits:
@@ -43,7 +43,7 @@ The game never deletes recordings. Limits:
 
 Sizes at the default settings (1080p, 30 fps, Normal): about 90 MB a minute, 5.4 GB an hour.
 
-## Settings (F2 > System > Recording)
+## Settings (F2 > General > Recording)
 
 | Setting | sa.ini | Values | Environment |
 |---|---|---|---|
@@ -56,7 +56,7 @@ Sizes at the default settings (1080p, 30 fps, Normal): about 90 MB a minute, 5.4
 | Split files after | `record.max_minutes` | off (default) / 10 / 30 / 60 | `SA_RECORD_MAX_MINUTES` |
 | Encoder | `record.encoder` | macOS: System (default) / ffmpeg; elsewhere: ffmpeg | `SA_RECORD_ENCODER` |
 
-The key: Settings > Controls > Tool keys > Record video (`controls.record_key`; unbound = off). With *Tool keys* = Chord (a new
+The key: Settings > Controls > Menu and tool keys > Record video (`controls.record_key`; unbound = off). With *Tool keys* = Chord (a new
 install) the key is pressed with Ctrl+Shift: Ctrl+Shift+F12 (docs/CONTROLS.md "Tool keys").
 
 ## Encoders

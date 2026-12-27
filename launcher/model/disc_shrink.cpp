@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <thread>
@@ -288,6 +289,14 @@ namespace launcher
             }
         };
 
+        // holds while `paused` (the phone's app in the background); false when told to stop meanwhile
+        bool waitWhilePaused(ShrinkProgress &progress)
+        {
+            while (progress.paused && !progress.stop)
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            return !progress.stop;
+        }
+
         bool writeChd(const gtasa::IsoImage &iso, std::ofstream &file, ShrinkProgress &progress)
         {
             const uint32_t blocks = iso.totalSectors();
@@ -313,7 +322,7 @@ namespace launcher
             }
             std::vector<uint8_t> data(size_t(kBatch) * kBlock);
             std::vector<std::array<uint8_t, 16>> keys(kBatch);
-            for (uint32_t first = 0; first < blocks && file && !progress.stop; first += kBatch)
+            for (uint32_t first = 0; first < blocks && file && waitWhilePaused(progress); first += kBatch)
             {
                 const uint32_t n = std::min(kBatch, blocks - first);
                 if (!iso.readSectors(first, n, data.data()))
@@ -404,7 +413,7 @@ namespace launcher
                 return false;
             constexpr uint32_t kAtOnce = 1024;
             std::vector<uint8_t> a(size_t(kAtOnce) * kBlock), b(a.size());
-            for (uint32_t first = 0; first < iso.totalSectors() && !progress.stop; first += kAtOnce)
+            for (uint32_t first = 0; first < iso.totalSectors() && waitWhilePaused(progress); first += kAtOnce)
             {
                 const uint32_t n = std::min(kAtOnce, iso.totalSectors() - first);
                 if (!iso.readSectors(first, n, a.data()) || !copy.readSectors(first, n, b.data()) || std::memcmp(a.data(), b.data(), size_t(n) * kBlock) != 0)
@@ -416,6 +425,14 @@ namespace launcher
     }
 
     uint64_t shrinkSpaceNeeded(uint64_t isoBytes) { return isoBytes * 2 / 3 + (256ull << 20); }
+
+    std::string shrinkSpaceProblem(uint64_t isoBytes, uint64_t freeBytes)
+    {
+        const uint64_t need = shrinkSpaceNeeded(isoBytes);
+        if (freeBytes >= need)
+            return {};
+        return trf("Not enough free space: this needs {0} and {1} is free. Free up {2} more.", {sizeLabel(need), sizeLabel(freeBytes), sizeLabel(need - freeBytes)});
+    }
 
     bool shrinkDisc(const fs::path &isoPath, const fs::path &out, ShrinkProgress &progress, std::string &error)
     {
@@ -435,14 +452,12 @@ namespace launcher
             error = trf("{0} is already there. Nothing was changed.", {pathText(out)});
             return false;
         }
-        const uint64_t need = shrinkSpaceNeeded(iso.sizeBytes()), space = core::modinstall::freeBytesAt(out.parent_path());
-        if (space < need)
-        {
-            error = trf("Not enough free space: this needs {0}, and {1} is free.", {sizeLabel(need), sizeLabel(space)});
-            return false;
-        }
         fs::path part = out;
         part += ".part";
+        fs::remove(part, ec); // one left by a run that was cut off (the app closed, the power went): its space counts as free
+        fs::create_directories(out.parent_path(), ec); // a phone's disc folder in the app's storage may not be there yet
+        if (error = shrinkSpaceProblem(iso.sizeBytes(), core::modinstall::freeBytesAt(out.parent_path())); !error.empty())
+            return false;
         bool ok = false;
         {
             std::ofstream file(part, std::ios::binary | std::ios::trunc);

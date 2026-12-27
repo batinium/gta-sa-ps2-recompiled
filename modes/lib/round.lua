@@ -11,6 +11,7 @@
 -- Everything that arrives is checked here, so that a mode gets it for nothing: it comes from somebody of this round, the state only from the referee, every
 -- number has the right type and lies in the range that the mode gave. What does not fit is dropped.
 local words = require("lib/words")
+local calm = require("lib/calm")(game.ms)
 local T, K = words.text, words.key -- only for this player's screen: a message to the others is numbers, never a text
 local M = { phase = "free", people = {}, state = {}, options = {} }
 
@@ -109,6 +110,7 @@ end
 function M.points(who) return M.state["points" .. who] or 0 end -- who: a player, or a team
 
 local function reset()
+  if M.phase == "asked" then calm.vain(M.owner) end -- refused, taken back, or begun without an answer
   out = {}
   M.phase, M.owner, M.ref, M.id, M.place, M.x, M.y, M.z, M.arms, M.people = "free", nil, nil, nil, 0, nil, nil, nil, nil, {}
   M.until_, M.goAt, M.gone, M.over, M.late, M.me, M.winner, M.tell_again, M.prepared = nil, nil, nil, nil, nil, nil, nil, nil, nil
@@ -361,8 +363,9 @@ end
 -- ---- what the others say ----
 function M.elsewhere() return false end -- mode.lua: why this player cannot be asked
 local said = -60000 -- when this player read about another version
+local wanted = -60000 -- when this player asked for a round that goes on
 CALLS.on("call", function(from, id, protocol, sum, round, kind, x, y, z, ...)
-  if id ~= mod.mode.id or not int(round, 1, 2000000000) or not int(kind, 0, 1) then return end
+  if id ~= mod.mode.id or not int(round, 1, 2000000000) or not int(kind, 0, 1) or not calm.take(from) then return end
   local function got(what) CALLS.sendTo(from, "got", id, round, what) end
   if protocol ~= PROTOCOL or sum ~= mod.mode.sum then
     if kind == 0 then
@@ -378,8 +381,9 @@ CALLS.on("call", function(from, id, protocol, sum, round, kind, x, y, z, ...)
   if #l ~= #def.options then return end
   for i, o in ipairs(def.options) do if not int(l[i], 1, #o.choices) then return end end
   if not fits({ -3500.0, 3500.0 }, x) or not fits({ -3500.0, 3500.0 }, y) or not fits({ -1500.0, 1500.0 }, z) then return end
-  if kind == 0 and M.phase == "asking" and from < me() then M.cancel() end -- both asked at once: the lower number's game is the one
-  if M.phase ~= "free" and (M.phase ~= "over" or kind == 1) or M.elsewhere() or not multiplayer.begin() then
+  local rests = calm.rests(from) and (kind == 0 or game.ms() - wanted > 10000)
+  if kind == 0 and M.phase == "asking" and from < me() and not rests then M.cancel() end -- both asked at once: the lower number's game is the one
+  if rests or M.phase ~= "free" and (M.phase ~= "over" or kind == 1) or M.elsewhere() or not multiplayer.begin() then
     if kind == 0 then got(BUSY) end
     return
   end
@@ -398,9 +402,9 @@ CALLS.on("got", function(from, id, round, what)
   say(T(what == OLD and K"%s has another version of this game" or K"%s is busy", M.name(from)))
 end)
 CALLS.on("ask", function(from, id) -- somebody would like to join a game that goes on
-  if id == mod.mode.id and M.phase == "playing" and M.is_referee() and not (M.people[from] and not M.people[from].out) then M.invite_late(from) end
+  if id == mod.mode.id and M.phase == "playing" and M.is_referee() and not (M.people[from] and not M.people[from].out) and calm.take(from) then M.invite_late(from) end
 end)
-function M.ask() CALLS.send("ask", mod.mode.id) end
+function M.ask() wanted = game.ms() CALLS.send("ask", mod.mode.id) end
 function M.invite_late(n)
   local left = M.clock(game.ms())
   if M.phase == "playing" and M.is_referee() and #M.playing_people() < mod.mode.max and (not left or left > 45000) then call(n, 1) end
@@ -417,7 +421,7 @@ on("answer", function(from, yes)
   if yes == 1 then p.waiting = nil else M.people[from] = nil say(T("%s does not join", M.name(from))) end
 end)
 on("enter", function(from)
-  if M.phase ~= "playing" or not M.is_referee() or M.people[from] and not M.people[from].out or #M.playing_people() >= mod.mode.max or not multiplayer.player(from) then return end
+  if M.phase ~= "playing" or not M.is_referee() or M.people[from] and not M.people[from].out or #M.playing_people() >= mod.mode.max or not multiplayer.player(from) or not calm.take(from) then return end
   add(from, smaller_team())
   if (def.teams or 0) == 0 then M.set{ ["points" .. from] = 0 } end
   say(T("%s joins", M.name(from)))
@@ -456,13 +460,14 @@ from_referee("roster", function(ms, ...)
     else p.team = team end
   end
   if begun then return end
+  calm.forget(M.owner)
   M.phase, M.until_ = "placing", now + START
   if ms >= 0 then M.goAt = now - ms end
 end)
 on("ready", function(from) if M.is_referee() and M.people[from] then M.people[from].ready = true end end)
 from_referee("go", function() if (M.phase == "placing" or M.phase == "ready") and not M.goAt and not M.gone then go(game.ms()) end end)
 from_referee("stop", function() if M.phase ~= "over" and M.phase ~= "playing" then stop(T("%s has called the game off", M.name(M.ref))) end end)
-from_referee("over", function(winner) if M.phase ~= "over" and int(winner, 0, M.MOST) then
+from_referee("over", function(winner) if M.phase ~= "over" and int(winner, 0, (def.teams or 0) > 0 and def.teams or M.MOST) then
   if M.phase == "playing" then ended(winner) else stop(T"The game is over") end
 end end)
 on("out", function(from)
@@ -477,14 +482,18 @@ end)
 on("safe", function(from, yes) if M.people[from] then M.people[from].safe = yes == 1 and game.ms() + M.SAFE or 0 end end) -- only what is seen: their own game says what a hit costs
 
 function M.left(n) -- has left the multiplayer game
-  if M.phase == "free" then return end
-  if n == M.ref and M.phase ~= "playing" and M.phase ~= "over" and not (M.phase == "asked" and M.late) then return stop(T"Whoever started the game has left") end
-  if n == M.ref and M.phase == "asked" then return reset() end
+  if M.phase == "free" then return calm.forget(n) end
+  if n == M.ref and M.phase ~= "playing" and M.phase ~= "over" then
+    if M.phase == "asked" and M.late then reset() else stop(T"Whoever started the game has left") end
+    return calm.forget(n) -- somebody else may sit there next
+  end
+  calm.forget(n)
   gone(n, K"%s leaves the game")
 end
 function M.disconnected()
-  if M.phase == "playing" then say(T"The connection ended: the game is over") return ended(best()) end
-  if M.phase ~= "free" and M.phase ~= "over" then stop(T"The connection ended: no game") end
+  if M.phase == "playing" then say(T"The connection ended: the game is over") ended(best())
+  elseif M.phase ~= "free" and M.phase ~= "over" then stop(T"The connection ended: no game") end
+  calm.forget()
 end
 
 return M

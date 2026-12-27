@@ -12,7 +12,7 @@ namespace gtasa::texarena
 
     bool enabled();
     bool streamDiscountEnabled();
-    void setRamMb(int mb);                          // game.ram_mb as decided (called before arenaBase is used)
+    void setRamMb(int mb);                          // the game memory as decided (called before arenaBase is used)
     uint32_t arenaBase();                           // 0x0A000000 (96 MB: 256 MB heap, SA_TEX_ARENA_STREAM unset / 1), else 0x0C000000 (64 MB)
     inline uint32_t arenaHeapObj() { return arenaBase(); }
     inline uint32_t arenaStart() { return arenaBase() + 0x100u; }

@@ -7,6 +7,9 @@
 #include "game/sa_wideids.h" // CStreamingInfo and the archive table: where this build keeps them
 #include "util/env.h"        // environment switches: the one parser (docs/HELPERS.md)
 #include "util/str.h"        // sa_util::lower
+#include "core/guest/game_function.h"
+#include "ps2_runtime.h"
+#include "ps2_runtime_macros.h"
 
 #include <atomic>
 #include <cstdio>
@@ -29,6 +32,54 @@ namespace sa::imgmove
         std::vector<std::vector<Move>> g_pending; // guarded by g_mutex: one group per mods scan
         std::atomic<uint64_t> g_queued{0}, g_done{0}, g_patched{0}, g_missing{0}, g_waits{0};
         std::atomic<bool> g_installed{false};
+
+        // [sa] IMGCHAIN: CStreaming::RequestModelStream (0x2C3460) reads up to 16 requested entries in ONE read: from the first one's
+        // place, the sizes added up, following each entry's "next on the disc" (CStreamingInfo +4, int16) that the game made at boot
+        // from the archive directory's order. It never checks that the next entry really starts where this one ends. An entry a mod
+        // made bigger is served behind the archive (boot: the directory is patched; later: the live moves above), so the read that
+        // reached it through its neighbour got other bytes: with Proper Fixes' stream IPLs, law_stream2 and law_stream4 made none of
+        // their buildings and the Verona Beach houses showed only their far versions. Every link whose next entry is not
+        // right behind this one (other archive, other sector) is cut before the game streams: such entries are read on their own.
+        // SA_IMG_CHAIN=0: the game's links as they are.
+        using ::gtasa::addr::worldrender::limits::kFnRequestModelStream;
+        bool g_chainDirty = true;   // game thread only: positions changed since the last pass
+        uint32_t g_chainCalls = 0;  // game thread only
+        std::atomic<uint32_t> g_chainCut{0};
+
+        void fixChains()
+        {
+            uint32_t cut = 0;
+            for (uint32_t id = 0; id < wid::kStreamIds; ++id)
+            {
+                const uint32_t info = wid::kStreamingInfo + kInfoStride * id;
+                const int next = sa_guest::rd16s(info + 4u);
+                if (next < 0 || static_cast<uint32_t>(next) >= wid::kStreamIds)
+                    continue;
+                const uint32_t ninfo = wid::kStreamingInfo + kInfoStride * static_cast<uint32_t>(next);
+                const uint32_t a = rd32(info + kInfoPos), b = rd32(ninfo + kInfoPos);
+                const bool follows = sa_guest::rd8(info + kInfoArchive) == sa_guest::rd8(ninfo + kInfoArchive) && (a & 0xFFFFFu) + (a >> 20) == (b & 0xFFFFFu);
+                if (follows || !a || !b)
+                    continue; // (an entry without a place yet: the directory is still being read)
+                sa_guest::wr16(info + 4u, 0xFFFFu);
+                ++cut;
+            }
+            if (cut)
+            {
+                g_chainCut += cut;
+                std::fprintf(stderr, "[sa-mods] imgchain: %u streaming link(s) to an entry that is not right behind cut (SA_IMG_CHAIN)\n", cut);
+            }
+        }
+
+        PS2_GUEST_CC void requestModelStreamHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc == kFnRequestModelStream && (g_chainDirty || g_chainCalls < 256u)) // the first calls: archives' directories may still come in
+            {
+                ++g_chainCalls;
+                g_chainDirty = false;
+                fixChains();
+            }
+            ps2GameFunction<kFnRequestModelStream>(rdram, ctx, runtime);
+        }
 
         // archives of the game's table whose name is gta3.img or its second-layer copy gta3_1.img (bit per index)
         uint32_t gta3Archives()
@@ -89,6 +140,7 @@ namespace sa::imgmove
             }
             g_patched += hits.size();
             ++g_done;
+            g_chainDirty = true; // (the game thread: the next stream request cuts the links that no longer hold)
             return true;
         }
 
@@ -151,7 +203,13 @@ namespace sa::imgmove
         }
         return std::string(" livemove=") + (liveMoveOn() ? "on" : "off") + " livemove_buffer=" + std::to_string(bufferSectors()) + " livemove_queued=" + std::to_string(g_queued.load()) +
                " livemove_done=" + std::to_string(g_done.load()) + " livemove_waiting=" + std::to_string(waiting) + " livemove_infos=" + std::to_string(g_patched.load()) +
-               " livemove_missing=" + std::to_string(g_missing.load());
+               " livemove_missing=" + std::to_string(g_missing.load()) + " imgchain_cut=" + std::to_string(g_chainCut.load());
+    }
+
+    void installChains(PS2Runtime &runtime)
+    {
+        if (sa_env::defaultOn("SA_IMG_CHAIN"))
+            runtime.replaceFunction(kFnRequestModelStream, &requestModelStreamHook);
     }
 
     void install()

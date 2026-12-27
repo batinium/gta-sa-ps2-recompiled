@@ -71,7 +71,9 @@ namespace gtasa::cleo::urbanize
         uint32_t root = 0;     // the pointer of the root script
         bool rain = false;
         int hour = 12;         // the game's clock
+        uint32_t zone = kNone; // the kind of zone the player is in, as popcycle.dat numbers them (0 business ... 19 runway)
     };
+    bool nodeFits(const Trigger &t, const Now &now); // a street scene may start here and now (its chance aside)
     class Director
     {
     public:

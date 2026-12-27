@@ -1,22 +1,17 @@
-// [android] The Java end of the shared launcher's hooks (docs/ANDROID.md "The launcher"; the C++ end is
-// launcher/model/android_bridge.cpp). The launcher itself is C++ (libsa_launcher.so on SDL3); what it cannot do is here,
-// and only that: open a picked document and keep its grant (Storage Access Framework), copy a mod or a folder of mods into
-// the app's cache, run the device check and start the game's activity. Every method is static and is called from the
-// launcher's native thread, except the activity's callbacks. No layout, no settings, no rules (docs/PLATFORM_RULES.md).
+// [android] Platform callbacks for launcher/model/android_bridge.cpp. Called by the SDL launcher thread.
 package io.github.batinium.sarecomp;
 
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
+import android.database.Cursor;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -63,8 +58,11 @@ final class LauncherBridge {
 
     /** One plain GET for the update check (called off the UI thread): "status\nbody", "" when there was no answer. */
     static String updateGet(String url, String userAgent, String accept) {
-        return UpdateFetch.get(url, userAgent, accept);
+        return BuildConfig.UNIFIED ? "" : UpdateFetch.get(url, userAgent, accept);
     }
+
+    static boolean downloadApk(String url, long size) { return !BuildConfig.UNIFIED && ApkInstaller.download(url, size, activity); }
+    static int installApk() { return BuildConfig.UNIFIED ? -1 : ApkInstaller.install(activity); }
 
     // ---- documents -----------------------------------------------------------------------------------------------
 
@@ -118,6 +116,8 @@ final class LauncherBridge {
                     ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            if (a.libraryHost() && kind == 0)
+                i.setType("image/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png"});
             try {
                 a.startActivityForResult(i, REQ_PICK);
             } catch (RuntimeException e) {
@@ -183,12 +183,14 @@ final class LauncherBridge {
         if (LaunchGuard.safeGraphics(DeviceInfo.logsDir(a), BuildConfig.SA_BUILD_TAG)) // first: the launcher's own win
             Collections.addAll(allowed, LaunchGuard.SAFE_ENV);
         for (int k = 0; env != null && k + 1 < env.length; k += 2)
-            if (GameStart.envAllowed(env[k], BuildConfig.GAME_ENV)) {
+            if (GameStart.envAllowed(env[k], ProjectRuntime.ENV)) {
                 allowed.add(env[k]);
                 allowed.add(env[k + 1]);
             }
-        Intent i = new Intent(a, SAActivity.class).putExtra(SAActivity.EXTRA_DISC, disc)
+        Intent i = new Intent(a, ProjectRuntime.gameClass()).putExtra(SAActivity.EXTRA_DISC, disc)
                 .putExtra(SAActivity.EXTRA_ENV, allowed.toArray(new String[0]));
+        if (!ProjectRuntime.selectGame(i, env))
+            return "Select a Stories game before starting.";
         // the chosen GPU driver for it, and the start's state for the safe mode (LaunchGuard)
         GpuDrivers.Driver driver = GpuDrivers.selected(a);
         File logs = DeviceInfo.logsDir(a);
@@ -219,7 +221,7 @@ final class LauncherBridge {
             for (ActivityManager.AppTask t : am.getAppTasks()) {
                 ActivityManager.RecentTaskInfo info = t.getTaskInfo();
                 if (info.baseIntent != null && info.baseIntent.getComponent() != null
-                        && SAActivity.class.getName().equals(info.baseIntent.getComponent().getClassName())) {
+                        && ProjectRuntime.gameClass().getName().equals(info.baseIntent.getComponent().getClassName())) {
                     t.moveToFront();
                     return;
                 }
@@ -239,14 +241,14 @@ final class LauncherBridge {
     static void showGame() {
         LauncherActivity a = activity;
         if (a != null && DeviceInfo.gameRunning(a)) // its one window comes up (singleInstance); never a new start
-            a.runOnUiThread(() -> a.startActivity(new Intent(a, SAActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+            a.runOnUiThread(() -> a.startActivity(new Intent(a, ProjectRuntime.gameClass()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
     }
 
     /** Stop game: the game's activity is asked to finish (it ends its process with it) */
     static void closeGame() {
         LauncherActivity a = activity;
         if (a != null && DeviceInfo.gameRunning(a))
-            a.runOnUiThread(() -> a.startActivity(new Intent(a, SAActivity.class).putExtra(SAActivity.EXTRA_QUIT, true)));
+            a.runOnUiThread(() -> a.startActivity(new Intent(a, ProjectRuntime.gameClass()).putExtra(SAActivity.EXTRA_QUIT, true)));
     }
 
     /** What follows when it did not close */
@@ -256,7 +258,7 @@ final class LauncherBridge {
         List<ActivityManager.RunningAppProcessInfo> list = am != null ? am.getRunningAppProcesses() : null;
         if (list != null)
             for (ActivityManager.RunningAppProcessInfo p : list)
-                if (p.processName != null && p.processName.endsWith(":game"))
+                if (p.processName != null && p.processName.endsWith(ProjectRuntime.process("game")))
                     android.os.Process.killProcess(p.pid);
     }
 
@@ -274,33 +276,37 @@ final class LauncherBridge {
         return a == null ? "" : PackSaver.save(a.getApplicationContext(), packDir, library, sha256, name);
     }
 
+    // Only a title launcher hands navigation back to the library process.
+    static boolean unifiedLibrary() { return BuildConfig.UNIFIED && !libraryHost(); }
+    static boolean libraryHost() { return activity != null && activity.libraryHost(); }
+    static String libraryCommand(String command) {
+        LauncherActivity owner = activity;
+        return owner == null ? "" : owner.libraryCommand(command);
+    }
+    static void returnToLibrary() { OtherApps.library(activity, "library"); }
+    static void librarySettings() { OtherApps.library(activity, "settings"); }
+    static void libraryAccount() { OtherApps.library(activity, "account"); }
+
+    static String otherApp(String id) { return OtherApps.start(activity, id, null) ? id : ""; }
+    static boolean openOtherApp(String id, String title) { return OtherApps.start(activity, id, title); }
+
     // ---- the game's own launcher part (games/<game>/launcher) ----------------------------------------------------------------
 
     /** GamePart.tool: a command's answer as JSON ("" for none). Off the UI thread. */
     static String gameTool(String[] args) {
         Activity a = activity;
-        return a == null ? "" : GamePart.tool(a.getApplicationContext(), args);
+        return a == null || (BuildConfig.UNIFIED && !ProjectRuntime.STORIES) ? "" : GamePart.tool(a.getApplicationContext(), args);
     }
 
     // ---- building the game pack on the phone (BuildService does it; launcher/model/phone_build.h) -------------------------
 
     static boolean buildAvailable() {
         Activity a = activity;
-        return a != null && new File(a.getApplicationInfo().nativeLibraryDir, "libps2recomp.so").isFile();
+        return a != null && BuildPrograms.available(a);
     }
 
     // the compiler and Python are in the app (tools/android.py with SA_PHONE_TOOLS=1): the build downloads nothing
-    static boolean buildToolsCarried() {
-        Activity a = activity;
-        if (a == null)
-            return false;
-        try {
-            a.getAssets().open("phonebuild/tools.txt").close();
-            return true;
-        } catch (IOException e) {
-            return false;
-        }
-    }
+    static boolean buildToolsCarried() { return BuildPrograms.toolsCarried(activity); }
 
     static boolean buildRunning() {
         Activity a = activity;
@@ -327,14 +333,12 @@ final class LauncherBridge {
             BuildService.hold(a);
     }
 
-    // ---- Settings > Device ---------------------------------------------------------------------------------------
-
     static String deviceSummary() {
         DeviceUi d = device;
         return d == null ? "" : d.checkLine();
     }
 
-    /** 0 not checked, 1 fine, 2 works with a workaround, 3 can't run */
+    /** 0 not checked, 1 ready, 2 warning, 3 can't run */
     static int deviceLevel() {
         DeviceUi d = device;
         DeviceCheck.Result r = DeviceInfo.lastResult;
@@ -342,7 +346,10 @@ final class LauncherBridge {
             return 0;
         return r.level == DeviceCheck.Level.FAIL ? 3 : r.level == DeviceCheck.Level.WARN ? 2 : 1;
     }
-
+    static boolean deviceUnsupportedChip() {
+        DeviceCheck.Result r = DeviceInfo.lastResult;
+        return r != null && r.unsupportedChip && deviceLevel() != 0;
+    }
     /** At level 3: the check's own words for its first failure, "what is wrong\nwhat to do" (the launcher shows them in Setup) */
     static String deviceBlocker() {
         DeviceCheck.Result r = DeviceInfo.lastResult;
@@ -359,8 +366,12 @@ final class LauncherBridge {
     /** Settings > Device: where the mods are kept now ("Phone (12.3 GB free)", "SD card (...)") */
     static String storageLine() {
         LauncherActivity a = activity;
-        return a == null || !BuildConfig.HAS_MODS ? "" : StorageChoice.line(a);
+        return a == null || !ProjectRuntime.MODS ? "" : StorageChoice.line(a);
     }
+
+    /** "Make the disc image smaller (CHD)": the app out of sight (the copy waits), the battery (percent, +1000 charging) */
+    static boolean inBackground() { return PowerState.background; }
+    static int battery() { return PowerState.battery(activity); }
 
     static String driverLine() {
         DeviceUi d = device;
@@ -378,7 +389,7 @@ final class LauncherBridge {
                 d.showCheck();
             else if (which == 1)
                 d.driverMenu();
-            else if (which == 3 && BuildConfig.HAS_MODS)
+            else if (which == 3 && ProjectRuntime.MODS)
                 a.storage().choose();
             else
                 d.showProblem();

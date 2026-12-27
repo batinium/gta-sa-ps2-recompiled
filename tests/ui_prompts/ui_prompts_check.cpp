@@ -1,11 +1,14 @@
 // The overlay menus' button prompts (src/ui/prompts_core, prompts_menus) on every device: run by tools/ui_prompts_check.py.
 // A touch screen must be told about no key and no button; a pad about no PC key; a keyboard gets key caps.
+#include "core/input/button_art.h"
 #include "core/input/prompt_device.h"
 #include "platform/platform.h"
 #include "ui/prompts_core.h"
 #include "ui/prompts_menus.h"
 
 #include <cstdio>
+#include <set>
+#include <vector>
 
 platform::GamepadFamily platform::gamepadFamily() { return GamepadFamily::Xbox; } // no pad here; prompt_names.cpp asks for it
 
@@ -156,6 +159,67 @@ int main()
             check(keyOrWord(d, "press I", "tap", "use") != "press I", "sentence key off the keyboard");
         }
         check(chipLabel(Device::Keyboard, "E", "Edit info") == "E  Edit info" && keyOrWord(Device::Keyboard, "I", "tap", "use") == "I", "chips and sentences keep the key on a keyboard");
+    }
+    // the drawn buttons (core/input/button_art): each button of a maker looks like no other of its, nothing is cut off at the edge
+    {
+        const auto draw = [](const std::string &spec) {
+            constexpr int h = 48;
+            const int w = static_cast<int>(core::buttonart::width(spec) * h + 0.5f);
+            std::vector<uint32_t> px(static_cast<size_t>(w) * h);
+            core::buttonart::render(spec, w, h, px.data(), w);
+            bool cut = false, drawn = false;
+            for (int i = 0; i < w * h; ++i)
+            {
+                const uint32_t a = px[i] >> 24;
+                drawn = drawn || a > 250;
+                cut = cut || (a > 16 && (i % w == 0 || i % w == w - 1 || i < w || i >= w * (h - 1)));
+            }
+            check(drawn && !cut, spec + ": drawn whole");
+            return px;
+        };
+        const char *const buttons[] = {"south", "east", "west", "north", "back", "start", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_u", "dpad_d", "dpad_l", "dpad_r", "lstick", "rstick"};
+        for (const char *family : {"ps", "xbox", "nintendo"})
+        {
+            std::set<std::vector<uint32_t>> all;
+            for (const char *b : buttons)
+                all.insert(draw(std::string("pad:") + family + ":" + b));
+            check(all.size() == std::size(buttons), std::string(family) + ": every button has a picture of its own");
+            all.clear();
+            const char *const small[] = {"south", "east", "west", "north", "lb", "rb", "lt", "rt", "ls", "rs", "dpad_u", "dpad_d", "dpad_l", "dpad_r"};
+            for (const char *b : small) // San Andreas' texts (sa_padicons.cpp)
+                all.insert(draw(std::string("small:") + family + ":" + b));
+            check(all.size() == std::size(small), std::string(family) + ", for small texts: every button has a picture of its own");
+        }
+        for (const char *b : {"south", "east", "west", "north", "back", "start", "lb", "rb", "lt", "rt"})
+        {
+            const std::string s = std::string(":") + b;
+            check(draw("pad:nintendo" + s) != draw("pad:xbox" + s) && draw("pad:nintendo" + s) != draw("pad:ps" + s), "Nintendo's own picture: " + s);
+        }
+        // by place: Nintendo's bottom button has the letter of Xbox' right one, and so on. The letters' shape, whatever their colour
+        const auto letter = [&](const std::string &spec) {
+            std::vector<uint32_t> px = draw(spec);
+            const int w = static_cast<int>(px.size()) / 48;
+            std::vector<bool> ink;
+            for (int y = 12; y < 36; ++y) // inside the disc, whose own colours are darker
+                for (int x = w / 4; x < w * 3 / 4; ++x)
+                {
+                    const uint32_t p = px[static_cast<size_t>(y) * w + x];
+                    ink.push_back(std::max({p & 255u, p >> 8 & 255u, p >> 16 & 255u}) > 150);
+                }
+            return ink;
+        };
+        const auto apart = [](const std::vector<bool> &a, const std::vector<bool> &b) {
+            int n = 0;
+            for (size_t i = 0; i < a.size(); ++i)
+                n += a[i] != b[i];
+            return n;
+        };
+        for (const auto &[nintendo, xbox] : {std::pair{"south", "east"}, std::pair{"east", "south"}, std::pair{"west", "north"}, std::pair{"north", "west"}})
+        {
+            const auto own = letter(std::string("pad:nintendo:") + nintendo);
+            const int same = apart(own, letter(std::string("pad:xbox:") + xbox)), place = apart(own, letter(std::string("pad:xbox:") + nintendo));
+            check(same * 4 < place, std::string("Nintendo's ") + nintendo + " is the letter of Xbox' " + xbox + ": " + std::to_string(same) + " pixels off, " + std::to_string(place) + " from its own place");
+        }
     }
     check(namesPcKey("Esc closes") && namesPcKey("press F10") && namesPcKey("Arrows / switch") && !namesPcKey("Tap a page") && !namesPcKey("Cross open"),
           "namesPcKey sanity");

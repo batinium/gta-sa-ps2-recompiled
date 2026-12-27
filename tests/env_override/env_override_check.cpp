@@ -1,10 +1,10 @@
-// Desktop check for env.txt (src/platform/env_file.cpp) and the defaults.version 4 migration (src/settings/settings.cpp).
+// Desktop check for env.txt (src/platform/env_file.cpp) and what an sa.ini from an older build loads as (src/settings/settings.cpp).
 // Driven by tools/env_override_check.py, which starts it once per case (settings keep global state):
 //   env_override_check env DIR           env.txt parsing, the real environment winning, bad lines, writing a line
-//   env_override_check load INI RAM MM DROPPED   load INI; game.ram_mb must be RAM, graphics.model_memory MM, DROPPED keys dropped
-//   env_override_check commit INI        load, commitMigration: sa.ini.bak holds the old file, the pinned line is gone, mark 4
+//   env_override_check load INI CAP MM DROPPED   load INI; display.frame_cap must be CAP, graphics.model_memory MM, DROPPED keys dropped
+//   env_override_check commit INI        load, commitMigration: sa.ini.bak holds the old file, the dropped lines are gone, the mark is there
 //   env_override_check yield INI KEY     a binding with yieldsDefault (controls.k_submission, default '2' = 50) must load as KEY
-//   env_override_check choose INI        load, commitMigration, the menu picks 128 (settings::set), reload: 128 stays, file has it
+//   env_override_check choose INI        load, commitMigration, the menu picks +24 (settings::set), reload: 24 stays, file has it
 #include "platform/env_file.h"
 #include "settings/profiles.h"
 #include "settings/settings.h"
@@ -43,24 +43,25 @@ using sa_util::contains; // part occurs in the text (src/util/str.h)
 
 static void registerRows()
 {
+    settings::retireKeys({"game.ram_mb", "game.limits"}); // rows up to 0.1.2 (sa_limits.cpp): everybody has the most now
     settings::Spec s;
-    s.key = "game.ram_mb"; // the real row: desktop default 256 (8 GB+), 128 was the default of defaults.version 3
-    s.page = "Game";
-    s.type = settings::Type::Choice;
-    s.choices = {{"32", 32}, {"64", 64}, {"128", 128}, {"256", 256}, {"512", 512}};
-    s.defaultValue = 256;
-    s.legacyDefault = 64;
+    s.key = "display.frame_cap"; // a default that changed in version 3: an older file without the line keeps 30
+    s.page = "Display";
+    s.type = settings::Type::Integer;
+    s.min = 0;
+    s.max = 240;
+    s.legacyDefault = 30;
     s.changedIn = 3;
-    s.staleDefault = 128;
-    s.staleIn = 4;
     settings::add(s);
     s = {};
-    s.key = "graphics.model_memory"; // never had another default than 24 / 0: an explicit 80 is the player's choice
+    s.key = "graphics.model_memory"; // as on a computer with more than 8 GB: 24 was the default up to version 5
     s.page = "Image";
     s.type = settings::Type::Integer;
     s.min = 0;
-    s.max = 160;
-    s.defaultValue = 24;
+    s.max = 80;
+    s.defaultValue = 80;
+    s.staleDefault = 24;
+    s.staleIn = 6;
     settings::add(s);
     // a binding newer than the file (Spec::yieldsDefault): the horn takes its key from it, the on-foot crouch does not
     for (const auto &[key, def] : {std::pair<const char *, int>{"controls.k_horn", 72}, {"controls.k_crouch", 67}, {"controls.k_submission", 50}})
@@ -127,7 +128,7 @@ int main(int argc, char **argv)
     settings::load(ini);
     if (mode == "load")
     {
-        CHECK(settings::value("game.ram_mb") == std::atoi(argv[3]));
+        CHECK(settings::value("display.frame_cap") == std::atoi(argv[3]));
         CHECK(settings::value("graphics.model_memory") == std::atoi(argv[4]));
         const std::string want = argc > 5 ? argv[5] : "";
         std::string got;
@@ -143,17 +144,17 @@ int main(int argc, char **argv)
         settings::commitMigration();
         const std::string after = slurp(ini), bak = slurp(fs::path(ini.string() + ".bak"));
         CHECK(bak == before); // the old file, untouched
-        CHECK(!contains(after, "game.ram_mb")); // 256 is the default: no line
+        CHECK(!contains(after, "game.ram_mb") && !contains(after, "game.limits") && !contains(after, "model_memory"));
+        CHECK(contains(after, "other=1")); // a line nobody knows stays
         CHECK(contains(after, "defaults.version=" + std::to_string(settings::profiles::kDefaultsVersion)));
-        CHECK(contains(after, "graphics.model_memory=80")); // a real choice stays
         if (mode == "choose")
         {
-            CHECK(settings::value("game.ram_mb") == 256);
-            CHECK(settings::set("game.ram_mb", 128));
+            CHECK(settings::value("graphics.model_memory") == 80);
+            CHECK(settings::set("graphics.model_memory", 24));
             settings::reload();
-            CHECK(settings::value("game.ram_mb") == 128);
+            CHECK(settings::value("graphics.model_memory") == 24);
             const std::string t = slurp(ini);
-            CHECK(contains(t, "game.ram_mb=128") && contains(t, "defaults.version=" + std::to_string(settings::profiles::kDefaultsVersion)));
+            CHECK(contains(t, "graphics.model_memory=24") && contains(t, "defaults.version=" + std::to_string(settings::profiles::kDefaultsVersion)));
         }
     }
     return g_fail ? 1 : 0;

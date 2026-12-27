@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 
 #include "util/file_io.h" // openRead: a picked document's descriptor
 #include "util/str.h"
@@ -99,6 +100,10 @@ namespace launcher::pack
                     m_entries.push_back(entry);
                 }
                 return true;
+            }
+            bool hasPaths() const
+            {
+                return std::any_of(m_entries.begin(), m_entries.end(), [](const ZipEntry &e) { return e.name.find_first_of("/\\:") != std::string::npos; });
             }
             const ZipEntry *find(const std::string &name) const
             {
@@ -378,8 +383,46 @@ namespace launcher::pack
         return s;
     }
 
+    namespace
+    {
+        std::mutex g_swap; // held while an import changes the two files over: a status read meanwhile leaves the ".old" ones alone
+
+        fs::path besidePack(const fs::path &file, const char *ending)
+        {
+            fs::path p = file;
+            return p += ending;
+        }
+
+        // The app was stopped while a new pack was changed over: its two files come back when the new ones are not both there, else what is
+        // left of them goes. The order of the renames is readArchive's.
+        void finishSwap(const fs::path &lib, const fs::path &info)
+        {
+            std::error_code ec;
+            const fs::path oldLib = besidePack(lib, ".old"), oldInfo = besidePack(info, ".old");
+            const bool hasLib = fs::is_regular_file(oldLib, ec), hasInfo = fs::is_regular_file(oldInfo, ec);
+            if (!hasLib && !hasInfo)
+                return;
+            if (fs::is_regular_file(lib, ec) && fs::is_regular_file(info, ec))
+            {
+                fs::remove(oldLib, ec);
+                fs::remove(oldInfo, ec);
+                return;
+            }
+            ec.clear();
+            if (hasLib)
+                fs::rename(oldLib, lib, ec); // (over the new one)
+            if (hasInfo && !ec)
+                fs::rename(oldInfo, info, ec);
+            fs::remove(besidePack(info, ".part"), ec);
+            fs::remove(besidePack(lib, ".part"), ec);
+            fs::permissions(lib, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove, ec);
+        }
+    }
+
     Status inspect(const fs::path &packDir, const Expect &expect, bool deep)
     {
+        if (std::unique_lock<std::mutex> alone(g_swap, std::try_to_lock); alone)
+            finishSwap(packDir / expect.library, packDir / kInfoName);
         std::error_code ec;
         const fs::path lib = packDir / expect.library;
         if (!fs::is_regular_file(lib, ec))
@@ -440,6 +483,11 @@ namespace launcher::pack
                 return result;
             }
             const ZipEntry *infoEntry = zip.find(kInfoName), *libEntry = zip.find(expect.library);
+            if (zip.hasPaths()) // a pack is two files side by side: a file with folders or ".." in it is something else
+            {
+                result.status = failure(State::Bad, "not_pack");
+                return result;
+            }
             if (!infoEntry)
             {
                 result.status = failure(State::Bad, "not_pack");
@@ -474,6 +522,10 @@ namespace launcher::pack
             if (install)
             {
                 fs::create_directories(packDir, ec);
+                {
+                    const std::lock_guard<std::mutex> alone(g_swap);
+                    finishSwap(packDir / expect.library, packDir / kInfoName);
+                }
                 fs::remove(part, ec);
                 out.open(part, std::ios::binary | std::ios::trunc);
                 if (!out)
@@ -517,18 +569,55 @@ namespace launcher::pack
             s.verified = true;
             if (install)
             {
-                // in place: the old library out, the new one in, read-only (code loaded from the app's folder is never writable)
-                const fs::path lib = packDir / expect.library;
-                fs::permissions(lib, fs::perms::owner_write, fs::perm_options::add, ec);
-                fs::remove(lib, ec);
-                fs::rename(part, lib, ec);
-                if (ec)
+                // in place: the new library in, read-only (code loaded from the app's folder is never writable). The old one and its
+                // description stay beside it until both new ones are there, and come back when that fails
+                const fs::path lib = packDir / expect.library, info = packDir / kInfoName;
+                const fs::path oldLib = packDir / (expect.library + ".old"), oldInfo = packDir / (std::string(kInfoName) + ".old"), newInfo = packDir / (std::string(kInfoName) + ".part");
+                {
+                    std::ofstream meta(newInfo, std::ios::binary | std::ios::trunc);
+                    meta << infoText;
+                    meta.close();
+                    if (!meta)
+                    {
+                        fs::remove(newInfo, ec);
+                        return fail("no_space");
+                    }
+                }
+                const std::lock_guard<std::mutex> alone(g_swap);
+                constexpr fs::perms kWrite = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+                fs::remove(oldLib, ec);
+                fs::remove(oldInfo, ec);
+                std::error_code moved;
+                const bool hadLib = fs::exists(lib, ec), hadInfo = fs::exists(info, ec);
+                if (hadLib)
+                {
+                    fs::permissions(lib, fs::perms::owner_write, fs::perm_options::add, ec);
+                    fs::rename(lib, oldLib, moved);
+                }
+                const bool libAside = hadLib && !moved;
+                if (!moved && hadInfo)
+                    fs::rename(info, oldInfo, moved);
+                const bool infoAside = hadInfo && !moved;
+                if (!moved)
+                    fs::rename(part, lib, moved);
+                if (!moved)
+                    fs::rename(newInfo, info, moved);
+                if (moved)
+                {
+                    fs::remove(newInfo, ec);
+                    if (libAside)
+                        fs::rename(oldLib, lib, ec); // (over the new one)
+                    else if (!hadLib)
+                        fs::remove(lib, ec);
+                    if (infoAside)
+                        fs::rename(oldInfo, info, ec);
+                    if (hadLib)
+                        fs::permissions(lib, kWrite, fs::perm_options::remove, ec);
                     return fail("store");
-                fs::permissions(lib, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove, ec);
-                std::ofstream meta(packDir / kInfoName, std::ios::binary | std::ios::trunc);
-                meta << infoText;
-                if (!meta)
-                    return fail("store");
+                }
+                fs::remove(oldLib, ec);
+                fs::remove(oldInfo, ec);
+                fs::permissions(lib, kWrite, fs::perm_options::remove, ec);
             }
             result.ok = true;
             result.status = s;
@@ -569,14 +658,14 @@ namespace launcher::pack
     void setSaver(Saver s) { saver() = std::move(s); }
     bool canSave() { return bool(saver()); }
 
-    std::string saveCopy(const fs::path &packDir, const Expect &expect)
+    std::string saveCopy(const fs::path &packDir, const Expect &expect, const std::string &name)
     {
         if (!saver() || !inspect(packDir, expect).ready())
             return {};
         std::ifstream in(packDir / kInfoName, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), {});
         const std::string sha = Json::parse(text)["sha256"].str();
-        return sha.empty() ? std::string() : saver()(packDir, expect.library, sha);
+        return sha.empty() ? std::string() : saver()(packDir, expect.library, sha, name);
     }
 
     // ---- text ------------------------------------------------------------------------------------------------------
@@ -591,7 +680,7 @@ namespace launcher::pack
             if (s.newer)
                 return tr("Works; a newer pack is available");
             return trf("Ready: {0} MB", {std::to_string(long(s.size / 1000000 + (s.size % 1000000 >= 500000 ? 1 : 0)))});
-        case State::Old: return s.code == "arch" ? tr("Made for newer phones") : tr("Made for another version");
+        case State::Old: return s.code == "arch" ? tr("Made for newer phones") : tr("Made for another version: make it again");
         case State::Bad: break;
         }
         const std::string &c = s.code;
@@ -614,7 +703,16 @@ namespace launcher::pack
         return tr("The pack can't be used");
     }
 
-    std::string help(const Status &s)
+    // how a pack that does not fit is replaced; the page and the buttons are named by their own texts, so the names match in every language
+    static std::string howToReplace(bool canBuildHere)
+    {
+        std::string how = trf("Make it again on a computer, with the launcher of this version of the app ({0} > {1}). Then copy the {2} file here and choose it.", {tr("Mobile"), tr("Prepare game pack"), fileEnding()});
+        if (canBuildHere)
+            how += " " + trf("Or press \"{0}\".", {tr("Build on this phone")});
+        return how;
+    }
+
+    std::string help(const Status &s, bool canBuildHere)
     {
         switch (s.state)
         {
@@ -628,12 +726,12 @@ namespace launcher::pack
             return tr("The game pack is ready. Press Play.");
         case State::Old:
             if (s.code == "arch")
-                return tr("This pack was made for phones with a newer processor than this one, and would crash it. Make it again with this version of the app, then choose it.");
+                return tr("This pack was made for phones with a newer processor than this one, and would crash it.") + " " + howToReplace(canBuildHere);
             if (s.code == "before")
                 return trf("This update needs a new game pack. Your saves, settings and disc are still here. Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.", {fileEnding()});
             if (s.code == "revision" || s.code == "layout")
-                return tr("This version of the app needs a newer pack. Make it again with this version, then choose it.");
-            return tr("This pack is from another version. Prepare it again with a matching launcher.");
+                return tr("This version of the app needs a newer pack.") + " " + howToReplace(canBuildHere);
+            return tr("This pack was made for another version of the app.") + " " + howToReplace(canBuildHere);
         case State::Bad: break;
         }
         const std::string &c = s.code;

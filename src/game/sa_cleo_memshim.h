@@ -55,6 +55,11 @@ namespace gtasa::cleo::memshim
     Res read(const Guest &g, ScriptState &st, uint32_t pcAddr, uint32_t size, uint32_t &out, std::string &what);
     Res write(const Guest &g, uint32_t pcAddr, uint32_t size, uint32_t value, std::string &what);
 
+    // [sa] an address inside the PC's CTheScripts::ScriptSpace (main.scm's global variables): Ok with the byte offset of the same
+    // variable in the console's ScriptSpace; Unknown when the address is not there; Refused for a variable with no counterpart.
+    // pcNumbers: a replacement main.scm (a mod's own, numbered as on the PC) is running.
+    Res scriptVariable(uint32_t pcAddr, uint32_t n, bool pcNumbers, uint32_t &ps2Offset, std::string &what);
+
     // kind 'c' ped, 'v' vehicle, 'j' object. 0 when the handle is not live.
     uint32_t pointerOf(const Guest &g, char kind, uint32_t handle);
     // the handle of the entity that starts at ptr; false when ptr is not the start of a live one
@@ -66,6 +71,9 @@ namespace gtasa::cleo::memshim
 
     // the live entity at or after pool place `slot`: its handle and pointer, slot = the place after it; false at the end
     bool nextEntity(const Guest &g, char kind, uint32_t &slot, uint32_t &handle, uint32_t &ptr);
+
+    // [sa] 0EF8 (GET_MODEL_INFO) handed this model record to a script: its colour tables can be read at the PC's offsets (+0x2B0 ... +0x2D0)
+    void noteModelInfo(uint32_t record);
 
     // the field table as text (`cleo memshim table`)
     std::string tableText();

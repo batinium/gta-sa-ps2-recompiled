@@ -49,6 +49,9 @@ namespace touch
         m_edits = edits;
         if (m_schema)
             m_edits.fit(*m_schema);
+        for (size_t i = 0; i < m_edits.controls.size(); ++i)
+            if (m_edits.controls[i].off && mustStay(static_cast<int>(i)))
+                m_edits.controls[i].off = false; // hidden in a saved layout: from an older version, or edited by hand
         relayout();
     }
 
@@ -78,17 +81,81 @@ namespace touch
 
     void Controller::setOptions(const Options &o)
     {
-        const bool wasVisible = visible();
+        const bool wasVisible = visible(), changed = m_opt.extras != o.extras;
+        if (o.dotsShow && o.mode != m_opt.mode) // the setting was changed: it counts, whatever the hide button did before
+        {
+            m_forced = m_forced && o.mode != Mode::Off;
+            m_shown = m_shown || o.mode != Mode::Off;
+        }
         m_opt = o;
         if (wasVisible && !visible())
             releaseAll();
+        if (changed)
+        {
+            dropExtras();
+            m_screen.extras = o.extras;
+            relayout();
+            if (m_schema)
+                releaseControlsNotIn(m_ctx); // a disabled composite releases buttons and axes immediately
+        }
+        for (int i = 0; m_schema && i < static_cast<int>(m_schema->controls.size()) && i < 64; ++i)
+            if (m_schema->controls[i].extra == static_cast<int>(Extra::AcceleratorLock))
+                m_layout.away = on(Extra::AcceleratorLock) ? m_layout.away & ~(1ull << i) : m_layout.away | 1ull << i;
+    }
+
+    // ---- [stories] the extras (touch_layout.h Extra) ----
+
+    bool Controller::fingerOn(int hold) const
+    {
+        for (int f = 0; f < kMaxFingers; ++f)
+            if (m_fingerUsed[f] && m_hold[f] == hold)
+                return true;
+        return false;
+    }
+
+    void Controller::letGo(int control)
+    {
+        m_latched &= ~(1ull << control);
+        if (!fingerOn(control))
+            m_pressed[control] = 0;
+    }
+
+    // Nothing of the extras stays held: a menu, a scene, a changed setting. The other "latch" controls are not theirs.
+    void Controller::dropExtras()
+    {
+        for (int i = 0; m_schema && m_latched && i < static_cast<int>(m_schema->controls.size()) && i < 64; ++i)
+            if (m_schema->controls[i].extra >= 0 && tapHeld(i))
+                letGo(i);
+        m_gestures.reset();
+        std::fill(std::begin(m_other), std::end(m_other), false);
+        m_fire = false;
+        m_pulse = 0;
+    }
+
+    void Controller::gesture(unsigned events)
+    {
+        if (events & Gestures::FireOn)
+            m_fire = m_playing && on(Extra::DoubleTapFire);
+        if (events & Gestures::FireOff)
+            m_fire = false;
+        if (!(events & Gestures::TwoFingerTap) || !m_playing || !on(Extra::TwoFingerAim) || !onFoot())
+            return;
+        for (size_t i = 0; i < m_schema->controls.size(); ++i) // the AIM button, as a tap on it
+        {
+            const ControlSpec &k = m_schema->controls[i];
+            if (k.latch && k.bits == BIT_R1 && m_layout.shownIn(static_cast<int>(i), m_ctx))
+                return press(static_cast<int>(i), 0.0f, 0.0f);
+        }
     }
 
     void Controller::setContext(int ctx)
     {
         if (!m_schema || ctx < 0 || ctx >= static_cast<int>(m_schema->contexts.size()) || ctx == m_ctx)
             return;
+        if (always())
+            m_pulse = 0; // the scene is over: its tap is no button of the next context
         m_ctx = ctx;
+        m_alwaysTouch = false;
         releaseControlsNotIn(ctx);
     }
 
@@ -96,27 +163,59 @@ namespace touch
     {
         m_playing = playing;
         m_game = game;
+        if (m_opt.extras && (!playing || m_scene))
+            dropExtras();
+    }
+
+    // a flag that may hide the controls (a real pad, a keyboard / mouse in use): what they held is let go when they hide
+    void Controller::setHider(bool &flag, bool on)
+    {
+        if (on == flag)
+            return;
+        const bool wasVisible = visible();
+        flag = on;
+        if (wasVisible && !visible())
+        {
+            releaseControls(); // not the top row's fingers: a tap on it that began before is still one
+            stopLook();
+        }
     }
 
     void Controller::setRealGamepad(bool connected)
     {
-        if (connected == m_realPad)
-            return;
-        const bool wasVisible = visible();
-        m_realPad = connected;
-        if (wasVisible && !visible())
-            releaseAll();
+        if (connected && !m_realPad && m_forced) // a pad was picked up: Auto hides the controls again
+        {
+            m_forced = false;
+            if (!visible())
+            {
+                releaseControls();
+                stopLook();
+            }
+        }
+        if (!connected && m_realPad && m_opt.dotsShow) // unplugged or out of battery: nobody is left without controls
+            m_shown = true;
+        setHider(m_realPad, connected);
     }
+    void Controller::setKeyboardMouse(bool inUse) { setHider(m_kbMouse, inUse); }
 
     bool Controller::visible() const
     {
         if (m_editing)
             return true;
+        if (always() && (m_alwaysTouch || (m_opt.touchPrimary && !m_realPad && !m_kbMouse)))
+            return true;
+        return wanted();
+    }
+
+    bool Controller::wanted() const
+    {
+        if (m_forced)
+            return true;
         switch (m_opt.mode)
         {
         case Mode::On: return true;
         case Mode::Off: return false;
-        default: return !m_realPad && (m_opt.touchPrimary || m_touchSeen);
+        default: return !m_realPad && !m_kbMouse && (m_opt.touchPrimary || m_touchSeen);
         }
     }
 
@@ -172,9 +271,25 @@ namespace touch
     {
         if (!m_schema || !m_haveScreen)
             return false;
+        const bool wasOn = buttonsOn();
+        m_kbMouse = false; // [shared] KBMPHONE: a finger on the screen: the controls are back, this touch is already theirs
+        // [shared] a finger that is down already goes down again: its lift was lost (the system took it); what it held is let go first, or
+        // the stick would stay pushed with no finger on it
+        if (const int held = slotOf(finger, false); held >= 0)
+            up(finger, m_lastX[held], m_lastY[held]);
         const int s = slotOf(finger, true);
-        if (s < 0)
+        if (s < 0 || !land(s, finger, x, y))
             return false;
+        if (m_hold[s] == HOLD_TOP)
+            m_topWasOn = m_opt.dotsShow ? wasOn : m_shown;
+        m_other[s] = gestures() && !m_editing && m_hold[s] != HOLD_LOOK;
+        if (m_other[s])
+            m_gestures.otherDown();
+        return true;
+    }
+
+    bool Controller::land(int s, uint64_t finger, float x, float y)
+    {
         auto notOurs = [&] {
             m_fingerUsed[s] = false;
             m_hold[s] = HOLD_NONE;
@@ -200,7 +315,17 @@ namespace touch
             ++m_buzz;
             return true;
         }
-        if (!m_shown || !visible())
+        if (always() && !m_alwaysTouch)
+        {
+            const bool before = drawn();
+            m_alwaysTouch = true;
+            if (!before) // this touch only brings the button: it was not there to be aimed at
+            {
+                m_hold[s] = HOLD_SPENT;
+                return true;
+            }
+        }
+        if (!drawn())
             return notOurs();
         const int i = m_layout.hit(x, y, m_ctx);
         if (i >= 0)
@@ -210,7 +335,20 @@ namespace touch
             ++m_buzz;
             return true;
         }
+        if (always() && m_playing)
+        {
+            m_hold[s] = HOLD_SPENT; // beside it: nothing, and no click for the game either
+            return true;
+        }
         const ContextSpec &c = m_schema->contexts[m_ctx];
+        if (const Box &b = m_weaponBox; b.valid && m_playing && on(Extra::WeaponSwipe) && onFoot())
+            if (const float m = Gestures::kSlop * m_screen.u; x >= b.l - m && x <= b.r + m && y >= b.t - m && y <= b.b + m)
+            {
+                m_hold[s] = HOLD_WEAPON;
+                m_lastX[s] = x; // stays where it landed
+                m_lastY[s] = y;
+                return true;
+            }
         const bool stickHalf = (m_layout.stickSide() == 0) == (x < m_screen.w / 2.0f);
         if (stickHalf && m_stickFinger < 0 && c.stick && (m_playing || !m_game))
         {
@@ -238,17 +376,61 @@ namespace touch
             move(finger, x, y); // the knob goes where the thumb is
             return true;
         }
-        if (!stickHalf && m_playing && c.look && m_opt.look)
+        if (m_playing && (c.flick || (!stickHalf && c.look && m_opt.look)))
         {
-            m_hold[s] = HOLD_LOOK;
-            m_lastX[s] = x;
-            m_lastY[s] = y;
-            m_lookLive[s] = false;
-            m_lookTravel[s] = 0.0f;
-            m_flingX = m_flingY = 0.0f; // a finger on the screen stops a fling
+            look(s, x, y);
+            if (gestures() && !c.flick)
+                gesture(m_gestures.down(s, x, y, m_now, m_screen.u));
             return true;
         }
         return notOurs();
+    }
+
+    void Controller::look(int s, float x, float y)
+    {
+        if (on(Extra::LookStick) && !lookStickHeld() && !flicks())
+        {
+            m_lookStick = s;
+            m_lookCx = x;
+            m_lookCy = y;
+            m_lookStickX = m_lookStickY = 0.0f;
+        }
+        m_hold[s] = HOLD_LOOK;
+        m_lastX[s] = x;
+        m_lastY[s] = y;
+        m_lookLive[s] = false;
+        m_lookTravel[s] = 0.0f;
+        m_flingX = m_flingY = 0.0f; // a finger on the screen stops a fling
+    }
+
+    float Controller::stickRadius() const
+    {
+        float r = 56.0f * m_layout.d;
+        for (const Placed &k : m_layout.controls)
+            if (k.shape == Shape::Stick)
+                r = k.r;
+        return r;
+    }
+
+    void Controller::stickTo(float x, float y, bool follows, float &cx, float &cy, float &outX, float &outY) const
+    {
+        float dx = x - cx, dy = y - cy;
+        const float max = stickRadius() * 0.75f, len = std::hypot(dx, dy);
+        if (len > max) // past the travel: full deflection that way (floating: the centre follows the thumb)
+        {
+            if (follows)
+            {
+                cx = x - dx / len * max;
+                cy = y - dy / len * max;
+            }
+            dx = dx / len * max;
+            dy = dy / len * max;
+        }
+        // a small dead zone (a resting thumb sends nothing), the rest scaled to the full range
+        const float mag = std::min(1.0f, len / max), dz = std::clamp(m_opt.stickDeadZone, 0.0f, 0.5f);
+        const float out = mag <= dz ? 0.0f : (mag - dz) / (1.0f - dz);
+        outX = mag > 0.0f ? dx / max / mag * out : 0.0f;
+        outY = mag > 0.0f ? dy / max / mag * out : 0.0f;
     }
 
     void Controller::move(uint64_t finger, float x, float y)
@@ -257,6 +439,21 @@ namespace touch
         if (s < 0 || !m_schema)
             return;
         const int h = m_hold[s];
+        if (h == HOLD_WEAPON)
+        {
+            const int way = Gestures::swipe(x - m_lastX[s], y - m_lastY[s], m_screen.u);
+            if (way == 2 && m_opt.look && m_schema->contexts[m_ctx].look)
+                look(s, x, y); // up or down: a camera drag after all
+            else if (way == 1 || way == -1)
+            {
+                m_hold[s] = HOLD_SPENT; // once per touch
+                m_pulse = way > 0 ? BIT_R2 : BIT_L2;
+                m_pulseEnd = m_now + 0.09; // a few frames of the game, one press for it
+            }
+            return;
+        }
+        if (h == HOLD_LOOK)
+            gesture(m_gestures.move(s, x, y, m_now, m_screen.u));
         m_lastX[s] = h == HOLD_LOOK ? m_lastX[s] : x;
         m_lastY[s] = h == HOLD_LOOK ? m_lastY[s] : y;
         if (h == HOLD_EDIT || h == HOLD_PINCH)
@@ -295,33 +492,21 @@ namespace touch
         }
         else if (h == HOLD_STICK)
         {
-            int k = -1;
-            for (size_t i = 0; i < m_layout.controls.size(); ++i)
-                if (m_layout.controls[i].shape == Shape::Stick)
-                    k = static_cast<int>(i);
-            const float r = k >= 0 ? m_layout.controls[k].r : 56.0f * m_layout.d;
-            if (!m_opt.stickFloating && k >= 0) // fixed: the base follows the layout (a relayout, the editor), never the thumb
-            {
-                m_stickCx = m_layout.controls[k].cx;
-                m_stickCy = m_layout.controls[k].cy;
-            }
-            float dx = x - m_stickCx, dy = y - m_stickCy;
-            const float max = r * 0.75f, len = std::hypot(dx, dy);
-            if (len > max) // past the travel: full deflection that way (floating: the centre follows the thumb)
-            {
-                if (m_opt.stickFloating)
-                {
-                    m_stickCx = x - dx / len * max;
-                    m_stickCy = y - dy / len * max;
-                }
-                dx = dx / len * max;
-                dy = dy / len * max;
-            }
-            // a small dead zone (a resting thumb sends nothing), the rest scaled to the full range
-            const float mag = std::min(1.0f, len / max), dz = std::clamp(m_opt.stickDeadZone, 0.0f, 0.5f);
-            const float out = mag <= dz ? 0.0f : (mag - dz) / (1.0f - dz);
-            m_stickX = mag > 0.0f ? dx / max / mag * out : 0.0f;
-            m_stickY = mag > 0.0f ? dy / max / mag * out : 0.0f;
+            if (!m_opt.stickFloating) // fixed: the base follows the layout (a relayout, the editor), never the thumb
+                for (const Placed &k : m_layout.controls)
+                    if (k.shape == Shape::Stick)
+                    {
+                        m_stickCx = k.cx;
+                        m_stickCy = k.cy;
+                    }
+            stickTo(x, y, m_opt.stickFloating, m_stickCx, m_stickCy, m_stickX, m_stickY);
+        }
+        else if (h == HOLD_LOOK && on(Extra::LookStick) && !flicks())
+        {
+            m_lastX[s] = x;
+            m_lastY[s] = y;
+            if (lookStickHeld() && s == m_lookStick)
+                stickTo(x, y, true, m_lookCx, m_lookCy, m_lookStickX, m_lookStickY);
         }
         else if (h == HOLD_LOOK)
         {
@@ -357,11 +542,11 @@ namespace touch
                 press(h, x, y);
                 return;
             }
-            if (k.latch)
+            if (k.latch || tapHolds(k))
                 return;
             // a finger slides from one button to its neighbour (Square to Cross, Gas to Brake)
             const int now = m_layout.hit(x, y, m_ctx);
-            if (now >= 0 && now != h && m_schema->controls[now].shape != Shape::Dpad && !m_schema->controls[now].latch)
+            if (now >= 0 && now != h && m_schema->controls[now].shape != Shape::Dpad && !m_schema->controls[now].latch && !tapHolds(m_schema->controls[now]))
             {
                 m_pressed[h] = 0;
                 m_hold[s] = now;
@@ -369,6 +554,15 @@ namespace touch
                 ++m_buzz;
             }
         }
+    }
+
+    void Controller::lost(uint64_t finger)
+    {
+        const int s = slotOf(finger, false);
+        if (s < 0)
+            return;
+        const bool button = m_hold[s] == HOLD_TOP || m_hold[s] == HOLD_DEBUG; // pressed where the finger is let go: nowhere
+        up(finger, button ? -1.0e6f : m_lastX[s], button ? -1.0e6f : m_lastY[s]);
     }
 
     void Controller::up(uint64_t finger, float x, float y)
@@ -379,6 +573,11 @@ namespace touch
         const int h = m_hold[s];
         m_hold[s] = HOLD_NONE;
         m_fingerUsed[s] = false;
+        if (m_other[s])
+            m_gestures.otherUp();
+        m_other[s] = false;
+        if (h == HOLD_LOOK)
+            gesture(m_gestures.up(s, x, y, m_now, m_screen.u));
         if (h == HOLD_EDIT || h == HOLD_PINCH)
         {
             const bool pinch = m_pinchA >= 0 && m_pinchB >= 0;
@@ -408,7 +607,7 @@ namespace touch
             m_editDragging = false;
             return;
         }
-        if (h == HOLD_LOOK && m_opt.lookFling && lookFingers() == 0)
+        if (h == HOLD_LOOK && m_opt.lookFling && !flicks() && lookFingers() == 0)
         {
             // a quick flick keeps the camera turning for a moment (2 cm/s or faster)
             const float cm = std::max(0.01f, m_screen.u) * 135.0f / 2.54f;
@@ -441,7 +640,8 @@ namespace touch
                     const TopAction a = m_schema->top[t].action;
                     if (a == TopAction::ToggleControls)
                     {
-                        m_shown = !m_shown;
+                        m_shown = !m_topWasOn;
+                        m_forced = m_opt.dotsShow && m_shown && (m_forced || !wanted()); // hidden by the setting, a keyboard or a pad: back all the same
                         if (!m_shown)
                             releaseControls();
                     }
@@ -451,7 +651,15 @@ namespace touch
         }
         else if (h >= 0)
         {
-            if (!m_schema->controls[h].latch)
+            if (const ControlSpec &k = m_schema->controls[h]; k.extra == static_cast<int>(Extra::LookLatch) && on(Extra::LookLatch) && h < 64 && !fingerOn(h))
+            {
+                bool other = false; // the other look button is held: looking behind, not a tap
+                for (uint32_t b : m_pressed)
+                    other = other || (b & k.until);
+                if (m_lookTap >= 0.0 && m_now - m_lookTap < 0.25 && !other && m_playing)
+                    m_latched |= 1ull << h; // a quick tap: it stays held
+            }
+            if (!(m_latched >> h & 1u)) // [bully] also a "latch" one that was pressed as a plain button
                 m_pressed[h] = 0;
         }
     }
@@ -459,9 +667,22 @@ namespace touch
     void Controller::press(int i, float x, float y)
     {
         const ControlSpec &k = m_schema->controls[i];
+        if (always()) // a short tap must not fall between two frames of a scene that is loading
+        {
+            m_pulse = k.bits;
+            m_pulseEnd = m_now + 0.25;
+        }
+        for (int j = 0; m_latched && j < static_cast<int>(m_schema->controls.size()) && j < 64; ++j)
+            if (j != i && tapHeld(j) && (m_schema->controls[j].until & k.bits)) // the brake and the lock on the accelerator
+                letGo(j);
+        if (k.extra == static_cast<int>(Extra::LookLatch))
+        {
+            m_lookTap = tapHeld(i) ? -1.0 : m_now;
+            m_latched &= ~(1ull << i);
+        }
         if (k.shape == Shape::Dpad)
             m_pressed[i] = m_layout.dpadBits(i, x, y);
-        else if (k.latch)
+        else if (tapHolds(k))
         {
             m_latched ^= 1ull << i; // a tap holds it, the next lets go
             m_pressed[i] = (m_latched >> i & 1u) ? k.bits : 0u;
@@ -486,6 +707,20 @@ namespace touch
         m_layout.away = keep ? m_layout.away & ~bit : m_layout.away | bit;
     }
 
+    void Controller::setWeaponWanted(bool wanted)
+    {
+        for (int i = 0; m_schema && i < static_cast<int>(m_schema->controls.size()) && i < 64; ++i)
+        {
+            if (!m_schema->controls[i].weapon)
+                continue;
+            bool keep = wanted || m_pressed[i]; // the last egg is thrown while the finger is still down
+            for (int f = 0; !keep && f < kMaxFingers; ++f)
+                keep = m_hold[f] == i;
+            const uint64_t bit = 1ull << i;
+            m_layout.away = keep ? m_layout.away & ~bit : m_layout.away | bit;
+        }
+    }
+
     void Controller::releaseControlsNotIn(int ctx)
     {
         const ContextSpec &c = m_schema->contexts[ctx];
@@ -494,7 +729,9 @@ namespace touch
             const int h = m_hold[s];
             if (h >= 0 && !m_layout.shownIn(h, ctx))
                 m_hold[s] = HOLD_NONE; // the finger stays down, holding nothing
-            if ((h == HOLD_STICK && !c.stick) || (h == HOLD_LOOK && !c.look))
+            if (h == HOLD_WEAPON && !onFoot())
+                m_hold[s] = HOLD_NONE;
+            if ((h == HOLD_STICK && !c.stick) || (h == HOLD_LOOK && !c.look && !c.flick))
             {
                 m_hold[s] = HOLD_NONE;
                 if (h == HOLD_STICK)
@@ -510,6 +747,8 @@ namespace touch
                 m_pressed[i] = 0;
                 m_latched &= ~(1ull << i); // AIM lets go when CJ gets into a car or a menu opens
             }
+        if (!c.look)
+            dropExtras();
     }
 
     void Controller::releaseControls()
@@ -519,6 +758,7 @@ namespace touch
                 m_hold[s] = HOLD_NONE;
         std::fill(m_pressed.begin(), m_pressed.end(), 0u);
         m_latched = 0;
+        dropExtras();
         m_stickFinger = -1;
         m_stickX = m_stickY = 0.0f;
     }
@@ -536,6 +776,11 @@ namespace touch
         m_editGroup = m_editControl = -1;
         m_pinchA = m_pinchB = -1;
         m_editDragging = false;
+        stopLook();
+    }
+
+    void Controller::stopLook()
+    {
         m_lookRawX = m_lookRawY = m_lookTickX = m_lookTickY = 0.0f;
         m_lookVelX = m_lookVelY = m_flingX = m_flingY = 0.0f;
     }
@@ -548,15 +793,31 @@ namespace touch
         p.on = visible() && !m_editing;
         if (!p.on)
             return p;
-        uint32_t bits = 0;
-        for (uint32_t b : m_pressed)
-            bits |= b;
+        uint32_t bits = 0, fixed = 0;
+        int heldY = 0;
+        bool axisHeld = false;
+        for (size_t i = 0; i < m_pressed.size(); ++i)
+        {
+            const ControlSpec &k = m_schema->controls[i];
+            (k.remap ? bits : fixed) |= m_pressed[i];
+            if (k.stickY && fingerOn(static_cast<int>(i)))
+            {
+                heldY += k.stickY;
+                axisHeld = true;
+            }
+        }
         for (size_t t = 0; t < m_topFinger.size(); ++t)
             if (m_topFinger[t] >= 0)
                 bits |= m_schema->top[t].hold;
+        if (m_schema && m_schema->contexts[m_ctx].stick)
+            bits = remapBits(m_opt.remap, bits);
+        bits |= fixed; // named composites keep their meaning; ordinary buttons still use the player's remap
+        bits |= (m_fire ? static_cast<uint32_t>(BIT_CIRCLE) : 0u) | m_pulse; // the gestures' own: the game's real buttons
         p.buttons = bits & ((1u << platform::GAMEPAD_BUTTON_COUNT) - 1u);
         p.axes[platform::AXIS_LEFT_X] = m_stickX;
-        p.axes[platform::AXIS_LEFT_Y] = m_stickY;
+        p.axes[platform::AXIS_LEFT_Y] = axisHeld ? static_cast<float>(std::clamp(heldY, -1, 1)) : m_stickY;
+        p.axes[platform::AXIS_RIGHT_X] = lookStickX();
+        p.axes[platform::AXIS_RIGHT_Y] = lookStickY() * (m_opt.lookInvertY ? -1.0f : 1.0f);
         p.axes[platform::AXIS_LEFT_TRIGGER] = (bits & BIT_L2) ? 1.0f : 0.0f;
         p.axes[platform::AXIS_RIGHT_TRIGGER] = (bits & BIT_R2) ? 1.0f : 0.0f;
         return p;
@@ -573,6 +834,8 @@ namespace touch
     void Controller::tick(float dt)
     {
         dt = std::clamp(dt, 0.0f, 0.25f);
+        if (m_pulse && m_now >= m_pulseEnd)
+            m_pulse = 0;
         // the finger's speed (for a fling): this tick's travel, smoothed over about 50 ms
         if (dt > 0.0f)
         {
@@ -586,7 +849,8 @@ namespace touch
         // finger travel to turn: all of it, or (smoothing) the part an exponential with that time constant lets through
         // this tick - exact for any dt, so 30 and 120 frames a second end on the same turn
         float takeX = m_lookRawX, takeY = m_lookRawY;
-        if (m_opt.lookSmooth > 0.0f)
+        const bool flick = flicks(); // a push, not a turn: at once, the same way and as far for every player
+        if (m_opt.lookSmooth > 0.0f && !flick)
         {
             const float a = 1.0f - std::exp(-dt / m_opt.lookSmooth);
             takeX *= a;
@@ -611,9 +875,9 @@ namespace touch
         }
         // UI coordinates -> centimetres -> degrees -> counts
         const float cmPerCoord = 2.54f / (std::max(0.01f, m_screen.u) * 135.0f);
-        const float countsPerCoord = cmPerCoord * m_opt.lookDegPerCm * 0.017453293f / std::max(1e-6f, m_opt.lookRadPerCount);
+        const float countsPerCoord = cmPerCoord * (flick ? Options{}.lookDegPerCm : m_opt.lookDegPerCm) * 0.017453293f / std::max(1e-6f, m_opt.lookRadPerCount);
         m_lookX += takeX * countsPerCoord;
-        m_lookY += takeY * countsPerCoord * (m_opt.lookInvertY ? -1.0f : 1.0f);
+        m_lookY += takeY * countsPerCoord * (m_opt.lookInvertY && !flick ? -1.0f : 1.0f);
     }
 
     bool Controller::takeLook(float &dx, float &dy)
@@ -670,10 +934,7 @@ namespace touch
 
     bool Controller::editHeld() const
     {
-        for (int i = 0; i < kMaxFingers; ++i)
-            if (m_fingerUsed[i] && m_hold[i] == HOLD_EDIT)
-                return true;
-        return false;
+        return fingerOn(HOLD_EDIT);
     }
 
     bool Controller::selectionChanged() const
@@ -708,6 +969,9 @@ namespace touch
         case TopAction::SettingsMenu: return "Settings";
         case TopAction::Trainer: return "Trainer";
         case TopAction::Multiplayer: return "Multiplayer";
+        case TopAction::QuickSave: return "Quick save";
+        case TopAction::QuickLoad: return "Quick load";
+        case TopAction::FastForward: return "Fast forward";
         default: return m_schema->top[top].id;
         }
     }
@@ -720,12 +984,22 @@ namespace touch
         return top >= 0 ? m_edits.tops[top].off : m_edits.controls[m_editControl].off;
     }
 
+    bool Controller::mustStay(int control) const
+    {
+        for (int c = 0; m_schema && control >= 0 && control < static_cast<int>(m_schema->controls.size()) && c < static_cast<int>(m_schema->contexts.size()); ++c)
+            if (m_schema->contexts[static_cast<size_t>(c)].always && c < 32 && (m_schema->controls[static_cast<size_t>(control)].when >> c & 1u))
+                return true;
+        return false;
+    }
+
     bool Controller::toggleSelection()
     {
         if (m_editControl < 0)
             return false;
         const int top = editTop(), start = m_schema->control("START"), gear = m_schema->topButton("settings");
         const bool off = !selectionOff();
+        if (off && mustStay(m_editControl))
+            return false;
         if (off && start >= 0 && gear >= 0 && ((top == gear && m_edits.controls[start].off) || (m_editControl == start && m_edits.tops[gear].off)))
             return false;
         (top >= 0 ? m_edits.tops[top] : m_edits.controls[m_editControl]).off = off;
@@ -743,6 +1017,19 @@ namespace touch
         selected().size = std::clamp(std::round(size * 100.0f) / 100.0f, 0.5f, 2.0f);
         relayout();
         normalizeOffsets();
+        m_offsetsChanged = true;
+    }
+
+    float Controller::selectionOpacity() const
+    {
+        return m_editGroup < 0 && m_editControl < 0 ? 1.0f : const_cast<Controller *>(this)->selected().opacity;
+    }
+
+    void Controller::setSelectionOpacity(float opacity)
+    {
+        if (m_editGroup < 0 && m_editControl < 0)
+            return;
+        selected().opacity = std::clamp(std::round(opacity * 100.0f) / 100.0f, kOpacityMin, kOpacityMax);
         m_offsetsChanged = true;
     }
 

@@ -138,7 +138,7 @@ function new_game(name, with_mod, x, y)
   local loaded = {}
   env.require = function(m)
     if loaded[m] == nil then
-      local text = readText(MOD .. m .. ".lua") or m:sub(1, 4) == "lib/" and readText(ROOT .. "/modes/" .. m .. ".lua") -- as sa_lua.cpp: what all modes share
+      local text = readText(MOD .. m .. ".lua") or m:sub(1, 4) == "lib/" and (readText(ROOT .. "/modes/" .. m .. ".lua") or readText(ROOT .. "/src/core/net/rules/" .. m:sub(5) .. ".lua")) -- as sa_lua.cpp: what all modes share
       if not text then error("require: scripts/" .. m .. ".lua not found", 2) end
       loaded[m] = assert(load(text, "@" .. m, "t", env))()
     end

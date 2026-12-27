@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include "runtime/ps2_render_stall.h" // [gta-recomp] host-only stall scope
 #include "runtime/ps2_render_worker.h" // [gta-recomp]
 #include "runtime/ps2_render_memory.h" // [sa]
 #include "runtime/ps2_chain_observer.h" // [gta-recomp]
@@ -479,6 +480,8 @@ namespace
             ++g_asyncStats.waitedAt[address];
         {
             ps2perf::PhaseScope wait(ps2perf::Phase::Render);
+            // [gta-recomp] Attribute the wait separately from the game thread's enclosing render phase.
+            ps2_render_worker::StallScope trace(gif ? "async-gif-finish" : "async-vif-finish");
             job->wait();
         }
         if (gif)
@@ -817,6 +820,8 @@ void ps2chain::waitAsyncWalk() // [gta-recomp] (game thread; the channel complet
         if (!job || job->isDone())
             continue;
         ps2perf::PhaseScope wait(ps2perf::Phase::Render);
+        // [gta-recomp] The game can also wait for a walk before a register access, independently of completion.
+        ps2_render_worker::StallScope trace(job == asyncGif() ? "async-gif-fence" : "async-vif-fence");
         job->wait();
     }
 }
@@ -1046,6 +1051,19 @@ namespace
         return on;
     }
 
+    // [stories] PS2X_CHAIN_IMAGE_MB=<n>: what the interned images may hold before the least recently used half goes (64). A game
+    // that streams a texture back in at another address interns it again, so the store fills up to this however few places are
+    // visited: 0.4 to 0.7 MB a minute in Liberty City. A memory check sets it low to have that behind it (memory_check.py).
+    size_t chainImageCapBytes()
+    {
+        static const size_t cap = [] {
+            const char *e = std::getenv("PS2X_CHAIN_IMAGE_MB");
+            const long v = e && *e ? std::atol(e) : 0;
+            return static_cast<size_t>(v > 0 ? v : 64) << 20;
+        }();
+        return cap;
+    }
+
     // The interned images' hash (their content key in the GS too: GSImageBytes::hash). Eight lanes of one multiply per
     // 8 bytes - about 2.5x the HW backend's upload hash - because without the write watch (Linux, Android) every reuse hashes the texture
     // in RAM again, on the game thread. A texture uploaded both interned and not gets two keys: a duplicate in the
@@ -1173,7 +1191,7 @@ namespace
             e.checkedKick = kick;
             bytes += size;
             ++made;
-            if (bytes > (size_t(64) << 20))
+            if (bytes > chainImageCapBytes())
                 evict();
             image->retain();
             return image;

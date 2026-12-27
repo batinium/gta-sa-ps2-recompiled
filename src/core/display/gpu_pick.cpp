@@ -115,6 +115,15 @@ namespace core::profile
         return lowEnd;
     }
 
+    bool isUntestedPhoneGpu(const std::string &gpuName)
+    {
+        const std::string n = lower(gpuName);
+        for (const char *family : {"mali", "immortalis", "xclipse", "powervr"})
+            if (n.find(family) != std::string::npos)
+                return true;
+        return false;
+    }
+
     bool isGentleStart(const std::string &gpuName, uint64_t ramMb)
     {
         const std::string n = lower(gpuName);

@@ -4,6 +4,7 @@
 #include "runtime/gs/ps2_gs_common.h"
 #include "runtime/gs/ps2_gs_psmct16.h"
 #include "runtime/ps2_render_worker.h" // [gta-recomp]
+#include "runtime/ps2_video_mode.h"
 #include "runtime/ee_scheduler.h"
 
 namespace ps2_stubs
@@ -804,6 +805,7 @@ namespace ps2_stubs
 
             g_gparam.interlace = static_cast<uint8_t>(interlace & 0x1);
             g_gparam.omode = static_cast<uint8_t>(omode & 0xFF);
+            ps2x::setVideoMode(static_cast<int>(omode)); // [gta-recomp] PAL: 50 fields a second
             g_gparam.ffmode = static_cast<uint8_t>(ffmode & 0x1);
             writeGsGParamToScratch(runtime);
             uint64_t pmode = makePmode(1, 0, 0, 0, 0, 0x80);

@@ -16,11 +16,12 @@ import headless  # noqa: E402
 SOURCES = [
     "tests/menu_fit/menu_fit_check.cpp",
     "src/ui/menu_fit.cpp",
+    "src/ui/theme_size.cpp",
 ]
 
 
 def main():
-    headless.run_check(__doc__, "menu_fit_check", SOURCES, label="menu-fit-check", deps=["src/ui/menu_fit.h"])
+    headless.run_check(__doc__, "menu_fit_check", SOURCES, label="menu-fit-check", deps=["src/ui/menu_fit.h", "src/ui/theme_size.h"])
 
 
 if __name__ == "__main__":

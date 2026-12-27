@@ -17,6 +17,7 @@
 // step of 50/30 or more (cap 30, or a game slower than 30 fps).
 // SA_TIMING_SKY=0: as is. `timing sky [0|1|reset]`: switch live / the measured rates (per second of game time).
 #include "game/sa_ramview.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_timing.h"
 #include "game/sa_addr.h" // game addresses (SLUS_209.46)
 #include "game/sa_guest.h" // [sa] bugs3: inSpan / load / store
@@ -69,11 +70,13 @@ namespace gtasa::timing
         uint32_t rd32(uint32_t a) { return sa_guest::load<uint32_t>(g_ram, a, sa_guest::inSpan(a, 4)); }
         void wr32(uint32_t a, uint32_t v) { sa_guest::store(g_ram, a, sa_guest::inSpan(a, 4), v); }
 
+        core::hook::WholeSite g_cloudSite{"clouds"};
         PS2_GUEST_CC void cloudsUpdate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const float rot0 = rdF(addr::kCloudRotation);
             const uint32_t ind0 = rd32(addr::kCloudIndividualRotation);
-            g_origUpdate(rdram, ctx, runtime);
+            if (!core::hook::callWhole(g_cloudSite, g_origUpdate, rdram, ctx, runtime))
+                return;
             const float s = rdF(addr::kTimerTimeStep);
             const bool fix = g_on && s > 0.0f && s < kRefStep * 0.999f;
             const float k = fix ? s / kRefStep : 1.0f;

@@ -35,9 +35,10 @@ namespace quest
         {54, "Ran Fa Li"}, {55, "Lure"}, {56, "Amphibious Assault"}, {57, "The Da Nang Thang"}, {58, "Photo Opportunity"},
         {59, "Jizzy"}, {60, "Outrider"}, {61, "Ice Cold Killa"}, {62, "Toreno's Last Flight"}, {63, "Yay Ka-Boom-Boom"},
         {64, "Pier 69"}, {65, "T-Bone Mendez"}, {66, "Mike Toreno"}, {67, "Zeroing In"}, {68, "Test Drive"},
-        {69, "Customs Fast Track"}, {70, "Puncture Wounds"}, {71, "Back to School"}};
+        {69, "Customs Fast Track"}, {70, "Puncture Wounds"}, {71, "Back to School"},
+        {72, "Air Raid"}, {73, "Supply Lines..."}, {74, "New Model Army"}};
     const std::vector<Mission> kDesert = {
-        {72, "Air Raid"}, {73, "Supply Lines..."}, {74, "New Model Army"}, {75, "Monster"}, {76, "Highjack"}, {77, "Interdiction"},
+        {75, "Monster"}, {76, "Highjack"}, {77, "Interdiction"},
         {78, "Verdant Meadows"}, {79, "N.O.E."}, {80, "Stowaway"}, {81, "Black Project"}, {82, "Green Goo"}, {83, "Learning to Fly"}};
     const std::vector<Mission> kVenturas = {
         {84, "Fender Ketchup"}, {85, "Explosive Situation"}, {86, "You've had your Chips"}, {87, "Fish in a Barrel"}, {88, "Don Peyote"},
@@ -193,7 +194,7 @@ namespace quest
             if (interior > 0 && d < bestD)
                 bestD = d, best = interior;
         };
-        look(-2029.8f, -119.6f, 1035.2f, 3); // the driving school (not a place of the list)
+        look(places::drivingSchoolInterior().x, places::drivingSchoolInterior().y, places::drivingSchoolInterior().z, places::drivingSchoolInterior().interior); // the driving school
         for (const places::Place &pl : places::all())
             look(pl.x, pl.y, pl.z, pl.interior);
         return best;

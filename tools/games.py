@@ -37,7 +37,9 @@ The fields of a description:
     never                        ends of file names that must not be used: an installed older version would take such a file
     release_json                 its packages carry RELEASE.json, which its own updater reads
     needed                       files a package must have
-    recomplauncher               where RecompLauncher's own file, recomplauncher.json, works: "packages", "appimage"
+    recomplauncher               where RecompLauncher's own file, recomplauncher.json, works: "packages", "appimage"; "ticks": its setup step
+                                 takes the Vulkan and NVIDIA DLSS ticks (tools/recomplauncher.py, sa.ini); "titles": several games
+                                 under one data folder, each in a folder of it
     phone                        the Android app (android/app, tools/android.py, tools/app_ids.py; {} for none). apk: its release file. id: the
                                  application id. label: the name on the phone. name: the short name. files: how the debug APK's and the
                                  pack's file names start, and the iPhone app's program. pack: the ending of a game pack. settings: the
@@ -55,8 +57,8 @@ The fields of a description:
                                  its own) and, with titles, the "title_variable" its tools read. java, assets: the folders of its own Java
                                  (GamePart) and of its files for the app. cmake: settings of its native build
     catalogue                    Mods > Catalogue (tools/mod_packs.py, docs/MOD_CATALOGUE.md): "packs" and "mods", its folders of recipes;
-                                 "header", the launcher's copy of them; "site", the list "Refresh catalogue" fetches (null: no website,
-                                 the list is built in); "index", the page that names every entry. Without it the game has no catalogue
+                                 "header", the launcher's copy of them; "site", the list "Refresh catalogue" fetches (a file of the public
+                                 repository; null: the list is built in only); "index", the page that names every entry. Without it the game has no catalogue
     privacy                      its privacy page (a public repository has it as docs/PRIVACY.md)
     checks                       its own lists. platform_dirs, platform_allow: tools/check_platform_rules.py. privacy_sources, gradle: the
                                  files whose hosts the privacy page names, privacy_links: links in them that nothing fetches
@@ -125,7 +127,7 @@ def use_tools(game=None):
     return game
 
 
-def of_script(name=None):
+def of_script(name=None, *, city_pack=False):
     """The first thing a shared phone script does: which game it works for (`name`, --game, RECOMP_GAME, else as load() says). A game with
     a toolchain of its own also gets its own tools and folders from here on (sa_paths.PATHS). For an app with
     several titles also whose (title_of_script). Returns the description."""
@@ -137,8 +139,16 @@ def of_script(name=None):
     if game["tools"] != "tools":
         os.environ["RECOMP_GAME"] = game["id"]
         use_tools(game["id"])
+        # The host recompiler binds its build, ELF and scratch paths at import time.
+        # Both cities still use the same Android app folder.
+        if city_pack and game["phone"].get("titles"):
+            title_of_script(game)
+            city = os.environ.get("RECOMP_TITLE") or game["phone"]["titles"]["ids"][0]
+            os.environ[game["phone"]["pack_build"]["title_variable"]] = city
+            use_tools(game["id"])  # disc detection can put the shared tools first
         import toolchain  # noqa: F401  it puts the game's folders in sa_paths.PATHS
-    title_of_script(game)
+    if not city_pack or game["tools"] == "tools":
+        title_of_script(game)
     return game
 
 
@@ -169,6 +179,50 @@ def android_command(words, name=None):
     return "python3 %s %s%s" % (tool, words, own)
 
 
+def hand_to_own_script(script, args=None):
+    """The first thing tools/<script> does when it is run: in another game's source than San Andreas' it is that game's own script that
+    does the work, with the same arguments, so a launcher built before the scripts moved, or a person, can go on calling the shared name.
+    Comes back only for San Andreas. The child has RECOMP_SHARED_CALL=1 in its environment, and everything it starts inherits that: a build
+    that asks here for something else (the launcher) is served; the same command inside itself, or a fourth call deep, is a loop."""
+    args = sys.argv[1:] if args is None else args
+    given = next((a.split("=", 1)[1] for a in args if a.startswith("--game=")), None)
+    if "--game" in args and args.index("--game") + 1 < len(args):
+        given = args[args.index("--game") + 1]
+    game = load(given if given in ids() else None)
+    own = game.tool(script)
+    if game["id"] == "sa" or own == "tools/" + script:
+        return
+    if script == "build.py" and "--launcher" in args:
+        # The game's launcher command has a different spelling, but accepts the same bundle options.
+        options = [flag for flag in ("--bundle-source", "--no-docs") if flag in args]
+        own, args = game["launcher_command"][0], game["launcher_command"][1:] + options
+        os.chdir(ROOT)
+    elif "--game" in args[:-1] and args[args.index("--game") + 1] == game["id"]:  # said, but its script does one game only
+        at = args.index("--game")
+        args = args[:at] + args[at + 2:]
+    else:
+        args = [a for a in args if a != "--game=" + game["id"]]
+    import zlib
+    call = "%08x" % zlib.crc32("\0".join([ROOT, own] + args).encode("utf-8", "surrogateescape"))
+    outer = os.environ.get("RECOMP_SHARED_CALLS", "").split()  # the calls this one runs inside of
+    if call in outer or len(outer) >= 3:
+        sys.exit("error: %s and tools/%s call each other without end" % (own, script))
+    os.environ["RECOMP_SHARED_CALLS"] = " ".join(outer + [call])
+    os.environ["RECOMP_SHARED_CALL"] = "1"
+    cmd = [sys.executable, "-I", "-X", "utf8", os.path.join(ROOT, *own.split("/"))] + args
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if os.name != "nt":
+        os.execv(sys.executable, cmd)  # this very process goes on as the other script: its output, signals and end are the caller's
+    import subprocess
+    child = subprocess.Popen(cmd)
+    while True:
+        try:
+            sys.exit(child.wait())
+        except KeyboardInterrupt:  # the child had it too, and says how it ends
+            pass
+
+
 class _OwnToolsFirst:
     """`import backup` gives the game's own backup.py although a shared tool has put tools/ in front of sys.path."""
 
@@ -188,6 +242,28 @@ def read_pointer(path):
         return os.path.abspath(line) if line else None
     except OSError:
         return None
+
+
+LONGEST_BUILD_FOLDER = 79  # Windows: the deepest file of a build is about 180 characters below it, 260 is the limit (tools/build.py check_path_room)
+
+
+def short_build_folder(game, pointer, default, windows=os.name == "nt"):
+    """Windows, a game that is built in its source folder: "Extract all" in Downloads makes a path in which nothing can be built. The build
+    folder is then one in the player's own program data, named in `pointer` as if it had been chosen in Setup, where the launcher reads
+    it too. Nothing changes when a folder was chosen, when there is a build already, or when the path is short enough."""
+    if not windows or len(default) <= LONGEST_BUILD_FOLDER or os.environ.get(game["build_folder"]["variable"]) or read_pointer(pointer) or \
+            os.path.exists(os.path.join(default, "release", "CMakeCache.txt")):
+        return
+    import zlib
+    name = "%s-%04x" % (game["build_folder"]["name"], zlib.crc32(os.path.normcase(ROOT).encode("utf-8")) & 0xFFFF)  # each source its own
+    folder = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local"), name)
+    if len(folder) > LONGEST_BUILD_FOLDER:
+        return
+    try:
+        with open(pointer, "w", encoding="utf-8") as f:
+            f.write(folder + "\n")
+    except OSError:  # a folder that cannot be written: the doctor says so
+        pass
 
 
 def shared_module(name, as_name=None):

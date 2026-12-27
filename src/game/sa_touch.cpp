@@ -6,11 +6,15 @@
 #include "game/sa_diag.h"
 #include "game/sa_keymap_view.h"
 #include "core/achievements/page.h"
-#include "game/sa_multiplayer_page.h"
+#include "core/input/touch_command.h"
+#include "core/net/multiplayer_page.h"
 #include "ui/saves_page.h"
 #include "game/sa_controls.h"
 #include "game/sa_modmgr.h"
 #include "game/sa_net.h"
+#include "game/sa_net_create.h"
+#include "game/sa_sceneskip.h"
+#include "game/sa_timing.h"
 #include "game/sa_trainer.h"
 #include "ui/prompts_menus.h"
 #include "ui/touch_settings.h"
@@ -26,7 +30,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <sstream>
 #include <string>
 
 namespace gtasa::touchui
@@ -40,38 +43,6 @@ namespace gtasa::touchui
             {22, 24, "fire_gun"}, {25, 27, "fire_shotgun"}, {28, 29, "fire_smg"}, {32, 32, "fire_smg"}, {30, 31, "fire_rifle"}, {33, 34, "fire_sniper"},
             {35, 36, "fire_heavy"}, {37, 37, "fire_flame"}, {38, 38, "fire_minigun"}, {39, 39, "fire_dynamite"}, {40, 40, "fire_detonator"},
             {41, 41, "fire_spray"}, {42, 42, "fire_extinguisher"}, {43, 43, "fire_camera"}, {44, 45, "fire_goggles"}, {46, 46, "fire_parachute"}};
-
-        // "@CROSS", "@CROSS+10,-5" (UI coordinates), "@top:settings" or "0.25 0.8" (fractions of the window) -> fractions
-        bool target(std::istringstream &in, float &fx, float &fy)
-        {
-            std::string a;
-            if (!(in >> a))
-                return false;
-            float w = 0.0f, h = 0.0f;
-            touch::screenSize(w, h);
-            if (a[0] == '@')
-            {
-                if (w <= 0.0f || h <= 0.0f)
-                    return false;
-                std::string id = a.substr(1);
-                float dx = 0.0f, dy = 0.0f;
-                if (const size_t plus = id.find_first_of("+-", 1); plus != std::string::npos && id.find(',') != std::string::npos)
-                {
-                    std::sscanf(id.c_str() + plus, "%f,%f", &dx, &dy);
-                    id = id.substr(0, plus);
-                }
-                float x = 0.0f, y = 0.0f;
-                const bool ok = id == "debug" ? touch::debugButtonCenter(x, y)
-                                : id.rfind("top:", 0) == 0 ? touch::topButtonCenter(id.substr(4), x, y) : touch::controlCenter(id, x, y);
-                if (!ok)
-                    return false;
-                fx = (x + dx) / w;
-                fy = (y + dy) / h;
-                return true;
-            }
-            fx = std::strtof(a.c_str(), nullptr);
-            return static_cast<bool>(in >> fy);
-        }
     }
 
     void registerSettings()
@@ -110,7 +81,7 @@ namespace gtasa::touchui
         if (++frames < 600) // about ten seconds of play first
             return;
         done = true;
-        trainer::notify("Tap the gear at the top for settings. Edit layout moves the buttons.");
+        trainer::notify("Tap the gear at the top for settings. Customize screen moves the buttons.");
         std::fprintf(stderr, "[touch] first-run hint shown\n");
         if (!forced)
             settings::setState({{"touch.hint_seen", "1"}});
@@ -127,17 +98,28 @@ namespace gtasa::touchui
         switch (controls::context())
         {
         case Context::Car: g.context = touch::GameContext::Car; break;
-        case Context::Bike: g.context = touch::GameContext::Bike; break;
+        case Context::Bike: g.context = sa_env::defaultOn("SA_TOUCH_BICYCLE") && controls::bicycle() ? touch::GameContext::Bicycle : touch::GameContext::Bike; break; // [sa] pedal bikes have no burnout
         case Context::Boat: g.context = touch::GameContext::Boat; break;
         case Context::Aircraft: g.context = touch::GameContext::Aircraft; break;
         case Context::Menu: g.context = touch::GameContext::Menu; break;
         default: g.context = touch::GameContext::OnFoot; break;
         }
+        // [sa] the lowrider contest and dancing: only the buttons that work there (layouts/default.json "hop", "dance")
+        static const bool gamesOn = sa_env::defaultOn("SA_TOUCH_GAMES");
+        // [sa] TOUCHSKIP: a cutscene, a scripted scene or a boot movie that Cross skips: the Skip button ("scene"). SA_TOUCH_SKIP=0: the buttons
+        // for walking or driving stay
+        static const bool skipOn = sa_env::defaultOn("SA_TOUCH_SKIP");
+        const bool skip = skipOn && controls::sceneSkippable();
+        const bool fast = skipOn && !skip && sceneskip::sceneKind() == sceneskip::Kind::Fast; // the game has no skip: it can run faster
+        const bool runningFast = fast && sceneskip::fast();
+        g.layoutContext = skip ? "scene" : fast ? (runningFast ? "scene_fast_active" : "scene_fast") : !gamesOn ? nullptr : timing::hopWantsStick() ? "hop" : timing::danceRuns() ? "dance" : nullptr;
+        g.layoutFallback = runningFast ? "scene_fast" : nullptr;
+        g.fast = runningFast;
         g.weaponIcon = touch::weaponIcon(kWeaponIcons, controls::weaponInHand());
         g.vehicleNear = controls::vehicleNear();
         g.settingsMenu = ui::settingsMenuOpen();
         // the trainer, Mod Bay or CLEO list: their rows take the fingers (no stick / camera drag under them), the menu buttons show
-        g.trainer = trainer::panelOpen() || modmgr::isOpen() || diag::pageOpen() || keymap::view::pageIsOpen() || ui::achpage::pageShown() || ui::mppage::multiplayerShown() || ui::savespage::savesShown(); // [exit] the report page too: its X is a tap
+        g.trainer = trainer::panelOpen() || modmgr::isOpen() || diag::pageOpen() || keymap::view::pageIsOpen() || ui::achpage::pageShown() || ui::mppage::multiplayerShown() || ui::savespage::savesShown() || net::create::createShown(); // [exit] the report page too: its X is a tap
         g.trainerMenu = ui::prompts::trainerMenuOn(); // [sa] off: no trainer button in the top row
         g.multiplayer = net::withOthers(); // [sa] the button to the Multiplayer page
         g.inputBlocked = ps2control::gameInputBlocked() || debugcap::popupOpen(); // [sa] the Debug capture window takes the fingers
@@ -150,145 +132,6 @@ namespace gtasa::touchui
     void install(PS2Runtime &)
     {
         ui::touchsettings::install();
-        // touch                              state: mode, shown, context, the pad it sends, layout size
-        // touch on|off|auto                  the mode for this run (not saved)
-        // touch down|move|up|cancel <finger> <target>   a synthetic touch through SDL (SDL_EVENT_FINGER_*)
-        //     target: "@CROSS", "@STICK+60,0" (UI coordinates from the control's middle), "@top:settings", or "fx fy" (0..1)
-        // touch edit on|off                  the layout editor
-        // touch context <id>                 the context the editor shows (on_foot, car, aircraft, menu...)
-        // touch hand left|right, touch scale <70..140>, touch opacity <30..100>   (saved unless a test run)
-        // touch look on|off|<1..20>          drag to look around, its speed
-        // touch look smooth <0..10> | invert on|off | fling on|off
-        // touch style neon|minimal|outline (classic = neon)
-        // touch layout <0..6> [save]         load (or save into Custom 1-3 = 4..6) a named layout
-        // touch screen <w> <h> [ppi]         a hidden run's window resized (UI coordinates), the screen's density (tests)
-        // touch viewport <w> <h>            the window resized live, hidden or not, as a phone turned (SA_TEST_VIEWPORT_SCRIPT="390x844@5;844x390@10": on a timetable)
-        // touch fold off|v|h [angle]         a fold to keep clear, as a foldable's hinge reports it (tests)
-        // touch select <CONTROL> | whole on|off | size <pct> | snap on|off | reset | onoff | undo   the editor's selection
-        // touch page contexts|more|layouts|off   the editor's sheet
-        ps2control::addCommand("touch", [](const std::string &args, ps2control::Reply reply) {
-            std::istringstream in(args);
-            std::string verb;
-            in >> verb;
-            if (verb.empty())
-                return reply("ok " + touch::state());
-            if (verb == "on" || verb == "off" || verb == "auto")
-            {
-                touch::setModeOverride(verb == "on" ? 1 : verb == "off" ? 2 : 0);
-                return reply("ok " + touch::state());
-            }
-            if (verb == "down" || verb == "move" || verb == "up" || verb == "cancel")
-            {
-                unsigned long long finger = 0;
-                float fx = 0.0f, fy = 0.0f;
-                if (!(in >> finger) || !target(in, fx, fy))
-                    return reply("error usage: touch " + verb + " <finger> <@CONTROL[+dx,dy] | @top:<id> | fx fy>");
-                const int phase = verb == "down" ? 0 : verb == "move" ? 1 : verb == "up" ? 2 : 3;
-                platform::injectTouch(phase, finger, fx, fy);
-                char buf[96];
-                std::snprintf(buf, sizeof buf, "ok %s %llu %.4f %.4f", verb.c_str(), finger, fx, fy);
-                return reply(buf);
-            }
-            if (verb == "edit")
-            {
-                std::string v;
-                in >> v;
-                touch::setEditing(v != "off");
-                return reply("ok " + touch::state());
-            }
-            if (verb == "context")
-            {
-                std::string id;
-                in >> id;
-                return reply(touch::setEditorContext(id) ? "ok" : "error unknown context");
-            }
-            if (verb == "look") // touch look on|off|<speed 1..20>|smooth n|invert on|off|fling on|off
-            {
-                std::string v, w;
-                in >> v;
-                touch::Settings s = touch::settings();
-                if (v == "on" || v == "off")
-                    s.look = v == "on";
-                else if (v == "smooth" && in >> w)
-                    s.lookSmooth = std::atoi(w.c_str());
-                else if (v == "invert" && in >> w)
-                    s.lookInvert = w == "on";
-                else if (v == "fling" && in >> w)
-                    s.lookFling = w == "on";
-                else
-                    s.lookSens = std::atoi(v.c_str());
-                touch::setSettings(s);
-                return reply("ok " + touch::state());
-            }
-            if (verb == "hand" || verb == "scale" || verb == "opacity")
-            {
-                std::string v;
-                in >> v;
-                touch::Settings s = touch::settings();
-                if (verb == "hand")
-                    s.leftHanded = v == "left";
-                else if (verb == "scale")
-                    s.scale = std::atoi(v.c_str());
-                else
-                    s.opacity = std::atoi(v.c_str());
-                touch::setSettings(s);
-                return reply("ok " + touch::state());
-            }
-            if (verb == "style")
-            {
-                std::string v;
-                in >> v;
-                touch::Settings s = touch::settings();
-                s.style = v == "minimal" ? 1 : v == "outline" ? 2 : 0;
-                touch::setSettings(s);
-                return reply("ok " + touch::state());
-            }
-            if (verb == "layout")
-            {
-                int i = -1;
-                std::string op;
-                in >> i >> op;
-                const bool ok = op == "save" ? touch::saveLayout(i) : touch::loadLayout(i);
-                return reply(ok ? "ok " + touch::state() : "error no such layout (or an empty Custom slot)");
-            }
-            if (verb == "screen")
-            {
-                int w = 0, h = 0;
-                float ppi = 0.0f;
-                in >> w >> h;
-                if (in >> ppi)
-                    touch::setPpiOverride(ppi);
-                if (!platform::windowHidden() || w < 64 || h < 64)
-                    return reply("error usage: touch screen <w> <h> [ppi] (a hidden run only)");
-                platform::setWindowShown(false, 0, 0, w, h, false);
-                return reply("ok resized");
-            }
-            if (verb == "viewport") // touch viewport <w> <h>: the window resized live (hidden or not), as a phone turned
-            {
-                int w = 0, h = 0;
-                in >> w >> h;
-                if (w < 64 || h < 64)
-                    return reply("error usage: touch viewport <w> <h>");
-                platform::requestWindowSize(w, h);
-                return reply("ok viewport requested");
-            }
-            if (verb == "fold")
-            {
-                std::string v;
-                float angle = 180.0f;
-                in >> v >> angle;
-                touch::setFoldOverride(v == "v" ? 1 : v == "h" ? 2 : v == "off" ? 0 : -1, angle);
-                return reply("ok " + touch::state());
-            }
-            if (verb == "select" || verb == "whole" || verb == "size" || verb == "snap" || verb == "reset" || verb == "onoff" || verb == "undo" || verb == "page")
-            {
-                std::string v;
-                in >> v;
-                if (!touch::editorCommand(verb, v))
-                    return reply("error not editing, or an unknown control");
-                return reply("ok " + touch::state());
-            }
-            reply("error usage: touch [on|off|auto|down|move|up|cancel|edit|context|hand|scale|opacity|look|style|layout|screen|viewport|fold|select|whole|size|snap|reset|onoff|undo|page]");
-        });
+        core::touchcmd::install();
     }
 }

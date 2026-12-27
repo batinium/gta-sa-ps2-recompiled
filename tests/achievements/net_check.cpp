@@ -147,9 +147,65 @@ namespace
         reset();
     }
 
+    // Multiple live processes, no HTTP requests. Only a previously signed-out title can adopt its first shared login.
+    void testSharedLifecycle(const fs::path &scratch)
+    {
+        Account::Options opts;
+        opts.sharedRoot = scratch / "live-shared";
+        opts.store = StoreKind::PlainFile;
+        opts.onByDefault = true;
+        opts.dir = scratch / "live-title";
+        Account title(opts);
+        opts.dir = scratch / "live-hub";
+        Account hub(opts);
+        opts.dir = scratch / "live-local";
+        Account local(opts);
+        TokenStore localToken(opts.dir, opts.store);
+        check(localToken.save({"Local", "private"}), "live shared: individual login arrived after startup");
+        opts.dir = scratch / "live-disabled";
+        opts.onByDefault = false;
+        Account disabled(opts);
+
+        SharedLogin writer(opts.sharedRoot, SealPolicy::PlatformDefault);
+        TokenStore published(scratch / "live-writer", opts.store);
+        check(writer.publish(published, {kUser, kToken}), "live shared: publish first login after startup");
+        title.poll();
+        hub.refresh();
+        local.poll();
+        disabled.poll();
+        check(title.shared() && hub.shared() && title.info().user == kUser && hub.info().user == kUser,
+              "live shared: poll and focus refresh adopt the first identity");
+        Credentials c;
+        check(!disabled.shared() && !local.shared() && localToken.load(c) && c.user == "Local",
+              "live shared: an off title and a later local login are left alone");
+        wipeCredentials(c);
+        title.markTokenRefused();
+        hub.poll();
+        opts.dir = scratch / "live-reopened";
+        opts.onByDefault = true;
+        Account reopened(opts);
+        check(hub.info().state == State::SignInAgain && reopened.info().state == State::SignInAgain &&
+              !reopened.loadToken(c), "live shared: rejection reaches existing and newly opened accounts");
+        check(writer.publish(published, {"Another", "replacement"}), "live shared: a fresh key may replace the rejected key");
+        title.refresh();
+        title.refresh();
+        hub.refresh();
+        hub.setEnabled(false);
+        hub.setEnabled(true);
+        check(title.takeRevocation() && hub.takeRevocation() && !title.shared() && !hub.shared() &&
+              !title.loadToken(c) && !hub.loadToken(c), "live shared: old sessions cannot adopt another identity");
+        reopened.signOut();
+        opts.dir = scratch / "live-next";
+        Account next(opts);
+        check(next.shared() && next.info().state == State::SignedIn && next.info().user == "Another" && next.loadToken(c),
+              "live shared: old rejection and late sign-out cannot affect a replacement");
+        wipeCredentials(c);
+    }
+
     // ---- 2. the token store -----------------------------------------------------------------------------------------------------
     void testStore(const fs::path &scratch)
     {
+        testSharedLifecycle(scratch);
         const fs::path dir = scratch / "store";
         TokenStore s(dir, StoreKind::PlainFile);
         Credentials c{kUser, kToken}, back;
@@ -246,6 +302,88 @@ namespace
             std::string ini2;
             sa_util::readFile(dir / "settings.ini", ini2);
             check(ini2.find("user=") == std::string::npos, "signout: the user name is gone from settings.ini");
+        }
+        // [android] Exercise the unified APK policy on the desktop with a fake platform vault.
+        {
+            const fs::path root = scratch / "unified";
+            SharedLogin first(root, SealPolicy::Required);
+            TokenStore local(scratch / "local", StoreKind::PlainFile);
+            Credentials c{kUser, kToken}, back;
+            check(!first.available() && !first.publish(local, c) && !fs::exists(root), "sealed: no vault disables shared sign-in");
+            TokenStore strict(scratch / "strict", StoreKind::SealedFile, {}, SealPolicy::Required);
+            check(!strict.save(c) && !fs::exists(strict.file()), "sealed: no plaintext fallback when the vault is absent");
+            const auto seal = [](const std::string &, std::string &out) { out = "opaque"; return true; };
+            setSealer({seal, [](const std::string &, std::string &) { return false; }});
+            check(!first.publish(local, c) && !fs::exists(root / "current"), "sealed: a vault refusing to open its own value cannot publish");
+            setSealer({seal, [](const std::string &in, std::string &out) {
+                out = "RA1\n" + kUser + "\n" + kToken + "\n";
+                return in == "opaque";
+            }});
+            check(first.publish(local, c) && sa_util::readFile(local.file()) == "Sopaque", "sealed: only platform output stored");
+            SharedLogin second = first.detached();
+            TokenStore other(scratch / "other", StoreKind::SealedFile);
+            std::string name;
+            check(second.attach(other, name) && name == kUser && other.load(back) && back.token == kToken,
+                  "sealed: a second title can use the shared vault");
+            wipeCredentials(back);
+            setSealer({});
+            check(!second.available() && !other.load(back) && !other.save(c) && sa_util::readFile(other.file()) == "Sopaque",
+                  "sealed: loss of the vault never overwrites a sealed token");
+            TokenStore legacy(other.file().parent_path(), StoreKind::PlainFile);
+            check(legacy.save(c) && legacy.load(back) && !other.load(back) && !other.exists(),
+                  "sealed: legacy plaintext is readable only by the legacy store");
+            wipeCredentials(back);
+            check(first.revoke(local) && !second.current(), "sealed: sign-out still revokes without a vault");
+        }
+        // Separate titles opt into a shared key. No account data leaves the fake server.
+        {
+            auto x = accountOptions(scratch / "first");
+            x.sharedRoot = scratch / "shared";
+            auto y = x;
+            y.dir = scratch / "second";
+            Account first(x);
+            first.setEnabled(true);
+            std::string pw = kPassword;
+            check(first.signIn(kUser, pw, true) && pw.empty(), "shared: explicit desktop sign-in");
+            waitFor([&] { first.poll(); return first.info().state != State::SigningIn; }, 8000);
+            check(first.shared() && first.info().state == State::SignedIn, "shared: published after a successful login");
+            Account second(y);
+            check(!second.shared() && !second.enabled(), "shared: disabled title stays off");
+            second.setEnabled(true);
+            check(second.shared() && second.info().user == kUser && second.info().state == State::SignedIn, "shared: second enabled title uses the same login");
+            check(!fs::exists(y.dir / "token.dat") && !fs::exists(x.dir / "token.dat"), "shared: no token copied to a title");
+            auto z = x;
+            z.dir = scratch / "existing";
+            TokenStore(z.dir, StoreKind::PlainFile).save({"Local", "example"});
+            z.onByDefault = true;
+            Account old(z);
+            check(!old.shared() && old.store().exists(), "shared: existing account wins");
+            // One worker per server. The sentinel runs only after the previous
+            // job is discarded or its response is waiting for delivery.
+            const auto drain = [](HttpServer &api) {
+                auto seen = std::make_shared<std::atomic<bool>>(false);
+                api.restrictSession([seen] { seen->store(true); return false; });
+                api.call({}, [](const Response &) {});
+                return waitFor([&] { return seen->load(); }, 3000);
+            };
+            auto w = x;
+            w.dir = scratch / "default-on";
+            w.onByDefault = true;
+            Account third(w);
+            check(third.shared(), "shared: desktop opt-in covers enabled titles with no existing local account");
+            bool delivered = false;
+            auto &reply = third.server();
+            reply.call({g_origin + "/dorequest.php", "r=ping", "", ""}, [&](const Response &) { delivered = true; });
+            check(drain(reply) && reply.requestsSent() == 1, "shared: waiting reply before sign-out");
+            auto &server = second.server();
+            check(first.signOut(), "shared: sign-out persisted");
+            reply.poll();
+            check(!delivered, "shared: a waiting reply is not delivered after sign-out");
+            const auto sent = server.requestsSent();
+            server.call({g_origin + "/dorequest.php", "r=ping", "", ""}, [](const Response &){});
+            check(drain(server) && server.requestsSent() == sent, "shared: revoked job never goes on the wire");
+            second.poll();
+            check(second.takeRevocation() && second.info().state == State::SignedOut && old.store().exists(), "shared: other title invalidated without touching existing account");
         }
         // a started sign-in that ends with a quit does not hang
         reset();
@@ -467,6 +605,29 @@ namespace
             a.signIn(kUser, pw);
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
             check(requestsLogged() == n && !Account::readEnabled(dir), "off: Account::readEnabled says off and nothing is sent");
+        }
+        { // a game whose setting starts on (Game::onByDefault): signed out nothing is sent, and the player's own choice stays
+            const fs::path dir = scratch / "s8b";
+            reset();
+            const int n = requestsLogged();
+            {
+                Session::Options so;
+                so.dir = dir, so.version = "1", so.testOrigin = accountOptions(dir).testOrigin, so.store = accountOptions(dir).store;
+                so.gameHash = so.expectedHash = "0123456789abcdef0123456789abcdef", so.onByDefault = true;
+                Session s(std::move(so));
+                for (int i = 0; i < 30; ++i)
+                {
+                    s.step();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                check(s.info().state == State::SignedOut && requestsLogged() == n, "on by default: signed out, and nothing is sent");
+            }
+            Account::Options o = accountOptions(dir);
+            o.onByDefault = true;
+            Account a(o);
+            check(a.enabled() && Account::readEnabled(dir, true) && !Account::readEnabled(dir), "on by default: only for the game that asks for it");
+            a.setEnabled(false);
+            check(!Account(o).enabled() && !Account::readEnabled(dir, true), "on by default: switched off stays off");
         }
         { // the session lock
             const fs::path dir = scratch / "s9";

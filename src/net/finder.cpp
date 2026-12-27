@@ -9,6 +9,11 @@
 
 namespace sa_net
 {
+    namespace
+    {
+        constexpr size_t kMostNetworks = 4;
+    }
+
     uint16_t searchPort() { return static_cast<uint16_t>(sa_env::intClamped("SA_NET_FIND_PORT", kDefaultPort, 1, 65535 - kPorts)); }
 
     bool Finder::start()
@@ -19,7 +24,8 @@ namespace sa_net
             return false;
         m_udp.allowBroadcast();
         m_nonce = std::random_device{}();
-        m_nextAsk = 0;
+        m_nextAsk = m_roundAt = 0, m_round = 0;
+        m_each.clear(), m_eachAt = 0;
         return true;
     }
 
@@ -37,27 +43,54 @@ namespace sa_net
         const std::vector<uint8_t> d = encodeMessage(m);
         std::vector<uint32_t> to{0x7F000001u}; // another copy of the game on this computer
         m_own = ownNetworks();
-#if !defined(SA_IOS)
+#if !defined(SA_IOS) // iOS lets an app do this only with a permit from Apple
         to.push_back(0xFFFFFFFFu);
-#endif
         size_t asked = 0;
         for (const Network &n : m_own)
-        {
-            if (n.vpn || ++asked > 4)
-                continue;
-#if defined(SA_IOS)
-            // iOS lets an app send to a whole network only with a permit from Apple: ask each address near its own instead
-            for (uint32_t i = 1; i < 255; ++i)
-                to.push_back((n.ip & 0xFFFFFF00u) | i);
-#else
-            to.push_back(n.everybody()); // systems with several networks send the one above to the first only
+            if (!n.vpn && ++asked <= kMostNetworks)
+                to.push_back(n.everybody()); // systems with several networks send the one above to the first only
 #endif
-        }
         for (const uint32_t ip : to)
             for (int p = 0; p < kPorts; ++p)
                 m_udp.send({ip, static_cast<uint16_t>(m_firstPort + p)}, d, now);
+        for (const FoundGame &g : m_games) // it stays in the list, however long a round takes
+            m_udp.send(g.at, d, now);
         for (const Address &a : m_extra)
             m_udp.send(a, d, now);
+    }
+
+    void Finder::askEach(double now)
+    {
+#if defined(SA_IOS)
+        constexpr bool kOnlyWay = true;
+#else
+        constexpr bool kOnlyWay = false;
+#endif
+        static const bool on = kOnlyWay || sa_env::defaultOn("SA_NET_SWEEP");
+        if (!on)
+            return;
+        if (m_eachAt >= m_each.size() && (!m_roundAt || now - m_roundAt >= kRoundMs))
+        {
+            m_each.clear(), m_eachAt = 0, m_roundAt = now, ++m_round;
+            size_t asked = 0;
+            for (const Network &n : m_own)
+                if (!n.vpn && ++asked <= kMostNetworks)
+                    for (const uint32_t ip : neighbours(n))
+                        m_each.push_back(ip);
+        }
+        // evenly over the round, so that neither the system's queue nor a weak Wi-Fi gets hundreds at once
+        const size_t until = std::min(m_each.size(), static_cast<size_t>(static_cast<double>(m_each.size()) * (now - m_roundAt) / kRoundMs) + 1);
+        if (m_eachAt >= until)
+            return;
+        Message m;
+        m.type = Type::Look;
+        m.nonce = m_nonce;
+        const std::vector<uint8_t> d = encodeMessage(m);
+        for (; m_eachAt < until; ++m_eachAt)
+            for (int p = 0; p < kPorts; ++p)
+                // nearly every host has the first port. The others take turns, but where this is the only way every one is asked each round
+                if (kOnlyWay || p == (m_round % 2 ? 0 : 1 + m_round / 2 % (kPorts - 1)))
+                    m_udp.send({m_each[m_eachAt], static_cast<uint16_t>(m_firstPort + p)}, d, now);
     }
 
     void Finder::poll(double now)
@@ -69,6 +102,7 @@ namespace sa_net
             m_nextAsk = now + kAskEveryMs;
             ask(now);
         }
+        askEach(now);
         uint8_t buf[kMaxBytes];
         Address from;
         for (int i = 0; i < 256; ++i)

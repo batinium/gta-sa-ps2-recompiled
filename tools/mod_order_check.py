@@ -14,4 +14,4 @@ import headless  # noqa: E402
 
 if __name__ == "__main__":
     headless.run_check(__doc__, "mod_order_check", ["tests/mod_order/mod_order_check.cpp"], label="mod-order-check", includes=["launcher"],
-                       deps=["launcher/model/mod_order.h"])
+                       deps=["launcher/model/mod_order.h", "src/core/mods/mod_rank.h"])

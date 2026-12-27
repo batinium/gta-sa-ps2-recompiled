@@ -25,6 +25,8 @@ int main()
     CHECK(compareVersions(V("1.0.0-rc.1"), V("1.0.0")) < 0);
     CHECK(compareVersions(V("1.0.0-rc.2"), V("1.0.0-rc.10")) < 0);
     CHECK(compareVersions(V("1.0.0-alpha"), V("1.0.0-beta")) < 0);
+    CHECK(compareVersions(V("0.2.0-preview.9"), V("0.2.0-preview.10")) < 0 && compareVersions(V("0.2.0-preview.10"), V("0.2.0")) < 0); // docs/RELEASING.md
+    CHECK(compareVersions(V("0.1.9"), V("0.2.0-preview.1")) < 0);
     CHECK(compareVersions(V("1.0.0-1"), V("1.0.0-alpha")) < 0);
     CHECK(compareVersions(V("1.0.0+a"), V("1.0.0+b")) == 0);
     CHECK(compareVersions(V("v1.2"), V("1.2.0")) == 0);
@@ -222,6 +224,73 @@ int main()
     CHECK(loadState(file.parent_path() / "missing.json").lastCheck == 0);
     { FILE *g = std::fopen(file.string().c_str(), "wb"); std::fputs("{{{", g); std::fclose(g); }
     CHECK(loadState(file).lastCheck == 0);
+
+    // A renamed SA repository carries unrelated projects and its own version sequence.
+    {
+        const std::string before = R"([{"tag_name":"v0.1.3","html_url":"https://github.com/batinium/gta-sa-ps2-recompiled/releases/tag/v0.1.3"}])";
+        CHECK(transitionResult(200, before, V("0.1.3"), false, "macos-arm64").outcome == Outcome::UpToDate);
+        // [sa] A renamed historical tag is enough to move support. There need not be
+        // a DiscTailor build for this device yet, and no game installer is implied.
+        bool renamed = true;
+        const auto prior = transitionResult(200, before, V("0.1.3"), false, "android", &renamed);
+        CHECK(!renamed && prior.outcome == Outcome::UpToDate);
+        const std::string moved = R"([{"tag_name":"v0.1.3","html_url":"https://github.com/batinium/DiscTailor/releases/tag/v0.1.3"}])";
+        const auto same = transitionResult(200, moved, V("0.1.3"), false, "android", &renamed);
+        CHECK(renamed && same.outcome == Outcome::UpToDate && same.release.assets.empty());
+        State movedState;
+        movedState.repoRenamed = renamed;
+        CHECK(saveState(file, afterCheck(movedState, 1200, same)));
+        CHECK(loadState(file, "", true).repoRenamed && !loadState(file).repoRenamed);
+        for (int status : {0, 403, 404, 429, 500})
+        {
+            transitionResult(status, before, V("0.1.3"), false, "android", &renamed);
+            CHECK(renamed);
+        }
+        renamed = false;
+        for (const char *bad : {"", "[]", "{}", "not-json",
+                R"([{"tag_name":"v0.1.3","html_url":"https://github.com/example/DiscTailor/releases/tag/v0.1.3"}])",
+                R"([{"tag_name":"v0.1.3","html_url":"https://github.com/batinium/DiscTailor/releases/tag/v0.1.4"}])",
+                R"([{"tag_name":"v0.1.3","draft":true,"html_url":"https://github.com/batinium/DiscTailor/releases/tag/v0.1.3"}])"})
+        {
+            transitionResult(200, bad, V("0.1.3"), false, "android", &renamed);
+            CHECK(!renamed);
+        }
+        const std::string history = R"({"tag_name":"v9.0.0","html_url":"https://github.com/batinium/DiscTailor/releases/tag/v9.0.0"},
+            {"tag_name":"bully-v4.0.0"},{"tag_name":"stories-v5.0.0"},{"tag_name":"sa-v9.1.0"})";
+        const std::string base = "https://github.com/batinium/DiscTailor/releases/";
+        auto transition = [&](std::string name, std::string extra = "", std::string owner = "batinium") {
+            return "[" + history + R"(,{"tag_name":"disctailor-v0.1.0","html_url":"https://github.com/)" + owner +
+                   R"(/DiscTailor/releases/tag/disctailor-v0.1.0","assets":[{"size":123,"name":")" + name +
+                   R"(","browser_download_url":")" + base + "download/disctailor-v0.1.0/" + name + "\"}]" + (extra.empty() ? R"(,"draft":false,"prerelease":false)" : extra) + "}]";
+        };
+        const auto zip = "DiscTailor-launcher-0.1.0-macos-arm64.zip";
+        const auto apk = "DiscTailor-0.1.0-android.apk";
+        auto answer = transitionResult(200, transition(zip), V("0.1.3"), false, "macos-arm64", &renamed);
+        CHECK(renamed);
+        CHECK(transitionResult(200, transition(zip), V("0.1.3"), false, "windows-x64").outcome == Outcome::NoReleases);
+        CHECK(answer.outcome == Outcome::Available && answer.release.manualMove && answer.release.assets.empty());
+        CHECK(answer.release.pageUrl == base + "tag/disctailor-v0.1.0");
+        CHECK(bannerFor(answer, {}, V("0.1.3"), false).show);
+        CHECK(transitionResult(200, transition(zip), V("0.1.3"), false, "android").outcome == Outcome::NoReleases);
+        CHECK(transitionResult(200, transition(apk), V("0.1.3"), false, "macos-arm64").outcome == Outcome::NoReleases);
+        CHECK(transitionResult(200, transition(apk, "", "other"), V("0.1.3"), false, "android").outcome == Outcome::NoReleases);
+        for (const auto extra : {R"(,"draft":true)", R"(,"prerelease":true)"})
+            CHECK(transitionResult(200, transition(zip, extra), V("0.1.3"), true, "macos-arm64").outcome == Outcome::NoReleases);
+        const auto phone = transitionResult(200, transition(apk), V("0.1.3"), false, "android");
+        CHECK(phone.release.manualMove && bannerFor(phone, {}, V("0.1.3"), true).show);
+        CHECK(saveState(file, afterCheck({}, 123456, phone)));
+        const auto saved = loadState(file, "", true);
+        CHECK(loadState(file).known.tag.empty());
+        CHECK(saved.known.manualMove && bannerFor(transitionResult(0, "", V("0.1.3"), false, "android"), saved, V("0.1.3"), true).show);
+        CHECK(transitionResult(200, "[" + history + "]", V("0.1.3"), false, "macos-arm64").outcome == Outcome::NoReleases);
+        Announcement notice;
+        CHECK(readAnnouncement(R"({"schema":1,"id":"welcome-1","message":"Back up saves","expires":1900000000})", notice));
+        CHECK(notice.message == "Back up saves" && notice.id == "welcome-1" && notice.expires == 1900000000);
+        CHECK(!readAnnouncement(R"({"schema":1,"id":"bad","message":"x","expires":0,"url":"https://example.org"})", notice));
+        CHECK(!readAnnouncement(R"({"schema":1,"id":"bad","message":"x\nline","expires":0})", notice));
+        CHECK(!readAnnouncement(std::string(4100, 'x'), notice) && notice.id == "welcome-1");
+        CHECK(readAnnouncement(R"({"schema":1,"id":"off","message":"","expires":0})", notice) && notice.message.empty());
+    }
 
     // full notes, wrapping, assets, the main channel
     {

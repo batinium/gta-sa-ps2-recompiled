@@ -36,7 +36,7 @@ namespace launcher::report
         fs::path build;       // launcher.ini, build_info.json
         fs::path settings;    // the game's settings file (sa.ini)
         fs::path logs, crashes, captures, screenshots, recordings, taskLogs, mods, memoryCard, reports;
-        std::string version;  // the launcher's "0.1.0 abc1234"
+        std::string version, titleId;  // the installed release and currently selected title
     };
     Folders foldersOf(const App &app);
 
@@ -125,8 +125,8 @@ namespace launcher::report
     std::string sizeText(uint64_t bytes);
     // "2026-11-24 14:03" in this computer's time zone
     std::string whenText(double unixTime);
-    // https://github.com/<owner>/<repo>/issues/new, or "" when SA_UPDATE_REPO names something odd
-    std::string issueUrl();
+    // The trusted shared issue editor, else the selected public project's editor when available.
+    std::string issueUrl(const App &app);
     // a URL the panel may open: only pages on https://github.com/
     bool urlAllowed(const std::string &url);
 }

@@ -1,4 +1,4 @@
-// [sa] HUD layout (Settings > Display > HUD): where the radar and the blocks of SA's top-right cluster go - the weapon (icon and
+// [sa] HUD layout (Settings > Customize screen): where the radar and the blocks of SA's top-right cluster go - the weapon (icon and
 // ammo), the bars (health, armour, breath), the clock, the money and the wanted stars. Each block has a corner; a layout preset
 // gives the corners not set by hand (PS2: SA's places; Mobile: the radar top left and the rest top right, at the picture's edges
 // whatever the HUD position says, the default on touch screens, where the left stick sits over SA's radar). Plain C++ (no renderer, no game memory), so
@@ -10,6 +10,7 @@
 // answers those numbers. The caller hands in the picture's safe area and the touch controls' boxes in P units.
 #pragma once
 
+#include "core/hud/hud_place.h" // Corner, Part, squeezed, search, inCorner, dirs, placeGroup: shared with Bully
 #include "ui/rect.h" // Rect, overlaps, inside: the menus' rectangle (plain C++)
 
 #include <algorithm>
@@ -21,6 +22,15 @@ namespace gtasa::hudplace
     using Rect = ::ui::Rect;
     using ::ui::inside;
     using ::ui::overlaps;
+    // the corners and the search for a free place (core/hud/hud_place.h)
+    using core::hud::Corner;
+    using enum core::hud::Corner;
+    using core::hud::dirs;
+    using core::hud::inCorner;
+    using core::hud::Part;
+    using core::hud::placeGroup;
+    using core::hud::search;
+    using core::hud::squeezed;
 
     // The HUD's blocks (sa_hud.cpp elementOf names each draw's block).
     enum Block : int
@@ -32,16 +42,6 @@ namespace gtasa::hudplace
         Money,
         Wanted,
         kBlocks,
-    };
-    // display.radar / display.hud_<block>: a block's corner (FromLayout: the preset's)
-    enum Corner : int
-    {
-        FromLayout = 0,
-        BottomLeft = 1,
-        TopRight = 2,
-        TopLeft = 3,
-        BottomRight = 4,
-        TopCentre = 5,
     };
     // display.hud_layout
     enum Preset : int
@@ -121,12 +121,6 @@ namespace gtasa::hudplace
         float gap = 4.0f;                         // P units between two blocks
     };
 
-    struct Part
-    {
-        float cx = 0.0f, cy = 0.0f, dx = 0.0f, dy = 0.0f, k = 1.0f; // for gsHwSetHudPart
-        Rect box;          // where it ends up (P units)
-        bool clear = true; // false: no free place was found (it overlaps something)
-    };
     // The layout a block is placed with: Screen edges' rule (the whole picture's corner) when `edge` and the picture's mode is
     // Keep 4:3, else the picture's.
     inline int hudLayoutOf(const Input &in, int block) { return in.layout == 0 && in.edge[block] ? 2 : in.layout; }
@@ -138,10 +132,6 @@ namespace gtasa::hudplace
         bool moved = false; // a block is not at its PS2 place: the classifier gives every block its corner's anchor and its part
     };
 
-    inline Rect squeezed(const Rect &r, float px, float py, float sx, float sy)
-    {
-        return {px + (r.l - px) * sx, py + (r.t - py) * sy, px + (r.r - px) * sx, py + (r.b - py) * sy};
-    }
     // The squeeze pivot of a corner's anchor (Screen edges; Keep 4:3 / Stretch: the middle).
     inline void pivot(int corner, int layout, float &px, float &py)
     {
@@ -153,117 +143,6 @@ namespace gtasa::hudplace
         }
         px = corner == TopRight || corner == BottomRight ? 640.0f : corner == TopCentre ? 320.0f : 0.0f;
         py = corner == BottomLeft || corner == BottomRight ? 448.0f : 0.0f;
-    }
-
-    // The free place nearest to `pref`, moved by steps of one unit across (dirX; 0: either way) and down (dirY), at a cost of wx
-    // per unit across and wy per unit down; inside `allowed`, off every box of `keep`. False when there is none.
-    inline bool search(const Rect &pref, int dirX, int dirY, float wx, float wy, const Rect &allowed, const std::vector<Rect> &keep, Rect &out, float *cost = nullptr)
-    {
-        Rect p = pref;
-        if (p.r > allowed.r)
-            p = p.moved(allowed.r - p.r, 0.0f);
-        if (p.l < allowed.l)
-            p = p.moved(allowed.l - p.l, 0.0f);
-        if (p.b > allowed.b)
-            p = p.moved(0.0f, allowed.b - p.b);
-        if (p.t < allowed.t)
-            p = p.moved(0.0f, allowed.t - p.t);
-        if (!inside(p, allowed))
-            return false;
-        float best = 1e30f;
-        const int nx = static_cast<int>(allowed.w()) + 1, ny = static_cast<int>(allowed.h()) + 1;
-        for (int j = 0; j < ny && wy * j < best; ++j)
-        {
-            const Rect row = p.moved(0.0f, static_cast<float>(dirY * j));
-            if (!inside({allowed.l, row.t, allowed.r, row.b}, allowed))
-                break;
-            int stopped = 0; // dirX 0: both ways, each until it leaves the area
-            for (int i = 0; i < 2 * nx && stopped != 3; ++i)
-            {
-                const int side = dirX != 0 ? dirX : (i % 2 ? -1 : 1);
-                if (dirX == 0 && (stopped & (side > 0 ? 1 : 2)))
-                    continue;
-                const int n = dirX != 0 ? i : (i + 1) / 2;
-                if (dirX != 0 && i >= nx)
-                    break;
-                const float away = wx * n + wy * j;
-                if (away >= best)
-                    break;
-                const Rect c = row.moved(static_cast<float>(side * n), 0.0f);
-                if (!inside(c, allowed))
-                {
-                    if (dirX != 0)
-                        break;
-                    stopped |= side > 0 ? 1 : 2;
-                    continue;
-                }
-                bool free = true;
-                for (const Rect &k : keep)
-                    if (overlaps(c, k))
-                    {
-                        free = false;
-                        break;
-                    }
-                if (free)
-                {
-                    best = away;
-                    out = c;
-                    break; // the nearest on this row
-                }
-            }
-        }
-        if (cost)
-            *cost = best;
-        return best < 1e30f;
-    }
-
-    // A box of size (w, h) in a corner of `frame`, `m` units from its edges (l, t, r, b margins)
-    inline Rect inCorner(int corner, const Rect &frame, float w, float h, const float m[4])
-    {
-        const bool right = corner == TopRight || corner == BottomRight, bottom = corner == BottomLeft || corner == BottomRight;
-        const float l = corner == TopCentre ? 0.5f * (frame.l + frame.r - w) : right ? frame.r - m[2] - w : frame.l + m[0];
-        const float t = bottom ? frame.b - m[3] - h : frame.t + m[1];
-        return {l, t, l + w, t + h};
-    }
-    inline void dirs(int corner, int &dx, int &dy)
-    {
-        dx = corner == TopRight || corner == BottomRight ? -1 : corner == TopCentre ? 0 : +1;
-        dy = corner == BottomLeft || corner == BottomRight ? -1 : +1;
-    }
-
-    // A group (blocks drawn together, their PS2 arrangement kept): at `pref` (its size, scaled by k keeping the corner it hugs),
-    // else the nearest free place; a little smaller (to 85 %) when that keeps it clearly nearer to its corner (1 % of the size
-    // for 2.5 units); 70 % only when nothing else fits; else at `pref` (clear = false).
-    inline Part placeGroup(const Rect &natural, const Rect &pref, int corner, float wx, float wy, const Rect &allowed, const std::vector<Rect> &keep)
-    {
-        int dirX = 0, dirY = 0;
-        dirs(corner, dirX, dirY);
-        Part part;
-        float best = 1e30f;
-        for (const float k : {1.0f, 0.95f, 0.9f, 0.85f, 0.7f})
-        {
-            if (k < 0.8f && best < 1e30f)
-                break;
-            const float w = pref.w() * k, h = pref.h() * k;
-            const float l = dirX < 0 ? pref.r - w : dirX == 0 ? pref.l + 0.5f * (pref.w() - w) : pref.l, t = dirY < 0 ? pref.b - h : pref.t;
-            Rect got;
-            float away = 0.0f;
-            if (search({l, t, l + w, t + h}, dirX, dirY, wx, wy, allowed, keep, got, &away) && away + 250.0f * (1.0f - k) < best)
-            {
-                best = away + 250.0f * (1.0f - k);
-                part.k = k;
-                part.box = got;
-                part.dx = got.l - natural.l;
-                part.dy = got.t - natural.t;
-            }
-        }
-        if (best < 1e30f)
-            return part;
-        part.clear = false;
-        part.box = pref;
-        part.dx = pref.l - natural.l;
-        part.dy = pref.t - natural.t;
-        return part;
     }
 
     inline Result placeHud(const Input &in)
@@ -476,29 +355,55 @@ namespace gtasa::hudplace
         return p;
     }
 
+    // The name of the area, the vehicle or the mission at the lower right (natural: where the game prints it, 4:3 units): as far from the
+    // right edge as the money, moved left and up only as far as `keep` (the blocks) and the touch controls ask. edges: the picture's edge,
+    // else the 4:3 area's.
+    inline Part placeLowerRight(const Input &in, bool edges, const Rect &natural, const std::vector<Rect> &keep)
+    {
+        Part p;
+        p.cx = natural.l;
+        p.cy = natural.t;
+        float px = 0.0f, py = 0.0f;
+        pivot(BottomRight, edges ? 2 : 0, px, py);
+        p.box = squeezed(natural, px, py, in.sx, in.sy);
+        std::vector<Rect> all = in.keepOut;
+        for (const Rect &r : keep)
+            all.push_back(r.grown(in.gap));
+        if (inside(p.box, in.allowed) && std::none_of(all.begin(), all.end(), [&](const Rect &r) { return overlaps(r, p.box); }))
+            return p;
+        const Part moved = placeGroup(p.box, p.box, BottomRight, 1.0f, 1.0f, in.allowed, all);
+        if (!moved.clear)
+        {
+            p.clear = false;
+            return p;
+        }
+        p.dx = moved.dx;
+        p.dy = moved.dy;
+        p.k = moved.k;
+        p.box = moved.box;
+        return p;
+    }
+
     // The HUD as the achievement pop-ups keep clear of it (ui::achcard::Env::hud; was achievement_card_core's hudZones): the cluster
     // (weapon, bars, clock, money, stars) and the radar, the help box, the mission timers and the subtitles, in the picture's 640 x 448
     // units. `pic` is the picture on the screen (its shape gives the squeeze), `hudLayout` display.hud (0 keep 4:3, 1 stretch, 2 screen
     // edges); `moved` (hud::blockBoxes): the blocks are where `movedBoxes` (kBlocks of them) says, not at SA's places.
-    inline std::vector<Rect> cardZones(const Rect &pic, int hudLayout, bool moved, const Rect *movedBoxes)
+    inline Rect hudSqueezed(const Rect &pic, int hudLayout, const Rect &r, int side) // side: 0 left, 1 right, 2 middle
     {
-        std::vector<Rect> z;
         const float aspect = pic.valid() ? pic.w() / pic.h() : 4.0f / 3.0f;
         const float sx = hudLayout == 1 ? 1.0f : std::min(1.0f, (4.0f / 3.0f) / std::max(0.2f, aspect));
-        auto sq = [&](const Rect &r, int side) { // side: 0 left, 1 right, 2 middle
-            float px = 320.0f;
-            if (hudLayout == 2)
-                px = side == 0 ? 0.0f : side == 1 ? 640.0f : 320.0f;
-            return squeezed(r, px, 0.0f, sx, 1.0f);
-        };
+        return squeezed(r, hudLayout == 2 && side != 2 ? 640.0f * static_cast<float>(side) : 320.0f, 0.0f, sx, 1.0f);
+    }
+    inline std::vector<Rect> blockZones(const Rect &pic, int hudLayout, bool moved, const Rect *movedBoxes) // the cluster and the radar alone
+    {
         if (moved && movedBoxes)
-            for (int b = 0; b < kBlocks; ++b)
-                z.push_back(movedBoxes[b]);
-        else
-        {
-            z.push_back(sq(kCluster, 1));
-            z.push_back(sq(kBox[Radar], 0));
-        }
+            return {movedBoxes, movedBoxes + kBlocks};
+        return {hudSqueezed(pic, hudLayout, kCluster, 1), hudSqueezed(pic, hudLayout, kBox[Radar], 0)};
+    }
+    inline std::vector<Rect> cardZones(const Rect &pic, int hudLayout, bool moved, const Rect *movedBoxes)
+    {
+        std::vector<Rect> z = blockZones(pic, hudLayout, moved, movedBoxes);
+        const auto sq = [&](const Rect &r, int side) { return hudSqueezed(pic, hudLayout, r, side); };
         z.push_back(sq(kHelpBox, 0));
         z.push_back(sq(kTimers, 1));
         z.push_back(sq(kSubtitles, 2));

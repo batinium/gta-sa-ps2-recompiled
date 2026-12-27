@@ -10,6 +10,7 @@
 
 #include "platform/input_router.h"
 #include "platform/touch/touch.h"
+#include "platform/touch/touch_gestures.h"
 #include "platform/touch/touch_layout.h"
 
 #include <cstdint>
@@ -37,6 +38,9 @@ namespace touch
         bool lookFling = false;
         bool stickFloating = false; // false: the stick stays where the layout puts it; true: its base is re-centred under the thumb
         float stickDeadZone = 0.08f; // of the stick's travel: a resting thumb sends nothing
+        uint32_t extras = 0;           // [stories] extraBit: what is on of what the game's layout offers
+        uint64_t remap = kRemapNone;   // [stories] what each button presses while playing (menus keep the plain pad)
+        bool dotsShow = true;          // [shared] the hide button shows the controls whatever hid them (SA_TOUCH_HIDE_OLD=1: false)
     };
 
     class Controller
@@ -49,6 +53,10 @@ namespace touch
         void setScreen(const Screen &screen);
         // [sa] TOUCHICONS: on foot, whether the get-in button has a use; false hides it unless it is held or AIM is
         void setEnterWanted(bool wanted);
+        // [bully] false: the controls that a tap holds ("latch") are plain buttons from the next press on (GameState::holdStays)
+        void setLatching(bool on) { m_latching = on; }
+        // [bully] The controls marked "weapon", the same way: gone while there is nothing in hand to use (GameState::weaponInHand)
+        void setWeaponWanted(bool wanted);
         void setEdits(const Edits &edits);
         const Edits &edits() const { return m_edits; }
         void setOffsets(const std::vector<float> &offsets); // 2 per group, units (the groups' moves only)
@@ -63,11 +71,21 @@ namespace touch
         int context() const { return m_ctx; }
         void setPlaying(bool playing, bool game);
         void setRealGamepad(bool connected);
+        // [shared] KBMPHONE: a keyboard or mouse is the way of playing now (platform::keyboardMouseActive): Auto hides the
+        // controls as for a pad. A finger down clears it at once.
+        void setKeyboardMouse(bool inUse);
+
+        // [stories] The extras (touch_layout.h Extra). The time of what comes next, in seconds: taps are told from holds by it.
+        void setTime(double now) { m_now = now; }
+        void setWeaponBox(const Box &box) { m_weaponBox = box; } // where the game's HUD shows the weapon (not valid: nowhere)
+        // The game takes no buttons just now (a scene): what a tap holds is let go, unless it is an ordinary "latch" control
+        void setScene(bool scene) { m_scene = scene; }
 
         // Fingers (ids are the platform's, mapped to slots here). True from down(): the touch is the overlay's.
         bool down(uint64_t finger, float x, float y);
         void move(uint64_t finger, float x, float y);
         void up(uint64_t finger, float x, float y);
+        void lost(uint64_t finger); // the system took it away (a call, the notification shade): what it held is let go, nothing is tapped
         void releaseAll(); // the app went to the background, a gamepad took over
         bool ownsFinger(uint64_t finger) const;
 
@@ -84,6 +102,12 @@ namespace touch
         bool visible() const;     // the controls (not the top row) are drawn and take touches
         bool topRowShown() const; // the top-centre row is drawn and takes touches
         bool hidden() const { return !m_shown; }
+        // [shared] The buttons are there for the player, a scene's Skip aside: switched on (or brought back with the hide button) and not
+        // hidden with it. What the hide button's next tap does follows from it.
+        bool buttonsOn() const { return wanted() && m_shown; }
+        bool forced() const { return m_forced; } // brought back over the setting, a keyboard or a pad: until a pad comes or the next tap
+        bool drawn() const { return visible() && (m_shown || always()); } // ... and the player's hide button did not take them away
+        bool always() const { return m_schema && m_ctx < static_cast<int>(m_schema->contexts.size()) && m_schema->contexts[m_ctx].always; }
         void setTouchSeen() { m_touchSeen = true; }
         const Layout &layout() const { return m_layout; }
         uint32_t held(int control) const { return control >= 0 && control < static_cast<int>(m_pressed.size()) ? m_pressed[control] : 0; }
@@ -94,11 +118,19 @@ namespace touch
         bool debugButtonShown() const { return m_debugShown && topRowShown(); }
         bool debugButton(float &cx, float &cy, float &r) const; // where it is (false: not shown)
         bool debugHeld() const { return m_debugFinger >= 0; }
+        bool tapHeld(int control) const { return control >= 0 && control < 64 && (m_latched >> control & 1u); } // held with no finger on it
         bool stickHeld() const { return m_stickFinger >= 0; }
         float stickCx() const { return m_stickCx; }
         float stickCy() const { return m_stickCy; }
         float stickX() const { return m_stickX; }
         float stickY() const { return m_stickY; }
+
+        // [stories] Extra::LookStick: a finger holds the camera's stick; its middle and where it points
+        bool lookStickHeld() const { return m_lookStick >= 0 && m_hold[m_lookStick] == HOLD_LOOK && on(Extra::LookStick); }
+        float lookStickCx() const { return m_lookCx; }
+        float lookStickCy() const { return m_lookCy; }
+        float lookStickX() const { return lookStickHeld() ? m_lookStickX : 0.0f; }
+        float lookStickY() const { return lookStickHeld() ? m_lookStickY : 0.0f; }
 
         // The layout editor: a touch on a control selects it (and its group); a drag moves the selection - the whole group,
         // or the one control (setEditWhole(false)); two fingers pinch its size. Nothing reaches the game. Moves snap to
@@ -128,11 +160,16 @@ namespace touch
         // The picked button switched off or on. False: refused, Start and the gear cannot both go (nothing would open a menu).
         bool selectionOff() const;
         bool toggleSelection();
+        bool mustStay(int control) const; // [shared] a control of an "always" context (the Skip button) cannot be switched off
         void setSelectionSize(float size);
+        float selectionOpacity() const; // [stories] of the Opacity setting (Adjust::opacity)
+        void setSelectionOpacity(float opacity);
         void resetSelection();       // the selection back home, at its laid-out size
         bool takeOffsetsChanged();   // the edits changed (a drag or pinch ended, a size step): to save
 
     private:
+        void setHider(bool &flag, bool on); // setRealGamepad / setKeyboardMouse
+        bool wanted() const;                // the setting, a pad and a keyboard let the controls be there, or the player asked for them
         enum Hold : int
         {
             HOLD_NONE = -1,
@@ -142,17 +179,34 @@ namespace touch
             HOLD_EDIT = -5,
             HOLD_PINCH = -6, // the second finger of a pinch (the editor)
             HOLD_DEBUG = -7, // the Debug button
+            HOLD_WEAPON = -8, // [stories] on the weapon in the HUD: a swipe changes it
+            HOLD_SPENT = -9,  // [stories] a swipe that is done: the finger does nothing more
         };
         int slotOf(uint64_t finger, bool create);
+        bool land(int s, uint64_t finger, float x, float y); // down() for a finger that has its slot
+        void look(int s, float x, float y);                  // the finger turns the camera from here
+        float stickRadius() const;                           // of the layout's stick; the camera's is as large
+        void stickTo(float x, float y, bool follows, float &cx, float &cy, float &outX, float &outY) const; // where a stick with that middle points
+        // the extras
+        bool on(Extra e) const { return (m_opt.extras & extraBit(e)) != 0; }
+        bool gestures() const { return on(Extra::DoubleTapFire) || on(Extra::TwoFingerAim); }
+        bool onFoot() const { return m_schema && m_schema->contexts[m_ctx].id == "on_foot"; }
+        bool tapHolds(const ControlSpec &k) const { return (k.latch && m_latching) || (k.extra == static_cast<int>(Extra::SprintToggle) && on(Extra::SprintToggle) && onFoot()); }
+        bool fingerOn(int hold) const; // a control's index or a HOLD_*
+        void letGo(int control); // of what a tap holds there
+        void dropExtras();
+        void gesture(unsigned events);
         void relayout();
         void press(int i, float x, float y);
         void releaseControlsNotIn(int ctx);
         void releaseControls();
+        void stopLook(); // the camera's drag and its fling end
         bool editDown(int slot, float x, float y);
         void normalizeOffsets();
         Adjust &selected(Edits &e);
         Adjust &selected() { return selected(m_edits); }
         int lookFingers() const;
+        bool flicks() const { return m_schema && m_ctx < static_cast<int>(m_schema->contexts.size()) && m_schema->contexts[m_ctx].flick; }
 
         const Schema *m_schema = nullptr;
         Layout m_layout;
@@ -161,7 +215,8 @@ namespace touch
         Edits m_edits;
         Options m_opt;
         int m_ctx = 0;
-        bool m_playing = false, m_game = false, m_realPad = false, m_shown = true, m_touchSeen = false;
+        bool m_playing = false, m_game = false, m_realPad = false, m_kbMouse = false, m_shown = true, m_touchSeen = false;
+        bool m_forced = false, m_topWasOn = false; // forced(); buttonsOn() when the finger on the top row came down
 
         uint64_t m_fingerId[kMaxFingers] = {};
         bool m_fingerUsed[kMaxFingers] = {};
@@ -169,12 +224,24 @@ namespace touch
         float m_lastX[kMaxFingers] = {}, m_lastY[kMaxFingers] = {};
         std::vector<uint32_t> m_pressed;
         uint64_t m_latched = 0; // latch controls held by a tap, a bit per index
+        bool m_latching = true; // setLatching
+        double m_now = 0.0;     // setTime
+        bool m_scene = false;
+        bool m_alwaysTouch = false; // a finger came down since the "always" context began
+        Box m_weaponBox;
+        Gestures m_gestures;
+        bool m_other[kMaxFingers] = {}; // the gestures count it as a finger on something else
+        bool m_fire = false;            // a double-tap holds Circle
+        uint32_t m_pulse = 0;           // a swipe's button, pressed until m_pulseEnd
+        double m_pulseEnd = 0.0, m_lookTap = -1.0; // when the look button now held went down (-1: that tap only lets go)
         std::vector<int> m_topFinger;
         bool m_debugShown = false;
         int m_debugFinger = -1;
 
         int m_stickFinger = -1;
         float m_stickCx = 0.0f, m_stickCy = 0.0f, m_stickX = 0.0f, m_stickY = 0.0f;
+        int m_lookStick = -1; // the finger on the camera's stick (only while its hold is HOLD_LOOK)
+        float m_lookCx = 0.0f, m_lookCy = 0.0f, m_lookStickX = 0.0f, m_lookStickY = 0.0f;
         bool m_lookLive[kMaxFingers] = {};   // past the touch slop: the finger turns the camera
         float m_lookTravel[kMaxFingers] = {};
         float m_lookRawX = 0.0f, m_lookRawY = 0.0f; // finger travel not yet turned into counts (UI coordinates)

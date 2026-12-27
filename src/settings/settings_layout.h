@@ -20,11 +20,23 @@ namespace settings::layout
         bool mapped = false; // false: the key is not in the table (it falls back to its registered page and section)
     };
 
+    // What a group of rows is about. The menu lists only the groups that fit the devices at hand (ui/settings_menu.cpp); the settings dump, the
+    // launcher and the search have them all.
+    enum class Device
+    {
+        Any,
+        Touch, // the on-screen buttons
+        Keys,  // keyboard and mouse
+        Pad,
+    };
+
     // Another game's own settings: where they are listed, in this order, before the ones of the table. Once, before anything asks placeOf().
     struct GameRow
     {
         std::string key, cat, sub;
         std::string group = ""; // with sub "Advanced": the heading inside it
+        std::string label = ""; // the row's label in the menu; empty: the registered one
+        bool also = false;      // a second way in (as ALSO in the table): the key has a line of its own before this one
     };
     void setGameRows(const std::vector<GameRow> &rows);
 
@@ -32,6 +44,10 @@ namespace settings::layout
     const std::vector<std::string> &categories();
     // Where a setting is listed (always the same answer for a key).
     const Place &placeOf(const Spec &s);
+    // Everywhere the menu lists it: placeOf() first, then the second ways in (the same row on another page).
+    std::vector<Place> settingPlaces(const Spec &s);
+    Device deviceOf(const Place &p);
+    const char *deviceTag(Device d); // "touch", "keys", "pad"; "" for Any
     // The category / sub-category the menu uses.
     std::string pageOf(const Spec &s);
     std::string sectionOf(const Spec &s);

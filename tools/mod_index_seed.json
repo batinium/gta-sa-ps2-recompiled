@@ -144,7 +144,7 @@
   "category": "weapon",
   "display": "Fulmicotone weapon pack (14 guns)",
   "flag": "Overlaps the 'Weapons - N' folders and M950.",
-  "notes": "Docs: WORKS (seen in hand and as pickups); HUD icon from each .txd not applied (disc icon stays); muzzle flash is the disc's; no weapon.dat inside. Shares mp5lng with M950 (the later by name wins). File names also in the Weapons - 1 to 5 folders (file lists).",
+  "notes": "Docs: WORKS (seen in hand and as pickups); HUD icon from each .txd used since 2026-11-26 (seen 2026-12-23 with other weapon txds, this pack not run again); muzzle flash is the disc's; no weapon.dat inside. Shares mp5lng with M950 (the later by name wins). File names also in the Weapons - 1 to 5 folders (file lists).",
   "state": "installed",
   "status": "works with caveat",
   "summary": "14 PC weapon models + textures: AK-47, M4, Desert Eagle, chromegun, sawn-off, SPAS-12, silenced pistol, Micro Uzi, MP5, Tec-9, country rifle, sniper, knife, grenade. No readme."
@@ -728,5 +728,65 @@
   "state": "downloads only",
   "status": "untested",
   "summary": "Police and service vehicles imported from Liberty/Vice City: FBI, LSPD, SAPD, SFPD, LVPD, metro police, prison bus, security car, SWAT; 47 models, data files, ModelVariations ini, a CLEO name text and a fastman92 ini."
+ },
+ "1504709535_Audi R8": {
+  "author": "unknown",
+  "category": "vehicle",
+  "display": "Audi R8",
+  "flag": "",
+  "notes": "The car, its lamps and its colours draw. Of the two copies one is used, the other is reported as a duplicate. With all of Proper Fixes on, that mod's own cheetah wins and this one shows REPLACED: move it below in the load order.",
+  "state": "download",
+  "status": "works with caveat",
+  "summary": "Replaces the Cheetah (cheetah.dff/.txd) with an Audi R8; a second copy of the model with an EU plate is in a sub folder."
+ },
+ "sa28_audi_rsq": {
+  "author": "JVT and DignSign (readme)",
+  "category": "vehicle",
+  "display": "Audi RSQ concept",
+  "flag": "",
+  "notes": "Draws with its own wheels. The readme's data lines are not in a file, so the car drives like the Hotring.",
+  "state": "download",
+  "status": "works with caveat",
+  "summary": "Replaces the Hotring racer (hotring.dff/.txd) with an Audi RSQ; the readme gives handling, carcols, carmods and ide lines."
+ },
+ "sa88_amv8_jvts_tuning": {
+  "author": "Jvt (readme)",
+  "category": "vehicle",
+  "display": "Aston Martin Vantage V8 (JVT tuning)",
+  "flag": "",
+  "notes": "Draws. The readme's data lines are not in a file, so the car drives like the Voodoo.",
+  "state": "download",
+  "status": "works with caveat",
+  "summary": "Replaces the Voodoo (voodoo.dff/.txd) with a tuned Aston Martin Vantage; the readme gives handling, carmods and ide lines."
+ },
+ "1648067007_1.rar": {
+  "author": "unknown",
+  "category": "map/interior",
+  "display": "Las Venturas pack: Lights-LV, Mesh Smoothed Pack, Stadium",
+  "flag": "",
+  "notes": "All files are used and the football script runs (not played). With all of Proper Fixes on, that mod's files win over the first two parts and over the stadium's map file.",
+  "state": "download",
+  "status": "works with caveat",
+  "summary": "Three parts: night textures of Las Venturas casinos, smoother models of round things (the giant doughnut and others), and a football pitch with a ball script in the Las Venturas stadium."
+ },
+ "sleekblood_1795896316_843532.zip": {
+  "author": "pedrowav (readme)",
+  "category": "tool/misc",
+  "display": "SleekBlood",
+  "flag": "",
+  "notes": "NOT SUPPORTED: only a plug-in and the textures it reads itself. Nothing in the game changes.",
+  "state": "download",
+  "status": "broken",
+  "summary": "Native ASI plug-in: new blood effects with a texture file of its own; needs GTA SA 1.0 US and an ASI loader (readme/ini)."
+ },
+ "Merry Christmas Agent Carl.zip": {
+  "author": "unknown",
+  "category": "tool/misc",
+  "display": "Merry Christmas Agent Carl",
+  "flag": "",
+  "notes": "NOT SUPPORTED: the missions are inside the plug-in. Up to 0.1.2 its voice files (`X2A001.wav` ...) replaced sounds of the game; now they are left alone.",
+  "state": "download",
+  "status": "broken",
+  "summary": "A story of four missions made as one native ASI plug-in, with voices, sounds, props and animations in formats of its own; needs GTA SA 1.0 US."
  }
 }

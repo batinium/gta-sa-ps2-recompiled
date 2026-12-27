@@ -309,12 +309,17 @@ namespace settings::profiles
         return out;
     }
 
+    DefaultsFile classifyDefaults(const std::vector<std::pair<std::string, std::string>> &keys)
+    {
+        DefaultsFile file;
+        for (const auto &[key, value] : keys)
+            file.noteDefaultsKey(key, value);
+        return file;
+    }
+
     bool needsDefaultsMark(const std::string &iniText)
     {
-        for (const auto &[k, v] : parseIni(iniText))
-            if (k == "defaults.version" || k != "iso")
-                return false;
-        return true;
+        return classifyDefaults(parseIni(iniText)).needsMark();
     }
 
     std::string setKeys(const std::string &text, const std::vector<std::pair<std::string, std::string>> &values)

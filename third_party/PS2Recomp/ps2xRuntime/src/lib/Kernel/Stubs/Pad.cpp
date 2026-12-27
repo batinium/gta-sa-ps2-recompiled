@@ -1,12 +1,20 @@
 #include "Common.h"
 #include "Pad.h"
+#include "util/env.h"
 
 namespace ps2_stubs
 {
     namespace
     {
+        bool extendedPadReplies()
+        {
+            static const bool enabled = sa_env::nonZero("PS2X_PAD_EXTENDED");
+            return enabled;
+        }
+
         constexpr uint8_t kPadModeDigital = 0x41;
         constexpr uint8_t kPadModeDualShock = 0x73;
+        constexpr uint8_t kPadModePressure = 0x79;
         constexpr uint8_t kPadAnalogCenter = 0x80;
         constexpr int32_t kPadTypeDigital = 4;
         constexpr int32_t kPadTypeDualShock = 7;
@@ -258,7 +266,8 @@ namespace ps2_stubs
         void fillPadStatus(uint8_t *data, const PadInputState &state, const PadPortState &portState)
         {
             std::memset(data, 0, 32);
-            data[1] = portState.analogMode ? kPadModeDualShock : kPadModeDigital;
+            // [gta-recomp] 0x79: sticks and button pressures. A game that asks for the pressures waits until it reads this.
+            data[1] = !portState.analogMode ? kPadModeDigital : extendedPadReplies() && portState.pressureEnabled ? kPadModePressure : kPadModeDualShock;
             data[2] = static_cast<uint8_t>(state.buttons & 0xFFu);
             data[3] = static_cast<uint8_t>((state.buttons >> 8) & 0xFFu);
             data[4] = state.rx;
@@ -398,7 +407,9 @@ namespace ps2_stubs
         if (std::getenv("PS2X_TRACE_PAD")) // [gta-recomp]
             std::fprintf(stderr, "[pad] scePadEnterPressMode port %u\n", getRegU32(ctx, 4));
         portState->reqState = 0u;
-        queueExecCmdStateLocked(*portState);
+        // [gta-recomp] Extended replies leave the pad stable during the request.
+        if (!extendedPadReplies())
+            queueExecCmdStateLocked(*portState);
         setReturnS32(ctx, 1);
     }
 
@@ -416,7 +427,8 @@ namespace ps2_stubs
 
         portState->pressureEnabled = false;
         portState->reqState = 0u;
-        queueExecCmdStateLocked(*portState);
+        if (!extendedPadReplies())
+            queueExecCmdStateLocked(*portState);
         setReturnS32(ctx, 1);
     }
 
@@ -563,13 +575,18 @@ namespace ps2_stubs
             setReturnS32(ctx, 0);
             return;
         case 4: // PAD_MODETABLE
+            // [gta-recomp] What this pad can be, not what it is: a game looks for the sticks here before it turns them on.
             if (index == -1)
             {
-                setReturnS32(ctx, 1); // one available mode
+                setReturnS32(ctx, extendedPadReplies() ? 2 : 1);
             }
-            else if (index == 0)
+            else if (!extendedPadReplies() && index == 0)
             {
                 setReturnS32(ctx, currentId);
+            }
+            else if (extendedPadReplies() && (index == 0 || index == 1))
+            {
+                setReturnS32(ctx, index == 0 ? kPadTypeDigital : kPadTypeDualShock);
             }
             else
             {
@@ -697,7 +714,7 @@ namespace ps2_stubs
             }
         });
 
-        setReturnS32(ctx, 1);
+        setReturnS32(ctx, extendedPadReplies() ? 32 : 1); // [gta-recomp] valid byte count in extended mode
     }
 
     void scePadReqIntToStr(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)

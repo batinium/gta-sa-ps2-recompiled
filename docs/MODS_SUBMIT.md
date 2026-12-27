@@ -19,7 +19,7 @@ the manifest links to. The fields:
 | `id` | stable lowercase id (`a-z`, `0-9`, `-`), never reused for another mod |
 | `name`, `author`, `version` | what a person sees; `version` goes up with every release |
 | `license` | an SPDX identifier, or `custom` with the text in the download |
-| `category` | one of the Mod Manager's: Vehicles, Weapons, Peds / Skins, Maps / World, Audio, Scripts / CLEO, UI / Textures, Other |
+| `category` | one of the Mod Manager's: Vehicles, Weapons, Peds / Skins, Maps / World, Audio, Scripts / CLEO, UI / Textures, Missions, Whole game, Other |
 | `download.url`, `download.sha256`, `download.size` | a direct https link to a `.zip`, its SHA-256 and size in bytes |
 | `replaces` | what it replaces or adds (`vehicle` `infernus`, `data` `handling.cfg`, `script` `new` ...), so conflicts show before install |
 | `game_api` | the `game.api` version its scripts need ([MODS.md](MODS.md) "Scripts"); `0.0` without scripts |

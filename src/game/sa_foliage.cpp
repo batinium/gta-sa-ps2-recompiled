@@ -30,6 +30,7 @@
 #include "game/sa_guest.h" // guest RAM readers (inSpan / load / store)
 #include "game/sa_entgeom.h" // [sa] entity rows / collision box / triangle in world space (shared with sa_lodcheck)
 #include "core/guest/hook.h" // core::hook::replace
+#include "core/guest/whole_call.h"
 #include "util/atomic_util.h" // [sa] storeZero (the far scan counters)
 
 #include "game/sa_drawdist.h"
@@ -175,6 +176,10 @@ namespace gtasa::foliage
         // multiplier, is far inside the limit: full opacity, so trees came and went at once as soon as the detail distance was not
         // 100%. Now the lists get the real distance, and for such an entity $f12 is replaced by the distance at which the game's
         // formula gives the opacity that D / M has. SA_FOLIAGE_FADE=0 / `foliage fade off`: as before.
+        // Driving fast (issue #58, traced by aquasock in public pull request #63): the speed FOV drops the camera's
+        // LODDistMultiplier (0x6FE620) to about 0.8 - 0.86, while SetupEntityVisibility saw 1.0. A fade worked out with one
+        // multiplier and drawn with the other sat at opacity 0 until the distance switched, then popped to 1 in one frame.
+        // That is why the replacement distance below is worked out at drawing time, with the multiplier the draw itself uses.
         std::atomic<bool> g_fadeOn{true};
         std::atomic<uint32_t> g_faded{0};
         float g_setupScale = 0.0f; // M while the game's SetupEntityVisibility runs on a divided distance (game thread), else 0
@@ -1831,6 +1836,9 @@ namespace gtasa::foliage
             ctx->pc = ra;
         }
 
+        // hookcut: the entity's own functions make or end its model instance (0x18, 0x1C of its table); a texture that ends with it reaches the
+        // flush, which runs the handlers it waits for in place (waitInHook, sa_timing.cpp). Cut, the camera would be put back too early.
+        core::hook::WholeSite g_setupSite{"entity in view"};
         PS2_GUEST_CC void setupHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint32_t ent = GPR_U32(ctx, 4) & 0x1FFFFFFFu, distPtr = GPR_U32(ctx, 5);
@@ -1866,7 +1874,7 @@ namespace gtasa::foliage
                 }
             }
             g_setupScale = scaled && g_fadeOn.load(std::memory_order_relaxed) ? m : 0.0f;
-            g_origSetup(rdram, ctx, runtime);
+            const bool whole = core::hook::callWhole(g_setupSite, g_origSetup, rdram, ctx, runtime);
             g_setupScale = 0.0f;
             if (scaled)
             {
@@ -1879,6 +1887,8 @@ namespace gtasa::foliage
                 if (dk > 0.0f && m > 0.0f)
                     wrf(distPtr, dk * m);
             }
+            if (!whole)
+                return;
             if (g_watch && ent)
                 watchSetup(ent, GPR_U32(ctx, 2), rdf(distPtr));
             if (const uint64_t te = g_trackEnd.load(std::memory_order_relaxed); te)

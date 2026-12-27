@@ -1,7 +1,9 @@
 // See menu_touch.h. The Dear ImGui half: touch mode, the pointer, and the drawn arrows / switches / buttons.
 #include "ui/menu_touch.h"
+#include "ui/menu_fit.h"
 #include "ui/gametext.h"
 
+#include "platform/second_screen.h"
 #include "platform/touch/touch.h"
 #include "runtime/ps2_control.h"
 #include "settings/settings.h"
@@ -68,11 +70,18 @@ namespace ui::touchmenu
     float targetSize(float scale)
     {
         // 44 points (the platforms' guideline); about 7 mm where a UI coordinate is a small pixel (Android)
-        float t = std::max(40.0f, 32.0f * touch::uiUnit());
-        if (!touchMode()) // a mouse needs no finger target: the arrows follow the text, so small menus keep room for labels
+        const theme::Metrics &m = theme::metrics();
+        const bool touch = touchMode();
+        float t = platform::second::inScope() ? std::max(40.0f, 44.0f * touch::uiUnit()) :
+                  touch && menufit::responsiveOn() ? menufit::touchTarget(touch::uiUnit(), m.x1 - m.x0, m.y1 - m.y0) :
+                  std::max(40.0f, 32.0f * touch::uiUnit());
+        if (!touch) // a mouse needs no finger target: the arrows follow the text, so small menus keep room for labels
             t = std::min(t, theme::metrics().body * 2.4f);
         return t * std::max(0.5f, scale);
     }
+
+    float barWidth(float pad) { return touchMode() ? std::round(pad * 0.55f) : 0.0f; }
+    float barGrip(float pad) { return touchMode() ? std::max(pad, targetSize(0.5f)) : 0.0f; }
 
     float rowHeight(float rowH) { return touchMode() ? std::max(rowH, std::round(targetSize())) : rowH; }
 
@@ -89,7 +98,10 @@ namespace ui::touchmenu
         p.t = ImGui::GetTime();
         p.touch = io.MouseSource == ImGuiMouseSource_TouchScreen;
         if (!ImGui::IsMousePosValid(&io.MousePos))
+        {
+            p.x = p.y = kNowhere;
             return p;
+        }
         if (ps2control::hiddenMode() && !p.touch) // a hidden run has no real mouse: only the `touch` command's fingers
             return p;
         p.x = io.MousePos.x;
@@ -248,6 +260,17 @@ namespace ui::touchmenu
         }
     }
 
+    void drawFold(float x, float cy, bool open, uint32_t col, float fs)
+    {
+        const float s = fs * 0.3f, w = fs * 0.75f; // the sign's half size, the room it stands in
+        const ImVec2 c(x + w * 0.5f, cy);
+        ImDrawList *dl = ImGui::GetForegroundDrawList();
+        if (open)
+            dl->AddTriangleFilled(ImVec2(c.x - s, c.y - s * 0.6f), ImVec2(c.x + s, c.y - s * 0.6f), ImVec2(c.x, c.y + s * 0.8f), col);
+        else
+            dl->AddTriangleFilled(ImVec2(c.x - s * 0.6f, c.y - s), ImVec2(c.x + s * 0.8f, c.y), ImVec2(c.x - s * 0.6f, c.y + s), col);
+    }
+
     void drawControls(const RowRects &r, Kind kind, const char *value, bool on, bool selected, bool locked, uint32_t accent,
                       uint32_t textCol, float fs)
     {
@@ -270,7 +293,7 @@ namespace ui::touchmenu
             else
                 text(dl, fs, r.value, locked ? P().dim : (selected ? P().accentHi : textCol), v, 1.0f);
             if (!r.go.empty())
-                drawGo(r.go, accent);
+                drawGo(r.go, locked ? alpha(P().dim, 0.45f) : accent); // greyed: nothing to run now
             break;
         case Kind::ToggleGo:
             drawSwitch(r.sw, on, teal, locked);
@@ -287,7 +310,7 @@ namespace ui::touchmenu
             if (!r.value.empty())
                 text(dl, fs * 0.84f, r.value, kind == Kind::Info ? textCol : (selected ? P().accentHi : P().dim), v, 1.0f);
             if (!r.go.empty())
-                drawGo(r.go, accent);
+                drawGo(r.go, locked ? alpha(P().dim, 0.45f) : accent); // greyed: nothing to run now
             break;
         }
     }

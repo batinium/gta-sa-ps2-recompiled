@@ -1,5 +1,5 @@
 // [sa] The game's HUD on a second screen (docs/ANDROID.md "A second screen"): the GS renderer (gs_hw.cpp) keeps the HUD primitives the
-// classifier names for it (sa_hud.cpp) out of the picture and draws them, at any size, into a render target asked for here.
+// classifier names for it (gsHwSetHudClassifier, gsHwSetHudClassifierEx) out of the picture and draws them, at any size, into a render target asked for here.
 // Declared outside the runtime's include folder on purpose: that folder is what the game packs compile against.
 // Off (the default): one relaxed load per classified primitive, nothing kept.
 #pragma once
@@ -13,13 +13,8 @@ namespace rhi
 
 namespace gs_hud_second
 {
-    enum Part : int
-    {
-        None = 0,
-        Radar = 1,   // the radar with its blips
-        Cluster = 2, // weapon, clock, bars, money, stars
-        kParts = 3,
-    };
+    // The parts of the HUD, by a number the game gives them: 1 .. kParts - 1 (ui/second_screen_page.h: a part's place in its list + 1)
+    constexpr int None = 0, kParts = 17;
     // Where a part goes: PS2 pixel (px, py) (640 x 448) lands on target pixel (x, y), a PS2 pixel is kx x ky target pixels.
     struct Place
     {
@@ -35,5 +30,6 @@ namespace gs_hud_second
     bool available();
     // Main thread, outside a pass: over what `target` holds. False: nothing to draw.
     bool draw(rhi::Texture &target, const Place (&places)[kParts]);
+    uint32_t partsDrawn(); // main thread: the parts it had, bit = part
     uint32_t drawn(); // primitives' vertices of the newest frame (checks)
 }

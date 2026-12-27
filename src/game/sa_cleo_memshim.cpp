@@ -7,10 +7,13 @@
 #include "game/sa_addr.h" // the console side of the tables
 #include "util/env.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
+#include <vector>
 
 namespace gtasa::cleo::memshim
 {
@@ -98,6 +101,7 @@ namespace gtasa::cleo::memshim
             {0xB74490u, 4, kPedPoolPtr, kVerified, "CPools::ms_pPedPool"},
             {0xB74494u, 4, kVehPoolPtr, kVerified, "CPools::ms_pVehiclePool"},
             {0xB7449Cu, 4, kObjPoolPtr, kVerified, "CPools::ms_pObjectPool"},
+            {0xC81334u, 4, ::gtasa::addr::kWeatherWind, kFloat, "CWeather::Wind (Urbanize's umbrellas stay down in a strong wind)"}, // dup-ok: an address of the PC game
             {0xC81318u, 2, ::gtasa::addr::kForcedWeather, kVerified, "CWeather::ForcedWeatherType"}, // sa_trainer_world.cpp
             // [sa] old / new weather may be written, 0-22 (the game's weather types; the game blends from old to new). Snow mods
             // (SA Snow Conversion's Snow Chance, Snow Flakes) turn the foggy and sandstorm weathers into snow this way
@@ -133,7 +137,32 @@ namespace gtasa::cleo::memshim
             // oxygen". The console's list has the same order; its entry 62 is read in one place, CPlayerPed::HandlePlayerBreath (0x1A7F64),
             // where it keeps the breath from running out. dup-ok: an address of the PC game, not a console one (sa_addr.h holds those)
             {0x96916Eu, 1, ::gtasa::addr::kCheatsActive + 62u, kWrite | kVerified, "CCheat::m_aCheatsActive[62] (infinite oxygen)", 0.0, 1.0},
+            // [sa] CGangs::Gang (PC 0xC091F0, ten CGangInfo of 16 bytes, the console's the same): Urbanize's gang meeting reads a gang's weapons
+            {0xC091F0u, 0xA0, ::gtasa::addr::kGangInfo, kVerified, "CGangs::Gang (10 x CGangInfo, same layout)"}, // dup-ok: an address of the PC game
         };
+        // [sa] numbers inside the PC game's code that are addresses of its globals: a script reads the operand to find the global
+        // (PC 0x5D3A62 `mov esi, 0xC091F0` in the gang code, seen in the 1.0 US exe). The read gives the PC address, which the table above translates
+        struct CodeAddress
+        {
+            uint32_t pc;
+            uint32_t value;
+            const char *name;
+        };
+        const CodeAddress kCodeAddresses[] = {
+            {0x5D3A63u, 0xC091F0u, "the address of CGangs::Gang inside the PC's gang code"}, // dup-ok: addresses of the PC game
+            {::gtasa::addr::pc::kScriptSpaceInCode, ::gtasa::addr::pc::kScriptSpace, "the address of CTheScripts::ScriptSpace inside the PC's script code"},
+        };
+
+        // [sa] main.scm's global variables: the PC 1.0 main.scm and the console's (v1.03) number them the same up to 2628; the PC has
+        // one more at 2629, so 2630-9470 are one lower here; past that the two differ by 10 and are not matched variable by variable.
+        // Found by lining up the commands of all 226 script threads of both main.scm files (5870 variables, none ambiguous;
+        // ONMISSION is 409 on both: the operand of 0180). A replacement main.scm (a mod's own, PC numbers) keeps the PC numbers.
+        struct VarRange
+        {
+            uint32_t first, last; // PC variable numbers, inclusive
+            int32_t shift;        // console number - PC number
+        };
+        constexpr VarRange kVarRanges[] = {{0u, 2628u, 0}, {2630u, 9470u, -1}};
 
         // fields every entity has (CEntity / CPlaceable: the same offsets on both)
         const Field kEntity[] = {
@@ -150,6 +179,7 @@ namespace gtasa::cleo::memshim
         const Field kPed[] = {
             {0x46Cu, 4, 0x4A4u, 0, "CPed flags word 1 (bit 8 bInVehicle verified)"},
             {0x484u, 1, 0x4BCu, 0, "CPed::m_nCreatedBy (1 game, 2 mission)"},
+            {0x47Cu, 4, 0x4B4u, kVerified, "CPed::m_pIntelligence (its CTaskManager at +4 on both)"}, // sa_addr.h kPedIntelligence
             {0x540u, 4, kPedHealth, kFloat | kWrite | kVerified, "CPed::m_fHealth", 0.0, 1000.0},
             {0x544u, 4, 0x584u, kFloat, "CPed::m_fMaxHealth"},
             {0x548u, 4, 0x588u, kFloat | kWrite | kVerified, "CPed::m_fArmour", 0.0, 1000.0},
@@ -174,6 +204,11 @@ namespace gtasa::cleo::memshim
             {0x468u, 4, 0x470u, 0, "CVehicle::m_apPassengers[1]"},
             {0x46Cu, 4, 0x474u, 0, "CVehicle::m_apPassengers[2]"},
             {0x4A4u, 1, ::gtasa::addr::byfile::cleoext::kVehCreatedBy, kVerified, "CVehicle::m_nCreatedBy (1 game, 2 mission)"},
+            // [sa] CAutoPilot (PC CVehicle +0x390, console +0x398, sa_addr.h kVehAutopilotEntered): +0x29 driving style, +0x2A car mission.
+            // Console bytes +0x3C1 / +0x3C2: the car generator and the car AI's mission switch store there (SLUS_209.46 fn_001C0640,
+            // fn_001B6C20, 2026-12-23). Urbanize's taxi scene waits for a cruising traffic car (style 0, mission 1)
+            {0x3B9u, 1, 0x3C1u, 0, "CAutoPilot::m_nCarDrivingStyle"},
+            {0x3BAu, 1, 0x3C2u, 0, "CAutoPilot::m_nCarMission"},
             {0x3CCu, 4, 0, kZero | kIgnore, "CVehicle: the autopilot's height for a helicopter"},
             {0xA00u, 1, 0, kZero | kIgnore, "CPlane: a landing gear byte"},
             {0x4C0u, 4, kVehHealth, kFloat | kWrite | kVerified, "CVehicle::m_fHealth", 0.0, 10000.0},
@@ -195,6 +230,9 @@ namespace gtasa::cleo::memshim
                     return &t[i];
             return nullptr;
         }
+
+        std::mutex g_infoMutex;
+        std::vector<uint32_t> g_infos; // model records handed to scripts (0EF8)
 
         struct Pool
         {
@@ -320,6 +358,16 @@ namespace gtasa::cleo::memshim
                     return Res::Ok;
                 }
             }
+            {
+                std::lock_guard<std::mutex> lock(g_infoMutex);
+                for (const uint32_t mi : g_infos) // a model record a script asked for (0EF8): the colours of a car, the PC's offsets
+                    if (a >= mi + ::gtasa::addr::byfile::cleoext::kPcModelColours && a + n <= mi + ::gtasa::addr::byfile::cleoext::kPcModelColourCount + 1u)
+                    {
+                        t.ps2 = a - ::gtasa::addr::byfile::cleoext::kPcModelColours + ::gtasa::addr::byfile::cleoext::kModelColours;
+                        t.what = "model record +" + hex(a - mi) + " (car colours) -> console +" + hex(t.ps2 - mi);
+                        return Res::Ok;
+                    }
+            }
             if (st)
                 for (const auto &[m, owner] : st->matrices)
                     if (a >= m && a + n <= m + 0x40)
@@ -333,6 +381,14 @@ namespace gtasa::cleo::memshim
                         t.what = std::string(kMatrixRow[off / 16]) + " (matrix +" + hex(off) + ", same layout)";
                         return Res::Ok;
                     }
+            // [sa] a person's task (0E43 gives its address): who a CTaskComplexFollowPedFootsteps (type 936) walks after, +0xC on both. The
+            // object proves itself by its vtable, so a task that has ended meanwhile is not read (SLUS_209.46 fn_004B0210). Urbanize's queues ask
+            if (n == 4 && a >= 0x10Cu && r32(g, a - 0xCu) == ::gtasa::addr::byfile::cleoext::kFollowPedVtable)
+            {
+                t.ps2 = a;
+                t.what = "CTaskComplexFollowPedFootsteps +0xC (the person followed, same place)";
+                return Res::Ok;
+            }
             const uint32_t stats = r32(g, ::gtasa::addr::byfile::cleoext::kStatsPtr) & kPtrMask;
             if (stats && a >= stats && a + n <= stats + ::gtasa::addr::byfile::cleoext::kStatsBytes * ::gtasa::addr::byfile::cleoext::kStatsCount)
             {
@@ -354,11 +410,51 @@ namespace gtasa::cleo::memshim
         }
     } // namespace
 
+    Res scriptVariable(uint32_t pcAddr, uint32_t n, bool pcNumbers, uint32_t &ps2Offset, std::string &what)
+    {
+        const uint32_t base = ::gtasa::addr::pc::kScriptSpace;
+        if (pcAddr < base || pcAddr - base >= 4u * (kVarRanges[1].last + 1u) + 4u)
+            return Res::Unknown;
+        const uint32_t var = (pcAddr - base) / 4u, in = (pcAddr - base) % 4u;
+        if (in + n > 4u)
+            return what = "an access across two script variables", Res::Refused;
+        char b[160];
+        for (const VarRange &r : kVarRanges)
+            if (var >= r.first && var <= r.last)
+            {
+                const uint32_t to = pcNumbers ? var : static_cast<uint32_t>(static_cast<int32_t>(var) + r.shift);
+                ps2Offset = 4u * to + in;
+                std::snprintf(b, sizeof b, "main.scm variable %u of the PC -> %u here", var, to);
+                return what = b, Res::Ok;
+            }
+        std::snprintf(b, sizeof b, "main.scm variable %u of the PC has no known counterpart here", var);
+        return what = b, Res::Refused;
+    }
+
+    void noteModelInfo(uint32_t record)
+    {
+        std::lock_guard<std::mutex> lock(g_infoMutex);
+        record &= kPtrMask;
+        if (std::find(g_infos.begin(), g_infos.end(), record) == g_infos.end())
+        {
+            if (g_infos.size() >= 256)
+                g_infos.erase(g_infos.begin());
+            g_infos.push_back(record);
+        }
+    }
+
     Res read(const Guest &g, ScriptState &st, uint32_t pcAddr, uint32_t size, uint32_t &out, std::string &what)
     {
         out = 0;
         if (size < 1 || size > 4)
             return what = "a read of " + std::to_string(size) + " bytes", Res::Refused;
+        for (const CodeAddress &c : kCodeAddresses)
+            if (pcAddr == c.pc && size == 4)
+            {
+                out = c.value;
+                what = hex(pcAddr) + " " + c.name;
+                return Res::Ok;
+            }
         Target t;
         const Res r = locate(g, &st, pcAddr, size, t);
         what = t.what;

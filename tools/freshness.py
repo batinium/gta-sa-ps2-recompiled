@@ -15,6 +15,7 @@ starts). Exit 0 current, 1 stale / unknown (with --strict, or always for this co
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -39,16 +40,86 @@ BULLY_SKIP = tuple("games/bully/" + n for n in ("launcher", "docs/", "res/", "te
 STORIES_INPUTS = ["CMakeLists.txt", "src", "third_party"] + ["games/stories/" + n for n in (
     "VERSION", "game.cmake", "main.cpp", "common", "host", "lcs", "res", "src", "vcs")]
 STORIES_SKIP_EXT = _SKIP_EXT + (".py",)
-APK_INPUTS = ["CMakeLists.txt", "VERSION", "src", "game", "third_party", "android", "tools/android.py", "examples/mods/multiplayer-race", "modes"]
+APK_INPUTS = ["CMakeLists.txt", "VERSION", "src", "game", "third_party", "android", "launcher", "tools/android.py", "tools/android_icon.py", "examples/mods/multiplayer-race", "modes"]
 # another game's app is built from its own folder besides the shared source
-APK_SHARED = ["CMakeLists.txt", "src", "launcher", "third_party", "android", "tools/android.py"]
+APK_SHARED = ["CMakeLists.txt", "src", "launcher", "third_party", "android", "tools/android.py", "tools/android_icon.py"]
+
+
+def launcher_inputs(game, root=ROOT):
+    """Launcher sources, CMake's shared sources, and their local C/C++ includes."""
+    if not isinstance(game, str):
+        return []
+    own = {"sa": [], "bully": ["games/bully/launcher.h", "games/bully/launcher"],
+           "stories": ["games/stories/launcher"]}.get(game)
+    if own is None:
+        return []
+    paths = set(LAUNCHER_INPUTS + own)
+    cmake = os.path.join(root, "launcher", "CMakeLists.txt")
+    try:
+        with open(cmake, encoding="utf-8") as f:
+            project = f.read()
+    except OSError:  # small source trees used by the headless tests
+        project = ""
+    paths.update(re.findall(r'[$][{]SA_ROOT[}]/(src/[^"\s)]+)', project))
+    paths.update(("src/platform/CMakeLists.txt", "third_party/rcheevos/CMakeLists.txt",
+                  "third_party/libchdr/CMakeLists.txt"))
+    # Includes may name a header relative to the source, the project's include roots,
+    # or the repository. Restrict traversal to shared code and this game's adapter.
+    allowed = ("src/", "launcher/", "third_party/") + ((f"games/{game}/",) if game != "sa" else ())
+    sources = (".h", ".hpp", ".hh", ".hxx", ".cpp", ".cc", ".c", ".mm", ".inc", ".inl", ".def")
+    pending = [p for p in files_of(root, list(paths)) if p.endswith(sources)]
+    visited = set()
+    while pending:
+        rel = pending.pop()
+        if rel in visited:
+            continue
+        visited.add(rel)
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        for inc in re.findall(r'^\s*#\s*include\s*[<"]([^>"\n]+)[>"]', text, re.MULTILINE):
+            for base in (os.path.dirname(rel), "src", "launcher", ""):
+                candidate = os.path.normpath(os.path.join(base, inc)).replace(os.sep, "/")
+                if not candidate.startswith(allowed) or not candidate.endswith(sources):
+                    continue
+                if os.path.isfile(os.path.join(root, candidate)):
+                    paths.add(candidate)
+                    pending.append(candidate)
+                    break
+    return sorted(paths)
+
+
+def launcher_game_hash(game, root=ROOT):
+    """Hash the selected adapter and shared inputs used by the launcher."""
+    inputs = launcher_inputs(game, root)
+    return tree_hash(root, inputs) if inputs else ""
+
+
+def launcher_stamp_extra(game, root=ROOT):
+    """Identify the game adapter as well as the shared launcher inputs in a build stamp."""
+    return {"game": game, "launcher_game_hash": launcher_game_hash(game, root)}
 
 
 def apk_inputs(game):
     """What the Android app of `game` (tools/games/<game>.json) is built from."""
+    descriptor = "tools/games/%s.json" % game["id"]
     if game["tools"] == "tools":
-        return APK_INPUTS
-    return APK_SHARED + ["tools/games/%s.json" % game["id"], os.path.dirname(game["tools"])]
+        return APK_INPUTS + [descriptor]
+    return APK_SHARED + [descriptor, os.path.dirname(game["tools"])]
+
+
+# Gradle and the Android plugin write these machine-local files into the source tree.
+APK_SKIP = ("android/.gradle/", "android/build/", "android/app/build/", "android/app/.cxx/", "android/local.properties")
+
+
+def apk_hash(root, game=None):
+    """Hash app inputs, excluding only the Android build's local caches and settings."""
+    if game is None:  # stamps without a game ID were written for San Andreas
+        import games
+        game = games.load("sa", root=root)
+    return tree_hash(root, apk_inputs(game), skip=APK_SKIP)
 
 
 _SKIP_NAMES = {"__pycache__", ".git", ".DS_Store"}
@@ -150,6 +221,7 @@ def check(kind, path=None, root=None, info_path=None):
     """The state of one binary: kind game | bully | launcher | apk. A missing binary is state "missing"."""
     root = root or ROOT
     commit = head_commit(root)
+    hash_key = "inputs_hash"
     if kind == "game":
         import toolchain as tc
         exe = path or (tc.SA_EXE if root == ROOT else os.path.join(root, "build", "sa"))
@@ -163,16 +235,43 @@ def check(kind, path=None, root=None, info_path=None):
     elif kind == "launcher":
         exe = path or launcher_in_root(root)
         ip = info_path or launcher_info_path(exe, root)
-        tree, what = tree_hash(root, LAUNCHER_INPUTS), "launcher"
+        info = stamp_of(ip)
+        if isinstance(info, dict) and "game" in info:
+            tree, hash_key = launcher_game_hash(info["game"], root), "launcher_game_hash"
+        else:  # older stamps identify only the shared launcher
+            tree = tree_hash(root, LAUNCHER_INPUTS)
+        what = "launcher"
     elif kind == "apk":
         exe = path
         ip = info_path or (exe + ".build_info.json")
-        tree, what = tree_hash(root, APK_INPUTS), "APK"
+        what = "APK"
+        info = stamp_of(ip)
+        if info is not None and not isinstance(info, dict):
+            return {"status": "unknown", "detail": "the APK stamp is invalid", "built_commit": "", "tree_commit": commit, "path": exe}
+        if info is not None and "game" in info:
+            import games
+            try:
+                if not isinstance(info["game"], str) or not info["game"]:
+                    raise ValueError("invalid game id")
+                game = games.load(info["game"], root=root)
+                if game["id"] != info["game"]:
+                    raise ValueError("invalid game descriptor")
+                tree = apk_hash(root, game)
+            except (SystemExit, OSError, ValueError, KeyError, TypeError):
+                return {"status": "unknown", "detail": "the APK stamp names an unknown or invalid game",
+                        "built_commit": info.get("commit", ""), "tree_commit": commit, "path": exe}
+        else:
+            # Older stamps predate game IDs and were written for San Andreas.
+            try:
+                tree = apk_hash(root)
+            except (SystemExit, OSError, ValueError, KeyError, TypeError):
+                return {"status": "unknown", "detail": "the legacy APK stamp needs the San Andreas descriptor",
+                        "built_commit": (info or {}).get("commit", ""), "tree_commit": commit, "path": exe}
     else:
         raise ValueError(kind)
     if not exe or not os.path.exists(exe):
         return {"status": "missing", "detail": "no %s at %s" % (what, exe), "built_commit": "", "tree_commit": commit, "path": exe}
-    r = stamp_verdict(stamp_of(ip), tree, commit, what)
+    r = stamp_verdict(stamp_of(ip), tree, commit, what, hash_key)
     r["path"] = exe
     return r
 
@@ -180,6 +279,9 @@ def check(kind, path=None, root=None, info_path=None):
 def launcher_info_path(exe, root=None):
     """launcher_info.json next to the launcher when there is one, else in the build's launcher folder (the app itself sits in
     the repository root, where a stray file would make the tree dirty)."""
+    resources = os.path.join(os.path.abspath(exe), "Contents", "Resources", "launcher_info.json")
+    if os.path.isfile(resources):
+        return resources
     near = os.path.join(os.path.dirname(os.path.abspath(exe)), "launcher_info.json")
     if os.path.isfile(near):
         return near

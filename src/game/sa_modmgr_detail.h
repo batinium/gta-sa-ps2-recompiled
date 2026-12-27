@@ -68,6 +68,7 @@ namespace gtasa::modmgr::detail
         std::vector<std::string> others; // the other mods in it (not this one)
         bool wins = false, merged = false;
         std::string note;
+        mods::ModDisc::Conflict::By by = mods::ModDisc::Conflict::By::Order; // what decided
     };
     struct ModDetail
     {

@@ -14,6 +14,8 @@ public final class NativeBridge {
     public static native void cornerRadius(float px);
     /** The display cutout's safe insets in pixels as the screen is turned now (0: no cutout) */
     public static native void cutout(int left, int top, int right, int bottom);
+    /** A keyboard or mouse of the player's is connected (CapturedMouseSurface) */
+    public static native void keyboardMouse(boolean connected);
     /** The game's vibration now: low motor << 16 | high motor, 0..65535 each */
     public static native int rumbleLevel();
     /** What the phone has goes in; the settings menu's choices for PhoneFeel come out (feel.cpp has the order) */
@@ -40,9 +42,4 @@ public final class NativeBridge {
     public static native void setPadChoice(int choice, int vendor, int product, String name);
     /** A line per controller: name, vendor, product, state, devices, seconds since its last input, why ignored */
     public static native String padList();
-
-    // ---- the frame's numbers (stats.cpp) ----
-    /** fps, the game's fps (-1: none), frame ms, longest frame ms, GPU ms (-1: none), cooling; false: nothing shown lately */
-    public static native boolean frameStats(float[] out);
-    public static native void setStatsWanted(boolean overlay, boolean gpu);
 }

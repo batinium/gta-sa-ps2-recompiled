@@ -26,7 +26,7 @@ SCENE_SET = ["day_grove", "downtown_day", "drive_fast", "casino_4dragons", "coun
 METRICS = {"game_fps": +1, "game_ms": -1, "worker_ms": -1}  # +1: higher is better
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXED_INI = ["audio.volume=0", "display.vsync=0", "display.frame_cap=0", "display.frame_interp=0", "graphics.perf_overlay=0",
-             "game.ram_mb=64", "game.limits=1", "graphics.model_memory_auto=1"]
+             "graphics.model_memory_auto=1"]
 
 
 def host():

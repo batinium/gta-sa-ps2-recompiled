@@ -22,6 +22,10 @@ namespace sa_debug::crashfolder
     void keepIn(const std::filesystem::path &crashes, const std::string &header);
 
     // Once per run, a freeze.txt when `frames` (the game's frame count, any thread) stood still for SA_FREEZE_SECONDS (20; 0: off)
-    // while `waiting` (paused on purpose, a menu, in the background) said false. The game goes on if it can.
+    // while `waiting` (paused on purpose, a menu) said false and the window was not away. The game goes on if it can.
     void watchFreeze(PS2Runtime &runtime, std::function<uint64_t()> frames, std::function<bool()> waiting);
+
+    // The app is in the background or its window is minimised: a game that stands still there is no freeze, in any game's watch.
+    // Any thread. SA_FREEZE_AWAY=1: always false, that time counts as before.
+    bool awayFromScreen();
 }

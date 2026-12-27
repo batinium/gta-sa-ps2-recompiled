@@ -8,6 +8,9 @@ The leave-out lists are the packagers' own (tools/build.py, tools/package_appima
 left-out path is allowed when the same CMake file asks `EXISTS "<that path>"` first. Read: paths after ${CMAKE_SOURCE_DIR},
 ${SA_ROOT}, ${CMAKE_CURRENT_SOURCE_DIR} or ${CMAKE_CURRENT_LIST_DIR}, and bare ones that begin with tests/ or examples/.
 A path held in another variable is not seen.
+
+It also must not put a ${variable} behind SHELL: without \\" around it: CMake splits that text at spaces, so the game did not compile
+in a folder such as "My Games".
 """
 import os
 import re
@@ -48,6 +51,16 @@ def missing_paths(name, text):
     return found
 
 
+def unquoted_shell(text):
+    """[(line, variable)]: what stands behind SHELL: and would be cut at a space of its value."""
+    found = []
+    for number, line in enumerate(text.split("\n"), 1):
+        for m in re.finditer(r"SHELL:(.*)", line.split("# ", 1)[0]):
+            bare = re.sub(r'\\"[^"]*\\"', "", m.group(1))  # \"...\" is one argument
+            found += [(number, v) for v in re.findall(r"\$\{\w+\}", bare)]
+    return found
+
+
 def main(argv):
     root = os.path.abspath(argv[1] if len(argv) > 1 else os.path.dirname(HERE))
     listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout.decode("utf-8")
@@ -56,8 +69,12 @@ def main(argv):
         if not (name.endswith(".cmake") or os.path.basename(name) == "CMakeLists.txt") or any_package_drops(name):
             continue
         with open(os.path.join(root, name), encoding="utf-8", errors="replace") as f:
-            found = missing_paths(name, f.read())
+            text = f.read()
+        found = missing_paths(name, text)
         count += 1
+        for line, variable in unquoted_shell(text):
+            print('%s:%d SHELL: cuts %s at spaces: write \\"%s\\"' % (name, line, variable, variable))
+            bad += 1
         for line, path in found:
             print('%s:%d needs %s, which a package leaves out: guard it with if(EXISTS "...") or ship it' % (name, line, path))
         bad += len(found)

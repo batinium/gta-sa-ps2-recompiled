@@ -61,10 +61,12 @@
 #include "game/sa_lodlights.h"
 #include "core/guest/hook.h" // [sa] core::hook::replace
 #include "game/sa_moddraw.h" // [sa] ownsRearLamps (DOUBLELAMPS)
+#include "game/sa_newids.h" // [sa] effectStore
 #include "game/sa_addr.h" // [sa] game addresses (stage 4: the named constants of this file)
 #include "game/sa_guest.h" // guest RAM readers (inRam / load / store)
 #include "game/sa_diag.h" // [sa] plugin health (docs/REPORTING.md)
 
+#include "runtime/ps2_big_angle.h"
 #include "runtime/ps2_control.h"
 #include "settings/settings.h"
 #include "util/settings_rows.h" // settings::Rows
@@ -567,7 +569,7 @@ namespace gtasa::lodlights
             const int rwCount = plug && inRam(plug, 4) ? static_cast<int>(rd32(plug)) : 0;
             const int first = rd16s(mi + 0x0Eu);
             if (first >= 0 && count - rwCount > 0)
-                readEffects(kEffectStore + static_cast<uint32_t>(first) * 0x40u, count - rwCount, m.fx);
+                readEffects(gtasa::newids::effectStore() + static_cast<uint32_t>(first) * 0x40u, count - rwCount, m.fx);
             if (rwCount > 0 && rwCount <= 64)
                 readEffects(plug, rwCount, m.fx);
             m.known = true;
@@ -590,7 +592,7 @@ namespace gtasa::lodlights
                              rdf(m + 0x30u + 4u * i);
                 return;
             }
-            const float h = rdf(ent + 0x10u), c = std::cos(h), s = std::sin(h);
+            const float h = rdf(ent + 0x10u), c = ps2AngleCos(h), s = ps2AngleSin(h);
             out[0] = rdf(ent + 4u) + c * off[0] - s * off[1];
             out[1] = rdf(ent + 8u) + s * off[0] + c * off[1];
             out[2] = rdf(ent + 0xCu) + off[2];
@@ -1612,7 +1614,7 @@ namespace gtasa::lodlights
                 if (rd16s(mi + 0x0Eu) < 0)
                     continue;
                 ++models;
-                const uint32_t e = kEffectStore + static_cast<uint32_t>(rd16s(mi + 0x0Eu)) * 0x40u + 4u;
+                const uint32_t e = gtasa::newids::effectStore() + static_cast<uint32_t>(rd16s(mi + 0x0Eu)) * 0x40u + 4u;
                 if (rd8(e + 0x0Cu) == 0)
                     ++lights;
                 if (shown < 6 && rd8(e + 0x0Cu) == 0)

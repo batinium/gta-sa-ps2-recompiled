@@ -1,0 +1,10 @@
+{
+  "id": "example",
+  "name": "Example Game",
+  "product": "Example Game Recompiled",
+  "repository": "example/example-ps2-recompiled",
+  "version_file": "VERSION",
+  "launcher": "ExampleLauncher",
+  "launcher_command": ["tools/build.py", "--launcher"],
+  "discs": ["Replace with the supported disc's name and serial"]
+}

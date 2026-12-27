@@ -5,11 +5,16 @@
 #ifndef SA_LAUNCHER_EMBED_H
 #define SA_LAUNCHER_EMBED_H
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef void (*sa_launcher_pick_done)(void *ctx, const char *path); /* path: NULL when the player cancelled */
+
+/* Maximum bytes returned by the read-only release check. */
+#define SA_LAUNCHER_UPDATE_BYTES (4u << 20)
 
 typedef struct sa_launcher_host
 {
@@ -25,12 +30,22 @@ typedef struct sa_launcher_host
     int (*share)(void *user, const char *const *paths, int count, const char *mime, const char *title);
     /* Why the game cannot start (the app has no game code yet): shown when Play is pressed, and the launcher stays. NULL: it can. */
     const char *blocked;
+    /* One bounded HTTPS GET of an approved releases endpoint. Called on a worker thread. Returns the HTTP status,
+     * or 0 on failure. Writes at most capacity bytes and sets size to the number of bytes written. NULL: unavailable. */
+    int (*update_get)(void *user, const char *url, char *body, size_t capacity, size_t *size);
+    /* Optional per-title Play check. Returns a stable reason to block, or NULL to continue. */
+    const char *(*blocked_for)(void *user, const char *title);
+    /* Initial title id for a launcher with several titles. NULL uses its saved selection. */
+    const char *initial_title;
+    int autoplay; /* test hosts only: try Play once for the initial title */
+
 } sa_launcher_host;
 
 typedef struct sa_launcher_result
 {
     int play;           /* 1: Play was chosen; the host goes on to the game. 0: the player closed the launcher */
     char disc[2048];    /* the disc image Play was chosen with */
+    char title[64];     /* the selected title id */
 } sa_launcher_result;
 
 /* Runs the launcher's screens (the phone set, `Caps::ios`) in this process until Play or close. On Play the environment

@@ -16,7 +16,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RELEASED_ABI = "ddefcad556494216"  # not released yet: since pmfhl.lw was put right (the packs of 0.1.0 to 0.1.2: c91e44be5dd8e24e)
+RELEASED_ABI = "836d7829ec8d5721"  # not released yet: since pmfhl.lw and pinth / pinteh were put right (the packs of 0.1.0 to 0.1.2: c91e44be5dd8e24e)
 HEADERS = "third_party/PS2Recomp/ps2xRuntime/include"
 OWN = "src/android/pack_abi.h"
 

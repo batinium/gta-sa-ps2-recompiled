@@ -21,7 +21,7 @@ namespace gtasa::modmgr
         bool pcPlugin(const Disc::FileReport &f)
         {
             return f.status == FS::Unsupported &&
-                   (f.ext == ".asi" || f.ext == ".dll" || f.ext == ".exe" || f.ext == ".cleo" || startsWith(sa_util::lower(f.rel), "cleo/") || contains(f.detail, "CLEO folder"));
+                   (f.ext == ".asi" || f.ext == ".dll" || f.ext == ".exe" || f.ext == ".cleo" || f.ext == ".cm" || startsWith(sa_util::lower(f.rel), "cleo/") || contains(f.detail, "CLEO folder"));
         }
         using sa_util::isOneOf;
         bool pictureExt(const std::string &ext) { return isOneOf(ext, {".png", ".bmp", ".tga", ".dds", ".jpg", ".jpeg", ".gif"}); }
@@ -29,6 +29,15 @@ namespace gtasa::modmgr
         bool gameFile(const std::string &ext) { return core::modstatus::countsForChange("a" + ext); }
         // a model, collision, animation, map, sound or text file: left out, a player can miss it (a spare texture dictionary or data file is not seen)
         bool missable(const std::string &ext) { return gameFile(ext) && !isOneOf(ext, {".txd", ".dat", ".cfg"}); }
+        bool movieExt(const std::string &ext) { return isOneOf(ext, {".mpg", ".mpeg", ".pss", ".bik", ".avi", ".mp4", ".wmv"}); }
+        // the kinds a player misses when a mod brings some and none of them is used, whatever their share of its files ("" for the rest)
+        std::string wholeKind(const std::string &ext)
+        {
+            if (movieExt(ext)) return "movies";
+            if (isOneOf(ext, {".wav", ".mp3", ".ogg"})) return "sounds";
+            if (isOneOf(ext, {".dff", ".ifp"})) return ext;
+            return std::string();
+        }
         // what a file is, for the secondary chips and the "applied" lines
         std::string kindOf(const Disc::FileReport &f)
         {
@@ -156,6 +165,10 @@ namespace gtasa::modmgr
         std::set<std::string> onRequest; // .csi scripts: the player starts them
         std::string firstMissed, firstSpare, plugin, archive, firstScript, firstLua;
         bool remapped = false, newModels = false, storyScript = false, mainRefused = false;
+        std::map<std::string, std::pair<int, std::string>> refusedKinds; // wholeKind() -> files left out, the first of them
+        std::set<std::string> usedKinds;                                  // wholeKind() of the files in use, or replaced by another mod's
+        std::string firstScriptLeft; // the first of `lacking` that never started
+        std::set<std::string> lacking; // scripts that hold a command this version does not have; what they really did counts once they ran
         std::vector<std::string> innerArchives; // judged after the loop: it matters whether anything else applies
 
         auto keep = [](std::string &first, const std::string &leaf) {
@@ -164,6 +177,14 @@ namespace gtasa::modmgr
         };
         // a file of the mod the game does not use, filed by what a player would notice
         auto leftOut = [&](const Disc::FileReport &f, const std::string &leaf, WhyGroup g, const std::string &text) {
+            if (const std::string kind = wholeKind(f.ext); !kind.empty())
+                if (auto &k = refusedKinds[kind]; !k.first++)
+                    k.second = leaf;
+            if (movieExt(f.ext)) // the disc's movies are played
+            {
+                ++missed, keep(firstMissed, leaf);
+                return col.add(WhyGroup::NotSupported, false, "movies: the game plays the disc's own", leaf);
+            }
             if (!gameFile(f.ext))
                 return col.add(WhyGroup::Note, true, "readmes, settings and other files that are not the game's: a script reads its own", leaf);
             if (pictureExt(f.ext))
@@ -198,6 +219,18 @@ namespace gtasa::modmgr
                 }
                 break;
             case FS::Merged:
+                if (contains(f.detail, "): 0 lines changed, 0 added")) // nothing of it is in use
+                {
+                    if (contains(f.detail, "misfit"))
+                    {
+                        ++spare, keep(firstSpare, leaf); // like a data file nothing here uses: often the PC's stock file with one PC-only line
+                        col.add(WhyGroup::LeftOut, false, "none of its changes fit the PS2 format", leaf);
+                    }
+                    else
+                        col.add(WhyGroup::Note, true, "the same as the disc's file: it changes nothing", leaf);
+                    continue;
+                }
+                break;
             case FS::Script:
                 break;
             case FS::PcFormat:
@@ -213,6 +246,7 @@ namespace gtasa::modmgr
                 continue;
             case FS::Overridden: // load order, not a fault: never lowers the chip
                 col.add(WhyGroup::Note, true, "another mod with a higher priority replaces it" + (f.by.empty() ? std::string() : " (" + f.by + ")"), leaf);
+                usedKinds.insert(wholeKind(f.ext));
                 ++overridden;
                 ++winners[f.by];
                 continue;
@@ -285,11 +319,16 @@ namespace gtasa::modmgr
                 if (startsWith(f.detail, "CLEO script: started on request"))
                     onRequest.insert(leaf);
                 else if (startsWith(f.detail, "CLEO script"))
+                {
                     ++cleo, keep(firstScript, leaf);
+                    if (contains(f.detail, "Needs commands this version does not have"))
+                        lacking.insert(leaf);
+                }
                 else
                     ++lua, keep(firstLua, leaf);
                 continue;
             }
+            usedKinds.insert(wholeKind(f.ext));
             ++v.applied;
             others += k != "text";
             if (contains(f.detail, "new model entry in MODELS/MODADD.IMG"))
@@ -320,6 +359,7 @@ namespace gtasa::modmgr
         for (const auto &[file, f] : byFile)
         {
             onRequest.erase(file);
+            lacking.erase(file);
             if (f.state == ScriptFact::Runs)
             {
                 ++running;
@@ -352,6 +392,16 @@ namespace gtasa::modmgr
         const int bad = cannot + stopped + waitsForAccess;
         const bool cleoWaits = cleo > 0 && byFile.empty(), luaWaits = lua > 0 && ex.lua == Extras::LuaWaiting;
         v.applied += cleoWaits ? cleo : running;
+
+        // scripts another script starts (a streamed scene) and that did not start yet: part of the mod, nothing against it unless they need
+        // a command this version does not have
+        const int asleep = cleoWaits ? 0 : std::max(0, cleo - static_cast<int>(byFile.size()) - static_cast<int>(lacking.size()));
+        if (!cleoWaits)
+            for (const std::string &file : lacking)
+            {
+                ++missed, keep(firstMissed, file), keep(firstScriptLeft, file);
+                line(WhyGroup::NotSupported, 1, "a script with commands this version does not have: it stops when it gets there", {file}, false);
+            }
 
         // an archive left inside a mod that works is nearly always screenshots or extras; alone, it is the mod itself
         for (const std::string &leaf : innerArchives)
@@ -444,7 +494,12 @@ namespace gtasa::modmgr
             return say(Chip::Partly, "archive_left", 1, archive);
         if (!m.missing.empty())
             return say(Chip::Partly, "needs_mod", static_cast<int>(m.missing.size()), m.missing.front());
-        if (mainRefused || missed * 20 > v.applied + overridden + missed || spare >= v.applied)
+        if (!firstScriptLeft.empty())
+            return say(Chip::Partly, "files_left", missed + spare, firstScriptLeft);
+        for (const auto &[kind, left] : refusedKinds)
+            if (!usedKinds.count(kind)) // all its movies, all its sounds ...
+                return say(Chip::Partly, "files_left", missed + spare, left.second);
+        if (mainRefused || missed * 20 > v.applied + asleep + overridden + missed || spare >= v.applied + asleep)
             return say(Chip::Partly, "files_left", missed + spare, mainRefused ? "main.scm" : missed ? firstMissed : firstSpare);
         if (!plugin.empty())
             return say(Chip::Works, "plugin_left", 1, plugin);

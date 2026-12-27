@@ -37,7 +37,9 @@ namespace launcher
     void App::startBuild() {}
     void App::startBuildOf(const core::Title &) {}
     std::vector<std::string> App::titleTool(const char *, const std::vector<std::string> &) const { return {}; }
+    std::vector<std::string> App::iosTool(const std::vector<std::string> &) const { return {}; }
     void App::startDlssGet() {}
+    void App::startGameCopy(bool, const std::filesystem::path &, const std::vector<const core::Title *> &) {}
     void App::startPrepare(bool) {}
     void App::startPhoneStatus() {}
     void App::startApkBuild() {}

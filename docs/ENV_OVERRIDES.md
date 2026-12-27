@@ -27,23 +27,23 @@ The switches themselves are described next to the feature they change; `docs/SA_
 takes `BULLY_*` names; `BULLY_DATA_DIR` and `BULLY_ENV_FILE` cannot be set there. Its Overrides page lists a few of its own switches
 (skip the movies, timing fixes, drawing from the game's models).
 
-## In the game: F2 > System > Advanced > Overrides
+## In the game: F2 > Support > Overrides
 
 The page lists the switches that matter most (memory, texture arena, mod drawing, menus) with a short explanation. Each row is
 **Default** (no line in the file), **On / Off**, or a number. Changing a row edits `env.txt`; every other line of the file, comments
 included, stays as it is. A row whose variable is set in the real environment is greyed out. Changes apply after a restart. Switches
 that have no row are edited in the file; the page says how many such lines it holds. "Reset everything" does not touch this page.
 
-## Updating from an older `sa.ini` (defaults.version 4)
+## Updating from an older `sa.ini` (defaults.version 6)
 
 `sa.ini` only needs the values that differ from the default, but older builds also wrote values that happened to equal the default
-of their time. When a default changes, such a line would keep the player on the old value without them ever having chosen it.
-Version 4 handles the Game memory setting: a `game.ram_mb=128` from a file made before version 4 is removed, so the game
-starts with the new 256 MB default. Any other value (32, 64, 256) is a choice and
-stays, as does Model memory.
+of their time. When a default changes, such a line would keep the player on the old value without them ever having chosen it. So a file
+from before version 6 loses these lines at the first start:
 
+- `game.ram_mb` and `game.limits`, whatever they say: these settings are gone, everybody has 256 MB of game memory and the high limits
+  ([SETTINGS.md](SETTINGS.md) "Limits"). A line in a newer file goes too.
+- `graphics.model_memory=24`, the old default. Any other value is a choice and stays; so does +24 MB chosen again afterwards.
 - Before the file is rewritten, the old one is copied to `sa.ini.bak`, and the game logs which lines it dropped.
-- Choosing 128 MB again in System > Memory and limits afterwards is kept: the file then carries `defaults.version=4`, so it is not migrated again.
 - Hidden test runs and `SA_SETTINGS_INI` runs never rewrite the file.
 
 Check: `python3 tools/env_override_check.py` (no game needed).

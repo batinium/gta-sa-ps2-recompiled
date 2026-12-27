@@ -23,6 +23,15 @@ namespace platform
         KEY_BACKSLASH = 92,
         KEY_RIGHT_BRACKET = 93,
         KEY_GRAVE = 96,
+        // [shared] KEYLAYOUT: the keys a US keyboard does not have. 161 is GLFW's WORLD_1; the rest have no GLFW number.
+        KEY_NON_US_BACKSLASH = 161, // ISO keyboards: the key between left Shift and Z (<> on German and French ones)
+        KEY_INTL_RO = 162,          // JIS: the key left of right Shift (ro, \ _)
+        KEY_INTL_YEN = 163,         // JIS: the key left of Backspace (yen, |)
+        KEY_INTL_HIRAGANA = 164,    // JIS (Windows): Katakana/Hiragana
+        KEY_INTL_HENKAN = 165,      // JIS: Henkan (convert), right of Space
+        KEY_INTL_MUHENKAN = 166,    // JIS: Muhenkan (no convert), left of Space
+        KEY_LANG_KANA = 167,        // JIS (Mac): Kana; Korean keyboards: Han/Yeong
+        KEY_LANG_EISU = 168,        // JIS (Mac): Eisu; Korean keyboards: Hanja
         KEY_ESCAPE = 256,
         KEY_ENTER = 257,
         KEY_TAB = 258,

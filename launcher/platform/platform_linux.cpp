@@ -211,7 +211,6 @@ namespace platform
         }
 
         using DialogKind = PickRequest::Kind;
-        bool (*g_ownPicker)(const PickRequest &, std::filesystem::path &) = nullptr;
 
         // Steam's Game Mode: one window at a time, and gamescope's desktop portal has no file chooser
         bool gameMode()
@@ -223,8 +222,8 @@ namespace platform
                         const std::filesystem::path &start, const char *defaultExtension)
         {
             const std::string choice = sa_env::strOr("SA_LAUNCHER_PICKER");
-            if (g_ownPicker && choice != "system" && (choice == "own" || gameMode()))
-                return g_ownPicker({kind, title, types, start}, out);
+            if (ownPickerCallback && choice != "system" && (input.padActivate || choice == "own" || gameMode()))
+                return ownPickerCallback({kind, title, types, start}, out);
             g_inDialog = true;
             std::vector<dbus::FileFilter> filters;
             for (const FileType &t : types)
@@ -270,7 +269,7 @@ namespace platform
                     std::fprintf(stderr, "[platform] no desktop portal, zenity or kdialog: the launcher's own file dialog\n");
                     g_inDialog = false;
                     releaseInput();
-                    return g_ownPicker && g_ownPicker({kind, title, types, start}, out);
+                    return ownPickerCallback && ownPickerCallback({kind, title, types, start}, out);
                 }
                 if (result == 0 && !output.empty())
                 {
@@ -681,7 +680,6 @@ namespace platform
     }
 
     void setModalFrame(void (*frame)()) { g_modalFrame = frame; }
-    void setOwnPicker(bool (*pick)(const PickRequest &, std::filesystem::path &)) { g_ownPicker = pick; }
 
     void setCursor(Cursor cursor)
     {
@@ -708,6 +706,34 @@ namespace platform
     {
         if (g_backend)
             g_backend->setIcon(argb, width, height);
+    }
+
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    bool canTradePlaces() { return g_backend && g_backend->places() && !gameMode(); }
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    launcher_link::Place framePlace() { return g_backend ? g_backend->framePlace() : launcher_link::Place(); }
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void moveFrame(const launcher_link::Place &place)
+    {
+        if (g_backend && place.valid())
+            g_backend->moveFrame(place);
+    }
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void letGameForward() {}
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void stepOut(long)
+    {
+        window.steppedOut = true;
+        releaseInput();
+        if (g_backend)
+            g_backend->hide();
+    }
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void stepIn()
+    {
+        window.steppedOut = false;
+        show();
+        restoreAndRaise();
     }
 
     void setDarkFrame(bool) {} // we draw the whole frame ourselves; no border of the desktop's to colour

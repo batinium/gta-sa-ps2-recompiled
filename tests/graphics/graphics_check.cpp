@@ -196,20 +196,8 @@ int main(int argc, char **argv)
         namespace profiles = settings::profiles;
         const fs::path home = base / "renderer";
         const fs::path src = home / "source"; // no Streamline SDK here
-        // what the game does with an sa.ini (src/settings/settings.cpp load): a file with no defaults.version and a setting of
-        // the player's counts as an install from before the first-install defaults (4:3, 30 fps, 1x ...); an empty file or one
-        // with only iso= is a new install; defaults.version at the current number is a new install
         auto gameSeesOldInstall = [](const std::string &text) {
-            bool mark = false, other = false;
-            int version = 0;
-            for (const auto &[k, v] : profiles::parseIni(text))
-            {
-                if (k == "defaults.version")
-                    mark = true, version = std::atoi(v.c_str());
-                else if (k != "iso")
-                    other = true;
-            }
-            return !(version >= profiles::kDefaultsVersion || (!mark && !other));
+            return !profiles::classifyDefaults(profiles::parseIni(text)).firstInstall();
         };
         // the launcher's own first sa.ini: only iso= (the disc chosen in Setup), then the Renderer row writes Vulkan
         const std::string isoOnly = "iso=C:\\Games\\sa.iso\n";
@@ -221,6 +209,10 @@ int main(int argc, char **argv)
               "Setup, first choice (sa.ini has only iso=): Vulkan written, the disc line kept");
         check(!gameSeesOldInstall(chosen), "... and the game still counts it as a NEW install (defaults.version written with it)");
         check(gameSeesOldInstall("iso=x\ndisplay.renderer=1\ndisplay.upscaler=0\n"), "(the old behaviour, without the mark, would have been an old install)");
+        const std::string settings6 = "iso=x\ndisplay.renderer=1\ndisplay.upscaler=10\ndefaults.version=6\n";
+        check(!gameSeesOldInstall(settings6) && gfx::readChoices(settings6).renderer == gfx::kVulkan &&
+                  gfx::readChoices(settings6).upscaler == gfx::kUpscaleDlss,
+              "older marked launcher-only graphics choices still use first-run defaults and retain the explicit choices");
         const std::string d3d = gfx::writeChoices("", {gfx::kD3D11, gfx::kUpscaleOff});
         check(!gameSeesOldInstall(d3d) && gfx::readChoices(d3d).renderer == 0, "no sa.ini yet, Direct3D 11 chosen: a new install, 0 written");
         // a second choice neither doubles the mark nor lowers it

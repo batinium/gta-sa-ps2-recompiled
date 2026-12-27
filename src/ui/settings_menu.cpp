@@ -26,14 +26,18 @@
 #include "ui/pad_nav.h"
 #include "ui/prompts.h"
 #include "ui/prompts_menus.h"
+#include "ui/settings_search_view.h" // [shared] the search over every page
+#include "ui/stats_bar.h"
 #include "ui/theme.h"
 
 
+#include "platform/input_devices.h" // a computer with a touch screen
 #include "platform/platform.h"
 #include "platform/second_screen.h" // [sa] the menus on a second screen
 #include "runtime/ps2_control.h"
 #include "settings/settings.h"
 #include "settings/settings_layout.h" // [sa] F2 categories (docs/UX_MENUS.md)
+#include "util/env.h"
 
 #include "imgui.h"
 
@@ -41,12 +45,14 @@
 #include "platform/touch/touch.h"  // [exit] the layout editor owns the input too
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ui
@@ -56,6 +62,11 @@ namespace ui
         bool g_open = false;
         bool g_releaseWait = false;  // closed, but the keys / buttons that closed it are still down
         int g_level = -1;            // -1: the list of pages, otherwise the index of the open page
+        int g_searchOrigin = -1, g_returnLevel = -1, g_chosenLevel = -1;
+        bool g_returnSearch = false;
+        std::string g_searchChosen;
+        bool topSearch() { return sa_env::flag("PS2X_SETTINGS_SEARCH_TOP", true); }
+        int g_visitLevel = -2;       // the page g_groups (below) is for; -2: it is opened anew
         std::vector<int> g_sel;       // per level (index 0 = the page list, 1 + page = that page's settings)
         std::vector<float> g_top;    // the same: how far the list is scrolled, in pixels (ui/list_scroll.h)
         float g_lastFs = 0.0f, g_lastRowH = 1.0f; // the last frame's text size (a changed Menu size brings the selection back) and row height
@@ -177,6 +188,7 @@ namespace ui
         {
             settings::refresh();
             g_open = true;
+            g_searchChosen.clear();
             overlay::swallow(); // [exit] the press that opened it is not its close
             g_capturing.clear();
             g_confirming.clear();
@@ -184,12 +196,14 @@ namespace ui
             g_keys.begin(); // the key that opened the menu is down: not an Enter / Backspace of the menu's
             g_gesture.reset();
             g_follow = true;
+            g_visitLevel = -2; // the page it opens on is opened anew: its groups fit the devices of now
             ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         }
 
         void close()
         {
             g_open = false;
+            search::leaveView();
             g_releaseWait = true; // the game would otherwise see Escape / B / Start held
             overlay::closed();
             g_capturing.clear();
@@ -213,8 +227,8 @@ namespace ui
             else if (s.locked && s.locked())
                 text += " " + gametext::tr(s.lockedNote);
             if (s.type == settings::Type::Key)
-                text += " " + gametext::tr(s.optional ? "Enter, then press a key, mouse button or wheel (Esc: cancel). Delete or right click: clear."
-                                                      : "Enter, then press a key (Esc: cancel).");
+                text += " " + gametext::trf(s.optional ? "{0}, then press a key, mouse button or wheel (Esc: cancel). Delete or right click: clear."
+                                                       : "{0}, then press a key (Esc: cancel).", {gametext::trs(ui::prompts::confirmWord())});
             return text;
         }
 
@@ -231,16 +245,84 @@ namespace ui
                     }
             return out;
         }
-        // the specs of a category in menu order (hidden partners left out)
-        std::vector<const settings::Spec *> categoryRows(const std::string &cat)
+        // ---- the groups that fit the devices at hand (settings::layout::Device) ----
+        // A phone or tablet: the touch groups first, the keyboard's and mouse's once one was used, the gamepad's once one is there or was used.
+        // A computer: the touch groups last, and only with a touch screen (or once a finger touched, or with the on-screen buttons on).
+        // While a page is open its groups only get more, so nothing goes away under the player; "Show ... settings" (showAllSpec) shows every one.
+        using settings::layout::Device;
+        constexpr unsigned deviceBit(Device d) { return 1u << static_cast<unsigned>(d); }
+        constexpr unsigned kEveryDevice = deviceBit(Device::Any) | deviceBit(Device::Touch) | deviceBit(Device::Keys) | deviceBit(Device::Pad);
+        bool onPhone() { return theme::metrics().touchDevice || touch::touchPrimary(); }
+        unsigned g_seen = 0;       // devices found or used in this run: they stay
+        bool g_showAll = false;    // showAllSpec, for this run
+        unsigned g_groups = 0;     // the devices whose groups the open page lists
+        bool g_visitPhone = false; // the order of its groups
+        std::string g_visitOpen;   // Customize screen: its first group, which starts open
+
+        void sampleDevices()
         {
-            std::vector<const settings::Spec *> v;
+            static double next = 0.0; // the system is asked once a second
+            if (platform::keyboardMouseActive())
+                g_seen |= deviceBit(Device::Keys);
+            if (platform::gamepadCount() > 0 || platform::lastGamepadUseNs() != 0)
+                g_seen |= deviceBit(Device::Pad);
+            if (touch::pressCount() > 0)
+                g_seen |= deviceBit(Device::Touch);
+            else if (const double now = ImGui::GetTime(); !(g_seen & deviceBit(Device::Touch)) && now >= next)
+            {
+                next = now + 1.0;
+                if (platform::touchscreenPresent())
+                    g_seen |= deviceBit(Device::Touch);
+            }
+        }
+        unsigned devicesHere()
+        {
+            unsigned out = g_seen | deviceBit(Device::Any);
+            if (onPhone() || touchmenu::touchMode() || touch::settings().mode == touch::Mode::On)
+                out |= deviceBit(Device::Touch);
+            if (!onPhone()) // a computer has a keyboard, and a pad's settings are for before it is plugged in too
+                out |= deviceBit(Device::Keys) | deviceBit(Device::Pad);
+            return out;
+        }
+        unsigned devicesNow() { return g_showAll ? kEveryDevice : devicesHere(); }
+        // The open page's groups: chosen when it is opened; a device that comes later adds its groups at once, but not under a finger.
+        void updateVisit()
+        {
+            static bool held = false;
+            const bool down = touchmenu::pointer().down;
+            if (g_visitLevel != g_level)
+            {
+                g_visitLevel = g_level;
+                g_groups = devicesNow();
+                g_visitPhone = onPhone();
+                g_visitOpen.clear();
+            }
+            else if (!held && !down) // (the frame that lets go is the tap: its rows are the ones it aimed at)
+                g_groups |= devicesNow();
+            held = down;
+        }
+        bool deviceShown(const settings::layout::Place &p) { return (g_groups & deviceBit(settings::layout::deviceOf(p))) != 0; }
+        int deviceOrder(Device d)
+        {
+            static constexpr int kPhone[] = {1, 0, 2, 3}, kComputer[] = {2, 3, 0, 1}; // Any, Touch, Keys, Pad
+            return (g_visitPhone ? kPhone : kComputer)[static_cast<int>(d)];
+        }
+
+        // the settings of a category in menu order, each with the place that brings it here (hidden partners left out)
+        struct Listed
+        {
+            const settings::Spec *spec;
+            settings::layout::Place place;
+        };
+        std::vector<Listed> categoryRows(const std::string &cat)
+        {
+            std::vector<Listed> v;
             for (const settings::Spec &s : settings::all())
-                if (s.rowShown() && settings::layout::placeOf(s).cat == cat)
-                    v.push_back(&s);
-            std::stable_sort(v.begin(), v.end(), [](const settings::Spec *a, const settings::Spec *b) {
-                return settings::layout::placeOf(*a).rank < settings::layout::placeOf(*b).rank;
-            });
+                if (s.rowShown())
+                    for (settings::layout::Place &p : settings::layout::settingPlaces(s))
+                        if (p.cat == cat)
+                            v.push_back({&s, std::move(p)});
+            std::stable_sort(v.begin(), v.end(), [](const Listed &a, const Listed &b) { return a.place.rank < b.place.rank; });
             return v;
         }
         // the live note of a page; a category shows the first note of the old pages its settings came from
@@ -259,55 +341,73 @@ namespace ui
             return it == g_fold.end() ? def : it->second;
         }
 
+        // Where the selection was when the list was drawn last, by the row's own name: a list that got other rows keeps it at its place
+        // on the screen (without the selection in view: the top row).
+        struct Anchor
+        {
+            int level = -2;
+            int sel = 0, topIdx = 0;
+            bool selSeen = false;
+            std::string selId, topId;
+        } g_anchor;
+
         // ---- the rows of a level ----
         struct MRow
         {
-            enum Kind { Page, Header, Setting, Reset, Fold } kind = Setting;
+            enum Kind { Page, Header, Setting, Reset, Fold, Search, Performance } kind = Setting;
             std::string label;
             const settings::Spec *spec = nullptr;
             int page = -1;
             std::string foldKey; // Fold: "category|sub-category"
             bool open = false;   // Fold: its rows are listed
             int count = 0;       // Fold: how many rows it holds
+            // the same row in another list (a group came or went above it)
+            std::string id() const
+            {
+                return kind == Setting && spec ? spec->key : kind == Fold ? foldKey : std::to_string(static_cast<int>(kind)) + "|" + label;
+            }
         };
         // The help a row shows (the help block, `menu rows`); headings have none.
         std::string mrowHelp(const MRow &r)
         {
             if (r.kind == MRow::Setting && r.spec)
                 return helpText(*r.spec);
+            if (r.kind == MRow::Performance)
+                return gametext::tr("A small line that shows how many pictures you see each second. If buttons or the game's own display are in its place, it moves to the next free place.");
+            if (r.kind == MRow::Search)
+                return gametext::tr("Finds a setting on every page: type what you are looking for, in your own words.");
             if (r.kind == MRow::Page)
-                return gametext::trf("Opens the {0} settings.", {gametext::tr(r.label)});
+                return r.label == "Support" ? gametext::tr("For bug reports and testing. You do not need these to play.")
+                       : r.label == "Customize screen" ? gametext::tr("What is on the screen: move, resize or hide the on-screen buttons and the parts of the HUD.")
+                                            : gametext::trf("Opens the {0} settings.", {gametext::tr(r.label)});
             if (r.kind == MRow::Reset)
                 return gametext::tr("Puts every setting of this page back to its default (buttons and presets are not touched).");
             if (r.kind == MRow::Fold)
-                return r.label == "Advanced"  ? gametext::tr("Rare, technical and testing settings of this page, closed until you open them. Enter, a tap or Right opens them, Left closes them.")
-                       : r.label == "Presets" ? gametext::tr("The presets of this page. Enter, a tap or Right shows them, Left hides them.")
-                                              : gametext::trf("Settings of this page: {0}. Enter, a tap or Right shows them, Left hides them.", {gametext::tr(r.label)});
+                return (r.label == "Advanced"  ? gametext::tr("Rare, technical and testing settings of this page.")
+                        : r.label == "Presets" ? gametext::tr("The presets of this page.")
+                                               : gametext::trf("Settings of this page: {0}.", {gametext::tr(r.label)})) +
+                       " " + (ui::prompts::device() == ui::prompts::Device::Touch
+                                  ? gametext::tr("A tap opens and closes the group.")
+                                  : gametext::trf("{0} or Right opens the group, Left closes it.", {gametext::trs(ui::prompts::confirmWord())}));
             return "";
         }
 
-        // [exit] "Edit layout": the touch controls' layout editor, one row for every way in. On a phone or tablet it is the
-        // first row of the Touch controls page (that page's own registered row of the same name is left out there) and a
-        // shortcut in the Game group of the page list; the pencil on the touch overlay opens it too. A computer has only the
-        // page's registered row. A plain Action spec, so the row gets the second tap, Go button and help like any button.
-        const settings::Spec &editLayoutSpec()
+        // "Show ... settings" (its old name: Show all controls): the groups of devices that are not here, named by what is left out. No
+        // setting of its own in the file: it lasts until the game is closed.
+        const settings::Spec &showAllSpec()
         {
             static settings::Spec s = [] {
                 settings::Spec e;
-                e.key = "game.edit_layout";
-                e.label = "Edit layout";
-                e.button = "Edit";
-                e.type = settings::Type::Action;
-                e.help = "Moves, resizes and hides the on-screen buttons: tap one to pick it, drag to move it, pinch to resize it. "
-                         "Done saves.";
-                e.onChange = [](int) {
-                    close();
-                    touch::openEditor();
-                };
+                e.key = "ui.show_all_controls";
+                e.type = settings::Type::Toggle;
+                e.help = "Lists the settings of every device here: on-screen buttons, keyboard, mouse and gamepad, also the ones that are not connected. Until you close the game.";
                 return e;
             }();
+            s.label = devicesHere() & deviceBit(Device::Touch) ? "Show keyboard and gamepad settings" : "Show touch settings";
             return s;
         }
+        // An action that only opens a page of its own: a row like a page's (">", one tap), and nothing is "done"
+        bool opensPage(const MRow &r) { return r.spec && r.spec->type == settings::Type::Action && r.spec->button == "Open"; }
         const settings::Spec &exitSpec()
         {
             static settings::Spec s = [] {
@@ -338,33 +438,44 @@ namespace ui
             {
                 std::string name;
                 std::vector<const settings::Spec *> specs;
+                Device device = Device::Any;
             };
             std::vector<Sub> subs;
             Sub adv;
             adv.name = TR_NOOP("Advanced");
             int plain = 0;
-            for (const settings::Spec *s : categoryRows(cat))
+            std::string advGroup; // the headings inside Advanced, when there are several
+            bool advGroups = false, hidden = false;
+            std::vector<std::string> advHeads;
+            for (const Listed &row : categoryRows(cat))
             {
-                const settings::layout::Place &pl = settings::layout::placeOf(*s);
+                const settings::layout::Place &pl = row.place;
+                if (!deviceShown(pl))
+                {
+                    hidden = true;
+                    continue;
+                }
                 if (pl.sub == "Advanced")
                 {
-                    adv.specs.push_back(s);
+                    adv.specs.push_back(row.spec);
+                    advHeads.push_back(pl.group);
+                    advGroups = advGroups || pl.group != advHeads.front();
                     continue;
                 }
                 ++plain;
                 auto it = std::find_if(subs.begin(), subs.end(), [&](const Sub &x) { return x.name == pl.sub; });
                 if (it == subs.end())
-                    subs.push_back({pl.sub, {}}), it = subs.end() - 1;
-                it->specs.push_back(s);
+                    subs.push_back({pl.sub, {}, settings::layout::deviceOf(pl)}), it = subs.end() - 1;
+                it->specs.push_back(row.spec);
             }
+            std::stable_sort(subs.begin(), subs.end(), [](const Sub &a, const Sub &b) { return deviceOrder(a.device) < deviceOrder(b.device); });
+            if (cat == "Customize screen" && g_visitOpen.empty() && !subs.empty())
+                g_visitOpen = subs.front().name;
             const bool folds = subs.size() > 1 && plain > static_cast<int>(subs.size());
-            const bool touchEdit = cat == "Controls" && theme::metrics().touchDevice;
             std::vector<MRow> rows;
             auto addSpec = [&](const settings::Spec *s) {
                 MRow r;
                 r.kind = MRow::Setting;
-                if (touchEdit && s->key == "touch.edit") // a phone / tablet: the layout editor's own row (docs/CONTROLS.md)
-                    s = &editLayoutSpec();
                 r.label = settings::layout::labelOf(*s);
                 r.spec = s;
                 rows.push_back(std::move(r));
@@ -379,13 +490,15 @@ namespace ui
                 rows.push_back(std::move(f));
                 return rows.back().open;
             };
+            if (hidden || g_showAll) // the way to what is left out, first on every page that leaves something out: the groups come in below it
+                addSpec(&showAllSpec());
             for (size_t i = 0; i < subs.size(); ++i)
             {
-                // [sa] one row on top (Graphics > Look), or one that is named like its sub-category (Draw distance), needs no fold around it
-                const bool single = subs[i].specs.size() == 1 && (i == 0 || settings::layout::labelOf(*subs[i].specs[0]) == subs[i].name);
+                // [sa] a sub-category that holds one row on this device (Frame generation without the GPU upscalers) needs no fold around it
+                const bool single = subs[i].specs.size() == 1;
                 if (folds && !single)
                 {
-                    if (!addFold(subs[i].name, static_cast<int>(subs[i].specs.size()), false))
+                    if (!addFold(subs[i].name, static_cast<int>(subs[i].specs.size()), subs[i].name == g_visitOpen))
                         continue;
                 }
                 else if (subs.size() > 1 && !folds)
@@ -400,22 +513,16 @@ namespace ui
             }
             if (!adv.specs.empty() && addFold("Advanced", static_cast<int>(adv.specs.size()), false))
             {
-                std::string last;
-                bool groups = false;
-                for (const settings::Spec *s : adv.specs)
-                    groups = groups || settings::layout::placeOf(*s).group != settings::layout::placeOf(*adv.specs.front()).group;
-                for (const settings::Spec *s : adv.specs)
+                for (size_t i = 0; i < adv.specs.size(); ++i)
                 {
-                    const std::string &gr = settings::layout::placeOf(*s).group;
-                    if (groups && gr != last)
+                    if (advGroups && (i == 0 || advHeads[i] != advGroup))
                     {
                         MRow h;
                         h.kind = MRow::Header;
-                        h.label = gr;
+                        h.label = advGroup = advHeads[i];
                         rows.push_back(std::move(h));
-                        last = gr;
                     }
-                    addSpec(s);
+                    addSpec(adv.specs[i]);
                 }
             }
             MRow reset;
@@ -427,9 +534,34 @@ namespace ui
 
         std::vector<MRow> buildRows(const std::vector<std::string> &pages)
         {
+            updateVisit();
             std::vector<MRow> rows;
             if (g_level < 0)
             {
+                if (!topSearch())
+                {
+                    MRow find;
+                    find.kind = MRow::Search;
+                    find.label = "Search settings";
+                    rows.push_back(std::move(find));
+                }
+                if (findSpec(statsbar::kCorner))
+                {
+                    MRow performance;
+                    performance.kind = MRow::Performance;
+                    performance.label = "Show FPS counter";
+                    rows.push_back(std::move(performance));
+                }
+                const std::vector<const settings::Spec *> all = host::sessionRows();
+                auto addSession = [&](const settings::Spec *q) {
+                    MRow r;
+                    r.kind = MRow::Setting;
+                    r.label = q->label;
+                    r.spec = q;
+                    rows.push_back(std::move(r));
+                };
+                // playing together and the saves: right under the first page, in sight on a phone
+                const std::array<std::string, 2> first = {"game.multiplayer_page", "game.saves_page"};
                 for (size_t i = 0; i < pages.size(); ++i)
                 {
                     MRow r;
@@ -437,23 +569,20 @@ namespace ui
                     r.label = pages[i];
                     r.page = static_cast<int>(i);
                     rows.push_back(std::move(r));
+                    if (i == 0)
+                        for (const std::string &key : first)
+                            for (const settings::Spec *q : all)
+                                if (q->key == key)
+                                    addSession(q);
                 }
                 MRow h;
                 h.kind = MRow::Header;
                 h.label = "Session";
                 rows.push_back(std::move(h));
-                std::vector<const settings::Spec *> session = host::sessionRows();
-                session.insert(session.end(), {&editLayoutSpec(), &exitSpec()});
-                for (const settings::Spec *q : session)
-                {
-                    if (q == &editLayoutSpec() && !theme::metrics().touchDevice)
-                        continue; // a computer reaches the editor from the Touch controls page
-                    MRow r;
-                    r.kind = MRow::Setting;
-                    r.label = q->label;
-                    r.spec = q;
-                    rows.push_back(std::move(r));
-                }
+                for (const settings::Spec *q : all)
+                    if (std::find(first.begin(), first.end(), q->key) == first.end())
+                        addSession(q);
+                addSession(&exitSpec());
                 return rows;
             }
             return buildCategoryRows(pages[static_cast<size_t>(g_level)]);
@@ -492,7 +621,11 @@ namespace ui
                 std::snprintf(buf, sizeof buf, gametext::tr(s.format).c_str(), v); // a language may word the unit; tools/i18n.py check keeps its % the same
                 return buf;
             }
-            case settings::Type::Key: return v == 0 ? "-" : platform::keyName(v);
+            case settings::Type::Key:
+                if (v == 0 && s.displayValue)
+                    if (const std::string t = s.displayValue(v); !t.empty())
+                        return gametext::trs(t);
+                return v == 0 ? "-" : platform::keyName(v);
             case settings::Type::Action: return gametext::tr(s.button.empty() ? s.label : s.button);
             }
             return "";
@@ -513,13 +646,19 @@ namespace ui
 
         bool lockedByEnv(const settings::Spec &s) { return settings::overridden(s.key); }
         bool lockedBySetting(const settings::Spec &s) { return !lockedByEnv(s) && s.locked && s.locked(); }
-        int shownValue(const settings::Spec &s) { return lockedBySetting(s) ? (s.lockedValueFn ? s.lockedValueFn() : s.lockedValue) : settings::value(s.key); }
+        int shownValue(const settings::Spec &s) { return &s == &showAllSpec() ? (g_showAll ? 1 : 0) : lockedBySetting(s) ? (s.lockedValueFn ? s.lockedValueFn() : s.lockedValue) : settings::value(s.key); }
 
         using host::say;
 
         // A change of a setting from the menu: the same toast whatever started it (key, click, gamepad).
         void changeTo(const settings::Spec &s, int v)
         {
+            if (&s == &showAllSpec())
+            {
+                g_showAll = v != 0;
+                g_groups = devicesNow();
+                return;
+            }
             if (lockedByEnv(s))
             {
                 say(gametext::tagged("{0}: set by {1} for this run", {settings::layout::labelOf(s), s.env}));
@@ -640,8 +779,13 @@ namespace ui
         void resetPage(const std::string &page)
         {
             for (const settings::Spec &s : settings::all())
-                if (settings::layout::pageOf(s) == page && s.type != settings::Type::Action && !s.transient)
-                    settings::set(s.key, s.defaultValue);
+                if (s.type != settings::Type::Action && !s.transient)
+                    for (const settings::layout::Place &p : settings::layout::settingPlaces(s)) // (a row with two ways in belongs to both pages)
+                        if (p.cat == page)
+                        {
+                            settings::reset(s.key);
+                            break;
+                        }
             say(gametext::tagged("{0}: defaults restored", {page}));
         }
 
@@ -682,7 +826,7 @@ namespace ui
 
         struct Geo
         {
-            float fs, small, rowH, pad, w, headH, bodyH, helpH, footH, h, x0, y0, by;
+            float fs, small, rowH, pad, w, headH, searchH, bodyH, helpH, footH, h, x0, y0, by;
             int shown;
         };
         // [sa] The help block's height follows the page: the highest help text of its rows (wrapped to the block's width) sets
@@ -735,12 +879,17 @@ namespace ui
             g.rowH = touchmenu::rowHeight(std::round(g.fs * fz.row)); // touch: a row is a touch target high
             g.pad = std::round(g.fs * fz.pad);
             g.headH = std::round(g.fs * fz.head);
+            g.searchH = topSearch() ? search::barHeight(g.pad) : 0.0f;
             if (touch) // the back / close buttons
                 g.headH = std::max(g.headH, std::round(touchmenu::targetSize() + 8.0f));
             // [sa] docs/UX_MENUS.md: as wide as the page's widest row (18-30 fs); SA_F2_FIT=0: 30 fs
             g.w = std::min(std::round(g.fs * (touch ? 32.0f : 30.0f)), availW * 0.95f);
             if (menufit::f2FitOn())
                 g.w = menufit::settingsWidth(fitNeed(rows, g), menufit::widthUnit(g.fs), touch, availW, true);
+            const menufit::Box sheet = menufit::placeNow(g.fs); // [sa] an upright phone: a bottom sheet under the picture (ui.menu_sheet)
+            const bool bottom = sheet.place != menufit::Place::Left, full = sheet.place == menufit::Place::Full; // Full: the second screen, all of it
+            if (full || (bottom && menufit::responsiveOn()))
+                g.w = sheet.x1 - sheet.x0;
             const int helpLines = fz.helpLines;
             g.helpH = std::round(g.small * 1.25f * static_cast<float>(helpLines) + g.fs * 0.9f);
             {
@@ -749,10 +898,10 @@ namespace ui
                 g.helpH = std::max(g.helpH, std::min(want, std::round(availH * 0.34f)));
             }
             g.footH = std::round(g.fs * fz.foot);
+            if (touch && menufit::responsiveOn())
+                g.footH = std::round(g.fs * 1.2f);
             // as many rows as fit on the screen (a phone shows fewer; the rest scrolls)
             float topFree = std::max(m.y0 + availH * 0.025f, vp()->Pos.y + touchmenu::topInset()); // below the touch top row
-            const menufit::Box sheet = menufit::placeNow(g.fs); // [sa] an upright phone: a bottom sheet under the picture (ui.menu_sheet)
-            const bool bottom = sheet.place == menufit::Place::Bottom;
             // [sa] a help block of `lines` lines as drawn below (the text box is 0.8 fs shorter than the block), measured with the font
             const float lineH = theme::lineAdvance(g.small);
             auto block = [&](int lines) { return std::ceil(lineH * static_cast<float>(lines) + g.fs * 0.8f); };
@@ -772,23 +921,25 @@ namespace ui
                 // sideways phone had its footer under the bottom edge, at 100 % the help's 34 % left 2-3 rows).
                 menufit::StackIn in;
                 in.room = lowest - topFree;
-                in.headH = g.headH, in.footH = g.footH, in.rowH = g.rowH, in.pad = g.pad;
+                in.headH = g.headH + g.searchH, in.footH = g.footH, in.rowH = g.rowH, in.pad = g.pad;
                 in.helpWant = g.helpH;
                 in.helpMin = block(1);
                 in.rows = nRows;
-                in.maxRows = kVisibleRows;
+                in.maxRows = full ? nRows : kVisibleRows;
                 const menufit::Stack st = menufit::stackRows(in);
                 g.shown = st.shown;
                 g.helpH = st.helpH;
             }
             else
             {
-                const float room = lowest - topFree - g.headH - g.helpH - g.footH - g.pad * 0.5f;
+                const float room = lowest - topFree - g.headH - g.searchH - g.helpH - g.footH - g.pad * 0.5f;
                 const int fit = std::max(3, static_cast<int>(room / g.rowH));
-                g.shown = std::min(std::min(kVisibleRows, fit), std::max(1, nRows));
+                g.shown = std::min(std::min(full ? fit : kVisibleRows, fit), std::max(1, nRows));
             }
             g.bodyH = g.rowH * static_cast<float>(g.shown) + g.pad * 0.5f;
-            g.h = g.headH + g.bodyH + g.helpH + g.footH;
+            if (full) // a short page too
+                g.bodyH = std::max(g.bodyH, lowest - topFree - g.headH - g.searchH - g.helpH - g.footH);
+            g.h = g.headH + g.searchH + g.bodyH + g.helpH + g.footH;
             g.x0 = m.x0 + availW * 0.025f;
             g.y0 = std::max(topFree, m.y0 + std::max(std::min(availH * 0.05f, (availH - g.h) * 0.5f), (availH - g.h) * 0.25f));
             if (menufit::rowsFirstOn()) // [sa] the footer stays on the screen (the header too: it wins when nothing else fits)
@@ -799,15 +950,23 @@ namespace ui
                 g.w = sheet.x1 - sheet.x0;
                 g.y0 = sheet.y0;
             }
-            g.by = g.y0 + g.headH + g.pad * 0.25f;
+            g.by = g.y0 + g.headH + g.searchH + g.pad * 0.25f;
             return g;
+        }
+
+        search::Panel searchPanel(const Geo &g, const std::vector<std::string> &pages)
+        {
+            std::string crumb = gametext::tr("Pages");
+            if (g_level >= 0 && g_level < static_cast<int>(pages.size()))
+                crumb += "  \xE2\x80\xBA  " + gametext::tr(pages[static_cast<size_t>(g_level)]);
+            return {g.x0, g.y0, g.w, g.h, g.headH, g.pad, crumb};
         }
 
         // ---- a row's controls (ui/menu_touch.h): what kind it is, where its arrows / switch / Go are ----
         touchmenu::Kind rowKind(const MRow &r)
         {
             using K = touchmenu::Kind;
-            if (r.kind == MRow::Page || r.kind == MRow::Fold)
+            if (r.kind == MRow::Page || r.kind == MRow::Fold || r.kind == MRow::Search || r.kind == MRow::Performance || opensPage(r))
                 return K::Sub;
             if (r.kind == MRow::Reset)
                 return K::Action;
@@ -841,6 +1000,8 @@ namespace ui
             const settings::Spec &s = *r.spec;
             if (s.readout)
                 return s.readout();
+            if (opensPage(r))
+                return "";
             if (s.type == settings::Type::Action && g_confirming == s.key)
                 return again;
             // [uipolish2] a button's word only when it has one of its own: the label again ("Start co-op now" twice) was cut to "St..."
@@ -905,7 +1066,7 @@ namespace ui
         // Triangle) opens the help card with the whole text, so no help is out of reach with the help panel off.
         helpcard::Block helpLine(const Geo &g, const std::string &help, bool refusal, bool panelBeside)
         {
-            const float hy = g.y0 + g.headH + g.bodyH;
+            const float hy = g.y0 + g.headH + g.searchH + g.bodyH;
             const touchmenu::Rect well{g.x0 + g.pad * 0.35f, hy + g.pad * 0.15f, g.x0 + g.w - g.pad * 0.35f, hy + g.helpH - g.pad * 0.15f};
             const touchmenu::Rect text{g.x0 + g.pad, hy + g.fs * 0.45f, g.x0 + g.w - g.pad, hy + g.helpH - g.fs * 0.35f};
             if (refusal) // short and red, shown as it is
@@ -915,12 +1076,12 @@ namespace ui
                 return h;
             }
             // the help panel beside has the whole text
-            return helpcard::fitBlock(help, g.small, g.fs, well, text, !panelBeside && menufit::rowsFirstOn());
+            return helpcard::fitBlock(help, g.small, g.fs, well, text, !panelBeside && menufit::rowsFirstOn(), !topSearch());
         }
         // The help card: over the rows and the help block.
         helpcard::Card helpCard(const Geo &g, const std::string &help)
         {
-            return helpcard::cardIn({g.x0 + g.pad * 0.35f, g.by, g.x0 + g.w - g.pad * 0.35f, g.y0 + g.headH + g.bodyH + g.helpH - g.pad * 0.15f}, g.small, g.pad, help);
+            return helpcard::cardIn({g.x0 + g.pad * 0.35f, g.by, g.x0 + g.w - g.pad * 0.35f, g.y0 + g.headH + g.searchH + g.bodyH + g.helpH - g.pad * 0.15f}, g.small, g.pad, help);
         }
 
         // [sa] docs/UX_MENUS.md: the fitted F2's content width: the widest row (its label in one line, its controls with the page's
@@ -930,6 +1091,7 @@ namespace ui
         // capitals with letter spacing, theme::section; they were measured as plain text and lost their last letters), the
         // breadcrumb's page name with the page note (the "Pages" lead may still drop), and the footer's hints on one line (a hint
         // that did not fit was left out without a trace) beside the row counter.
+        bool searchKeyFree(); // [shared] below: F opens the search
         float chromeNeed(const std::vector<MRow> &rows, const Geo &g)
         {
             ImFont *font = ImGui::GetFont();
@@ -953,7 +1115,7 @@ namespace ui
             bool anyRestart = false;
             for (const settings::Spec &s : settings::all())
                 anyRestart = anyRestart || restartPending(s);
-            const float hints = ui::prompts::rowWidth(ui::prompts::items(ui::prompts::settingsFooter(g_level, false, anyRestart)), g.small);
+            const float hints = ui::prompts::rowWidth(ui::prompts::items(ui::prompts::settingsFooter(g_level, false, anyRestart, searchKeyFree())), g.small);
             const std::string cnt = std::to_string(selectable_) + " / " + std::to_string(selectable_);
             if (hints > 0.0f) // (+ a little slack: the widths are summed from rounded glyph advances)
                 need = std::max(need, g.pad * 2.0f + hints + g.fs + tw(g.small, cnt) + g.small * 0.5f);
@@ -1000,9 +1162,149 @@ namespace ui
             g_f2Need.add(need);
             return g_f2Need.value();
         }
+
+        // ---- [shared] the search (ui/settings_search_view.h) ----
+        std::vector<search::Row> searchRows()
+        {
+            std::vector<search::Row> out;
+            for (const SettingsMenuRow &m : settingsMenuAllRows())
+            {
+                search::Row r;
+                r.key = m.key, r.label = m.label, r.rare = m.advanced || m.cat == "Support";
+                for (const std::string *part : {&m.cat, &m.sub, &m.group})
+                    if (!part->empty())
+                        r.path.push_back(*part);
+                if (m.spec)
+                {
+                    r.help = m.spec->help;
+                    for (const settings::Choice &c : m.spec->choices)
+                        r.choices.push_back(c.label);
+                }
+                out.push_back(std::move(r));
+            }
+            return out;
+        }
+        search::Source searchSource()
+        {
+            return {searchRows,
+                    [](const std::string &key) {
+                        openSettingsMenuAt(key);
+                        g_searchChosen = key;
+                        g_chosenLevel = g_level;
+                        g_gesture.reset();
+                    },
+                    [] { close(); }, showAllControlsKey(), showAllSpec().label};
+        }
+        void openSearch(const std::string &text, search::Focus focus = search::Focus::Auto)
+        {
+            if (!g_open)
+                open();
+            g_helpCard.open = false;
+            g_searchOrigin = g_level;
+            g_searchChosen.clear();
+            search::openView(searchSource(), text, focus);
+        }
+        // F opens it from every page, unless the player gave that key to a menu or a tool.
+        bool searchKeyFree()
+        {
+            const std::vector<settings::Spec> &all = settings::all();
+            return std::none_of(all.begin(), all.end(), [](const settings::Spec &s) {
+                return s.type == settings::Type::Key && s.key.size() > 4 && s.key.compare(s.key.size() - 4, 4, "_key") == 0 && settings::value(s.key) == platform::KEY_F;
+            });
+        }
+        // `menu search [TEXT]` opens it and answers the results, `menu searchpick N` takes one, `menu searchstate`, `menu searchrows` (every
+        // row as tools/settings_search_check.py --rows reads them). False: not one of these.
+        bool searchCommand(const std::string &args, const ps2control::Reply &reply)
+        {
+            if (args == "search" || args.rfind("search ", 0) == 0)
+            {
+                const std::string text = args.size() > 7 ? args.substr(7) : "";
+                openSearch(text);
+                reply("ok " + search::resultsText(searchSource(), text));
+            }
+            else if (args.rfind("searchpick ", 0) == 0)
+                search::pickResult(std::atoi(args.c_str() + 11)), reply("ok");
+            else if (args == "searchstate")
+                reply("ok " + search::viewState());
+            else if (args == "searchrows")
+            {
+                const auto plain = [](std::string t) {
+                    t = gametext::plainText(t);
+                    std::replace_if(t.begin(), t.end(), [](char c) { return c == '\n' || c == '\t' || c == '\r'; }, ' ');
+                    return t;
+                };
+                const auto joined = [&](const std::vector<std::string> &parts) {
+                    std::string t;
+                    for (const std::string &p : parts)
+                        t += (t.empty() ? "" : "\x1f") + plain(p);
+                    return t;
+                };
+                std::string out;
+                for (const search::Row &r : searchRows())
+                    out += r.key + "\t" + plain(r.label) + "\t" + plain(r.help) + "\t" + joined(r.choices) + "\t" + joined(r.path) + "\t" + (r.rare ? "1" : "0") + "\x1e";
+                reply("ok " + out);
+            }
+            else
+                return false;
+            return true;
+        }
+    }
+
+    namespace
+    {
+        // A group that was just opened: its rows come into the window, as many as fit, and its heading stays. A finger that comes down
+        // again at once finds another row there, so the next tap counts only after a moment.
+        std::string g_openedFold;
+        double g_tapsFrom = 0.0;
+        void showOpened(const std::vector<MRow> &rows, list::ListView lv)
+        {
+            const std::string key = std::exchange(g_openedFold, {});
+            const auto at = key.empty() ? rows.end() : std::find_if(rows.begin(), rows.end(), [&](const MRow &r) { return r.kind == MRow::Fold && r.foldKey == key; });
+            if (at == rows.end() || !at->open)
+                return;
+            const int first = static_cast<int>(at - rows.begin());
+            int last = first;
+            for (int left = at->count; left > 0 && last + 1 < static_cast<int>(rows.size()); ++last)
+                left -= rows[static_cast<size_t>(last + 1)].kind == MRow::Setting ? 1 : 0; // (Advanced has headings between them)
+            const float was = lv.offset();
+            lv.ensureVisible(first, last);
+            if (lv.offset() != was)
+                g_tapsFrom = ImGui::GetTime() + 0.35;
+        }
+        void keepPlace(const std::vector<MRow> &rows, float rowH)
+        {
+            const size_t li = static_cast<size_t>(g_level + 1);
+            if (g_anchor.level != g_level || li >= g_sel.size() || g_sel[li] != g_anchor.sel)
+                return;
+            auto find = [&](const std::string &id, int was) {
+                if (was < static_cast<int>(rows.size()) && rows[static_cast<size_t>(was)].id() == id)
+                    return was;
+                const auto it = std::find_if(rows.begin(), rows.end(), [&](const MRow &r) { return r.id() == id; });
+                return it == rows.end() ? -1 : static_cast<int>(it - rows.begin());
+            };
+            const int sel = find(g_anchor.selId, g_anchor.sel), top = find(g_anchor.topId, g_anchor.topIdx);
+            if (g_anchor.selSeen && sel >= 0)
+                g_top[li] += static_cast<float>(sel - g_anchor.sel) * rowH;
+            else if (top >= 0)
+                g_top[li] += static_cast<float>(top - g_anchor.topIdx) * rowH;
+            if (sel >= 0)
+                g_sel[li] = g_anchor.sel = sel;
+            if (top >= 0)
+                g_anchor.topIdx = top;
+        }
+        void rememberPlace(const std::vector<MRow> &rows, int first, int last)
+        {
+            const int sel = g_sel[static_cast<size_t>(g_level + 1)], n = static_cast<int>(rows.size());
+            g_anchor = {};
+            if (sel < 0 || sel >= n || first < 0 || first >= n)
+                return;
+            g_anchor = {g_level, sel, first, sel >= first && sel <= last, rows[static_cast<size_t>(sel)].id(), rows[static_cast<size_t>(first)].id()};
+        }
     }
 
     bool settingsMenuOpen() { return g_open; }
+    // dup-ok: the real one, tests/stories_saves has a stand-in of the same name
+    bool pagesCovered() { return g_open || touch::editing(); }
 
     // [sa] CONTROLS PAGE: the one rebinding rule (F2's capture and the F5 Controls page, src/game/sa_keymap_view.cpp, both end here).
     std::string rebindSetting(const std::string &settingKey, int key)
@@ -1026,37 +1328,140 @@ namespace ui
         return "";
     }
 
+    // dup-ok: the headless port-menu test provides its own window-free stand-in.
     void openSettingsMenu(const std::string &pageArg)
     {
+        if (!g_open)
+            open();
+        g_searchChosen.clear();
         const std::vector<std::string> pages = menuPages();
         g_level = -1;
-        // `menu expand PAGE` (tests, tools/ui_audit.py): the page with every sub-category and Advanced open
+        // `menu expand PAGE` (tests, tools/ui_audit.py): the page with every sub-category and Advanced open, also of devices that are not here
         const bool expand = pageArg.rfind("expand ", 0) == 0;
         const std::string page = expand ? pageArg.substr(7) : pageArg;
         std::string name = page, sub;
         // [sa] a registered page name (`menu Keyboard & mouse`, tools) opens its category, and its sub-category
         if (const std::string cat = settings::layout::categoryForPage(page, sub); !cat.empty())
-                name = cat;
+            name = cat;
+        unsigned also = 0; // the devices it was asked for by name
         for (size_t i = 0; i < pages.size(); ++i)
             if (pages[i] == name)
             {
                 g_level = static_cast<int>(i);
                 if (!sub.empty())
                     g_fold[name + "|" + sub] = true;
-                if (expand)
-                    for (const settings::Spec *s : categoryRows(name))
-                        g_fold[name + "|" + settings::layout::placeOf(*s).sub] = true;
+                for (const Listed &row : categoryRows(name))
+                {
+                    if (expand)
+                        g_fold[name + "|" + row.place.sub] = true;
+                    if (expand || row.place.sub == sub)
+                        also |= deviceBit(settings::layout::deviceOf(row.place));
+                }
             }
-        if (!g_open)
-            open();
+        g_visitLevel = -2;
+        updateVisit();
+        g_groups |= also;
+        g_anchor.level = -2;
+    }
+
+    const std::string &showAllControlsKey() { return showAllSpec().key; }
+
+    std::vector<SettingsMenuRow> settingsMenuAllRows()
+    {
+        std::vector<SettingsMenuRow> out, second;
+        const std::vector<std::string> pages = menuPages();
+        for (const std::string &p : pages)
+            out.push_back({"page:" + p, nullptr, p, "", "", "", false, false});
+        std::vector<const settings::Spec *> session = host::sessionRows();
+        session.push_back(&exitSpec());
+        for (const settings::Spec *q : session)
+            out.push_back({q->key, q, q->label, "", "", "", false, false});
+        const unsigned now = devicesNow();
+        if (g_showAll || (now & kEveryDevice) != kEveryDevice)
+            out.push_back({showAllSpec().key, &showAllSpec(), showAllSpec().label, "Controls", "", "", false, false});
+        for (const std::string &p : pages)
+            for (Listed &row : categoryRows(p))
+            {
+                const bool home = settings::layout::placeOf(*row.spec).cat == p;
+                const bool away = !(now & deviceBit(settings::layout::deviceOf(row.place)));
+                (home ? out : second).push_back({row.spec->key, row.spec, settings::layout::labelOf(*row.spec), p, row.place.sub, row.place.group, away, row.place.sub == "Advanced"});
+            }
+        out.insert(out.end(), second.begin(), second.end());
+        return out;
+    }
+
+    bool openSettingsMenuAt(const std::string &wanted)
+    {
+        const std::vector<std::string> pages = menuPages();
+        if (wanted.rfind("page:", 0) == 0)
+        {
+            if (std::find(pages.begin(), pages.end(), wanted.substr(5)) == pages.end())
+                return false;
+            openSettingsMenu(wanted.substr(5));
+            return true;
+        }
+        std::string key = wanted, cat; // cat "": a row of the first page
+        for (const settings::Spec &s : settings::all())
+            if (!wanted.empty() && s.partner == wanted) // a second key binding is in the first one's row
+                key = s.key;
+        settings::layout::Place place;
+        if (const settings::Spec *s = findSpec(key))
+        {
+            if (!s->rowShown())
+                return false;
+            place = settings::layout::placeOf(*s);
+            cat = place.cat;
+        }
+        else if (key == showAllSpec().key) // no setting of the registry: the menu's own row, where the most is left out
+            cat = "Controls";
+        openSettingsMenu(cat);
+        if (!place.cat.empty())
+        {
+            if (g_level < 0)
+                return false;
+            g_groups |= deviceBit(settings::layout::deviceOf(place)); // a device that is not here: for this visit
+            g_fold[cat + "|" + place.sub] = true;
+        }
+        const std::vector<MRow> rows = buildRows(pages);
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].kind == MRow::Setting && rows[i].spec && rows[i].spec->key == key)
+            {
+                if (g_sel.size() < pages.size() + 1)
+                    g_sel.resize(pages.size() + 1, 0), g_top.resize(pages.size() + 1, 0.0f);
+                g_sel[static_cast<size_t>(g_level + 1)] = static_cast<int>(i);
+                g_slot = 0;
+                g_follow = true;
+                return true;
+            }
+        return key == showAllSpec().key; // nothing is left out: Controls as it is
     }
 
     void scrollSettingsMenu(float fraction) { g_scrollTo = std::clamp(fraction, 0.0f, 1.0f); }
 
+    // dup-ok: the headless port-menu test provides its own window-free stand-in.
     void closeSettingsMenu()
     {
         if (g_open)
             close();
+    }
+
+    void suspendSettingsMenu(const std::string &row)
+    {
+        const search::ReturnRoute route = search::returnRoute(g_level, g_searchOrigin, g_chosenLevel, !g_searchChosen.empty() && g_searchChosen == row);
+        g_returnSearch = route.search;
+        g_returnLevel = route.level;
+        closeSettingsMenu();
+    }
+
+    void resumeSettingsMenu()
+    {
+        const bool search = g_returnSearch;
+        const int level = g_returnLevel;
+        g_returnSearch = false;
+        open();
+        g_level = level;
+        if (search)
+            openSearch("");
     }
 
     void clickSettingsMenu(float fx, float fy, bool right)
@@ -1076,6 +1481,8 @@ namespace ui
                       g_level < 0 || g_level >= static_cast<int>(pages.size()) ? "(list)" : pages[static_cast<size_t>(g_level)].c_str(),
                       li < g_sel.size() ? g_sel[li] : 0, li < g_top.size() ? static_cast<int>(g_top[li] / std::max(1.0f, g_lastRowH) + 0.5f) : 0, g_capturing.empty() ? "-" : g_capturing.c_str());
         std::string out = std::string(buf) + (g_open ? g_geoInfo + " " + theme::describe() : "");
+        if (g_open && !g_anchor.selId.empty() && g_anchor.level == g_level && g_anchor.selId.find('|') == std::string::npos)
+            out += " selkey=" + g_anchor.selId; // the selected setting
         float cx = 0.0f, cy = 0.0f;
         if (touchmenu::lastCloseButton(cx, cy)) // [uipolish] any menu's close button (tests tap it)
         {
@@ -1096,7 +1503,7 @@ namespace ui
         for (const MRow &r : rows)
         {
             const std::string help = mrowHelp(r);
-            const char kc = r.kind == MRow::Header ? 'H' : r.kind == MRow::Page ? 'P' : r.kind == MRow::Reset ? 'R' : r.kind == MRow::Fold ? 'F' : 'S';
+            const char kc = r.kind == MRow::Header ? 'H' : r.kind == MRow::Page || r.kind == MRow::Performance ? 'P' : r.kind == MRow::Reset ? 'R' : r.kind == MRow::Fold ? 'F' : 'S';
             out += std::string(1, kc) + "\t" + r.label + "\t" + (r.kind == MRow::Header ? "" : rowValue(r)) + "\t" + std::to_string(help.size()) + "\x1e";
         }
         return out;
@@ -1104,8 +1511,10 @@ namespace ui
 
     void installSettingsMenuCommand()
     {
-        // menu <page>|close|scroll <0..1> -> ok: the settings menu opened on a page (screenshots of it in hidden runs)
+        // menu <page>|row KEY|close|scroll <0..1> -> ok: the settings menu opened on a page (screenshots of it in hidden runs)
         ps2control::addCommand("menu", [](const std::string &args, ps2control::Reply reply) {
+            if (searchCommand(args, reply)) // [shared]
+                return;
             if (args == "close")
                 closeSettingsMenu();
             else if (args.rfind("scroll ", 0) == 0)
@@ -1119,6 +1528,8 @@ namespace ui
             }
             else if (args == "state")
                 return reply("ok " + settingsMenuState());
+            else if (args.rfind("row ", 0) == 0) // row KEY: the menu at that setting, as a search result opens it
+                return reply(openSettingsMenuAt(args.substr(4)) ? "ok" : "error no such row now");
             else if (args == "rows") // [uipolish2] the page's rows with the length of their help text (tools/ui_audit.py)
                 return reply("ok " + settingsMenuRows());
             else
@@ -1127,8 +1538,9 @@ namespace ui
         });
     }
 
+    // dup-ok: these are the real ones, tests/stories_saves has stand-ins of the same names
     bool settingsMenuBlocksInput() { return !ui::overlay::touchOwned() && (g_open || g_releaseWait || host::othersOpen() || ui::overlay::holdsInput() || touch::editing()); } // [sa] + the report page; [exit] + the keys of a close, held; [sa] not a menu worked by touch on the second screen
-    bool settingsMenuWaitingForKey() { return (g_open && !g_capturing.empty()) || host::typing(); } // [sa] + typing in another page of the game's
+    bool settingsMenuWaitingForKey() { return (g_open && (!g_capturing.empty() || search::viewOpen())) || host::typing(); } // [sa] + typing in another page of the game's
 
     namespace
     {
@@ -1162,6 +1574,7 @@ namespace ui
             declared = true;
             overlay::declare({"settings", [] { return g_open; }, [] { openSettingsMenu(""); }, [] { closeSettingsMenu(); },
                               [] { return g_open && g_level >= 0 ? (g_level = -1, true) : false; }});
+            overlay::declare({"settings_search", [] { return search::viewOpen(); }, [] { openSearch(""); }, [] { search::leaveView(); }, nullptr});
         }
         host::drawOthers();
         platform::second::Scope there(host::onSecondScreen()); // [sa] the settings menu
@@ -1176,15 +1589,22 @@ namespace ui
         // the physical key, or one injected over the control channel (scripted checks; physical input to the game is
         // blocked while the menu is open, so ps2control::keyPressed alone would not close it)
         const int menuKeyCode = settings::value("controls.menu_key");
-        const bool menuKey = g_capturing.empty() && (platform::keyPressed(menuKeyCode) || ps2control::keyPressed(menuKeyCode));
+        const bool menuKey = g_capturing.empty() && !(search::viewOpen() && menuKeyCode < 256) && ( // a letter goes into the search
+                                                        platform::keyPressed(menuKeyCode) || ps2control::keyPressed(menuKeyCode));
         // the touch controls' settings button, every platform ([stories] taken by the game in front only: one tap, one game)
         const bool touchMenu = !platform::windowHidden() && input::takeRequest(input::Request::SettingsMenu);
         if (menuKey || touchMenu)
-            g_open ? close() : open();
+        {
+            if (search::viewOpen())
+                search::leaveView();
+            else
+                g_open ? close() : open();
+        }
         if (g_releaseWait && !anyInputHeld())
             g_releaseWait = false;
         if (g_mouseHold && !anyInputHeld()) // a mouse button was just bound: the mouse is the binding's until it is let go
             g_mouseHold = false;
+        sampleDevices(); // closed too: a pad or keyboard used in the game counts
         if (!g_open)
             return;
 
@@ -1194,15 +1614,19 @@ namespace ui
             return;
         if (g_level >= nPages)
             g_level = -1;
+        if (!g_searchChosen.empty() && g_level != g_chosenLevel)
+            g_searchChosen.clear();
         if (g_sel.size() < static_cast<size_t>(nPages) + 1)
             g_sel.resize(static_cast<size_t>(nPages) + 1, 0), g_top.resize(static_cast<size_t>(nPages) + 1, 0.0f);
         if (g_confirming.size() && ImGui::GetTime() > g_confirmUntil)
             g_confirming.clear();
         g_keys.begin();
-
         std::vector<MRow> rows = buildRows(pages);
         Geo g = geometry(rows);
+        if (search::viewOpen()) // results replace the rows on this same settings panel
+            return search::drawView(searchPanel(g, pages));
         measureValueColumn(rows, g);
+        keepPlace(rows, g.rowH);
         // keeps the selection on a selectable row and in view
         auto settle = [&](bool follow) {
             const int n = static_cast<int>(rows.size());
@@ -1250,7 +1674,8 @@ namespace ui
             // card, L2 / R2 page the list, L1 / R1 switch the page (below), Select goes to the page list. ui.pad_nav off: the old ImGui map.
             const bool pn = padnav::navOn();
             padnav::Tracker &pt = padnav::tracker();
-            const bool kUp = g_keys.repeat(platform::KEY_UP) || (pn ? pt.repeat(padnav::Up) : padPressed(ImGuiKey_GamepadDpadUp, true));
+            const bool keyboardUp = g_keys.repeat(platform::KEY_UP);
+            const bool kUp = keyboardUp || (pn ? pt.repeat(padnav::Up) : padPressed(ImGuiKey_GamepadDpadUp, true));
             const bool kDown = g_keys.repeat(platform::KEY_DOWN) || (pn ? pt.repeat(padnav::Down) : padPressed(ImGuiKey_GamepadDpadDown, true));
             const bool kLeft = g_keys.repeat(platform::KEY_LEFT) || (pn ? pt.repeat(padnav::Left) : padPressed(ImGuiKey_GamepadDpadLeft, true));
             const bool kRight = g_keys.repeat(platform::KEY_RIGHT) || (pn ? pt.repeat(padnav::Right) : padPressed(ImGuiKey_GamepadDpadRight, true));
@@ -1260,10 +1685,18 @@ namespace ui
             const bool kBack = g_keys.edge(platform::KEY_BACKSPACE) || (!pn && padPressed(ImGuiKey_GamepadFaceRight, false)) || overlay::keys().back; // [exit] + Circle (the tracker), a touch Circle, the control channel
             const bool kEsc = g_keys.edge(platform::KEY_ESCAPE) || overlay::keys().close(); // [exit] Esc, Start (the whole menu)
             const bool kDelete = g_keys.edge(platform::KEY_DELETE);
-            const bool kHelp = g_keys.edge(platform::KEY_TAB) || (pn ? pt.edge(padnav::More) : padPressed(ImGuiKey_GamepadFaceUp, false)); // [sa] the help card
+            const bool tab = g_keys.edge(platform::KEY_TAB);
+            const bool shift = g_keys.now[platform::KEY_LEFT_SHIFT] || g_keys.now[platform::KEY_RIGHT_SHIFT];
+            const bool kHelp = (tab && (!topSearch() || shift || g_helpCard.open)) ||
+                               (pn ? pt.edge(padnav::More) : padPressed(ImGuiKey_GamepadFaceUp, false));
 
             const int n = static_cast<int>(rows.size());
             int &sel = g_sel[static_cast<size_t>(g_level + 1)];
+            // The inline field precedes the first selectable row. Pad Up keeps its usual wrap.
+            const bool firstRowUp = keyboardUp && sel >= 0 && sel < n &&
+                                    std::none_of(rows.begin(), rows.begin() + sel, selectable);
+            if (search::openFromKeyboard(topSearch(), g_helpCard.open || kEsc || kBack, tab, shift, firstRowUp))
+                return openSearch("", search::Focus::Keyboard);
             float &top = g_top[static_cast<size_t>(g_level + 1)];
             // [sa] the highlighted row's help block and card as drawn this frame (phone layout, SA_MENU_ROWS_FIRST)
             const std::string selHelp = n && sel < n && g_refusal.empty() ? mrowHelp(rows[static_cast<size_t>(sel)]) : std::string();
@@ -1310,9 +1743,20 @@ namespace ui
                     relayout = true;
                     return;
                 }
+                if (r.kind == MRow::Performance)
+                {
+                    if (dir >= 0)
+                        openSettingsMenuAt(statsbar::kCorner), relayout = true;
+                    return;
+                }
+                if (r.kind == MRow::Search)
+                    return dir >= 0 ? openSearch("") : void();
                 if (r.kind == MRow::Fold)
                 {
-                    g_fold[r.foldKey] = dir == 0 ? !r.open : dir > 0;
+                    const bool open = dir == 0 ? !r.open : dir > 0;
+                    if (open && !r.open)
+                        g_openedFold = r.foldKey;
+                    g_fold[r.foldKey] = open;
                     return;
                 }
                 if (r.kind == MRow::Reset)
@@ -1373,7 +1817,8 @@ namespace ui
                         break;
                     if (s.onChange)
                         s.onChange(0);
-                    if (s.key.rfind("presets.", 0) != 0) // a preset says what it set itself
+                    // a preset says what it set itself; a page or an editor has only opened, and what closed the menu shows itself
+                    if (g_open && s.key.rfind("presets.", 0) != 0 && !opensPage(r) && s.button != "Edit" && s.button != "Show")
                         say(gametext::tagged("{0}: done", {settings::layout::labelOf(s)}));
                     break;
                 }
@@ -1390,6 +1835,10 @@ namespace ui
                     say(gametext::tagged("{0}: cleared", {settings::layout::labelOf(*r.spec)}));
             };
 
+            if (!relayout && searchKeyFree() && g_keys.edge(platform::KEY_F))
+                return openSearch("", search::Focus::Keyboard);
+            if (!relayout && pn && pt.edge(padnav::Alt))
+                return openSearch("");
             const MRow *cur = n && sel < n ? &rows[static_cast<size_t>(sel)] : nullptr;
             if (cur && !relayout)
             {
@@ -1433,7 +1882,10 @@ namespace ui
                 else
                 {
                     list::ListView lv(touchmenu::listWindow(g), rowLayout(g, n), top);
-                    scrolled = lv.drag(g_gesture, touchmenu::Rect{g.x0, g.by, g.x0 + g.w, g.y0 + g.h}); // a drag from the help well scrolls too
+                    if (touchmenu::touchMode() && lv.dragBar(g_gesture, g.pad, 1.0f, touchmenu::barGrip(g.pad))) // a finger pulls the bar
+                        scrolled = g_gesture.dragging();
+                    else
+                        scrolled = lv.drag(g_gesture, touchmenu::Rect{g.x0, g.by, g.x0 + g.w, g.y0 + g.h}); // a drag from the help well scrolls too
                     if (p.wheel != 0.0f && inPanel(p.x, p.y))
                         lv.scrollBy(-p.wheel * 3.0f * g.rowH), scrolled = true;
                 }
@@ -1444,11 +1896,13 @@ namespace ui
                     if (const int h = rowAt(p.x, p.y); h >= 0 && h != sel)
                         sel = h, g_slot = 0;
             }
-            const bool tap = injTap || g_gesture.tapped();
+            const bool tap = injTap || (g_gesture.tapped() && ImGui::GetTime() >= g_tapsFrom);
             const float tx = injTap ? p.x : g_gesture.downX(), ty = injTap ? p.y : g_gesture.downY();
             if (tap && !relayout && inPanel(tx, ty))
             {
-                if (ty < g.y0 + g.headH)
+                if (topSearch() && search::fieldContains(searchPanel(g, pages), tx, ty))
+                    openSearch("", search::Focus::Field);
+                else if (ty < g.y0 + g.headH)
                 {
                     touchmenu::Rect backR, closeR;
                     touchmenu::headerRects(g.x0, g.y0, g.x0 + g.w, g.headH, g_level >= 0, backR, closeR);
@@ -1490,13 +1944,13 @@ namespace ui
                 else
                     close();
             }
-            if (!g_open)
+            if (!g_open || search::viewOpen())
                 return;
-            if (kEsc)
+            if (kEsc && (overlay::keys().start || !topSearch()))
                 close();
             else if (kBackHelp)
                 g_helpCard.open = false;
-            else if (kBack && !relayout)
+            else if ((kBack || kEsc) && !relayout)
             {
                 if (g_level >= 0)
                     g_level = -1, relayout = true;
@@ -1510,13 +1964,20 @@ namespace ui
             if (moved || relayout || sel != hSel) // [sa] the card belongs to its row
                 g_helpCard.open = false;
         }
-        rows = buildRows(pages); // the level or a value may have changed
+        // the level or a value may have changed: the selected row stays where it was tapped
+        const size_t was = rows.size();
+        if (!relayout)
+            rememberPlace(rows, 0, static_cast<int>(rows.size()) - 1);
+        rows = buildRows(pages);
         g = geometry(rows);
         measureValueColumn(rows, g);
+        if (!relayout && rows.size() != was)
+            keepPlace(rows, g.rowH);
         if (relayout)
             g_follow = true;
         settle(g_follow);
         g_follow = false;
+        showOpened(rows, list::ListView(touchmenu::listWindow(g), rowLayout(g, static_cast<int>(rows.size())), g_top[static_cast<size_t>(g_level + 1)]));
 
         // ================= drawing =================
         const int n = static_cast<int>(rows.size());
@@ -1525,6 +1986,7 @@ namespace ui
         int vFirst = 0, vLast = -1;
         lview.visible(vFirst, vLast);
         const int top_ = lview.firstIndex();
+        rememberPlace(rows, top_, vLast);
         {
             // for "menu state" (tests): the rows' place and the selected row's controls, as fractions of the window
             const float W = std::max(1.0f, vp->Size.x), H = std::max(1.0f, vp->Size.y);
@@ -1553,6 +2015,8 @@ namespace ui
         auto top = [&](float cy, float size) { return cy - (font->GetFontBaked(size)->Ascent - size * 0.36f); };
 
         theme::panel(dl, x0, y0, x0 + w, y0 + g.h, g.headH, 0.94f);
+        if (topSearch()) // [shared] search stays above every page's rows
+            search::drawSearchBar(searchPanel(g, pages));
         // the back / close buttons (a finger has no Backspace or Esc), the title between them
         touchmenu::Rect backR, closeR;
         touchmenu::headerButtons(x0, y0, x0 + w, g.headH - 3.0f, g_level >= 0, amber, backR, closeR);
@@ -1612,10 +2076,15 @@ namespace ui
             bool locked = false, on = false;
             if (r.kind == MRow::Reset)
                 labelCol = isSel ? P.textSel : dim;
-            if (r.kind == MRow::Fold) // [sa] a sub-category: "+" closed, "-" open
+            if (r.kind == MRow::Fold) // [sa] a sub-category: one sign, an arrow to the right (closed) or down (open); the ">" is a page's
             {
-                label = (r.open ? "- " : "+ ") + label;
                 labelCol = isSel ? P.textSel : (r.label == "Advanced" ? dim : amber);
+                const touchmenu::RowRects fr = rowRects(r, ry, g, isSel);
+                touchmenu::drawFold(x0 + pad + 2.0f, cy, r.open, labelCol, fs);
+                if (!r.open) // how many rows it holds
+                    theme::text(dl, fs * 0.84f, fr.labelRight, top(cy, fs * 0.84f), right, dim, rowValue(r), 1.0f);
+                drawLabel(dl, x0 + pad + 2.0f + fs * 1.1f, fr.labelRight, ry, rowH, labelCol, label, fs);
+                continue;
             }
             if (r.spec)
             {
@@ -1669,11 +2138,11 @@ namespace ui
         {
             float tf = 0.0f, ts = 0.0f, tt = 0.0f;
             lview.thumb(tf, ts, tt);
-            theme::scrollbar(dl, x0 + w - pad * 0.25f, g.by + pad * 0.1f, g.by + g.bodyH - pad * 0.6f, tf, ts, tt);
+            theme::scrollbar(dl, x0 + w - pad * 0.25f, g.by + pad * 0.1f, g.by + g.bodyH - pad * 0.6f, tf, ts, tt, touchmenu::barWidth(pad));
         }
 
         // help block for the highlighted row
-        const float hy = y0 + g.headH + g.bodyH;
+        const float hy = y0 + g.headH + g.searchH + g.bodyH;
         // a well of its own, slightly lighter than the list
         dl->AddRectFilled(ImVec2(x0 + pad * 0.35f, hy + pad * 0.15f), ImVec2(x0 + w - pad * 0.35f, hy + g.helpH - pad * 0.15f),
                           theme::withAlpha(P.surface, 0.9f), fs * 0.3f);
@@ -1694,7 +2163,7 @@ namespace ui
         for (const settings::Spec &s : settings::all())
             anyRestart = anyRestart || restartPending(s);
         // [sa] the button prompts of the device in use (ui/prompts.h): circled symbols on a pad, key caps, nothing on touch
-        const std::vector<ui::prompts::Item> hintItems = ui::prompts::items(ui::prompts::settingsFooter(g_level, !g_capturing.empty(), anyRestart));
+        const std::vector<ui::prompts::Item> hintItems = ui::prompts::items(ui::prompts::settingsFooter(g_level, !g_capturing.empty(), anyRestart, searchKeyFree()));
         int index = 0, total = 0;
         for (int i = 0; i < n; ++i)
             if (selectable(rows[static_cast<size_t>(i)]))

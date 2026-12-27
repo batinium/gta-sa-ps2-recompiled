@@ -52,6 +52,9 @@ namespace input
         Trainer,      // open / close the trainer (game/sa_trainer.cpp)
         Multiplayer,  // open / close the Multiplayer page (game/sa_multiplayer_page.cpp)
         Debug,        // the Debug button (docs/DEBUGGING.md): save a debug capture (game/sa_debugcap.cpp)
+        QuickSave,    // [stories] as the quick save and the quick load key (games/stories/common/stories_quicksave.cpp)
+        QuickLoad,
+        FastForward,  // [stories] fast forward on or off
         Count,
     };
     void request(Request r);

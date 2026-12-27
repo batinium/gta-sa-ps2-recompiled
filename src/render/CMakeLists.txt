@@ -8,7 +8,7 @@ file(MAKE_DIRECTORY "${SA_SHADER_OUT}/dxbc" "${SA_SHADER_OUT}/spirv" "${SA_SHADE
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # D3D11: Windows' own d3dcompiler_47.dll through tools/hlsl_dxbc.py, the same DXBC as the SDK's fxc (checked
-# byte for byte; DECISIONS.md 2026-11-03) - no Windows SDK. SA_DXBC_CHECK_FXC=<fxc.exe> compares every shader with
+# byte for byte, 2026-11-03) - no Windows SDK. SA_DXBC_CHECK_FXC=<fxc.exe> compares every shader with
 # that fxc's output and fails on a difference.
 set(SA_DXBC_CHECK_FXC "" CACHE FILEPATH "fxc.exe to compare tools/hlsl_dxbc.py's DXBC with (empty: no check)")
 if(SA_RHI_VULKAN)
@@ -147,6 +147,8 @@ sa_shader(shaders/gs_util.hlsl ps_depth_alpha ps_5_0 kGsDepthAlphaPS gs_depth_al
 # [sa] smoke and fire at half size (gs_hw.cpp beginHalfEffects)
 sa_shader(shaders/gs_util.hlsl ps_fx_down ps_5_0 kGsFxDownPS gs_fx_down_ps.h)
 sa_shader(shaders/gs_util.hlsl ps_fx_up ps_5_0 kGsFxUpPS gs_fx_up_ps.h)
+# [bully] a picture's green through a palette (gs_hw.cpp greenPalette)
+sa_shader(shaders/gs_util.hlsl ps_green_palette ps_5_0 kGsGreenPalettePS gs_green_palette_ps.h)
 # [sa] the spatial upscaler (render/upscaler.cpp, docs/UPSCALING.md)
 # [sa] the vertex shaders without clip distances (gs_draw.hlsl NO_CLIP_DISTANCE; Arm Mali has none): Vulkan, and Metal so
 # the path can be tried on a Mac (PS2X_NO_CLIP_DISTANCE=1). The pixel shaders are the same ones

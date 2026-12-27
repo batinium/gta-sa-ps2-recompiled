@@ -23,7 +23,7 @@
 #include "rhi/vulkan/device_report.h" // [sa] the device report (docs/DEBUGGING.md)
 
 #if defined(__ANDROID__)
-#include "android/stats.h" // [android] the stats overlay's GPU time a frame (GpuTimer, frameBegin / collectTimes)
+#include "android/stats.h" // [android] the frame rate strip's GPU time a frame (GpuTimer, frameBegin / collectTimes)
 #include "android/device_status.h" // [android] the set-up's steps, a failure's message and report, frames shown
 #include "android/gpu_driver.h"    // [android] a custom GPU driver (libadrenotools)
 #include "rhi/vulkan/draw_ring.h"  // [android] the last draws, for the log when the device is lost
@@ -257,7 +257,7 @@ namespace rhi
             return on;
         }
 
-        // [android] the stats overlay shows the GPU's time a frame (android/stats.h): each frame's first timestamp is
+        // [android] the frame rate strip shows the GPU's time a frame (android/stats.h): each frame's first timestamp is
         // written and the span to its last one reported
         bool frameGpuTimeWanted()
         {
@@ -911,6 +911,23 @@ namespace rhi
                 if (desc.usage & UsageStorage) // [sa] DLSS's output
                     usage |= VK_IMAGE_USAGE_STORAGE_BIT;
                 t->usage = usage;
+                if (msaa) // [sa] a count this format and usage does not offer (2x on llvmpipe, some phones): the next one up, else down
+                {
+                    VkImageFormatProperties fp{};
+                    if (vkGetPhysicalDeviceImageFormatProperties(m_core->physical, t->format, VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL, usage, 0, &fp) == VK_SUCCESS &&
+                        !(fp.sampleCounts & t->samples))
+                    {
+                        VkSampleCountFlagBits pick = VK_SAMPLE_COUNT_1_BIT;
+                        for (uint32_t s = static_cast<uint32_t>(t->samples) << 1; s <= 64u && pick == VK_SAMPLE_COUNT_1_BIT; s <<= 1)
+                            if (fp.sampleCounts & s)
+                                pick = static_cast<VkSampleCountFlagBits>(s);
+                        for (uint32_t s = static_cast<uint32_t>(t->samples) >> 1; s > 1u && pick == VK_SAMPLE_COUNT_1_BIT; s >>= 1)
+                            if (fp.sampleCounts & s)
+                                pick = static_cast<VkSampleCountFlagBits>(s);
+                        std::fprintf(stderr, "[rhi] %ux MSAA is not offered for this target: using %ux\n", static_cast<unsigned>(t->samples), static_cast<unsigned>(pick));
+                        t->samples = pick;
+                    }
+                }
                 VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
                 ci.imageType = VK_IMAGE_TYPE_2D;
                 ci.format = t->format;
@@ -3902,7 +3919,7 @@ namespace rhi
                 // they are, and the whole frame. PS2X_RHI_STATS=1: only each frame's end, for the input-to-GPU-done delay
                 m_timer.markers = sa_env::isSet("PS2X_GPU_TIMING") || sa_env::isSet("PS2X_RHI_GPU_TIME");
 #if defined(__ANDROID__)
-                // [android] the stats overlay may ask for the GPU's time a frame at any time (frameGpuTimeWanted): the
+                // [android] the frame rate strip may ask for the GPU's time a frame at any time (frameGpuTimeWanted): the
                 // pools are always made (small ones without markers: two timestamps a frame)
                 const bool frameTime = true;
 #else
@@ -3960,7 +3977,7 @@ namespace rhi
                     {
                         ++m_timer.frames;
 #if defined(__ANDROID__)
-                        // [android] the stats overlay: the frame's first timestamp to its last (present)
+                        // [android] the frame rate strip: the frame's first timestamp to its last (present)
                         if (slot.frameBegin != kNoQuery && slot.frameEnd != kNoQuery && frameGpuTimeWanted())
                             sa_android::noteGpuFrameMs(static_cast<double>((t[slot.frameEnd] - t[slot.frameBegin]) & m_timer.validMask) *
                                                         m_timer.periodNs / 1e6);
@@ -4006,7 +4023,7 @@ namespace rhi
                     VkQueryPool pool = VK_NULL_HANDLE;
                     uint32_t used = 0;
                     std::vector<Span> spans;
-                    uint32_t frameBegin = kNoQuery; // the frame's first timestamp (markers, or the stats overlay)
+                    uint32_t frameBegin = kNoQuery; // the frame's first timestamp (markers, or the frame rate strip)
                     uint32_t frameEnd = kNoQuery;   // the frame's last timestamp
                     int64_t inputNs = 0;            // its input snapshot (setFrameInputTime)
                 };

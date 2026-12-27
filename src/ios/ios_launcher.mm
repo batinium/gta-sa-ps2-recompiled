@@ -8,6 +8,7 @@
 
 #include "../../launcher/embed.h"
 #include "ios/ios_app.h"
+#include "ios/game_pack.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@ namespace
 {
     // access to what the player picked in place stays open until the app ends: the game reads the disc all that time
     NSMutableArray<NSURL *> *g_scoped = nil;
+    bool g_multiTitle = false;
 
     void keepAccess(NSURL *url)
     {
@@ -78,7 +80,7 @@ static SAPick *g_pick = nil; // kept: it is the picker's delegate (which holds i
     }
     if (inPlace)
         keepAccess(url);
-    if (disc) // found again at the next start, also after the file moved
+    if (disc && !g_multiTitle) // multi-title apps save the bookmark for the title chosen on Play
         sa_ios::saveDiscBookmark(url);
     [self finish:url.path.UTF8String];
 }
@@ -133,6 +135,7 @@ namespace
     }
 }
 
+extern "C" int sa_ios_update_get(void *, const char *, char *, size_t, size_t *); // src/ios/ios_https.mm
 extern "C" int sa_ios_share_files(const char *const *paths, int count, const char *mime, const char *title); // src/ios/ios_share.mm
 
 namespace
@@ -144,18 +147,57 @@ namespace
     }
 }
 
+namespace
+{
+    struct TitlePacks
+    {
+        const std::vector<std::pair<std::string, std::string>> &titles;
+        const char *blocked;
+    };
+
+    const char *blockedTitle(void *user, const char *title)
+    {
+        const auto &packs = *static_cast<TitlePacks *>(user);
+        for (const auto &entry : packs.titles)
+            if (entry.first == title)
+                return sa_ios::hasPack(entry.first) ? nullptr : packs.blocked;
+        return packs.blocked;
+    }
+}
+
 namespace sa_ios
 {
-    bool runLauncher(std::string &discPath, const char *discEnv, const char *blocked)
+    bool runLauncherForTitles(const std::vector<std::pair<std::string, std::string>> &titles,
+                              const std::string &initial, bool autoplay, const char *blocked,
+                              std::string &title, std::string &discPath)
     {
-        // the disc picked last time (or put into Documents) is what the launcher finds first: its access is opened here,
-        // and the launcher's own scan of Documents finds a copy of one
-        if (NSURL *url = resolveDiscBookmark(); url && [NSFileManager.defaultManager fileExistsAtPath:url.path])
-            setenv(discEnv, url.path.UTF8String, 0);
+        g_multiTitle = titles.size() > 1;
+        if (g_multiTitle)
+        {
+            for (const auto &entry : titles)
+                if (NSURL *url = resolveDiscBookmark(entry.first); url && [NSFileManager.defaultManager fileExistsAtPath:url.path])
+                {
+                    if (!g_scoped)
+                        g_scoped = [NSMutableArray array];
+                    [g_scoped addObject:url]; // resolveDiscBookmark has already started access
+                    setenv(entry.second.c_str(), url.path.UTF8String, 0);
+                }
+        }
+        else if (!titles.empty())
+        {
+            if (NSURL *url = resolveDiscBookmark(); url && [NSFileManager.defaultManager fileExistsAtPath:url.path])
+                setenv(titles.front().second.c_str(), url.path.UTF8String, 0);
+        }
+        TitlePacks packs{titles, blocked};
         sa_launcher_host host = {};
         host.pick = &pick;
         host.share = &share;
-        host.blocked = blocked;
+        host.update_get = &sa_ios_update_get;
+        host.blocked = g_multiTitle ? nullptr : blocked;
+        host.user = &packs;
+        host.blocked_for = g_multiTitle ? &blockedTitle : nullptr;
+        host.initial_title = initial.c_str();
+        host.autoplay = autoplay ? 1 : 0;
         sa_launcher_result result = {};
         const int code = sa_launcher_run(&host, &result);
         if (code != 0)
@@ -163,7 +205,27 @@ namespace sa_ios
             std::fprintf(stderr, "[ios] the launcher could not start (%d)\n", code);
             return false;
         }
+        title = result.title;
         discPath = result.disc;
+        if (result.play && g_multiTitle && !discPath.empty())
+        {
+            NSURL *selected = nil;
+            for (NSURL *url in g_scoped)
+                if ([url.path isEqualToString:@(discPath.c_str())])
+                {
+                    selected = url;
+                    break;
+                }
+            if (!selected)
+                selected = [NSURL fileURLWithPath:@(discPath.c_str())];
+            saveDiscBookmark(selected, title);
+        }
         return result.play != 0;
+    }
+
+    bool runLauncher(std::string &discPath, const char *discEnv, const char *blocked)
+    {
+        std::string title;
+        return runLauncherForTitles({{"", discEnv}}, "", false, blocked, title, discPath);
     }
 }

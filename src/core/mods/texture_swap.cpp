@@ -61,16 +61,30 @@ namespace core::texswap
         // The game's own replacements (its button pictures): the renderer has room for one table, so both go into it.
         std::mutex g_tableMutex; // below here
         std::shared_ptr<const GSHwTexReplaceTable> g_modTable, g_ownTable;
+        bool g_modsFirst = false;
         void handOver() // under g_tableMutex
         {
             if (!g_modTable || !g_ownTable)
                 return gsHwSetTextureReplacements(g_modTable ? g_modTable : g_ownTable);
             auto both = std::make_shared<GSHwTexReplaceTable>(*g_modTable);
             for (const auto &[upload, list] : g_ownTable->byUpload)
-                both->byUpload[upload] = list;
+            {
+                std::vector<GSHwTexReplacement> &to = both->byUpload[upload];
+                if (!g_modsFirst)
+                {
+                    to = list;
+                    continue;
+                }
+                std::vector<GSHwTexReplacement> merged; // ours before "the game's own stays", behind a mod's picture
+                for (const GSHwTexReplacement &r : list)
+                    if (std::none_of(to.begin(), to.end(), [&](const GSHwTexReplacement &m) { return m.fullKey && (!m.clutHash || m.clutHash == r.clutHash); }))
+                        merged.push_back(r);
+                merged.insert(merged.end(), to.begin(), to.end());
+                to = std::move(merged);
+            }
             gsHwSetTextureReplacements(both);
         }
-        std::atomic<bool> g_ownChanged{false};
+        std::atomic<bool> g_ownChanged{false}, g_running{false}; // g_running: install() was called, the thread is there
 
         void asked(uint32_t id) // the renderer's thread
         {
@@ -83,6 +97,8 @@ namespace core::texswap
             g_wake.notify_one();
         }
 
+        std::string variantOf(const std::string &dictionary) { return g_game.variant ? g_game.variant(dictionary) : std::string(); }
+
         void makeTable()
         {
             const int64_t start = nowMs();
@@ -92,7 +108,7 @@ namespace core::texswap
                 const Picture &p = g_pictures[i];
                 byName[p.dictionary + "|" + p.name] = i;
                 if (p.elsewhere)
-                    byName["?|" + p.name] = i;
+                    byName["?" + variantOf(p.dictionary) + "|" + p.name] = i;
             }
             auto table = std::make_shared<GSHwTexReplaceTable>();
             std::map<std::tuple<uint32_t, uint16_t, uint16_t, bool>, uint32_t> swapOf;
@@ -114,6 +130,7 @@ namespace core::texswap
                 if (!teximage::listPs2Txd(bytes.data(), bytes.size(), list))
                     return;
                 ++dictionaries;
+                const std::string elsewhere = "?" + variantOf(dictionary) + "|";
                 for (const teximage::Ps2Texture &t : list)
                 {
                     ++textures;
@@ -124,7 +141,7 @@ namespace core::texswap
                     if (t.clutBytes)
                         gsHwUploadHashes(bytes.data() + t.clutOffset, static_cast<uint32_t>(t.clutBytes), palette, chainedPalette);
                     auto p = byName.find(dictionary + "|" + t.name);
-                    for (const char *anywhere : {"|", "?|"})
+                    for (const std::string &anywhere : {std::string("|"), elsewhere})
                         if (p == byName.end())
                             p = byName.find(anywhere + t.name);
                     if (p == byName.end())
@@ -312,12 +329,13 @@ namespace core::texswap
         }
     }
 
-    void setOwn(std::shared_ptr<const GSHwTexReplaceTable> table)
+    void setOwn(std::shared_ptr<const GSHwTexReplaceTable> table, bool modsFirst)
     {
         {
             const std::lock_guard<std::mutex> lock(g_tableMutex);
             g_ownTable = std::move(table);
-            if (!g_modTable)
+            g_modsFirst = modsFirst;
+            if (!g_modTable || !g_running)
                 return handOver();
         }
         { // thousands of entries to put together: not on the caller's time
@@ -327,8 +345,16 @@ namespace core::texswap
         g_wake.notify_one();
     }
 
+    void setMods(std::shared_ptr<const GSHwTexReplaceTable> table)
+    {
+        const std::lock_guard<std::mutex> lock(g_tableMutex);
+        g_modTable = std::move(table);
+        handOver();
+    }
+
     void install(Game game)
     {
+        g_running = true;
         g_game = std::move(game);
         gsHwSetReplacementAnisotropy(g_game.anisotropy);
         gsHwSetBlockContentKeys(true); // the PS2 takes 4 and 8-bit textures as 16 and 32-bit ones of another size: known by their blocks only

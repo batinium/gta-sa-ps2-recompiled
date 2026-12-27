@@ -92,9 +92,19 @@ def main():
         print("veh:", g.send("trainer veh 411 drive", 60.0))
         time.sleep(4)
         take(g, a.shots, "08_car_16x9", "unlock", 1280, 720)
-        # the touch overlay on
-        g.send("touch on")
+        # the touch overlay comes up while a card stands there: the card moves under its top row
+        g.send("touch off")
         time.sleep(2)
+        g.send("achcard clear")
+        time.sleep(0.3)
+        g.send("achcard demo unlock")
+        settle(g)
+        g.send("touch on")
+        time.sleep(0.7)
+        s = state(g)
+        if s.get("drawn") != "1" or float(s["rect"].split(",")[1]) < float(s["rownow"]) - 0.5 or float(s["rownow"]) <= 0:
+            FAILS.append("touch on while a card stands: card at %s, the top row to %s" % (s.get("rect"), s.get("rownow")))
+        time.sleep(1.5)
         take(g, a.shots, "09_touch_16x9", "unlock", 1280, 720)
         take(g, a.shots, "10_touch_progress", "progress", 1280, 720)
         # a portrait phone

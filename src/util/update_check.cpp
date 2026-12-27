@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -113,7 +114,20 @@ namespace update
             return trim(out);
         }
 
-        bool fillRelease(const J::Value &v, Release &out)
+        // [sa] Strip the channel only for version comparison. Keep the original tag for links and cache.
+        Version channelVersion(const std::string &tag, std::string_view prefix)
+        {
+            if (prefix.empty())
+                return parseVersion(tag);
+            if (tag.compare(0, prefix.size(), prefix) != 0)
+                return {};
+            const auto number = tag.substr(prefix.size());
+            if (number.find_first_not_of("0123456789.") != std::string::npos || std::count(number.begin(), number.end(), '.') != 2)
+                return {};
+            return parseVersion(number);
+        }
+
+        bool fillRelease(const J::Value &v, Release &out, std::string_view tagPrefix)
         {
             if (!v.isObject())
                 return false;
@@ -121,7 +135,7 @@ namespace update
             if (draft && draft->type == J::Value::Type::Bool && draft->b)
                 return false;
             out.tag = v.string("tag_name");
-            out.version = parseVersion(out.tag);
+            out.version = channelVersion(out.tag, tagPrefix);
             if (!out.version.ok)
                 return false;
             out.name = v.string("name");
@@ -137,7 +151,12 @@ namespace update
             if (const J::Value *assets = v.find("assets"); assets && assets->isArray())
                 for (const J::Value &a : assets->arr)
                     if (a.isObject() && !a.string("name").empty() && !a.string("browser_download_url").empty())
-                        out.assets.push_back({a.string("name"), a.string("browser_download_url"), (int64_t)a.number("size", 0)});
+                    {
+                        const double size = a.number("size", 0);
+                        const bool exact = size >= 0 && size <= 9007199254740991.0 && std::floor(size) == size;
+                        out.assets.push_back({a.string("name"), a.string("browser_download_url"),
+                                              exact ? static_cast<int64_t>(size) : 0, a.string("digest")});
+                    }
             return true;
         }
     }
@@ -210,6 +229,16 @@ namespace update
 
     bool testApiActive() { return apiOrigin() != "https://api.github.com"; }
 
+    bool validRepoSlug(std::string_view repo)
+    {
+        const auto slash = repo.find('/');
+        if (repo.empty() || repo.size() > 160 || slash == 0 || slash == std::string_view::npos || slash + 1 == repo.size() ||
+            repo.find('/', slash + 1) != std::string_view::npos || repo.find("..") != std::string_view::npos ||
+            repo.front() == '.' || repo[slash + 1] == '.')
+            return false;
+        return repo.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_./") == std::string_view::npos;
+    }
+
     std::string repoSlug(const std::string &repoIn)
     {
         std::string repo = repoIn;
@@ -218,15 +247,7 @@ namespace update
                 repo = e;
         if (repo.empty())
             repo = defaultRepo();
-        // only owner/repo of letters, digits, - _ . : the text goes into a URL
-        const size_t slash = repo.find('/');
-        bool good = slash != std::string::npos && slash > 0 && slash + 1 < repo.size() && repo.find('/', slash + 1) == std::string::npos;
-        for (char c : repo)
-            good = good && (std::isalnum((unsigned char)c) || c == '-' || c == '_' || c == '.' || c == '/');
-        good = good && repo.find("..") == std::string::npos && repo[0] != '.' && repo[slash + 1] != '.';
-        if (!good)
-            repo = defaultRepo();
-        return repo;
+        return validRepoSlug(repo) ? repo : defaultRepo();
     }
 
     void setDefaultRepo(const std::string &repo) { defaultRepo() = repo; }
@@ -286,7 +307,7 @@ namespace update
         return r;
     }
 
-    Result evaluate(int status, const std::string &body, const Version &installed, bool includePrerelease)
+    Result evaluate(int status, const std::string &body, const Version &installed, bool includePrerelease, std::string_view tagPrefix)
     {
         Result r;
         if (status == 0 || status >= 500)
@@ -327,7 +348,7 @@ namespace update
             for (const J::Value &e : v.arr)
             {
                 Release rel;
-                if (fillRelease(e, rel))
+                if (fillRelease(e, rel, tagPrefix))
                     found.push_back(rel);
             }
             if (v.arr.empty())
@@ -340,7 +361,7 @@ namespace update
         else
         {
             Release rel;
-            if (fillRelease(v, rel))
+            if (fillRelease(v, rel, tagPrefix))
                 found.push_back(rel);
         }
         if (!includePrerelease)
@@ -366,6 +387,108 @@ namespace update
         r.outcome = compareVersions(best->version, installed) > 0 ? Outcome::Available : Outcome::UpToDate;
         r.message = r.outcome == Outcome::Available ? "newer release " + best->tag : "up to date (" + installed.text + ")";
         return r;
+    }
+
+    // [sa] A release on the renamed repository is a manual handoff. Launcher
+    // versions have no ordering relative to game versions, even on Android.
+    static bool migrationPage(const Release &release)
+    {
+        return channelVersion(release.tag, "disctailor-v").ok &&
+               release.pageUrl == std::string(kPageHost) + kRenamedProject + "/releases/tag/" + release.tag;
+    }
+
+    Result transitionResult(int status, const std::string &body, const Version &installed, bool previews, std::string_view platform,
+                            bool *repoRenamed)
+    {
+        if (status != 200)
+            return evaluate(status, "", installed, previews);
+        J::Value rows;
+        std::string error;
+        if (!J::parse(body, rows, error) || !rows.isArray())
+            return {Outcome::Malformed, {}, "Invalid release list"};
+        Release selected;
+        // [sa] GitHub rewrites the URLs of historical tags at rename, even while no
+        // launcher has shipped. The issue editor can move before any installer does.
+        const auto prior = std::string(kPageHost) + kOriginalProject + "/releases/tag/";
+        const auto shared = std::string(kPageHost) + kRenamedProject + "/releases/";
+        bool sawOriginal = false, sawRenamed = false, installedOnShared = false;
+        J::Value original = J::Value::makeArray();
+        for (const auto &row : rows.arr)
+        {
+            const auto tag = row.string("tag_name");
+            const auto page = row.string("html_url");
+            if (tag.empty() || row.boolean("draft", false))
+                continue;
+            if (page == prior + tag)
+            {
+                sawOriginal = sawOriginal || parseVersion(tag).ok;
+                original.arr.push_back(row);
+                continue;
+            }
+            if (page != shared + "tag/" + tag)
+                continue;
+            if (parseVersion(tag).ok)
+            {
+                sawRenamed = true;
+                // An old game tag on the renamed repo is never a replacement installer.
+                if (installed.ok && tag == "v" + installed.text && !row.boolean("prerelease", false))
+                    installedOnShared = true;
+                continue;
+            }
+            if (channelVersion(tag, "disctailor-v").ok)
+                sawRenamed = true;
+            Release candidate;
+            if (row.boolean("draft", true) || row.boolean("prerelease", true) ||
+                !fillRelease(row, candidate, "disctailor-v") || candidate.prerelease || !migrationPage(candidate))
+                continue;
+            const auto base = shared + "download/" + tag + "/";
+            const auto apk = "DiscTailor-" + candidate.version.text + "-android.apk";
+            if (platform.empty())
+                continue;
+            const auto desktop = "DiscTailor-launcher-" + candidate.version.text + "-" + std::string(platform) + ".zip";
+            const bool ready = std::any_of(candidate.assets.begin(), candidate.assets.end(), [&](const Asset &asset) {
+                if (asset.size <= 0 || asset.url != base + asset.name)
+                    return false;
+                return asset.name == (platform == "android" ? apk : desktop);
+            });
+            if (ready && (!selected.version.ok || compareVersions(candidate.version, selected.version) > 0))
+                selected = std::move(candidate);
+        }
+        if (repoRenamed && (sawOriginal || sawRenamed))
+            *repoRenamed = sawRenamed;
+        if (!selected.version.ok)
+        {
+            if (installedOnShared)
+                return {Outcome::UpToDate, {}, "Installed game release retained after rename"};
+            if (!original.arr.empty() && !sawRenamed)
+                return evaluate(status, J::write(original), installed, previews);
+            return {Outcome::NoReleases, {}, "No compatible release"};
+        }
+        Release link;
+        link.manualMove = true;
+        link.tag = selected.tag;
+        link.version = selected.version;
+        link.pageUrl = selected.pageUrl;
+        link.headline = link.notes = "Download DiscTailor separately. Back up your saves and keep the original installation until you can load them.";
+        return {Outcome::Available, link, "DiscTailor is available"};
+    }
+
+    bool readAnnouncement(const std::string &body, Announcement &out)
+    {
+        J::Value root;
+        std::string error;
+        if (body.empty() || body.size() > 4096 || !J::parse(body, root, error) || !root.isObject() ||
+            root.number("schema", 0) != 1 || root.obj.size() != 4)
+            return false;
+        const auto id = root.string("id"), text = root.string("message");
+        const double expires = root.number("expires", -1);
+        if (id.empty() || id.size() > 64 || id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_") != std::string::npos ||
+            text.size() > 120 || std::any_of(text.begin(), text.end(), [](unsigned char c) { return c < 32 || c == 127; }) ||
+            !root.find("message") || !root.find("message")->isString() ||
+            !(expires >= 0 && expires <= 4102444800.0 && std::floor(expires) == expires))
+            return false;
+        out = {id, text, static_cast<int64_t>(expires)};
+        return true;
     }
 
     std::string plainNotes(const std::string &md, int maxLines, size_t maxChars)
@@ -574,7 +697,7 @@ namespace update
         return u.size() > host.size() && u.compare(0, host.size(), host) == 0 && u.find_first_of(" \t\r\n\"'<>") == std::string::npos;
     }
 
-    State loadState(const std::filesystem::path &file)
+    State loadState(const std::filesystem::path &file, std::string_view tagPrefix, bool transition)
     {
         State s;
         std::ifstream in(file, std::ios::binary);
@@ -589,15 +712,18 @@ namespace update
         s.lastTag = v.string("last_tag");
         s.lastChannel = v.string("last_channel");
         s.lastRun = v.string("last_run");
+        s.repoRenamed = transition && v.boolean("project_renamed", false);
         // an old file's "dismissed_tag" is ignored: nothing is dismissed any more
         Release &k = s.known;
         k.tag = v.string("known_tag");
-        k.version = parseVersion(k.tag);
+        k.pageUrl = v.string("known_url");
+        k.manualMove = transition && migrationPage(k);
+        s.repoRenamed = s.repoRenamed || k.manualMove; // cached handoff from a previous build
+        k.version = channelVersion(k.tag, k.manualMove ? "disctailor-v" : tagPrefix);
         if (!k.version.ok)
             k = Release{};
         else
         {
-            k.pageUrl = v.string("known_url");
             k.headline = v.string("known_headline");
             k.apkVersion = parseVersion(v.string("known_apk"));
             k.packAbi = idValue(v.string("known_pack_abi"), 8);
@@ -613,6 +739,8 @@ namespace update
         v.set("retry_after", J::Value::makeNumber((double)s.retryAfter));
         v.set("last_tag", J::Value::makeString(s.lastTag));
         v.set("last_channel", J::Value::makeString(s.lastChannel));
+        if (s.repoRenamed)
+            v.set("project_renamed", J::Value::makeBool(true));
         const std::pair<const char *, std::string> more[] = {
             {"last_run", s.lastRun},
             {"known_tag", s.known.tag},
@@ -661,6 +789,7 @@ namespace update
         { // what the banner says when there is no connection the next time (only the fields it needs)
             Release &k = s.known;
             k = Release{};
+            k.manualMove = r.release.manualMove;
             k.tag = r.release.tag, k.version = r.release.version, k.pageUrl = r.release.pageUrl, k.headline = r.release.headline;
             k.apkVersion = r.release.apkVersion, k.packAbi = r.release.packAbi, k.packRevision = r.release.packRevision;
         }
@@ -682,9 +811,9 @@ namespace update
         }
         if (!rel || rel->tag.empty() || !pageUrlAllowed(rel->pageUrl))
             return b;
-        if (!rel->fromMain && (!installed.ok || !rel->version.ok || compareVersions(rel->version, installed) <= 0))
+        if (!rel->manualMove && !rel->fromMain && (!installed.ok || !rel->version.ok || compareVersions(rel->version, installed) <= 0))
             return b; // the player has updated: it goes by itself
-        if (apkOnly && !apkIsNewer(*rel, installed))
+        if (apkOnly && !rel->manualMove && !apkIsNewer(*rel, installed))
             return b;
         b.show = true;
         b.release = *rel;

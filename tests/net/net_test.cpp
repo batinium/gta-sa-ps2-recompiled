@@ -1,8 +1,11 @@
 // [sa] Multiplayer without the game (docs/MULTIPLAYER.md): the packets (round trip, every cut-off length, changed and random bytes),
 // addresses, the interpolation, and whole sessions over 127.0.0.1 with a made-up clock. Run by tools/net_check.py.
+#include "../../src/game/sa_net_look_wire.h"
 #include "net/finder.h"
 #include "net/firewall.h"
+#include "net/gather.h"
 #include "net/invite.h"
+#include "net/join_form.h"
 #include "net/reach.h"
 #include "net/session.h"
 #include "net/things.h"
@@ -68,7 +71,7 @@ static void packets()
         m.reason = Reason::Full, m.time = 1234, m.players = t == 10 ? 3 : 5;
         writeName(m.names[0], "Sweet"), writeName(m.names[2], "Big Smoke");
         m.seq = 77, m.event.from = 1, m.event.to = 2, m.event.count = 3, m.event.id = 0xABCDEF01u, m.event.whole = 1, m.event.value[0] = 4;
-        m.clock = {1, 23, 59, 8, 4}, m.rules = PlayersHurt;
+        m.clock = {1, 23, 59, 8, 4}, m.rules = PlayersHurt, m.choices = SharedStreets;
         m.crowd.from = 2, m.crowd.time = 99;
         if (t == 13)
             for (int k = 0; k < 28; ++k)
@@ -103,6 +106,10 @@ static void packets()
     for (uint32_t pick = 0; pick < 100000; ++pick)
         named = named && !randomName(pick * 43691u).empty() && playerNameFrom(randomName(pick * 43691u)) == randomName(pick * 43691u);
     check(named, "a name made up for a player is a valid one");
+    Message ping;
+    ping.type = Type::Ping, ping.choices = 0xFF;
+    const std::vector<uint8_t> later = encodeMessage(ping);
+    check(decodeMessage(later.data(), later.size(), r) == Decoded::Ok && r.choices == AllChoices, "a choice of the host this game does not know: the Ping counts all the same");
     const uint8_t known[16] = {0x53, 0x41, 0x6E, 0x74, kProtocol, 0, 7, 0, 0x78, 0x56, 0x34, 0x12, 0, 0, 22, 0};
     check(std::equal(known, known + 16, d.begin()), "the byte order is little endian on this computer too");
 
@@ -269,6 +276,14 @@ static void addresses()
     const std::string code = freshCode();
     check(code.size() == 8 && cleanCode(code) == code && code.find_first_of("0O1IL") == std::string::npos && freshCode() != code, "a new code: eight letters nobody mixes up");
 
+    const auto typed = [](const char *address, const char *c) { const Typed t = readTyped(address, c); return t.address + "|" + t.code; };
+    check(typed("192.168.1.20:7777", "abcd-2345") == "192.168.1.20:7777|ABCD2345" && typed("192.168.1.20", " ab cd23 45 ") == "192.168.1.20|ABCD2345", "a code in small letters, with blanks or a dash, is the same code");
+    check(typed("abcd 2345", "") == "|ABCD2345" && typed("KD7M-XAQ4-TPW6", " ") == "|KD7MXAQ4TPW6", "a code typed into the address is taken as the code");
+    check(typed("192.168.1.20", "") == "192.168.1.20|" && typed("localhost", "") == "localhost|" && typed("abcd-2345", "ZZZZ2222") == "abcd-2345|ZZZZ2222" && !looksLikeCode("1.2.3.4:77") && !looksLikeCode(""),
+          "an address stays one, and a code in its own field is the one that counts");
+    check(joinFormNow(false, 0) == JoinForm::Stays && joinFormNow(true, 0) == JoinForm::In && joinFormNow(true, 99999) == JoinForm::In, "in a game by another way: the form for the code goes");
+    check(joinFormNow(false, 4000) == JoinForm::Stays && joinFormNow(false, 12001) == JoinForm::Gone, "the game it asks for has ended: it goes, but not while the host only loads");
+
     Network n;
     check(usableNetwork("en0", 0xC0A80114u, 0xFFFFFF00u, false, n) && !n.vpn && n.everybody() == 0xC0A801FFu, "a home network: shown, and all of it can be asked");
     check(usableNetwork("bridge100", 0xAC140A01u, 0xFFFFFFF0u, false, n) && !n.vpn && n.everybody() == 0xAC140A0Fu, "an iPhone's hotspot: its own small network is asked");
@@ -286,6 +301,11 @@ static void addresses()
               usableNetwork("|vEthernet (Home)|Hyper-V Virtual Ethernet Adapter #3", 0xC0A81F1Au, 0xFFFFFF00u, false, n) && !n.vpn &&
               usableNetwork("|Local Area Connection* 10|Microsoft Wi-Fi Direct Virtual Adapter #2", 0xC0A88901u, 0xFFFFFF00u, false, n) && !n.vpn,
           "networks for virtual machines are left out, a shared network card and Windows' hotspot are not");
+    const std::vector<uint32_t> home = neighbours({0xC0A80114u, 0xFFFFFF00u}), hotspot = neighbours({0xAC140A01u, 0xFFFFFFF0u}), office = neighbours({0x0A010203u, 0xFFFF0000u});
+    check(home.size() == 253 && home.front() == 0xC0A80101u && home.back() == 0xC0A801FEu && std::find(home.begin(), home.end(), 0xC0A80114u) == home.end() &&
+              hotspot.size() == 13 && hotspot.front() == 0xAC140A02u && hotspot.back() == 0xAC140A0Eu && office.size() == 253 && office.front() == 0x0A010201u &&
+              neighbours({0x0A010203u, 0xFFFFFFFFu}).empty(),
+          "a network's addresses one by one: not our own, no more than it has, of a large one those around us");
     const std::vector<Network> own = ownNetworks();
     const uint32_t first = localAddress();
     check(std::none_of(own.begin(), own.end(), [](const Network &x) { return x.ip >> 24 == 127; }) &&
@@ -423,6 +443,27 @@ static std::vector<CrowdOne> street(size_t n)
     return cars;
 }
 
+// a game's pictures never come after exactly 16.7 ms: each of 60 a second takes its State along all the same, 120 a second send no more than 60
+static void oneStateAPicture()
+{
+    std::printf("a State a picture\n");
+    World w;
+    std::string why;
+    Session &h = w.add(), &g = w.add();
+    check(h.host({0x7F000001, 0}, 2, "", why) && g.join({0x7F000001, h.port()}, "", why), "hosting and joining");
+    w.run(1500);
+    const auto states = [&](double step, double shake, int pictures) {
+        const uint64_t before = g.counters().sent;
+        std::minstd_rand rnd(5);
+        for (int k = 0; k < pictures; ++k)
+            w.run(1.0, false, step + shake * (static_cast<double>(rnd() % 201) / 100.0 - 1.0));
+        return static_cast<int>(g.counters().sent - before);
+    };
+    const int all = states(1000.0 / 60.0, 1.5, 300), half = states(1000.0 / 120.0, 0.5, 600), slow = states(1000.0 / 30.0, 2.0, 150);
+    std::printf("       of 300 pictures 60 a second %d sent something, of 600 at 120 a second %d, of 150 at 30 a second %d\n", all, half, slow);
+    check(all >= 296 && all <= 312 && half >= 290 && half <= 312 && slow >= 150 && slow <= 160, "one State a picture up to 60 a second");
+}
+
 static void sessions()
 {
     std::printf("sessions over 127.0.0.1\n");
@@ -474,12 +515,13 @@ static void sessions()
     check(guess.phase() == Phase::Ended && guess.why() == reasonLine(Reason::WrongCode), "a wrong join code: refused");
 
     h.setName("Carl  Johnson!"), w.s[2]->setName("Ryder");
-    h.setClock({1, 21, 15, 8, 1}), h.setRules(AllRules);
+    h.setClock({1, 21, 15, 8, 1}), h.setRules(AllRules), h.setChoices(SharedStreets);
     w.run(2500);
     check(w.s[1]->name(0) == "Carl Johnson" && w.s[1]->name(2) == "Ryder" && h.name(2) == "Ryder" && h.name(1).empty() && w.s[2]->name(2) == "Ryder",
           "names reach everybody, without letters that are not allowed");
     check(w.s[3]->clock().set && w.s[3]->clock().hour == 21 && w.s[3]->clock().weather == 8, "so do the host's time and weather");
     check(w.s[3]->rules() == (NoTrainer | PlayersHurt | WholeMap) && w.s[1]->rules() == w.s[3]->rules(), "and what the host has chosen for everybody");
+    check(w.s[3]->choices() == SharedStreets && w.s[1]->choices() == SharedStreets, "also that people and cars are shared");
 
     Finder find(1, 27777);
     find.alsoAsk(w.host);
@@ -641,6 +683,146 @@ static void sessions()
 }
 
 // as many as there can be
+// a guest whose game takes nothing any more (stands in its menu, or is a changed one that never confirms) while the others play on
+static void stuckGuest()
+{
+    std::printf("a guest who confirms nothing\n");
+    World w;
+    std::string why;
+    Session &h = w.add();
+    if (!h.host({0x7F000001u, 0}, 4, "ABCD2345", why))
+        return check(false, "a host");
+    w.host = {0x7F000001u, h.port()};
+    Session &a = w.add(), &b = w.add();
+    a.join(w.host, "ABCD2345", why), w.run(500);
+    b.join(w.host, "ABCD2345", why), w.run(500);
+    check(a.phase() == Phase::Joined && b.phase() == Phase::Joined, "two guests are in");
+    const uint32_t first = b.connection(), others = a.connection();
+    check(first != others && first != h.connection(), "every connection has its own number");
+    uint32_t put = 0, got = 0;
+    bool once = true, lost = false;
+    double refused = 0, waited = 0; // the longest time in one piece
+    for (const double end = w.now + 60000; w.now < end;)
+    {
+        ModEvent e;
+        e.id = 0x20, e.count = 1, e.whole = 1, e.value[0] = put;
+        for (int i = 0; i < 5; ++i, e.value[0] = put) // 300 a second: more than any game says
+            if (h.sendEvent(e))
+                ++put, refused = 0;
+            else
+                waited = std::max(waited, refused += 1000.0 / 300.0);
+        for (ModEvent g; a.takeEvent(g);)
+            once = once && g.value[0] < put && ++got <= put;
+        w.run(1000.0 / 60.0, true); // b's game takes none
+        lost = lost || b.connection() != first;
+    }
+    w.run(300, true);
+    for (ModEvent g; a.takeEvent(g);)
+        ++got;
+    if (got != put || waited >= 3500)
+        std::printf("       %u sent, %u arrived, %.0f ms refused\n", put, got, waited);
+    check(once && got == put && put > 5000, "the other one gets each message once, none twice");
+    check(waited < 3500, "nobody waits long for the one who takes none");
+    check(lost && a.connection() == others && a.phase() == Phase::Joined, "whose line counts as cut");
+    while (b.phase() != Phase::Joined && w.now < 300000)
+        w.run(100, true);
+    const uint32_t second = b.connection();
+    check(b.phase() == Phase::Joined && second != first, "and who comes back by itself, as another connection");
+    b.leave(), b.join(w.host, "ABCD2345", why);
+    check(b.connection() != second, "left and joined again without a frame between: another number too");
+}
+
+// Three minutes in the pause menu: the guest's, then the host's, while the others play on. Nobody is dropped, the third notices nothing, and who comes
+// back takes a few messages: the newest of what only says how something is, every one of those that count, no old blow
+static void pausedPlayer()
+{
+    std::printf("three minutes in the pause menu\n");
+    enum : uint32_t { Looks = 0x41, Blow = 0x42, Goal = 0x61, Reward = 0x66, Mod = 0x1234 };
+    Limits limits;
+    limits.keep = [](const ModEvent &e) -> Keep {
+        return e.id == Looks ? Keep{Keep::Last} : e.id == Goal ? Keep{Keep::Last, e.value[1]} : e.id == Blow ? Keep{Keep::Brief} : Keep{};
+    };
+    World w;
+    std::string why;
+    for (int i = 0; i < 3; ++i)
+        w.s.push_back(std::make_unique<Session>(1, limits));
+    Session &h = *w.s[0], &a = *w.s[1], &b = *w.s[2];
+    if (!h.host({0x7F000001u, 0}, 4, "ABCD2345", why))
+        return check(false, "a host");
+    w.host = {0x7F000001u, h.port()};
+    a.join(w.host, "ABCD2345", why), w.run(500);
+    b.join(w.host, "ABCD2345", why), w.run(500);
+    a.setTestLink(20, 10, 3), b.setTestLink(20, 10, 3);
+    for (Session *paused : {&b, &h})
+    {
+        const std::string who = paused == &h ? "the host" : "a guest";
+        const uint32_t before[3] = {h.connection(), a.connection(), b.connection()};
+        Session &speaks = paused == &h ? b : h; // the third, a, only listens
+        for (ModEvent g; a.takeEvent(g) || b.takeEvent(g) || h.takeEvent(g);) // (what is left of the round before)
+            ;
+        uint32_t put[5] = {}, refused = 0, frame = 0;
+        const uint32_t ids[5] = {Looks, Blow, Goal, Reward, Mod};
+        std::map<std::pair<uint32_t, uint32_t>, int> heard;
+        std::map<uint32_t, uint32_t> last;
+        double longest = 0, saidAt[4] = {}, said[256] = {};
+        const auto say = [&](int k, uint32_t which) {
+            ModEvent e;
+            e.id = ids[k], e.count = 2, e.whole = 3, e.value[0] = put[k] + 1, e.value[1] = which;
+            speaks.sendEvent(e) ? ++put[k] : ++refused;
+        };
+        const auto listen = [&] {
+            for (ModEvent g; a.takeEvent(g);)
+                if (++heard[{g.id, g.value[0]}]; g.id == Goal)
+                    longest = std::max(longest, w.now - said[g.value[0] % 256]);
+        };
+        for (const double end = w.now + 180000; w.now < end; ++frame)
+        {
+            if (frame % 6 == 0)
+                say(0, 0), say(1, 0); // ten a second each, as a player who fights
+            if (frame % 3 == 0)
+                say(2, frame / 3 % 4), saidAt[frame / 3 % 4] = said[put[2] % 256] = w.now;
+            if (frame % 600 == 0)
+                say(3, 0);
+            if (frame % 12 == 0)
+                say(4, 0);
+            w.run(1000.0 / 60.0, true, 1000.0 / 60.0);
+            listen();
+        }
+        const uint32_t blows = put[1];
+        for (const double end = w.now + 2000; w.now < end; listen()) // looked at in every picture: the last ones may have been sent twice
+            w.run(1000.0 / 60.0, true);
+        uint32_t all = 0;
+        for (const uint32_t n : put)
+            all += n;
+        bool once = heard.size() == all;
+        for (const auto &[what, times] : heard)
+            once = once && times == 1;
+        check(h.connection() == before[0] && a.connection() == before[1] && b.connection() == before[2] && h.players() == 7, (who + " pauses: everybody is still in").c_str());
+        std::printf("       a message to the third takes %.0f ms at most (3 %% of the datagrams are lost)\n", longest);
+        check(once && refused == 0 && longest < 700, "the third player gets each message once and soon; none is refused");
+        say(1, 0), w.run(300, true); // a blow just now
+        std::vector<ModEvent> got;
+        for (ModEvent g; paused->takeEvent(g);)
+            got.push_back(g);
+        uint32_t looks = 0, mods = 0, rewards = 0, goals[4] = {}, old = 0, now = 0;
+        double came = 0;
+        bool order = true, times = true;
+        for (const ModEvent &g : got)
+        {
+            order = order && g.came >= came, came = g.came;
+            looks = g.id == Looks ? std::max(looks, g.value[0]) : looks;
+            if (g.id == Goal)
+                goals[g.value[1] & 3] = std::max(goals[g.value[1] & 3], g.value[0]), times = times && std::fabs(g.came - saidAt[g.value[1] & 3]) < 1500;
+            mods += g.id == Mod, rewards += g.id == Reward, old += g.id == Blow && g.value[0] <= blows, now += g.id == Blow && g.value[0] == put[1];
+        }
+        std::printf("       %u sent, %zu left for who comes back\n", all, got.size());
+        check(looks == put[0] && *std::max_element(goals, goals + 4) == put[2] && *std::min_element(goals, goals + 4) + 4 > put[2], "who comes back knows how everything is now");
+        check(rewards == put[3] && mods == put[4], "and gets each message that counts");
+        check(old == 0 && now == 1, "no blow of a minute ago, but the one of just now");
+        check(order && times && got.size() < put[3] + put[4] + 40, "few others, each with the time it came");
+    }
+}
+
 static void eight()
 {
     std::printf("eight players\n");
@@ -732,6 +914,99 @@ static void eight()
     check(back, "the host crashes and starts again: all seven are back");
 }
 
+// One guest's game says as much as it can. The others' messages arrive as before, each once and soon, also on a slow line; and seven who fight as hard as
+// players do never come near a limit
+static void loudGuest()
+{
+    std::printf("a guest who talks without end\n");
+    World w;
+    std::string why;
+    Session &h = w.add();
+    if (!h.host({0x7F000001u, 0}, kMaxPlayers, "ABCD2345", why))
+        return check(false, "a host");
+    w.host = {0x7F000001u, h.port()};
+    for (int i = 1; i < 4; ++i)
+        w.add().join(w.host, "ABCD2345", why), w.run(1200, true);
+    Session &loud = *w.s[1], &calm = *w.s[2], &far = *w.s[3];
+    far.setTestLink(60, 20, 2);
+    w.run(500, true);
+    uint32_t said = 0, heard = 0, atHost = 0, noise = 0, shouted = 0;
+    double said_at[256] = {}, latest = 0;
+    bool order = true, all = true;
+    const auto listen = [&](bool talk) {
+        for (ModEvent g; far.takeEvent(g);)
+            if (g.from == calm.id())
+                order = order && g.value[0] == heard++, latest = std::max(latest, w.now - said_at[g.value[0] % 256]);
+            else
+                ++noise;
+        for (ModEvent g; talk && h.takeEvent(g);)
+            atHost += g.from == calm.id();
+        for (ModEvent g; loud.takeEvent(g) || calm.takeEvent(g);)
+            ;
+    };
+    const double from = w.now;
+    for (int frame = 0; w.now < from + 30000; ++frame)
+    {
+        ModEvent e;
+        e.id = 0x1234, e.count = 1, e.whole = 1;
+        while (loud.sendEvent(e))
+            ++shouted;
+        if (frame % 6 == 0)
+            e.value[0] = said, said_at[said % 256] = w.now, all = calm.sendEvent(e) && all, ++said;
+        w.run(1000.0 / 60.0, true);
+        listen(frame < 1200); // for the last ten seconds the host stands in its menu
+    }
+    const double seconds = (w.now - from) / 1000.0;
+    for (int k = 0; k < 90; ++k)
+        w.run(1000.0 / 60.0, true), listen(false);
+    listen(true);
+    std::printf("       %u tried, %.0f a second go on; the other one's %u: all there %d, the latest after %.0f ms\n", shouted, noise / seconds, said, heard == said && atHost == said, latest);
+    check(all && order && heard == said && atHost == said, "each message of another guest arrives, once and in order");
+    check(latest < 700, "and none waits behind the loud one's");
+    check(noise / seconds < 220 && h.counters().limited > 0 && h.players() == 15, "whose messages go on at the limit, and nobody is dropped");
+
+    const uint64_t states = h.counters().limited;
+    w.asleep = 1;
+    double fast = w.now;
+    for (const double end = w.now + 3000; w.now < end;) // a clock that runs five times as fast: 300 States a second
+    {
+        PlayerState p = walker(0, 0);
+        for (int k = 0; k < 5; ++k)
+            loud.poll(fast += 1000.0 / 60.0, &p);
+        w.run(1000.0 / 60.0, true);
+    }
+    check(h.counters().limited > states + 100 && h.counters().mostStates < 310, "States without end: the rest is dropped");
+
+    World f;
+    Session &g = f.add();
+    g.host({0x7F000001u, 0}, kMaxPlayers, "ABCD2345", why);
+    f.host = {0x7F000001u, g.port()};
+    for (int i = 1; i < kMaxPlayers; ++i)
+        f.add().join(f.host, "ABCD2345", why), f.run(1200);
+    uint32_t put = 0, got = 0;
+    bool taken = true;
+    for (int frame = 0; frame < 60 * 10; ++frame)
+    {
+        for (int i = 1; i < kMaxPlayers; ++i)
+            for (int k = 0; k < 2 && frame % 6; ++k) // 100 a second each
+            {
+                ModEvent e;
+                e.id = 0x1234, e.count = 1, e.whole = 1;
+                taken = f.s[static_cast<size_t>(i)]->sendEvent(e) && taken, ++put;
+            }
+        f.run(1000.0 / 60.0);
+        for (const auto &s : f.s)
+            for (ModEvent e; s->takeEvent(e);)
+                ++got;
+    }
+    f.run(500);
+    for (const auto &s : f.s)
+        for (ModEvent e; s->takeEvent(e);)
+            ++got;
+    std::printf("       seven with 100 a second each: %u States and %u messages of one within a second at the most\n", g.counters().mostStates, g.counters().mostEvents);
+    check(taken && got == put * 7 && g.counters().limited == 0, "seven who all fight: every message arrives everywhere, nobody at a limit");
+}
+
 // what the host passes on to a guest who is far away
 static void farAway()
 {
@@ -802,7 +1077,7 @@ static void lostHost()
     check(a.phase() == Phase::Joined, "silent for 8 seconds: still in");
     w.run(3000);
     PlayerState p;
-    check(a.lost() && b.lost() && a.id() == -1 && a.players() == 0 && !a.remote(0, w.now, p) && !a.remote(2, w.now, p) && a.rules() == 0 && a.name(0).empty(),
+    check(a.lost() && b.lost() && a.id() == -1 && a.players() == 0 && !a.remote(0, w.now, p) && !a.remote(2, w.now, p) && a.rules() == 0 && a.choices() == 0 && a.name(0).empty(),
           "after 10 they look for it, and nobody is left of the old session");
     w.run(60000, false, 100);
     check(a.lost() && b.lost(), "a minute later they still do");
@@ -1156,6 +1431,11 @@ static void thrownThings()
     }
     check(read == 0, "random numbers never give a place outside the world");
 
+    const uint32_t satchel = kSatchel, rocket = kSeeker;
+    check(inReach(Say::Thrown, rocket, 20) && !inReach(Say::Thrown, rocket, 60) && inReach(Say::Thrown, satchel, 60) && inReach(Say::Path, 0, 300) && !inReach(Say::Path, 0, 500) &&
+              !inReach(Say::Stuck, 0, 500) && !inReach(Say::Boom, 0, std::numeric_limits<float>::quiet_NaN()),
+          "a thing leaves the hand that throws it, and none flies, sticks or blows up at the other end of the map");
+
     Budget b;
     int taken = 0;
     for (int ms = 0; ms < 10000; ++ms)
@@ -1225,6 +1505,103 @@ static void voteRules()
         bad += !about || host != (e.from != 0) || host != (v.kind == VoteWord::Start || v.kind == VoteWord::Say);
     }
     check(good > 100 && bad == 0, "200000 thrown words: only what that side may say, with seats that exist");
+}
+
+// "NAME wants to start X": the rules alone, the clock is a number
+static void gatherRules()
+{
+    std::printf("starting something together: the rules\n");
+    using A = Gather::Answer;
+    using E = Gather::End;
+    const Gather::Players one = {1}, two = {1, 2}, four = {1, 2, 3, 4};
+    const Gather::What mission = {0, 77}, other = {0, 78};
+    {
+        Gather g;
+        check(g.start(0, mission, one, 0, false, 0) == A::Ok && g.look(one, 0) == E::Go && g.joined() == 1, "alone: it starts at once");
+        check(g.start(0, mission, four, 0, false, 0) == A::Ok && g.look(four, 1) == E::None && g.asked() == 14, "the host asks three");
+        const uint32_t id = g.running();
+        check(!g.say(0, id, true, four) && !g.say(1, id + 1, true, four) && !g.say(9, id, true, four) && !g.say(-1, id, true, four), "his own word, another question's and a seat that is none do not count");
+        check(g.say(1, id, true, four) && !g.say(1, id, false, four) && g.say(2, id, false, four) && g.look(four, 2) == E::None, "one yes, one no, a second word does not count, the third is waited for");
+        check(g.start(0, other, four, 0, false, 2) == A::Running, "one question at a time");
+        check(g.say(3, id, true, four) && g.look(four, 3) == E::Go && g.joined() == 11 && !g.running(), "all have answered: it starts with those who said yes");
+        check(!g.say(1, id, true, four) && !g.startNow(0, id), "afterwards no word counts");
+    }
+    {
+        Gather g;
+        g.start(0, mission, four, 0, false, 0);
+        g.say(1, g.running(), true, four);
+        check(!g.startNow(1, g.running()) && !g.cancel(2, g.running()) && g.look(four, 5) == E::None, "Start now and Cancel are the starter's alone");
+        check(g.startNow(0, g.running()) && g.look(four, 6) == E::Go && g.joined() == 3, "Start now does not wait for the rest");
+        g.start(0, mission, four, 0, false, 10), g.cancel(0, g.running());
+        check(g.look(four, 11) == E::Cancelled && g.start(0, mission, four, 0, false, 12) == A::Ok, "Cancel; the host may ask again at once");
+        check(g.look(four, 12 + kGatherMs - 1) == E::None && g.look(four, 12 + kGatherMs) == E::Go && g.joined() == 1, "nobody answers: it starts for the host alone");
+        check(g.start(0, mission, four, 4, false, 0) == A::Ok && g.asked() == 10, "who is busy is not asked");
+        g.look(four, 1e9);
+        check(g.start(0, mission, four, 4, true, 0) == A::Ok && g.look(four, 0) == E::Go && g.joined() == 11, "everybody joins by himself: at once, without the busy one");
+    }
+    {
+        Gather g;
+        check(g.start(1, mission, two, 1, false, 0) == A::HostBusy && g.start(1, mission, two, 0, false, 0) == A::Ok, "a guest asks only a host who is free");
+        g.startNow(1, g.running());
+        check(g.look(two, 100) == E::None, "a guest's Start now waits for the host");
+        g.say(0, g.running(), true, two);
+        check(g.look(two, 101) == E::Go && g.joined() == 3, "with his yes it starts");
+        g.start(1, mission, four, 0, false, 200);
+        g.say(2, g.running(), true, four), g.say(3, g.running(), true, four);
+        check(g.look(four, 201) == E::None && g.say(0, g.running(), false, four) && g.look(four, 202) == E::HostNo, "the host's no counts more than two yes");
+        const double later = 203 + kGatherAgainMs;
+        check(g.start(1, other, four, 0, false, 203) == A::TooSoon && g.start(1, mission, four, 0, false, later) == A::TooSoon && g.start(1, other, four, 0, false, later) == A::Ok,
+              "after a no: not at once, and the same thing not for a while");
+        check(g.look(four, later + kGatherMs) == E::HostSilent, "a host who says nothing says no");
+        check(g.start(2, mission, four, 0, false, later + kGatherMs) == A::Ok, "another guest may ask meanwhile");
+    }
+    {
+        Gather g;
+        size_t asked = 0;
+        for (double now = 0; now < kGatherSpanMs; now += 100) // a guest who does nothing but ask and cancel
+            if (g.start(1, {0, 1 + static_cast<uint32_t>(now)}, two, 0, false, now) == A::Ok)
+                ++asked, g.cancel(1, g.running()), g.look(two, now);
+        check(asked == kGatherMost, "a guest who throws questions gets five in two minutes");
+        const Gather::Players somebody = {1, 9};
+        check(g.start(1, mission, two, 0, false, kGatherSpanMs - 1) == A::TooSoon && g.start(1, mission, somebody, 0, false, kGatherSpanMs - 1) == A::Ok, "it holds for the player, not for the seat");
+        check(g.start(5, mission, two, 0, false, 0) == A::NotHere && g.start(-1, mission, two, 0, false, 0) == A::NotHere && g.start(99, mission, two, 0, false, 0) == A::NotHere, "nobody asks from an empty seat");
+    }
+    {
+        Gather g;
+        const Gather::Players without2 = {1, 2, 0, 4}, without1 = {1, 0, 3, 4}, swapped = {1, 2, 9, 4};
+        g.start(0, mission, four, 0, false, 0);
+        g.say(1, g.running(), true, four), g.say(3, g.running(), true, four);
+        check(g.look(four, 1) == E::None && g.look(without2, 2) == E::Go && g.joined() == 11, "the last one who had not answered leaves: it starts");
+        g.start(0, mission, four, 0, false, 0);
+        g.say(2, g.running(), true, four), g.look(swapped, 1);
+        check(!g.say(2, g.running(), true, swapped) && !(g.yes() & 4), "who sits down in a leaver's seat was not asked, and the leaver's yes is gone");
+        g.cancel(0, g.running()), g.look(swapped, 2);
+        g.start(1, mission, four, 0, false, 0);
+        check(g.look(without1, 1) == E::Left && !g.running(), "who asked leaves: over");
+    }
+    std::mt19937 rnd(7);
+    int good = 0, bad = 0;
+    for (int n = 0; n < 400000; ++n)
+    {
+        ModEvent e;
+        e.from = static_cast<uint8_t>(rnd() % 3 ? rnd() % 9 : 0), e.value[0] = rnd() % 14;
+        const int want = gatherCount(e.value[0]) + 1;
+        e.count = static_cast<uint8_t>(rnd() % 8 ? want : static_cast<int>(rnd() % 17)), e.whole = static_cast<uint16_t>(rnd() % 8 ? (1u << want) - 1u : rnd());
+        for (int i = 1; i < e.count; ++i)
+            e.value[i] = rnd() % 5 ? rnd() % 8 : rnd();
+        const bool host = rnd() & 1;
+        GatherWord w;
+        if (!readGather(e, host, w))
+            continue;
+        ++good;
+        const ModEvent again = gatherEvent(e.id, e.to, w);
+        bad += again.count != e.count || again.whole != e.whole || !std::equal(std::begin(e.value), std::begin(e.value) + e.count, again.value);
+        bad += w.kind < GatherWord::Doing && (w.kind <= GatherWord::Join) != host;
+        bad += w.kind == GatherWord::Lacks && (host ? e.from == 0 || w.v[1] : e.from != 0 || w.v[1] > 1);
+        bad += w.kind == GatherWord::Runs && (w.v[5] >= kMaxPlayers || w.v[6] > 255 || w.v[9] > 20);
+        bad += w.kind == GatherWord::Over && (w.v[4] >= kMaxPlayers || w.v[6] > 255);
+    }
+    check(good > 1000 && bad == 0, "400000 thrown words: only what that side may say, and it reads as it was written");
 }
 
 static void voteLive()
@@ -1399,6 +1776,160 @@ static int guestAlone(int argc, char **argv)
     return 0;
 }
 
+// [sa] how each player's CJ looks (src/game/sa_net_look_wire.h)
+static void lookMessages()
+{
+    using namespace gtasa::net::lookwire;
+    Look a;
+    a.fat = 1000, a.muscle = 437;
+    for (uint32_t p = 0; p < kParts; ++p)
+        a.piece[p] = 0xFFFFFFu - p * 0x01F3A7u;
+    ModEvent e = writeLook(a, 0x12340007u);
+    Look b;
+    uint32_t stamp = 0;
+    check(sa_net::validEvent([&] { ModEvent v = e; v.to = 1; return v; }()) && readLook(e, b, stamp) && a == b && stamp == 0x12340007u, "a look comes out as it went in");
+    for (int k = 0; k < 6; ++k)
+    {
+        ModEvent bad = e;
+        k == 0 ? (void)(bad.value[0] += 1) : k == 1 ? (void)(bad.value[0] |= 1u << 28) : k == 2 ? (void)(bad.value[15] |= 1u << 16) : k == 3 ? (void)(bad.count = 15) : k == 4 ? (void)(bad.whole = 0x7FFF) : (void)(bad.value[0] = 1u | 1001u << 8);
+        check(!readLook(bad, b, stamp), "a look of another version or form is not read");
+    }
+    Shelf s;
+    check(!s.usable(), "no pieces: no looks");
+    for (int p = 0; p < 4; ++p)
+        s.add(p, 100u + static_cast<uint32_t>(p), 200u + static_cast<uint32_t>(p), true);
+    s.add(0, 7, 8, false), s.add(4, 9, 55, false), s.add(16, 11, 12, false);
+    Look w;
+    w.piece[0] = pieceCode(7, 8), w.piece[1] = 0x123456, w.piece[4] = pieceCode(9, 0), w.piece[5] = pieceCode(9, 0), w.piece[16] = pieceCode(11, 13);
+    const Look k = s.known(w);
+    check(s.usable() && k.piece[0] == w.piece[0] && k.piece[1] == pieceCode(101, 201) && k.piece[2] == pieceCode(102, 202) && k.piece[4] == w.piece[4] && k.piece[5] == 0 && k.piece[16] == 0,
+          "a piece this game does not have, or has on another part, is the plain one");
+    uint32_t shapes[kModelKeys], textures[kParts];
+    s.keys(w, shapes, textures);
+    check(shapes[0] == 8 && textures[0] == 7 && shapes[1] == 201 && shapes[2] == 0 && shapes[3] == 202 && textures[4] == 9 && textures[16] == 0 && shapes[8] == 0, "the game's own description of a look");
+
+    // two books and a line that loses, doubles and holds back
+    Book one, two;
+    std::vector<ModEvent> way[2];
+    bool open = true; // the second one takes messages
+    const auto turn = [&](double now) {
+        one.players(3, 0, now), two.players(3, 1, now);
+        one.send(now, [&](ModEvent m) { return m.from = 0, way[1].push_back(m), true; });
+        two.send(now, [&](ModEvent m) { return m.from = 1, way[0].push_back(m), true; });
+        for (const ModEvent &m : std::exchange(way[0], {}))
+            one.receive(m, now);
+        if (open)
+            for (const ModEvent &m : std::exchange(way[1], {}))
+                two.receive(m, now);
+    };
+    one.begin(5), two.begin(6);
+    double now = 0;
+    const auto until = [&](double end) { for (; now < end; now += 20.0) one.mine(a, now), two.mine(b, now), turn(now); };
+    b = Look{}, b.piece[0] = 77;
+    until(3000);
+    check(one.of(1) && *one.of(1) == b && two.of(0) && *two.of(0) == a && !one.of(0) && !one.of(2), "both know how the other one looks");
+    open = false; // the pause menu: ten changes, only the last one counts
+    for (int c = 1; c <= 10; ++c)
+        a.fat = static_cast<uint16_t>(c), until(now + 2500.0);
+    check(two.of(0)->fat == 1000 && way[1].size() <= 11, "one message for each change, nothing while he does not listen");
+    std::reverse(way[1].begin(), way[1].end());
+    open = true, until(now + 100.0);
+    check(two.of(0)->fat == 10, "in any order the newest look wins");
+    until(now + 5000.0); // more than six at once were not all read: asked for again
+    open = false, a.fat = 500, until(now + 2500.0), way[1].clear(); // it is lost
+    open = true, until(now + 5000.0);
+    check(two.of(0)->fat == 10, "a lost change is not known");
+    two.unsure(now), until(now + 3000.0);
+    check(two.of(0)->fat == 500, "after a pause he asks again");
+    one.begin(9), until(now + 100.0);
+    check(!one.of(1), "another connection: nothing is known");
+    until(now + 6000.0);
+    check(one.of(1) && *one.of(1) == b, "and asked for again");
+    b.piece[0] = 78; // dressed again between two sessions: nobody is told of the old clothes
+    two.begin(11);
+    uint32_t told = 0;
+    for (const double end = now + 3000.0; now < end; now += 20.0)
+        two.players(3, 1, now), two.mine(b, now), two.send(now, [&](const ModEvent &m) {
+            Look l;
+            uint32_t st = 0;
+            if (m.id == kEventLook)
+                told += readLook(m, l, st) && l == b ? 1 : 100;
+            return true;
+        });
+    check(told == 1, "who was dressed again between two sessions tells only the new clothes");
+    two.players(2, 1, now);
+    check(!two.of(0), "who has left is forgotten");
+    // an older game says nothing: asked a few times, then left alone
+    Book alone;
+    int asked = 0;
+    alone.begin(1);
+    for (double t = 0; t < 3600000.0; t += 100.0)
+        alone.players(3, 0, t), alone.send(t, [&](const ModEvent &m) { return asked += m.id == kEventLookAsk, true; });
+    check(asked == Book::kMostAsks && !alone.of(1), "an older version is asked a few times only");
+    // a changed game sends a thousand looks a second: few are read, few questions are asked, and the last one is known in the end
+    Book calm;
+    int read = 0, questions = 0;
+    calm.begin(1);
+    uint32_t count = 0;
+    for (double t = 0; t < 20000.0; t += 20.0)
+    {
+        calm.players(3, 0, t);
+        for (int k = 0; k < 20 && t < 10000.0; ++k)
+        {
+            Look l;
+            l.fat = static_cast<uint16_t>(++count % 1000);
+            ModEvent m = writeLook(l, 0x50000u | (count & 0xFFFFu));
+            m.from = 1;
+            const uint32_t was = calm.stampOf(1);
+            calm.receive(m, t), read += calm.stampOf(1) != was;
+        }
+        calm.send(t, [&](const ModEvent &m) {
+            questions += m.id == kEventLookAsk;
+            if (m.id == kEventLookAsk && t >= 10000.0)
+            {
+                Look l;
+                l.fat = 999;
+                ModEvent back = writeLook(l, 0x50000u | (++count & 0xFFFFu));
+                back.from = 1, calm.receive(back, t);
+            }
+            return true;
+        });
+    }
+    check(count >= 9999 && read <= 20 && questions <= 8 && calm.of(1) && calm.of(1)->fat == 999, "ten thousand looks in ten seconds: at most twenty are read, and the last one counts");
+    std::printf("   %u looks sent, %d read, %d questions\n", count, read, questions);
+    // how often one player's changes are built: `every` ms another look, until `until`; how many builds, and when the last look was there
+    const auto pace = [](Pace &p, double from, double to, double every, double &shownAt) {
+        int builds = 0;
+        Look want, has;
+        has.fat = 1000;
+        for (double t = from; t < to + 90000.0 && (t < to || has != want); t += 16.0)
+        {
+            want.fat = static_cast<uint16_t>(static_cast<int>((std::min(t, to) - from) / every) % 900);
+            if (want == has)
+                continue;
+            if (p.wants(want, t); p.may(t))
+                p.built(t), ++builds, has = want, shownAt = t;
+        }
+        return builds;
+    };
+    double shownAt = 0;
+    for (const double every : {16.0, 1000.0, 4100.0, 5000.0, 20000.0, 61000.0})
+    {
+        Pace p;
+        const int hour = pace(p, 1000.0, 3601000.0, every, shownAt);
+        std::printf("   another look every %.1f s: %d built in an hour\n", every / 1000.0, hour);
+        check(hour <= 3600 / 15, "somebody who changes all the time is built four times a minute at the most");
+        check(hour >= 30, "and is still seen");
+    }
+    Pace shop;
+    pace(shop, 0.0, 100.0, 1000.0, shownAt);
+    check(shownAt < 100.0, "the first look is there at once");
+    pace(shop, 30000.0, 30000.0 + 90000.0, 2500.0, shownAt);
+    check(shownAt < 120000.0 + 4100.0, "a visit to a shop, 36 changes in a row: the last one is seen after four seconds");
+    pace(shop, 300000.0, 300100.0, 1000.0, shownAt);
+    check(shownAt < 300100.0, "after a quiet minute at once again");
+}
+
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
@@ -1410,17 +1941,23 @@ int main(int argc, char **argv)
     sealing();
     addresses();
     interpolation();
+    oneStateAPicture();
     sessions();
     voteRules();
+    gatherRules();
     voteLive();
     whoMayPlay();
     eight();
+    loudGuest();
+    stuckGuest();
+    pausedPlayer();
     farAway();
     lostHost();
     reachRules();
     reachLive();
     firewallRules();
     thrownThings();
+    lookMessages();
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

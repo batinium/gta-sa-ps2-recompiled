@@ -6,18 +6,12 @@
 (none running)	(keine läuft)
 (none)	(keine)
 * applies at the next start	* gilt ab dem nächsten Start
-+120 MB (256 MB game memory)	+120 MB (256 MB Spielspeicher)
-+160 MB (256 MB game memory)	+160 MB (256 MB Spielspeicher)
-+40 MB (128 MB game memory)	+40 MB (128 MB Spielspeicher)
-+56 MB (128 MB game memory)	+56 MB (128 MB Spielspeicher)
-+80 MB (128 MB game memory)	+80 MB (128 MB Spielspeicher)
 +{0} more	+{0} weitere
 +{0} more kinds	+{0} weitere Arten
 1. Get the mod as a .zip, .7z or .rar, or an unpacked folder.	1. Besorge den Mod als .zip, .7z oder .rar oder als entpackten Ordner.
 10 errors	10 Fehler
 100 errors	100 Fehler
 100% (original)	100% (Original)
-128 MB (more model memory)	128 MB (mehr Modellspeicher)
 1x (original)	1x (Original)
 2 mods	2 Mods
 2. Put it in the mods folder: {0}	2. Lege ihn in den Mods-Ordner: {0}
@@ -54,28 +48,126 @@ A replay can leave side effects. A backup is made first.	Ein Replay kann Nebenwi
 A sample form for the exit audit.	Ein Beispielformular für das Exit-Audit.
 A script of the mod asks whether this key is down.	Ein Skript des Mods fragt ab, ob diese Taste gedrückt ist.
 A script of the mod waits for this word to be typed, like a cheat code. A key can fire it instead.	Ein Skript des Mods wartet, bis dieses Wort getippt wird, wie bei einem Cheat. Eine Taste kann das übernehmen.
+After dancing, aim at the person and press Y to reply positively.	Nach dem Tanz die Person anvisieren und mit Y positiv antworten.
 Aircraft	Flugzeug
+Aircraft keys	Flugzeugtasten
+Aircraft primary fire	Primärfeuer im Flugzeug
+Aircraft secondary fire	Sekundärfeuer im Flugzeug
+As from eating. Too much makes CJ slow. Sport takes it off again.	Wie vom Essen. Zu viel macht CJ langsam. Sport baut es wieder ab.
+As from the gym. It makes CJ's blows harder.	Wie aus dem Fitnessstudio. Macht CJs Schläge härter.
 Bike	Motorrad
+Bike School (map marker)	Motorradschule (Kartenmarkierung)
 Boat	Boot
+Boat School (map marker)	Bootsschule (Kartenmarkierung)
+Breath in the cold	Atem in der Kälte
+Camera down	Kamera runter
+Camera down (on foot)	Kamera runter (zu Fuß)
+Camera keys	Kameratasten
+Camera left	Kamera links
+Camera left (on foot)	Kamera links (zu Fuß)
+Camera right	Kamera rechts
+Camera right (on foot)	Kamera rechts (zu Fuß)
+Camera up	Kamera hoch
+Camera up (on foot)	Kamera hoch (zu Fuß)
+Choose the health indicator shown while free aiming.	Wähle die Gesundheitsanzeige beim freien Zielen.
+CJ is as he was before you opened this.	CJ ist wieder so, wie er vorher war.
+CJ's body	CJs Körper
+CREATE YOUR CJ	DEINEN CJ GESTALTEN
 Car	Auto
+Car mods look	Aussehen von Auto-Mods
 Changes the whole group	Ändert die ganze Gruppe
 Changes this button only	Ändert nur diese Taste
+Classic (PS2)	Klassisch (PS2)
+Create your CJ	Deinen CJ gestalten
+Cutscene black bars	Schwarze Balken in Zwischensequenzen
 Done	Fertig
 Down	Runter
 Drag a button to move it, pinch to resize it	Ziehen verschiebt eine Taste, zwei Finger ändern ihre Größe
+Driving School (inside)	Fahrschule (innen)
+Driving School (map marker)	Fahrschule (Kartenmarkierung)
+Enter, or a tap, puts it on. Back returns to CJ.	Enter oder ein Tipp zieht es an. Zurück führt wieder zu CJ.
+Everyone plays with their own stats.	Jeder spielt mit den eigenen Werten.
+Fat	Fett
+Fly with mouse	Mit der Maus fliegen
+Flying School (near the hangar)	Flugschule (nahe dem Hangar)
+Flying: {0} goes up, {1} goes down.	Fliegen: {0} steigt, {1} sinkt.
+Free roam: hair, clothes, tattoos and body, with CJ in the picture. The others play on.	Freies Spiel: Haare, Kleidung, Tattoos und Körper, mit CJ im Bild. Die anderen spielen weiter.
+Goes on with CJ as he is now. He is in your save the next time you save.	Weiter mit CJ, wie er jetzt ist. Er ist in deinem Spielstand, sobald du das nächste Mal speicherst.
+Hair and clothes	Haare und Kleidung
+Helicopter: {0} tilts it forward, {1} back.	Helikopter: {0} neigt ihn vorwärts, {1} rückwärts.
+Hold {0} to steer left and {1} to accelerate.	{0} zum Steuern nach links und {1} zum Beschleunigen halten.
+How the others look	Aussehen der anderen
+Keyboard layout	Tastaturbelegung
+Lean back	Nach hinten lehnen
+Lean back / nose up	Zurücklehnen / Nase nach oben
+Lean back on a bike or tilt a vehicle in the air. Keypad 2 also works.	Beim Radfahren zurücklehnen oder ein Fahrzeug in der Luft neigen. Ziffernblock 2 geht auch.
+Lean forward	Nach vorne lehnen
+Lean forward / nose down	Vorlehnen / Nase nach unten
+Lean forward on a bike or tilt a vehicle in the air. Keypad 8 also works.	Beim Radfahren nach vorn lehnen oder ein Fahrzeug in der Luft neigen. Ziffernblock 8 geht auch.
+Default uses Aim and Shift when Shift is free in aircraft. Set a key to use that key only in aircraft.	Standardmäßig gelten Zielen und die Umschalttaste, wenn diese in Luftfahrzeugen frei ist. Weise eine Taste nur für Luftfahrzeuge zu.
+Default uses Fire / attack, X when it is free in aircraft, and Ctrl. Bind a key for aircraft only.	Standardmäßig gelten Feuern / Angreifen, X (wenn in Luftfahrzeugen frei) und Strg. Weise eine Taste nur für Luftfahrzeuge zu.
+Left / Right, or < and >: the next one. Enter, or a tap on its name: the whole list.	Links / Rechts oder < und >: das nächste. Enter oder ein Tipp auf den Namen: die ganze Liste.
+Left / Right. Or drag beside the list, or hold L2 / R2.	Links / Rechts. Oder neben der Liste ziehen oder L2 / R2 halten.
+Legacy	Klassisch
+Like your CJ	Wie dein CJ
 Local 2 players	Lokal zu zweit
 Map	Karte
+Modern PC uses WASD, IJKL or the mouse for the camera, and arrows to steer and lean while driving or riding. Legacy keeps the original keyboard defaults. Your custom keys are kept.	Modern PC nutzt WASD, IJKL oder die Maus für die Kamera und die Pfeiltasten zum Lenken und Neigen beim Fahren. Klassisch behält die ursprüngliche Tastaturbelegung. Eigene Tasten bleiben erhalten.
+Modern: triggers aim and fire on foot, and pedal or brake while riding. Shoulders change weapons on foot. Menus, classes and touch retain the PS2 buttons.	Modern: Die Trigger zielen und schießen zu Fuß, beim Fahren beschleunigen und bremsen sie. Die Schultertasten wechseln zu Fuß die Waffen. Menüs, Unterricht und Touch behalten die PS2-Tasten.
+Move the captured mouse to roll and pitch an aircraft. Hold Look behind to move the camera instead. Keyboard and gamepad flight controls still work.	Die gefangene Maus rollt und neigt das Flugzeug. Blick zurück halten, um die Kamera zu bewegen. Tastatur und Gamepad funktionieren weiter.
+Moves you to this school area. Start the lesson at its in-game marker.	Bringt dich zu diesem Schulbereich. Starte die Lektion an der Markierung im Spiel.
+Muscle	Muskeln
+Not during a race, a fight or a job.	Nicht während eines Rennens, eines Kampfes oder eines Jobs.
+Not now.	Jetzt nicht.
+PS2 arrows	PS2-Pfeile
+School destinations. Map-marker entries appear when the game adds those school markers.	Schulziele. Kartenmarkierungen erscheinen, wenn das Spiel sie hinzufügt.
+School places	Schulorte
+Select Modern PC in Key layout to use this control.	Wähle Modern PC unter Tastaturbelegung, um diese Steuerung zu verwenden.
+Skip the opening	Den Anfang überspringen
+Skip the opening and start it	Den Anfang überspringen und starten
+Skips the opening of the story and starts the lesson in its classroom. Left and right choose the level, Enter starts it.	Überspringt den Anfang der Geschichte und startet die Stunde in ihrem Klassenzimmer. Links und rechts wählen die Stufe, Enter startet sie.
+Starts the lesson in its classroom. Left and right choose the level, Enter starts it.	Startet die Stunde in ihrem Klassenzimmer. Links und rechts wählen die Stufe, Enter startet sie.
+Steer left	Nach links lenken
+Steer right	Nach rechts lenken
+The opening	Der Anfang
+The opening is done. The story goes on from here.	Der Anfang ist erledigt. Die Geschichte geht hier weiter.
+The walk to the school and the first day count as done. You can walk around freely, and the story goes on after them.	Der Weg zur Schule und der erste Tag gelten als erledigt. Du kannst frei herumlaufen, und die Geschichte geht danach weiter.
+The black bars above and below cutscenes, as on the PS2. Off shows the whole picture.	Die schwarzen Balken über und unter Zwischensequenzen, wie auf der PS2. Aus zeigt das ganze Bild.
+Turn the camera down on foot. Mouse look also works.	Dreht die Kamera zu Fuß nach unten. Die Maus geht auch.
+Turn the camera left on foot. Mouse look also works.	Dreht die Kamera zu Fuß nach links. Die Maus geht auch.
+Turn the camera right on foot. Mouse look also works.	Dreht die Kamera zu Fuß nach rechts. Die Maus geht auch.
+Turn the camera up on foot. Mouse look also works.	Dreht die Kamera zu Fuß nach oben. Die Maus geht auch.
+You and another player have just hurt each other. Try again in 10 seconds.	Du und ein anderer Spieler habt euch gerade verletzt. Versuch es in 10 Sekunden noch einmal.
+No shirt	Kein Hemd
+No trousers	Keine Hose
+No shoes	Keine Schuhe
+Not while the police are after you.	Nicht, solange die Polizei hinter dir her ist.
 On foot	Zu Fuß
 Opens the pause menu's map and closes it again.	Öffnet die Karte im Pausenmenü und schließt sie wieder.
+Own stats	Eigene Werte
 PS2 buttons	PS2-Tasten
+People's breath shows as a little steam outdoors, for winter mods (the job of the PC plug-in Cold Steam).	Der Atem der Leute zeigt sich draußen als leichter Dampf, für Wintermods (die Aufgabe des PC-Plug-ins Cold Steam).
 Progress since your last save is lost.	Was du seit dem letzten Speichern gespielt hast, geht verloren.
 Reset all	Alles zurücksetzen
+Same for everyone	Für alle gleich
+Same for everyone: equal health, stamina, muscle, driving and weapon skill while you play together. Everyone's own stats come back afterwards.	Für alle gleich: gleiche Gesundheit, Ausdauer, Muskeln, Fahr- und Waffenkönnen, solange ihr zusammen spielt. Danach hat jeder wieder die eigenen Werte.
 Save as new	Als neu speichern
 Saved layouts	Gespeicherte Layouts
+Skip	Überspringen
 Snap to grid	Am Raster ausrichten
+Stand on the ground first.	Stell dich zuerst auf den Boden.
 Start or Settings must stay: they open the menus	Start oder Einstellungen muss bleiben: sie öffnen die Menüs
+Starts with CJ as the game has him. This screen stays in the menu: F2 > Create your CJ.	Beginnt mit CJ, wie ihn das Spiel hat. Diese Seite bleibt im Menü: F2 > Deinen CJ gestalten.
+Stats	Werte
 Sure?	Sicher?
 Switched off. It stays faint here, so you can switch it on again.	Ausgeschaltet. Hier bleibt sie blass, zum Wiedereinschalten.
+The host chooses this. Your own stats come back when you leave.	Das wählt der Host. Deine eigenen Werte kommen zurück, wenn du gehst.
+The host lets everyone play with the same stats: health, strength, weapon and driving skills. Your own come back when you leave.	Beim Host spielen alle mit den gleichen Werten: Gesundheit, Kraft, Waffen- und Fahrkönnen. Deine eigenen kommen zurück, wenn du gehst.
+The others play on and see you stand here. Nobody can hurt you meanwhile.	Die anderen spielen weiter und sehen dich hier stehen. Solange kann dich niemand verletzen.
+Their own CJ	Ihr eigener CJ
+Their own clothes, hair, tattoos and build, or everybody as your CJ. A skin from F5 is always seen.	Eigene Kleidung, Haare, Tattoos und Statur, oder alle wie dein CJ. Eine Figur aus F5 sieht man immer.
+There is no ground to stand on there.	Dort gibt es keinen Boden zum Stehen.
+Turn CJ	CJ drehen
 Two players on this screen, the second with a controller: start, end and the controller mode. For friends on other devices: Multiplayer.	Zwei Spieler an diesem Bildschirm, der zweite mit einem Controller: starten, beenden und der Controller-Modus. Für Freunde an anderen Geräten: Mehrspieler.
 A short game sound when an achievement is unlocked.	Ein kurzer Spielton, wenn ein Erfolg freigeschaltet wird.
 A short sound for each menu move and action.	Ein kurzer Ton bei jeder Menübewegung und Aktion.
@@ -141,11 +233,12 @@ Arena streaming	Arena-Streaming
 Armour	Rüstung
 Armour never goes down.	Die Rüstung sinkt nie.
 Armour set: {0}	Rüstung gesetzt: {0}
+Arrive next to the host	Neben dem Gastgeber ankommen
 Arrows: move	Pfeile: bewegen
 Audio	Audio
 Auto	Auto
+Automatic	Automatisch
 Auto lock-on	Auto-Zielerfassung
-Auto, Shared (both pads drive one player), Two players, or Swapped. The same setting as F2 > Controllers.	Auto, Geteilt (beide Pads steuern einen Spieler), Zwei Spieler oder Getauscht. Dieselbe Einstellung wie F2 > Controller.
 Auto: pad 2 = P2	Auto: Pad 2 = P2
 Auto: pad = P1	Auto: Pad = P1
 Auto: pad = P2	Auto: Pad = P2
@@ -155,7 +248,6 @@ Back to the setting's default ({0}).	Zurück zum Standard der Einstellung ({0}).
 Back up my saves now	Meine Spielstände jetzt sichern
 Backspace to leave	Rücktaste zum Verlassen
 Balanced	Ausgewogen
-Balanced look	Ausgewogener Look
 Battery	Akku
 Below 20 real fps	Unter 20 echten fps
 Below 24 real fps	Unter 24 echten fps
@@ -179,6 +271,7 @@ Brake, reverse and head lamps work on PC car models.	Brems-, Rückfahr- und Fron
 Brake, reverse and tail lights	Brems-, Rückfahr- und Rücklichter
 Brakes your vehicle to a standstill.	Bremst dein Fahrzeug bis zum Stillstand.
 Brings the player's vehicle (or CJ) to a standstill at once.	Bringt das Fahrzeug des Spielers (oder CJ) sofort zum Stehen.
+Brings you beside this player, into a building too. Not while one of you is in a mission or a class.	Bringt dich neben diesen Spieler, auch in ein Gebäude. Nicht, solange einer von euch in einer Mission oder im Unterricht ist.
 Budget follows RAM	Budget folgt dem RAM
 Budget in MB	Budget in MB
 Bug capture	Bug-Aufnahme
@@ -218,8 +311,6 @@ Changes the profile's name only. The mods are not touched.	Ändert nur den Namen
 Changes: {0}.	Ändert: {0}.
 Cheat activated: {0}	Cheat aktiviert: {0}
 Cheats	Cheats
-Cheats turn achievements off until the game is started again.	Cheats schalten Erfolge ab, bis das Spiel neu gestartet wird.
-Cheats used: achievements are off until you restart the game	Cheats benutzt: Erfolge sind aus, bis du das Spiel neu startest
 Cheats, status and tools for testing.	Cheats, Status und Tools zum Testen.
 Choices: {0}	Auswahl: {0}
 Choose	Wählen
@@ -275,8 +366,8 @@ Controls	Steuerung
 Controls (keys, mouse, pad)	Steuerung (Tasten, Maus, Pad)
 Coordinates	Koordinaten
 Copies the mods in a folder you pick. The originals stay.	Kopiert die Mods aus einem gewählten Ordner. Die Originale bleiben.
-Corners at the picture's edges	Ecken an den Bildrändern
-Corners you pick below are corners of the whole picture, not of the 4:3 area.	Die Ecken unten sind Ecken des ganzen Bildes, nicht des 4:3-Bereichs.
+HUD parts at the very edge	HUD-Teile ganz am Rand
+A part you move sits right in the corner of the picture. Off: in the corner of the 4:3 area in the middle. Changes nothing while every part is at its own place.	Ein verschobenes Teil sitzt direkt in der Ecke des Bildes. Aus: in der Ecke des 4:3-Bereichs in der Mitte. Ändert nichts, solange jedes Teil an seinem Platz ist.
 Coronas	Lichthöfe (Coronas)
 Could not save: {0}	Speichern nicht möglich: {0}
 Count texture memory against model streaming. Applies after a restart.	Rechnet den Texturspeicher beim Model-Streaming mit. Wirkt erst nach einem Neustart.
@@ -306,7 +397,6 @@ Dedupe texture dictionaries	Doppelte Texturpakete zusammenlegen
 Default	Standard
 Default:	Standard:
 Default: {0}	Standard: {0}
-Defaults	Standards
 Delete	Löschen
 Delete selected profile	Gewähltes Profil löschen
 Deleted: {0}	Gelöscht: {0}
@@ -317,7 +407,6 @@ Detaches the camera from CJ so it can be flown around with the movement keys; th
 Detaches the camera: keys fly it, I J K L and the mouse look around. CJ stands still.	Löst die Kamera: Tasten fliegen sie, I J K L und die Maus schauen sich um. CJ bleibt stehen.
 Detail distance	Detailweite
 Detailed	Detailliert
-Detailed also shows the real frame rate when frame generation is on.	Detailliert zeigt bei aktiver Frame Generation auch die echte Bildrate.
 Disable screen fading	Bildschirm-Ausblenden aus
 Display	Anzeige
 Distance	Entfernung
@@ -353,8 +442,6 @@ Enter sets this health. 100 is full.	Enter setzt diese Gesundheit. 100 ist voll.
 Enter spawns the pedestrian {0} next to you. Left / Right or Tab change the category.	Enter spawnt den Ped {0} neben dir. Links / Rechts oder Tab wechselt die Kategorie.
 Enter spawns {0} next to you (see Vehicle > Sit in the driver's seat). Left / Right or Tab change the category.	Enter spawnt {0} neben dir (siehe Fahrzeug > Auf den Fahrersitz setzen). Links / Rechts oder Tab wechselt die Kategorie.
 Enter teleports you to {0}.	Enter teleportiert dich nach {0}.
-Enter, then press a key (Esc: cancel).	Enter, dann eine Taste drücken (Esc: abbrechen).
-Enter, then press a key, mouse button or wheel (Esc: cancel). Delete or right click: clear.	Enter, dann Taste, Maustaste oder Rad drücken (Esc: abbrechen). Entf oder Rechtsklick: löschen.
 Enter, then press a key, or pick one with Left / Right.	Enter, dann eine Taste drücken, oder mit Links / Rechts eine wählen.
 Entities the game draws in one frame (1000). The most seen is the peak; further ones are dropped.	Objekte, die das Spiel in einem Bild zeichnet (1000). Der Höchstwert ist der Spitzenwert; weitere fallen weg.
 Equipment	Ausrüstung
@@ -391,7 +478,7 @@ FIND A MOD	MOD FINDEN
 FPS counter size	Größe FPS-Zähler
 FPS counter text	Text FPS-Zähler
 FSR 1 (sharp)	FSR 1 (scharf)
-Fair enemy aim on foot	Fairer Gegnerblick zu Fuß
+Fair enemy aim on foot	Faires Zielen der Gegner zu Fuß
 Far streets and cars glow at night.	Ferne Straßen und Autos leuchten nachts.
 Fast loading screens	Schnelle Ladebildschirme
 File: {0}	Datei: {0}
@@ -439,7 +526,6 @@ Freeze in place	Festhalten
 Freeze report after	Freeze-Bericht nach
 Freeze the clock	Uhr anhalten
 French	Französisch
-From the layout	Aus dem Layout
 Front bullbar	Frontbügel
 Front bumper	Frontstoßstange
 Full screen	Vollbild
@@ -453,7 +539,6 @@ Game heap	Spiel-Heap
 Game keys	Spieltasten
 Game language	Spielsprache
 Game memory	Spielspeicher
-Game memory override	Spielspeicher erzwingen
 Gamepad	Gamepad
 Gameplay	Gameplay
 Gangs	Gangs
@@ -473,14 +558,15 @@ Go to a saved place, a city or interior, or the map marker. Save where you are.	
 Go to a two-player marker	Zu einer Zwei-Spieler-Markierung
 Go to one of the mod's placements in this area. The ground below is found before you are let go.	Geh zu einer Platzierung des Mods in diesem Bereich. Der Boden darunter wird gefunden, bevor du losgelassen wirst.
 Go to where the script created it (it may have moved since).	Geh dorthin, wo das Skript es erstellt hat (es kann sich inzwischen bewegt haben).
+Go to {0}	Zu {0} gehen
 God mode	Gottmodus
 Good to know	Gut zu wissen
 Graphics	Grafik
 Graphics card	Grafikkarte
-Greyed because Render scale (F2 > Graphics > Quality) is not "Match window": the other scales draw at a fixed multiple of 640x448 (the upscaler enlarges those too). The row "Match window and 67 %" below switches Render scale to Match window and sets 67 % in one step.	Ausgegraut, weil Render-Skalierung (F2 > Grafik > Qualität) nicht „Fenstergröße“ ist: Die anderen Skalierungen rendern mit einem festen Vielfachen von 640x448 (der Upscaler vergrößert auch diese). Die Zeile „Fenstergröße und 67 %“ unten stellt die Render-Skalierung auf Fenstergröße und setzt 67 % in einem Schritt.
 Grow model memory when needed	Modellspeicher bei Bedarf erweitern
 Gyro aiming	Gyro-Zielen
 Turn the controller to aim. Needs a pad with a gyro, or a phone.	Dreh den Controller, um zu zielen. Braucht ein Pad mit Gyro oder ein Handy.
+Undo everything	Alles rückgängig
 While aiming	Beim Zielen
 Gyro sensitivity	Gyro-Empfindlichkeit
 How far the camera turns for a turn of the controller. 5 is one to one.	Wie weit sich die Kamera für eine Drehung des Controllers dreht. 5 ist eins zu eins.
@@ -514,12 +600,12 @@ High	Hoch
 Higher quality makes bigger files.	Höhere Qualität macht größere Dateien.
 Hold	Halten
 Hold + press	Halten + drücken
-Hold Select and press Start to open the F5 menu. Select and L3 make a quick save.	Halte Select und drücke Start, um das F5-Menü zu öffnen. Select und L3 speichern schnell.
 Hold the aim button, or press once to aim and again to stop.	Halte die Zieltaste oder drücke einmal zum Zielen und nochmal zum Beenden.
 Holding 30 fps now.	Hält gerade 30 FPS.
 Holds 30 fps while the phone is very hot, then returns to your frame rate.	Hält 30 fps, solange das Handy sehr heiß ist, und geht dann zu deiner Bildrate zurück.
 Hood	Motorhaube
 Hour	Stunde
+How PC car mods shine. PC: reflections and a sun highlight as in the PC game. Console: matte, like the console cars.	Wie PC-Auto-Mods glänzen. PC: Spiegelungen und ein Sonnenglanzlicht wie im PC-Spiel. Konsole: matt, wie die Konsolenautos.
 How a controller opens this menu: hold Select, press Start.	So öffnet ein Controller dieses Menü: Select halten, Start drücken.
 How a smaller picture is enlarged to the window.	Wie ein kleineres Bild auf Fenstergröße vergrößert wird.
 How big every menu is.	Wie groß jedes Menü ist.
@@ -534,7 +620,6 @@ How fast the camera turns with the mouse.	Wie schnell sich die Kamera mit der Ma
 How many cars drive around. 100 % is the PS2.	Wie viele Autos herumfahren. 100 % ist die PS2.
 How many nitro charges Enter puts in the vehicle's tank. Left / Right change the number.	Wie viele Nitro-Ladungen Enter in den Tank des Fahrzeugs füllt. Links / Rechts ändern die Zahl.
 How many people walk around. 100 % is the PS2.	Wie viele Leute herumlaufen. 100 % ist die PS2.
-How many people, cars and objects fit at once. Saves need the same setting.	Wie viele Leute, Autos und Objekte gleichzeitig Platz haben. Spielstände brauchen dieselbe Einstellung.
 How many threads load mod models. Applies after a restart.	Wie viele Threads Mod-Modelle laden. Wirkt erst nach einem Neustart.
 How much ammunition a weapon from the list comes with. Left / Right change it.	Mit wie viel Munition eine Waffe aus der Liste kommt. Links / Rechts ändern es.
 How much the upscaler sharpens the enlarged picture (0 % none). Only with an upscaler on.	Wie stark der Upscaler das vergrößerte Bild schärft (0 % keine). Nur mit aktivem Upscaler.
@@ -626,7 +711,6 @@ Left-handed	Linkshänder
 Left: back to the list	Links: zurück zur Liste
 Left: tab list	Links: Tab-Liste
 Let the clock run again	Uhr wieder laufen lassen
-Lets you open the trainer menu (F5, Insert, pad chord, touch button). Off: the menu and its Mods, CLEO and Tools pages are closed, so manage mods and CLEO scripts from the launcher. F2, scripts and toasts keep working. Ends no-clip and free camera; other cheats stay on.	Erlaubt das Öffnen des Trainer-Menüs (F5, Einfg, Pad-Kombi, Touch-Taste). Aus: Das Menü und seine Seiten Mods, CLEO und Tools sind geschlossen, verwalte Mods und CLEO-Skripte dann im Launcher. F2, Skripte und Meldungen laufen weiter. Beendet No-Clip und freie Kamera; andere Cheats bleiben an.
 Levels	Level
 Light distance	Lichtweite
 Light glow	Lichtschein
@@ -663,11 +747,9 @@ Make angry (attacks you)	Wütend machen (greift dich an)
 Make friendly	Freundlich machen
 Make selected the default	Gewähltes als Standard
 Makes in-between pictures from the game's own, with the shaders of YOUR copy of Lossless Scaling's Lossless.dll (choose it below; it is not part of this game and not included). Turns the game's own Frame interpolation off. Costs GPU time: lower the game's Render scale if the picture gets slower.	Erzeugt Zwischenbilder aus denen des Spiels, mit den Shadern DEINER Kopie von Lossless Scalings Lossless.dll (unten wählen; sie gehört nicht zu diesem Spiel und liegt nicht bei). Schaltet die Bildinterpolation des Spiels aus. Kostet GPU-Zeit: Senke die Render-Skalierung des Spiels, wenn das Bild langsamer wird.
-Manage	Verwalten
 Mark this spot	Diesen Punkt markieren
 Match display	Anzeige anpassen
 Match window	Fenstergröße
-Match window and 67 %	Fenstergröße und 67 %
 Matches the name, folder, author, kinds and the things a mod changes.	Passt auf Name, Ordner, Autor, Arten und das, was ein Mod ändert.
 Matches the name, folder, author, kinds and the things a mod changes. Clear the field to show every mod.	Passt auf Name, Ordner, Autor, Arten und das, was ein Mod ändert. Leere das Feld, um alle Mods zu zeigen.
 Medics & fire	Sanitäter & Feuerwehr
@@ -675,13 +757,11 @@ Medium	Mittel
 Meeting spots for testing two players.	Treffpunkte zum Testen von zwei Spielern.
 Melee	Nahkampf
 Memory	Speicher
-Memory and limits	Speicher und Grenzen
 Memory for buildings, trees and cars. More means less pop-in.	Speicher für Gebäude, Bäume und Autos. Mehr heißt weniger Aufpoppen.
 Memory for the game. Raise it for big mod sets.	Speicher für das Spiel. Erhöhe ihn für große Mod-Sets.
 Memory probe	Speichersonde
 Menu chord: hold	Menü-Kombi: halten
 Menu chord: then press	Menü-Kombi: dann drücken
-Menu keys	Menütasten
 Menu rows	Menüzeilen
 Menu size	Menügröße
 Menus	Menüs
@@ -725,6 +805,7 @@ More	Mehr
 Most seen this run: {0}.	Höchstwert in diesem Lauf: {0}.
 Motion blur	Bewegungsunschärfe
 Mouse	Maus
+Mouse in the game's menus	Maus in den Menüs des Spiels
 Mouse look	Mausblick
 Mouse looks around	Maus schaut um
 Mouse sensitivity	Mausempfindlichkeit
@@ -738,7 +819,6 @@ Moves you back to the spot you marked with Mark this spot.	Bringt dich zurück z
 Moves you back to the spot you marked.	Bringt dich zurück zum markierten Punkt.
 Moves you to the marker you set on the pause menu map.	Bringt dich zur Markierung, die du auf der Karte im Pausenmenü gesetzt hast.
 Moves you to the marker you set on the pause menu map. Does nothing without one.	Bringt dich zur Markierung, die du auf der Karte im Pausenmenü gesetzt hast. Ohne Markierung passiert nichts.
-Moves, resizes and hides the on-screen buttons: tap one to pick it, drag to move it, pinch to resize it. Done saves.	Verschiebt, skaliert und blendet die Bildschirmtasten aus: Tippe eine an, um sie zu wählen, zieh zum Verschieben, zwei Finger zum Skalieren. „Fertig“ speichert.
 Moving the mouse up looks down.	Maus nach oben blickt nach unten.
 Muscle / Classic	Muscle Cars / Klassiker
 Mute	Stumm
@@ -761,8 +841,6 @@ Nearest vehicle: drive it	Nächstes Fahrzeug: selbst fahren
 Needs a mod	Braucht einen Mod
 Needs a restart for its data files and new model ids; the rest applies at once.	Braucht einen Neustart für Datendateien und neue Modell-IDs; der Rest wirkt sofort.
 Needs macOS 26 / iOS 26 or later and the Metal renderer.	Braucht macOS 26 / iOS 26 oder neuer und den Metal-Renderer.
-Needs the Vulkan renderer (Graphics > Renderer) on an NVIDIA card.	Braucht den Vulkan-Renderer (Grafik > Renderer) auf einer NVIDIA-Karte.
-Needs the Vulkan renderer (Graphics > Renderer), then a restart.	Braucht den Vulkan-Renderer (Grafik > Renderer), dann einen Neustart.
 Needs your OK	Braucht dein OK
 Neon	Neon
 Never	Nie
@@ -826,13 +904,11 @@ Novelty	Kurioses
 Now:	Jetzt:
 Now: {0} ({1} GB free).	Jetzt: {0} ({1} GB frei).
 Now: {0}.	Jetzt: {0}.
-Now: {0}. For this device ({1}): {2}.	Jetzt: {0}. Für dieses Gerät ({1}): {2}.
 OFF	AUS
 OVERRIDDEN	VERDRÄNGT
 Off	Aus
 Off (bilinear)	Aus (bilinear)
 Off (original)	Aus (Original)
-Off for this session because of CHEAT: {0}. Start the game again to earn achievements.	Für diese Sitzung aus, wegen CHEAT: {0}. Starte das Spiel neu, um Erfolge zu sammeln.
 Off hides the HUD, for screenshots and video.	Aus blendet das HUD aus, für Screenshots und Videos.
 Off is free aim. On is the PS2 lock-on. Auto locks on for pad and touch only.	Aus ist freies Zielen. An ist das Lock-on der PS2. Auto rastet nur bei Pad und Touch ein.
 Off, allow tearing (VRR)	Aus, Tearing erlauben (VRR)
@@ -843,7 +919,7 @@ On (as the game)	An (wie im Spiel)
 On + Boost	An + Boost
 On an upright phone, menus sit under the game picture.	Bei aufrechtem Handy sitzen die Menüs unter dem Spielbild.
 On avoids tearing. Off has less input delay.	An vermeidet Tearing. Aus hat weniger Eingabeverzögerung.
-On-screen controls	Bildschirmtasten
+On-screen controls	Bildschirmtasten anzeigen
 On-screen controls. Auto shows them on phones and touch screens.	Bildschirmtasten. Auto zeigt sie auf Handys und Touchscreens.
 On: CJ goes back to where he stood before the mission started.	An: CJ geht zurück dorthin, wo er vor dem Missionsstart stand.
 On: a category also lists mods that only partly belong to it.	An: Eine Kategorie listet auch Mods, die nur teilweise dazugehören.
@@ -882,7 +958,6 @@ Opens the two-player page: start and end the second player and choose who plays 
 Opens the weather list: pick a weather and it starts at once.	Öffnet die Wetterliste: Wähle ein Wetter, und es startet sofort.
 Opens the {0} settings.	Öffnet die Einstellungen für {0}.
 Original (PS2)	Original (PS2)
-Original (PS2) look	Original-Look (PS2)
 Original cheats	Original-Cheats
 Other	Sonstiges
 Other files	Andere Dateien
@@ -890,7 +965,6 @@ Outline	Umriss
 Outside the menus both the game and the mod see the press. Choose another key to avoid it.	Außerhalb der Menüs sehen Spiel und Mod den Druck beide. Wähle eine andere Taste, um das zu vermeiden.
 Overall volume	Gesamtlautstärke
 Overrides	Überschreibungen
-Overrides System > Memory and limits > Game memory. Applies after a restart.	Überschreibt System > Speicher und Grenzen > Spielspeicher. Wirkt erst nach einem Neustart.
 P2 on	P2 an
 PART OVERRIDDEN	TEILWEISE VERDRÄNGT
 PC PLUG-IN ONLY	NUR PC-PLUG-IN
@@ -907,10 +981,8 @@ PS2 (as the game)	PS2 (wie im Spiel)
 PS2 (original)	PS2 (Original)
 PS2 layout	PS2-Layout
 Pacing	Taktung
-Pad buttons	Pad-Tasten
 Pad menu buttons	Pad-Menütasten
 Pad menu chord	Pad-Menü-Kombi
-Pad shoulders and D-pad	Pad-Schultertasten und D-pad
 Pad: {0} opens the F5 menu; Select + R3 is Capture now. The game does not see Select while the chord layer holds it; a mod that reads the pad's Select / Start itself still sees them, so avoid that pair in a mod.	Pad: {0} öffnet das F5-Menü; Select + R3 ist Jetzt aufnehmen. Das Spiel sieht Select nicht, solange die Kombi-Ebene es hält; ein Mod, der Select / Start selbst abfragt, sieht sie trotzdem. Vermeide das Paar also in einem Mod.
 Pads	Pads
 Pads: {0}.	Pads: {0}.
@@ -936,9 +1008,6 @@ Performance	Leistung
 Performance log	Leistungslog
 Performance log (CSV)	Leistungsprotokoll (CSV)
 Performance profile	Leistungsprofil
-Performance: balanced	Leistung: ausgewogen
-Performance: battery	Leistung: Akku
-Performance: high	Leistung: hoch
 Pick a ready layout or one you saved.	Wähle ein fertiges Layout oder eines, das du gespeichert hast.
 Pick a vehicle from the list; categories with Left / Right or Tab, search by scrolling.	Wähle ein Fahrzeug aus der Liste; Kategorien mit Links / Rechts oder Tab, suchen durch Scrollen.
 Pick letters with the pad. L1 / R1: other field. Square: blank. Triangle: show / hide. Start signs in.	Wähle Buchstaben mit dem Pad. L1 / R1: anderes Feld. Quadrat: leer. Dreieck: zeigen / verbergen. Start meldet an.
@@ -952,7 +1021,6 @@ Places the enabled mods use: their map areas and what their scripts created. Ent
 Plain F-keys	Einfache F-Tasten
 Planes	Flugzeuge
 Play as another pedestrian (any ped model, mod peds too) and back to CJ. Not in a vehicle.	Spiel als anderer Fußgänger (jedes Ped-Modell, auch Mod-Peds) und zurück als CJ. Nicht in einem Fahrzeug.
-PlayStation	PlayStation
 Player	Spieler
 Player 1	Spieler 1
 Player 1: {0}. Player 2: {1}.	Spieler 1: {0}. Spieler 2: {1}.
@@ -961,10 +1029,8 @@ Player 2 is not playing.	Spieler 2 spielt nicht.
 Player 2 is playing.	Spieler 2 spielt mit.
 Players	Spieler
 Plays a story mission again. Its progress is not kept.	Spielt eine Story-Mission nochmal. Ihr Fortschritt wird nicht behalten.
-Plays the game's menu sound with each message. The same setting as F2 > Sound.	Spielt bei jeder Meldung den Menüton des Spiels. Dieselbe Einstellung wie F2 > Ton.
 Police & military	Polizei & Militär
 Police, ambulance and fire PC models flash their light bars while the siren is on.	PC-Modelle von Polizei, Krankenwagen und Feuerwehr blinken mit Blaulicht, solange die Sirene an ist.
-Pool limits	Pool-Grenzen
 Pop-up sound	Ton der Meldungen
 Pop-ups	Meldungen
 Population	Bevölkerung
@@ -985,7 +1051,6 @@ Prostitutes	Prostituierte
 Put a waypoint on the pause menu map here (the Teleport page's map marker row then goes there too).	Setzt hier einen Wegpunkt auf der Karte im Pausenmenü (die Zeile Karten-Markierung auf der Teleport-Seite geht dann auch dorthin).
 Puts CJ in the driver's seat of the closest vehicle.	Setzt CJ auf den Fahrersitz des nächsten Fahrzeugs.
 Puts CJ in the passenger seat of the closest vehicle.	Setzt CJ auf einen Beifahrersitz des nächsten Fahrzeugs.
-Puts a second player beside CJ now. Player 2 uses the second gamepad (Settings > Controllers).	Setzt jetzt einen zweiten Spieler neben CJ. Spieler 2 nutzt das zweite Gamepad (Einstellungen > Controller).
 Puts every setting of this mod back to its default.	Setzt jede Einstellung dieses Mods auf Standard zurück.
 Puts every setting of this page back to its default (buttons and presets are not touched).	Setzt jede Einstellung dieser Seite auf Standard zurück (Tasten und Voreinstellungen bleiben unberührt).
 Puts the garage camera back to its first view.	Setzt die Garagenkamera auf die erste Ansicht zurück.
@@ -1009,7 +1074,6 @@ Raised	Erhöht
 Random colours	Zufällige Farben
 Range: {0} to {1}	Bereich: {0} bis {1}
 Range: {0} to {1}, step {2}	Bereich: {0} bis {1}, Schritt {2}
-Rare, technical and testing settings of this page, closed until you open them. Enter, a tap or Right opens them, Left closes them.	Seltene, technische und Test-Einstellungen dieser Seite, zugeklappt, bis du sie öffnest. Enter, ein Tippen oder Rechts öffnet sie, Links schließt sie.
 Read me	Lies mich
 Read only	Nur lesen
 Reads the enabled mods' script and ini files again (it also happens by itself when the mods change).	Liest die Skript- und ini-Dateien der aktiven Mods neu (passiert auch von selbst, wenn sich Mods ändern).
@@ -1089,7 +1153,6 @@ Reset the view	Ansicht zurücksetzen
 Reset this page to defaults	Diese Seite auf Standard zurücksetzen
 Reset to CJ	Zurück zu CJ
 Resolution	Auflösung
-Resolution of the 3D picture. Higher is sharper and costs more.	Auflösung des 3D-Bildes. Höher ist schärfer und kostet mehr.
 Restart now	Jetzt neu starten
 Restore	Wiederherstellen
 Restore a snapshot	Schnappschuss wiederherstellen
@@ -1127,7 +1190,7 @@ Saved: {0}	Gespeichert: {0}
 Saves screenshots and game state for a bug report.	Speichert Screenshots und Spielzustand für einen Fehlerbericht.
 Saves screenshots, the log and device info as one zip.	Speichert Screenshots, das Log und Geräteinfos als ein Zip.
 Saves the picture as shown, without this menu, to the screenshots folder.	Speichert das Bild wie gezeigt, ohne dieses Menü, im Screenshot-Ordner.
-Saves what is on screen (menus and overlays included) as a PNG in screenshots/.	Speichert, was auf dem Bildschirm ist (mit Menüs und Overlays), als PNG in screenshots/.
+Saves the game picture with its HUD, without the black bars, as a PNG in screenshots/.	Speichert das Spielbild mit HUD, ohne die schwarzen Balken, als PNG in screenshots/.
 Saves where you stand (or drive) as a new place. It is added to the list just below.	Speichert, wo du stehst (oder fährst), als neuen Ort. Er steht direkt darunter in der Liste.
 Saves where you stand as a new place, listed just below.	Speichert, wo du stehst, als neuen Ort, direkt darunter gelistet.
 Saves which mods are on, and their order, as a profile.	Speichert, welche Mods an sind, und ihre Reihenfolge, als Profil.
@@ -1161,13 +1224,11 @@ Sets health and armour to full once.	Setzt Gesundheit und Rüstung einmal auf vo
 Sets the ammunition of each weapon you carry.	Setzt die Munition jeder Waffe, die du trägst.
 Sets the clock to the hour and minute above.	Stellt die Uhr auf die Stunde und Minute oben.
 Sets the game clock to the hour and minute above.	Stellt die Spieluhr auf die Stunde und Minute oben.
-Sets the game up for a frame generation or upscaling app you installed yourself (Lossless Scaling and similar): a fixed frame rate on v-sync, the game's own frame interpolation and upscaler off, the original resolution, the screen kept on. The game's window can be captured (it is not marked secure). No such app comes with the game and none is tested by us. The Performance profile buttons undo it.	Richtet das Spiel für eine selbst installierte App für Frame Generation oder Upscaling ein (Lossless Scaling und ähnliche): feste Bildrate mit V-Sync, Bildinterpolation und Upscaler des Spiels aus, Originalauflösung, Bildschirm bleibt an. Das Fenster des Spiels kann aufgenommen werden (es ist nicht als sicher markiert). Keine solche App kommt mit dem Spiel, und wir testen keine. Die Tasten des Leistungsprofils machen es rückgängig.
 Sets the wanted level to the number of stars chosen above (0 clears it).	Setzt die Fahndungsstufe auf die oben gewählte Sternzahl (0 löscht sie).
 Sets your money to exactly the amount above. The value on the right is what you have now.	Setzt dein Geld genau auf den Betrag oben. Der Wert rechts ist, was du jetzt hast.
 Sets your money to exactly the amount.	Setzt dein Geld genau auf den Betrag.
 Settings	Einstellungen
 Settings menu	Einstellungsmenü
-Settings of this page: {0}. Enter, a tap or Right shows them, Left hides them.	Einstellungen dieser Seite: {0}. Enter, ein Tippen oder Rechts zeigt sie, Links blendet sie aus.
 Share	Teilen
 Share the last debug capture	Letzte Debug-Aufnahme teilen
 Shared	Geteilt
@@ -1336,7 +1397,6 @@ The amount that Give money, Take money and Set money to the amount use. Left / R
 The amount the three money actions below use.	Der Betrag, den die drei Geldaktionen unten nutzen.
 The armour value Enter applies (0 to 100). Left / Right change the number in steps of 10.	Der Rüstungswert, den Enter anwendet (0 bis 100). Links / Rechts ändern die Zahl in 10er-Schritten.
 The blur when driving fast. Off looks like the PC version.	Die Unschärfe bei schneller Fahrt. Aus sieht aus wie die PC-Version.
-The button that then opens the F5 menu.	Die Taste, die dann das F5-Menü öffnet.
 The button you hold first.	Die Taste, die du zuerst hältst.
 The buttons' size (100 % is the same size under the thumb on every screen).	Die Größe der Tasten (100 % ist auf jedem Bildschirm gleich groß unter dem Daumen).
 The camera swings behind you while walking, as on the PS2.	Die Kamera schwenkt beim Gehen hinter dich, wie auf der PS2.
@@ -1352,8 +1412,7 @@ The full-page Mod Bay with pictures and details.	Die Mod Bay als ganze Seite mit
 The fullest list of people, cars or objects right now.	Die vollste Liste von Personen, Autos oder Objekten gerade jetzt.
 The game downloads nothing.	Das Spiel lädt nichts herunter.
 The game keeps the last 20 sets of switches, so a change can be undone.	Das Spiel merkt sich die letzten 20 Schalterstände, damit du eine Änderung zurücknehmen kannst.
-The game's frames per second in a corner of the screen (the debug overlay shows the full performance page).	Die Bilder pro Sekunde des Spiels in einer Ecke des Bildschirms (das Debug-Overlay zeigt die ganze Leistungsseite).
-The game's main memory (Game memory setting) in use, models and pools included.	Belegter Hauptspeicher des Spiels (Einstellung Spielspeicher), samt Modellen und Pools.
+The game's main memory in use, models and pools included.	Belegter Hauptspeicher des Spiels, samt Modellen und Pools.
 The game's own cheat codes, one Enter each (money, weapons, vehicles, weather ...).	Die eigenen Cheat-Codes des Spiels, je ein Enter (Geld, Waffen, Fahrzeuge, Wetter ...).
 The game's own keys	Die eigenen Tasten des Spiels
 The graphics API the game draws with. D3D11 is the reference on Windows; Vulkan is the one on Linux. Takes effect at the next start: the window's device and everything made on it (the textures, shaders, the picture's targets, this menu) belong to one API.	Die Grafik-API, mit der das Spiel zeichnet. D3D11 ist die Referenz unter Windows; Vulkan die unter Linux. Gilt ab dem nächsten Start: Das Gerät des Fensters und alles, was darauf erstellt wurde (Texturen, Shader, die Bildziele, dieses Menü), gehören zu einer API.
@@ -1387,19 +1446,16 @@ The pad button that presses this PS2 button in the game.	Die Pad-Taste, die dies
 The people near CJ or the one he aims at: look at them, give them tasks, change their weapons.	Die Leute in CJs Nähe oder der, auf den er zielt: ansehen, Aufgaben geben, Waffen ändern.
 The places in {0}. Pick one and Enter moves you there.	Die Orte in {0}. Wähle einen, Enter bringt dich hin.
 The police never get interested while it is on.	Die Polizei interessiert sich nie für dich, solange das an ist.
-The presets of this page. Enter, a tap or Right shows them, Left hides them.	Die Voreinstellungen dieser Seite. Enter, ein Tippen oder Rechts zeigt sie, Links blendet sie aus.
 The profile the buttons below use. Saves are not part of a profile.	Das Profil, das die Tasten unten nutzen. Spielstände gehören nicht zu einem Profil.
+The radar and the map show the others.	Radar und Karte zeigen die anderen.
 The report page: capture, what happened, a zip to send, the plugin health and the run log.	Die Berichtsseite: Aufnahme, was passiert ist, ein Zip zum Senden, der Zustand der Plugins und das Laufprotokoll.
 The resolution of the motion search, in % of the picture. Lower is cheaper and less exact.	Die Auflösung der Bewegungssuche, in % des Bildes. Niedriger ist billiger und weniger genau.
 The saved frames are at most this wide (never wider than the window).	Die gespeicherten Bilder sind höchstens so breit (nie breiter als das Fenster).
 The shape of the picture. Match window follows your screen.	Die Form des Bildes. Fenstergröße folgt deinem Bildschirm.
 The shimmer on hot afternoons.	Das Flimmern an heißen Nachmittagen.
 The short messages at the edge of the screen after each action.	Die kurzen Meldungen am Bildschirmrand nach jeder Aktion.
-The size of the frames-per-second counter's text.	Die Textgröße des FPS-Zählers.
 The soft light around lamps, windows and bright walls.	Das weiche Licht um Lampen, Fenster und helle Wände.
 The stick moves to where your thumb lands.	Der Stick springt dorthin, wo dein Daumen landet.
-The trainer menu is switched off (Interface > Menus), so this key does nothing.	Das Trainer-Menü ist abgeschaltet (Oberfläche > Menüs), darum macht diese Taste nichts.
-The trainer menu is switched off (Interface > Menus): the chord opens the settings menu (F2) instead; Select + R3 still captures.	Das Trainer-Menü ist abgeschaltet (Oberfläche > Menüs): Die Kombi öffnet stattdessen das Einstellungsmenü (F2); Select + R3 nimmt weiter auf.
 The trainer's own options: toasts, beep, panel size and opacity. The game's settings are on F2.	Die eigenen Optionen des Trainers: Meldungen, Piepton, Größe und Deckkraft des Felds. Die Spieleinstellungen sind auf F2.
 The tuning garage shows one category at a time.	Die Tuning-Garage zeigt jeweils eine Kategorie.
 The vehicle's body colours: pick a colour for each of the colour slots.	Die Karosseriefarben des Fahrzeugs: Wähle für jeden Farbslot eine Farbe.
@@ -1435,10 +1491,8 @@ Tools	Tools
 Top centre	Oben Mitte
 Top left	Oben links
 Top right	Oben rechts
-Touch	Touch
 Touch camera	Touch-Kamera
 Touch controls	Touch-Steuerung
-Touch layout	Touch-Layout
 Touch-friendly menus	Touch-freundliche Menüs
 Traffic density	Verkehrsdichte
 Trailers	Anhänger
@@ -1446,7 +1500,6 @@ Trainer	Trainer
 Trainer beep	Trainer-Piepton
 Trainer menu	Trainer-Menü
 Trainer menu (F5)	Trainer-Menü (F5)
-Trainer state	Trainer-Status
 Trains / Trams	Züge / Straßenbahnen
 Triangle (Y)	Dreieck (Y)
 Tuning categories	Tuning-Kategorien
@@ -1464,6 +1517,7 @@ Two players	Zwei Spieler
 Two players (co-op)	Zwei Spieler (Koop)
 Two players: pad = player 2	Zwei Spieler: Pad = Spieler 2
 Two-player markers	Markierungen für zwei Spieler
+Type the PC game's cheat words while you play, like HESOYAM. Needs a keyboard.	Tippe beim Spielen die Cheat-Wörter der PC-Fassung, etwa HESOYAM. Braucht eine Tastatur.
 Type the path of a mod archive or folder.	Gib den Pfad eines Mod-Archivs oder -Ordners ein.
 Type your RetroAchievements user name.	Gib deinen RetroAchievements-Benutzernamen ein.
 Type your password.	Gib dein Passwort ein.
@@ -1471,8 +1525,10 @@ Type {0}	{0} tippen
 Type {0} now	{0} jetzt tippen
 Type: {0}	Typ: {0}
 Type: {0} (not usable yet)	Typ: {0} (noch nicht nutzbar)
+Typed cheat codes	Cheats eintippen
 Typing {0} for {1}	Tippt {0} für {1}
 UI / Textures	UI / Texturen
+Whole game	Ganzes Spiel
 UNSUPPORTED	NICHT UNTERSTÜTZT
 Unfreeze	Loslassen
 Unlimited	Unbegrenzt
@@ -1489,7 +1545,6 @@ Upscaler	Upscaler
 Upscaler sharpness	Upscaler-Schärfe
 Upscaling	Upscaling
 Used now	Jetzt benutzt
-Used with Match window. Lower is faster and softer.	Wird mit Fenstergröße genutzt. Niedriger ist schneller und weicher.
 User name	Benutzername
 Using +{0} MB. Budget {1} MB, {2} in use.	Nutzt +{0} MB. Budget {1} MB, {2} belegt.
 V-sync	V-Sync
@@ -1498,6 +1553,7 @@ Vehicle env texture fix	Korrektur der Fahrzeug-Spiegelung
 Vehicle far chassis	Fahrgestell aus der Ferne
 Vehicle features	Fahrzeugfunktionen
 Vehicle keys	Fahrzeugtasten
+Vehicle stick keys	Fahrzeug-Stick-Tasten
 Vehicle lighting	Fahrzeugbeleuchtung
 Vehicle model	Fahrzeugmodell
 Vehicle tools	Fahrzeug-Tools
@@ -1538,15 +1594,16 @@ What this controller plays. Ignored skips a built-in or virtual pad.	Was dieser 
 Wheel changes radio in vehicles	Rad wechselt Radio im Fahrzeug
 Wheels	Räder
 When unfocused	Ohne Fokus
+When you join a game you are brought beside its host. Off: you stay where you are.	Wenn du einem Spiel beitrittst, wirst du neben den Gastgeber gebracht. Aus: Du bleibst, wo du bist.
 Where	Wo
 Where the radar and HUD go. Auto uses Mobile while touch controls are shown.	Wohin Radar und HUD kommen. Auto nutzt Mobil, solange Touch-Tasten gezeigt werden.
 Where: {0}	Wo: {0}
-Which button names the game shows. Auto follows what you used last.	Welche Tastennamen das Spiel zeigt. Auto folgt dem, was du zuletzt benutzt hast.
+Automatic shows our own icons for an Xbox, Nintendo or PlayStation gamepad, your keys' names on a keyboard and the disc's icons on touch. Original PS2 icons are always the disc's, which a keyboard does not have.	Automatisch zeigt für Xbox-, Nintendo- und PlayStation-Pads unsere eigenen Symbole, auf der Tastatur die Namen deiner Tasten und bei Touch die Symbole der Disc. Originale PS2-Symbole sind immer die der Disc, die eine Tastatur nicht hat.
+Automatic shows pictures of your keys, of your pad's own buttons or of the touch buttons; Original PS2 icons are always the disc's, which a keyboard does not have.	Automatisch zeigt Bilder deiner Tasten, der Knöpfe deines Pads oder der Touch-Tasten; Originale PS2-Symbole sind immer die der Disc, die eine Tastatur nicht hat.
 Which controller	Welcher Controller
 Which controller plays player 1 and player 2.	Welcher Controller Spieler 1 und Spieler 2 spielt.
 Which graphics card draws the game. Applies at the next start.	Welche Grafikkarte das Spiel zeichnet. Gilt ab dem nächsten Start.
 While a menu is open, the game gets no input.	Solange ein Menü offen ist, bekommt das Spiel keine Eingabe.
-Who plays which player: see Settings > Controllers.	Wer welchen Spieler spielt: siehe Einstellungen > Controller.
 Widescreen, HUD at the edges, 2x resolution and sharper textures.	Breitbild, HUD an den Rändern, 2x Auflösung und schärfere Texturen.
 Window	Fenster
 Window size	Fenstergröße
@@ -1562,9 +1619,13 @@ Writes the profile to a file you can copy to another device.	Schreibt das Profil
 Wrong user name or password.	Falscher Benutzername oder falsches Passwort.
 Xbox	Xbox
 You are at	Du bist bei
+You are not CJ. Choose him under F5 > Player > Skin first.	Du bist nicht CJ. Wähle ihn zuerst unter F5 > Spieler > Skin.
+You are still in the opening of the story: it counts as done from then on.	Du bist noch am Anfang der Geschichte: Er gilt von da an als erledigt.
 You changed it: the script asks for {0} and gets {1}.	Du hast sie geändert: Das Skript fragt {0} ab und bekommt {1}.
+You come to {0} when your mission is over.	Du kommst zu {0}, wenn deine Mission vorbei ist.
 Your RetroAchievements: the list, your progress, sign in or out, and the pop-up settings. Cheats turn achievements off until the game is started again.	Deine RetroAchievements: die Liste, dein Fortschritt, an- oder abmelden, und die Einstellungen der Meldungen. Cheats schalten Erfolge ab, bis das Spiel neu gestartet wird.
 Your RetroAchievements: the list, your progress, sign in or out. Opens its own page.	Deine RetroAchievements: die Liste, dein Fortschritt, an- oder abmelden. Öffnet eine eigene Seite.
+Your free roam begins with him. Nothing here costs money, and your story save has its own CJ.	Mit ihm beginnt dein freies Spiel. Hier kostet nichts Geld, und dein Story-Spielstand hat seinen eigenen CJ.
 Your password is sent once, over HTTPS, and never stored.	Dein Passwort wird einmal gesendet, über HTTPS, und nie gespeichert.
 Your position on the map (x, y, height). Save this position keeps it.	Deine Position auf der Karte (x, y, Höhe). „Diese Position speichern“ behält sie.
 Your safehouses. Enter on one moves you to its door.	Deine Verstecke. Enter bringt dich vor die Tür.
@@ -1686,6 +1747,8 @@ your sign-in expired.	Deine Anmeldung ist abgelaufen.
 {0} differ from the defaults.	{0} weichen vom Standard ab.
 {0} in {1}	{0} in {1}
 {0} is already "{1}" ({2}).	{0} ist schon „{1}“ ({2}).
+{0} is in a mission, a class or a film. Try again later.	{0} ist in einer Mission, im Unterricht oder in einem Film. Versuche es später noch einmal.
+{0} is in a mission, a class or a film. You come there when it is over.	{0} ist in einer Mission, im Unterricht oder in einem Film. Du kommst hin, wenn das vorbei ist.
 {0} is now {1}	{0} ist jetzt {1}
 {0} switched off	{0} ausgeschaltet
 {0} switched off: data files apply at the next start	{0} ausgeschaltet: Datendateien gelten ab dem nächsten Start
@@ -1823,10 +1886,10 @@ The mod's folder in the mods folder: {0}	Der Ordner des Mods im Mods-Ordner: {0}
 The mod's readme, mod.ini and ini files do not say what this key is for.	Readme, mod.ini und ini-Dateien des Mods sagen nicht, wofür diese Taste ist.
 The mod's script asked for this key while it ran (or named it in Lua).	Das Skript des Mods hat diese Taste im Lauf abgefragt (oder in Lua genannt).
 There is no mods folder to keep profiles for.	Es gibt keinen Mods-Ordner, für den Profile gehalten werden können.
+There is no place to stand there.	Dort gibt es keinen Platz zum Stehen.
 This mod has no settings.	Dieser Mod hat keine Einstellungen.
 This mod has no things of this kind.	Dieser Mod hat nichts dieser Art.
 Turn on the mods you want, then "Save the mods that are on as a new profile".	Schalte die Mods ein, die du willst, dann „Die Mods, die an sind, als neues Profil speichern...“.
-Turn signal keys	Blinkertasten
 Turn signal left	Blinker links
 Turn signal right	Blinker rechts
 Wanted level position	Position des Fahndungslevels
@@ -1961,10 +2024,8 @@ Found by reading the script's file (best effort): not yet seen in use.	Beim Lese
 Found in the files, not seen in use yet (a guess).	In den Dateien gefunden, noch nicht in Benutzung gesehen (geraten).
 Handbrake	Handbremse
 Handguns	Pistolen
-Horn	Hupe
 Jump	Springen
 Left / steer left	Links / nach links lenken
-Left stick click (L3) in a vehicle.	Linker-Stick-Klick (L3) im Fahrzeug.
 Look behind	Nach hinten schauen
 Loses	Verliert
 Movement	Bewegung
@@ -1989,18 +2050,19 @@ Punch, shoot or fire the vehicle weapon. Left Ctrl works too.	Schlagen, schieße
 R1 in a vehicle.	R1 im Fahrzeug.
 R2 (right trigger)	R2 (rechter Trigger)
 R3 (right stick click)	R3 (rechter Stick gedrückt)
-R3 in a vehicle: starts or stops the taxi, vigilante, paramedic, firefighter and other vehicle missions.	R3 im Fahrzeug: startet oder beendet die Missionen für Taxi, Bürgerwehr, Sanitäter, Feuerwehr und andere Fahrzeuge.
+R3 starts or stops vehicle missions. In a plane, R3 toggles the landing gear.	R3 startet oder beendet Fahrzeugmissionen. In einem Flugzeug fährt R3 das Fahrwerk aus oder ein.
 Right / steer right	Rechts / nach rechts lenken
 Select: cycles the camera view.	Select: wechselt die Kameraansicht.
-Separate memory for textures, with 256 MB of game memory. Applies after a restart.	Eigener Speicher für Texturen, bei 256 MB Spielspeicher. Wirkt erst nach einem Neustart.
+Separate memory for textures. Applies after a restart.	Eigener Speicher für Texturen. Wirkt erst nach einem Neustart.
 Service	Dienstfahrzeuge
 Sprint	Sprinten
 Square (X)	Quadrat (X)
 Triangle: get into a vehicle nearby, get out, and the other "use item" prompts.	Dreieck: in ein Fahrzeug in der Nähe einsteigen, aussteigen und die anderen „Benutzen“-Abfragen.
 Trucks / Heavy	LKW / Schwer
-Vehicle mission	Fahrzeugmission
+Vehicle mission / landing gear	Fahrzeugmission / Fahrwerk
 NOT TRIED YET	NOCH NICHT GETESTET
 PARTLY	TEILWEISE
+PC	PC
 SCRIPT ACCESS OFF	SKRIPTZUGRIFF AUS
 REPLACED	ERSETZT
 Race each other	Rennen fahren
@@ -2052,6 +2114,7 @@ For a game that is not found by itself: type the address the host sees on this p
 Full	Voll
 Game of {0}	Spiel von {0}
 Games on the same Wi-Fi or cable network show up here by themselves.	Spiele im selben WLAN oder Kabelnetz erscheinen hier von selbst.
+How many can play, you included.	Wie viele mitspielen können, dich eingeschlossen.
 How many can play, you included. Four is the usual choice. 5 to 8 ask more of the host: a fast line and a strong device.	Wie viele mitspielen können, dich eingeschlossen. Vier sind üblich. 5 bis 8 verlangen vom Host mehr: eine schnelle Leitung und ein starkes Gerät.
 In the same network your game is found by itself. Over the internet a VPN such as Tailscale or ZeroTier puts both in one network.	Im selben Netz wird dein Spiel von selbst gefunden. Über das Internet bringt ein VPN wie Tailscale oder ZeroTier beide in ein Netz.
 In your car	In deinem Auto
@@ -2062,6 +2125,7 @@ Join by address	Über Adresse beitreten
 Join code	Beitrittscode
 Joining...	Trete bei...
 Joins this game. Your own world stays, the others appear in it.	Tritt diesem Spiel bei. Deine eigene Welt bleibt, die anderen erscheinen darin.
+Joins this game. You play in the host's world; your own story stays as it is.	Tritt diesem Spiel bei. Du spielst in der Welt des Gastgebers, deine eigene Geschichte bleibt, wie sie ist.
 Leave the game	Spiel verlassen
 Looking for games in your network...	Suche Spiele in deinem Netz...
 MULTIPLAYER	MEHRSPIELER
@@ -2072,6 +2136,7 @@ Whole map open	Ganze Karte offen
 On: everybody can go to every city while you play together, without roadblocks and police. Nobody's own game or save changes.	An: Alle können in jede Stadt, solange ihr zusammen spielt, ohne Straßensperren und Polizei. An niemandes eigenem Spiel oder Spielstand ändert sich etwas.
 This part of the map is still closed in your own game. Drive back: the police come in 3 minutes.	Dieser Teil der Karte ist in deinem eigenen Spiel noch gesperrt. Fahr zurück: In 3 Minuten kommt die Polizei.
 Connection lost, looking for the host...	Verbindung verloren, der Gastgeber wird gesucht...
+Console	Konsole
 Copy invite	Einladung kopieren
 Paste invite	Einladung einfügen
 Share invite	Einladung teilen
@@ -2098,19 +2163,20 @@ Your game is open, but its address is another one now. Send a new invite: Settin
 No connection to the other game.	Keine Verbindung zum anderen Spiel.
 No network	Kein Netzwerk
 In another network	In einem anderen Netz
+In another place	An einem anderen Ort
 In your VPN	In deinem VPN
 {0} has other map mods: houses and roads can differ	{0} hat andere Karten-Mods: Häuser und Straßen können anders sein
 This device is in more than one network. Friends need the address of the one they are in too, such as your hotspot.	Dieses Gerät ist in mehr als einem Netz. Freunde brauchen die Adresse des Netzes, in dem sie auch sind, zum Beispiel deines Hotspots.
 For friends in the same VPN, such as Tailscale. They type it under Join by address: games in a VPN are not found by themselves.	Für Freunde im selben VPN, zum Beispiel Tailscale. Sie geben sie unter „Über Adresse beitreten“ ein: Spiele in einem VPN werden nicht von selbst gefunden.
 Not in the streets	Nicht auf der Straße
+Not in the world now	Gerade nicht in der Spielwelt
 Only who has the code can join, and nobody else can read along. Off: everybody in your network can join. Off and on makes a new code.	Nur wer den Code hat, kann beitreten, und niemand sonst kann mitlesen. Aus: Jeder in deinem Netz kann beitreten. Aus und wieder an erzeugt einen neuen Code.
-Play with friends in your network: start a game or join one. Opens its own page.	Spiel mit Freunden in deinem Netz: ein Spiel starten oder beitreten. Öffnet eine eigene Seite.
-Play with up to seven friends in your network: start a game for others or join one.	Spiel mit bis zu sieben Freunden in deinem Netz: ein Spiel für andere starten oder einem beitreten.
 Player {0}	Spieler {0}
 Press again	Noch einmal drücken
 Start the game for others	Das Spiel für andere öffnen
 Tell it to the people you play with.	Sag ihn den Leuten, mit denen du spielst.
 That is no address. It looks like 192.168.1.20	Das ist keine Adresse. Sie sieht so aus: 192.168.1.20
+That player is not in the world now.	Dieser Spieler ist gerade nicht in der Spielwelt.
 The game is full.	Das Spiel ist voll.
 The host has switched the trainer off	Der Host hat den Trainer ausgeschaltet
 Trainer and cheats	Trainer und Cheats
@@ -2119,6 +2185,9 @@ Off for everybody	Für alle aus
 Off: nobody can use the trainer or the game's cheat codes, you included. Mods keep working.	Aus: Niemand kann den Trainer oder die Cheatcodes des Spiels benutzen, du auch nicht. Mods laufen weiter.
 Players can hurt each other	Spieler können sich verletzen
 On: bullets, fists, explosions and cars hurt the other players. God mode still protects whoever uses it.	An: Kugeln, Fäuste, Explosionen und Autos verletzen die anderen Spieler. Der Gott-Modus schützt weiter, wer ihn benutzt.
+Share people and cars	Leute und Autos teilen
+Everyone sees the same people and cars. Off: each game has its own.	Alle sehen dieselben Leute und Autos. Aus: Jedes Spiel hat seine eigenen.
+Chosen under Host a game, before the game starts. It stays until the game ends.	Wird unter Ein Spiel hosten gewählt, bevor es beginnt. Es bleibt so, bis das Spiel endet.
 Opens the race menu: ready-made tracks, your map marker, or a track of your own. The others get an invitation.	Öffnet das Rennmenü: fertige Strecken, deine Kartenmarkierung oder eine eigene Strecke. Die anderen bekommen eine Einladung.
 The host chooses this.	Das bestimmt der Host.
 Rules	Regeln
@@ -2128,17 +2197,21 @@ You got {0}	Du hast {0} erwischt
 This car is full	Dieses Auto ist voll
 The host ended the game.	Der Gastgeber hat das Spiel beendet.
 The host sees the address and the join code on this page. Leave the code empty when there is none.	Der Gastgeber sieht Adresse und Beitrittscode auf dieser Seite. Gibt es keinen Code, lass ihn leer.
-The host sees the address on this page.	Der Gastgeber sieht die Adresse auf dieser Seite.
+The host sees the join code on this page.	Der Gastgeber sieht den Beitrittscode auf dieser Seite.
 The join code is wrong.	Der Beitrittscode ist falsch.
 The others see it over your head.	Die anderen sehen ihn über deinem Kopf.
 The others see it over your head. Up to 15 letters.	Die anderen sehen ihn über deinem Kopf. Bis zu 15 Zeichen.
 The radar and the map show the others. Next to a friend's car, the button that enters cars takes you along.	Radar und Karte zeigen die anderen. Neben dem Auto eines Freundes steigst du mit der Einsteigen-Taste bei ihm ein.
 The two games are different versions. Both need the same one.	Die beiden Spiele haben verschiedene Versionen. Beide brauchen dieselbe.
+This code is for {0}. Start that game to join.	Dieser Code ist für {0}. Starte das Spiel, um beizutreten.
+Your friend has version {0}, you have {1}. Both need the same one.	Dein Freund hat Version {0}, du hast {1}. Beide brauchen dieselbe.
 You	Du
+You are in. {0} ms.	Du bist dabei. {0} ms.
 You are in. {0} ms. No missions while you play together.	Du bist dabei. {0} ms. Keine Missionen, solange ihr zusammen spielt.
 You go on alone in your own world.	Du spielst allein in deiner eigenen Welt weiter.
 You keep playing as always. Others can join while your game runs.	Du spielst wie immer weiter. Andere können dazukommen, während dein Spiel läuft.
 Your address	Deine Adresse
+Your game is open. {0} of {1} players.	Dein Spiel ist offen. {0} von {1} Spielern.
 Your game is open. {0} of {1} players. No missions while you play together.	Dein Spiel ist offen. {0} von {1} Spielern. Keine Missionen, solange ihr zusammen spielt.
 Your name	Dein Name
 {0} joined	{0} ist dabei
@@ -2195,7 +2268,9 @@ Nobody has asked yet	Noch hat niemand gefragt
 It says Yes when a friend's device gets through. If a friend tries and it stays like this: the same Wi-Fi for both, no guest Wi-Fi, or the same VPN.	Hier steht Ja, sobald das Gerät eines Freundes durchkommt. Versucht es ein Freund und es bleibt so: dasselbe WLAN für beide, kein Gäste-WLAN, oder dasselbe VPN.
 What to check	Was du prüfen kannst
 You can't save right now.	Du kannst gerade nicht speichern.
+You can't save while you're in trouble.	Solange du Ärger hast, kannst du nicht speichern.
 You can't save during a mission.	Während einer Mission kannst du nicht speichern.
+You can't save during a fight.	Während eines Kampfes kannst du nicht speichern.
 You can't save during a gang war.	Während eines Bandenkriegs kannst du nicht speichern.
 Get out of the vehicle first.	Steig zuerst aus dem Fahrzeug aus.
 You can't save in the air or in water.	In der Luft oder im Wasser kannst du nicht speichern.
@@ -2223,12 +2298,14 @@ Go back to before it and try again?	Vor die Mission zurück und noch einmal vers
 Try again	Noch einmal
 No	Nein
 Saves when you come near a mission letter on the map or a school. If the mission fails, you can go back and try again. Only the newest is kept.	Speichert, wenn du dich einem Missionsbuchstaben auf der Karte oder einer Schule näherst. Scheitert die Mission, kannst du zurück und es noch einmal versuchen. Nur der neueste Stand bleibt.
+Saves just before a mission, a class or an errand starts. If it fails, you can go back and try again. Only the newest is kept.	Speichert kurz bevor eine Mission, eine Unterrichtsstunde oder ein Auftrag beginnt. Scheitert sie, kannst du zurück und es noch einmal versuchen. Nur der neueste Stand bleibt.
 Press again to go back to before the mission. What you did since is lost.	Drücke noch einmal, um vor die Mission zurückzukehren. Was du seitdem getan hast, geht verloren.
 Quick save	Schnell speichern
 Saves where you stand, beside your own saves.	Speichert, wo du stehst, neben deinen eigenen Spielständen.
 Quick load	Schnell laden
 Press it twice: loads the newest quick save.	Zweimal drücken: lädt den neuesten Schnellspielstand.
 Saving	Speichern
+Timing	Zeitablauf
 SAVES	SPIELSTÄNDE
 Saves	Spielstände
 Played {0}, clock {1}.	Gespielt {0}, Uhr {1}.
@@ -2240,8 +2317,6 @@ Saves where you stand. The three newest quick saves are kept.	Speichert, wo du s
 No quick save or autosave yet	Noch kein schneller oder automatischer Spielstand
 Save where you stand, load a quick save or an autosave, and choose when the game saves by itself.	Speichere, wo du stehst, lade einen schnellen oder automatischen Spielstand und wähle, wann das Spiel von selbst speichert.
 Before the mission	Vor der Mission
-Flying: Arrow down goes up, Arrow up goes down.	Fliegen: Pfeil runter steigt, Pfeil hoch sinkt.
-Helicopter: Arrow up tilts it forward, Arrow down back.	Helikopter: Pfeil hoch neigt ihn nach vorn, Pfeil runter nach hinten.
 A small server, the meeting point, helps your games find each other. It sees your internet address, not your code or your name, and you do not play through it.	Ein kleiner Server, der Treffpunkt, hilft euren Spielen, sich zu finden. Er sieht deine Internetadresse, nicht deinen Code oder Namen, und ihr spielt nicht über ihn.
 Ask me before somebody joins	Mich fragen, bevor jemand beitritt
 Back	Zurück
@@ -2274,6 +2349,7 @@ On: who comes for the first time waits until you say yes on this page. Who has b
 One moment...	Einen Moment...
 Only this network	Nur dieses Netzwerk
 Please read this once.	Bitte lies das einmal.
+Point and click in the pause menu, the start menu and the lists of the game. Right click goes back.	Im Pausenmenü, im Startmenü und in den Listen des Spiels zeigen und klicken. Rechtsklick geht zurück.
 Press to kick or block. The four signs behind the name tell two players with the same name apart.	Drücken, um hinauszuwerfen oder zu sperren. Die vier Zeichen hinter dem Namen unterscheiden zwei Spieler mit gleichem Namen.
 Somebody outside your network has asked and got no answer. If that is a friend, choose Friends with my code.	Jemand außerhalb deines Netzwerks hat gefragt und keine Antwort bekommen. Ist es ein Freund, wähle Freunde mit meinem Code.
 Somebody wants to join	Jemand möchte beitreten
@@ -2323,6 +2399,7 @@ Only join people you trust	Tritt nur Leuten bei, denen du vertraust
 The other players can see your internet address, and you see theirs.	Die anderen Spieler können deine Internetadresse sehen, und du siehst ihre.
 Play only with friends you trust	Spiel nur mit Freunden, denen du vertraust
 The address can show your town, but not your name or street.	Die Adresse kann deinen Ort zeigen, aber nicht deinen Namen oder deine Straße.
+shown {0} ms late	{0} ms verspätet gezeigt
 good connection	gute Verbindung
 slow connection	langsame Verbindung
 no answer	keine Antwort
@@ -2352,8 +2429,9 @@ No, {0} stays	Nein, {0} bleibt
 Who is kicked by a vote can come back after five minutes.	Wer durch eine Abstimmung rausfliegt, kann nach fünf Minuten zurückkommen.
 Press to ask the others whether this player should leave. The host cannot be voted out.	Drücken, um die anderen zu fragen, ob dieser Spieler gehen soll. Der Host kann nicht rausgewählt werden.
 {0} seconds	{0} Sekunden
-A new code is made each hour.	Jede Stunde gibt es einen neuen Code.
-No game with this code is open now. A code runs out after an hour: ask your friend for the new one.	Mit diesem Code ist gerade kein Spiel offen. Ein Code gilt eine Stunde: Frag deinen Freund nach dem neuen.
+No game with this code is open now. The host has to press Start the game for others first. A code runs out after an hour: then ask for the new one.	Mit diesem Code ist gerade kein Spiel offen. Der Host muss zuerst „Das Spiel für andere öffnen“ drücken. Ein Code gilt eine Stunde: Frag danach nach dem neuen.
+Nobody can join yet. Start the game for others first, then send the code.	Noch kann niemand beitreten. Öffne zuerst das Spiel für andere, dann schick den Code.
+Works once you have started	Gilt, sobald du gestartet hast
 This code has run out. Ask the host for the new one.	Dieser Code ist abgelaufen. Frag den Gastgeber nach dem neuen.
 The host has not said yes. Try again later.	Der Gastgeber hat nicht zugestimmt. Versuch es später noch einmal.
 Waiting for the host to let you in.	Warten, bis der Gastgeber dich hereinlässt.
@@ -2372,6 +2450,9 @@ Saves where you stand. The save in this slot is replaced.	Speichert, wo du stehs
 Saves where you stand.	Speichert, wo du stehst.
 Save in one of your eight slots	Auf einem deiner acht Plätze speichern
 Quick saves and autosaves never replace one of your eight saves.	Schnell- und Autospeicherungen ersetzen nie einen deiner acht Spielstände.
+Save in one of your six slots	Auf einem deiner sechs Plätze speichern
+Quick saves and autosaves never replace one of your six saves.	Schnell- und Autospeicherungen ersetzen nie einen deiner sechs Spielstände.
+A normal save of the game: loading it puts you back where you saved.	Ein normaler Spielstand des Spiels: Beim Laden stehst du wieder dort, wo du gespeichert hast.
 Quick saves and autosaves never replace your own saves.	Schnellspeicherstände und Autosaves ersetzen nie deine eigenen Spielstände.
 Tap here to give up	Zum Aufgeben hier tippen
 Press {0} to answer	{0} drücken zum Antworten
@@ -2385,29 +2466,29 @@ Before the flying school	Vor der Flugschule
 Before the bike school	Vor der Motorradschule
 Before the boat school	Vor der Bootsschule
 Button icons	Tastensymbole
-What the touch buttons show: built-in pictures, your icon pack, or the PS2 buttons.	Was die Touch-Tasten zeigen: eingebaute Bilder, dein Symbolpaket oder die PS2-Tasten.
+What the touch buttons show: our icons, your icon pack, or the PS2 button symbols drawn by us.	Was die Touch-Tasten zeigen: unsere Symbole, dein Symbolpaket oder die von uns gezeichneten PS2-Tastenzeichen.
 Import icon pack	Symbolpaket importieren
 A zip of .svg pictures named after what the buttons do (docs: Icon packs).	Ein Zip mit .svg-Bildern, benannt nach der Funktion der Tasten (Doku: Icon packs).
 Choose file	Datei wählen
-Built-in	Eingebaut
+Our icons	Unsere Symbole
+Original PS2 icons	Originale PS2-Symbole
 OK	OK
 ENTER TEXT	TEXT EINGEBEN
+Easier walking	Leichter gehen
+Easier walking: CJ walks over more of the stick's way and runs near its end. Gamepad and touch stick.	Leichter gehen: CJ geht über mehr vom Weg des Sticks und rennt erst gegen Ende. Gamepad und Touch-Stick.
 ENTER A NUMBER	ZAHL EINGEBEN
 Far	Weit
 Very far	Sehr weit
 Custom	Eigene Werte
 How far you see the world in full detail. Farther costs frame rate.	Wie weit du die Welt in voller Detailstufe siehst. Weiter kostet Bildrate.
 Gamepad layout	Gamepad-Belegung
-Modern: the triggers are gas and brake in cars and on motorbikes.	Modern: In Autos und auf Motorrädern sind die Trigger Gas und Bremse.
+Modern: the triggers aim and fire on foot, and are gas and brake in vehicles. LB and RB change the weapon.	Modern: Zu Fuß zielen und schießen die Trigger, in Fahrzeugen sind sie Gas und Bremse. LB und RB wechseln die Waffe.
 Classic	Klassisch
 Modern	Modern
 Aimed ped's health	Gesundheit des Ziels
 Arrow	Pfeil
 Bar	Balken
-Bar: a health bar over the person you aim at. Arrow: a small arrow, green to red with their health.	Balken: Lebensbalken über der anvisierten Person. Pfeil: ein kleiner Pfeil, je nach Gesundheit grün bis rot.
 Grass	Gras
-Faster frames	Schnellere Bilder
-Draws a frame while the game works on the next one. Helps when the processor is too slow for your frame rate. Off in multiplayer.	Zeichnet ein Bild, während das Spiel am nächsten arbeitet. Hilft, wenn der Prozessor für deine Bildrate zu langsam ist. Im Mehrspielermodus aus.
 Off on this computer: it has too few processor cores.	Auf diesem Computer aus: Er hat zu wenige Prozessorkerne.
 Off on this computer: it has too little memory.	Auf diesem Computer aus: Er hat zu wenig Arbeitsspeicher.
 Off on handhelds.	Auf Handhelds aus.
@@ -2497,3 +2578,1138 @@ changes show later	Änderungen zeigen sich später
 empty	leer
 not found	nicht gefunden
 wearing	an
+Fog	Nebel
+The haze outdoors. Light: you see much farther, and far things fade softly into the sky.	Der Dunst im Freien. Leicht: Du siehst viel weiter, und Fernes verblasst sanft im Himmel.
+Light	Leicht
+Render at 67 % of the window	Mit 67 % der Fenstergröße rendern
+Auto, Shared (both pads drive one player), Two players, or Swapped. The same setting as F2 > Controls > Gamepad.	Auto, Geteilt (beide Pads steuern einen Spieler), Zwei Spieler oder Getauscht. Dieselbe Einstellung wie F2 > Steuerung > Gamepad.
+Plays the game's menu sound with each message. The same setting as F2 > Audio.	Spielt bei jeder Meldung den Menüton des Spiels. Dieselbe Einstellung wie F2 > Audio.
+Draw on a second core	Auf einem zweiten Kern zeichnen
+Uses a second processor core to draw a frame while the game works on the next one. Helps when the processor is too slow for your frame rate. Off in multiplayer.	Nutzt einen zweiten Prozessorkern, um ein Bild zu zeichnen, während das Spiel am nächsten arbeitet. Hilft, wenn der Prozessor für deine Bildrate zu langsam ist. Im Mehrspielermodus aus.
+For this device ({0}): {1}.	Für dieses Gerät ({0}): {1}.
+Sets the frame rate, render scale, filtering, distances and traffic together. Battery: 30 fps and PS2 detail, cool and long on battery. Balanced: 30 fps at twice the resolution, a little more traffic. High: 60 fps and more detail, for fast devices. Custom: you changed something since.	Stellt Bildrate, Render-Skalierung, Filterung, Sichtweiten und Verkehr zusammen ein. Akku: 30 fps und PS2-Details, kühl und lange mit dem Akku. Ausgewogen: 30 fps bei doppelter Auflösung, etwas mehr Verkehr. Hoch: 60 fps und mehr Details, für schnelle Geräte. Eigene Werte: du hast seitdem etwas geändert.
+Puts a second player beside CJ now. Player 2 uses the second gamepad (F2 > Controls > Players).	Setzt jetzt einen zweiten Spieler neben CJ. Spieler 2 nutzt das zweite Gamepad (F2 > Steuerung > Spieler).
+Who plays which player: see F2 > Controls > Gamepad.	Wer welchen Spieler spielt: siehe F2 > Steuerung > Gamepad.
+Move HUD parts	HUD-Teile verschieben
+Quality and speed	Qualität und Tempo
+Weapon left (look left in a car)	Waffe links (im Auto links schauen)
+Weapon right (look right in a car)	Waffe rechts (im Auto rechts schauen)
+Menu and tool keys	Menü- und Tool-Tasten
+Remap buttons	Tasten umbelegen
+Menu chord	Menü-Kombi
+Debug overlay key	Debug-Overlay-Taste
+Bug capture key	Bug-Aufnahme-Taste
+Aiming and camera	Zielen und Kamera
+Health bar style	Lebensbalken-Stil
+General	Allgemein
+Menu row height	Höhe der Menüzeilen
+Video frame rate	Bildrate des Videos
+Video resolution	Auflösung des Videos
+Video quality	Qualität des Videos
+Support	Support
+Model memory in use	Belegter Modellspeicher
+Reports and debug	Berichte und Debug
+The trainer menu is switched off (General > Interface), so this key does nothing.	Das Trainer-Menü ist abgeschaltet (Allgemein > Oberfläche), darum macht diese Taste nichts.
+For bug reports and testing. You do not need these to play.	Für Fehlerberichte und Tests. Zum Spielen brauchst du das nicht.
+# Bully's own texts (games/bully)
+20 times	20-mal
+5 times	5-mal
+Aim key with a slingshot	Zieltaste mit der Schleuder
+Aim on and off	Zielen an und aus
+Aim, lock on, talk	Zielen, anvisieren, reden
+Alt+Enter switches it too.	Alt+Enter schaltet es auch um.
+Appears in front of you and attacks you.	Erscheint vor dir und greift dich an.
+Appears in front of you and comes with you.	Erscheint vor dir und kommt mit dir.
+Appears in front of you and goes their own way.	Erscheint vor dir und geht eigene Wege.
+Appears in front of you and stays there.	Erscheint vor dir und bleibt dort stehen.
+Apple	Apfel
+Art room	Kunstraum
+Asylum	Irrenanstalt
+At the carnival	Auf dem Jahrmarkt
+Auditorium	Aula
+Auto shop	Werkstatt
+BMX	BMX
+BMX park	BMX-Park
+Back to where you stood before the last jump.	Zurück dorthin, wo du vor dem letzten Sprung standest.
+Banana	Banane
+Banana seat bicycle	Bananensitz-Fahrrad
+Barber	Friseur
+Baseball	Baseball
+Baseball bat	Baseballschläger
+Best for this device	Optimal für dieses Gerät
+Bicycles	Fahrräder
+Bicycles, the scooter, a go-kart, cars.	Fahrräder, der Roller, ein Gokart, Autos.
+Big snowball	Großer Schneeball
+Big spud gun	Große Kartoffelkanone
+Bike shop	Fahrradladen
+Bin lid	Mülltonnendeckel
+Biology room	Biologieraum
+Blue BMX	Blaues BMX
+Blue Skies	Blue Skies
+Blurs what is far away, as the original game does. Off: far things stay sharp. Not the fog.	Verwischt, was weit weg ist, wie im Originalspiel. Aus: Fernes bleibt scharf. Nicht der Nebel.
+Boiler room	Heizungskeller
+Bottle	Flasche
+Bottle rocket launcher	Flaschenraketenwerfer
+Boxing club	Boxclub
+Boys' dorm	Jungeninternat
+Brake, backwards	Bremsen, rückwärts
+Brick	Ziegelstein
+Broom	Besen
+Bullies	Rowdys
+Bullworth Town	Bullworth Town
+Call friends and enemies, or have the streets to yourself.	Ruf Freunde und Feinde, oder hab die Straßen für dich allein.
+Call somebody	Jemanden rufen
+Carnival	Jahrmarkt
+Cars only fit outside.	Autos passen nur nach draußen.
+Cars	Autos
+Cemetery	Friedhof
+Chapter	Kapitel
+Chapter 1	Kapitel 1
+Chapter 2	Kapitel 2
+Chapter 3	Kapitel 3
+Chapter 4	Kapitel 4
+Chapter 5	Kapitel 5
+Chapter 6	Kapitel 6
+Chapter {0}.	Kapitel {0}.
+Chapter {0}	Kapitel {0}
+Chapter {0}, {1}%	Kapitel {0}, {1} %
+Endless Summer	Endloser Sommer
+Chemical plant	Chemiefabrik
+Chemistry room	Chemieraum
+Choose who comes.	Wähle, wer kommt.
+Circle	Kreis
+Classes, races and more	Unterricht, Rennen und mehr
+Classroom	Klassenzimmer
+Close the game's own menu or map first.	Schließe zuerst das Menü oder die Karte des Spiels.
+Closes the game. Save your game first.	Schließt das Spiel. Speichere vorher dein Spiel.
+Clothes	Kleidung
+Clothes shop in town	Kleiderladen in der Stadt
+Clothes shop, the cheap one	Kleiderladen, der billige
+Comic shop	Comicladen
+Could not save the screenshot	Der Screenshot konnte nicht gespeichert werden
+Cricket bat	Kricketschläger
+Cross	Kreuz
+Cross, tapped fast	Kreuz, schnell tippen
+Custom BMX	Custom-BMX
+D-pad down, stick	Steuerkreuz runter, Stick
+D-pad up, down	Steuerkreuz hoch, runter
+D-pad up, stick	Steuerkreuz hoch, Stick
+DLSS	DLSS
+DLSS starts after a restart. FSR 1 is used until then.	DLSS startet nach einem Neustart. Bis dahin wird FSR 1 benutzt.
+Dead rat	Tote Ratte
+Delivery van	Lieferwagen
+Depth of field	Tiefenschärfe
+Dodge ball	Völkerball
+Dogs	Hunde
+Done.	Erledigt.
+Draw from the game's models	Aus den Modellen des Spiels zeichnen
+Dropouts	Schulschwänzer
+Edge smoothing	Kantenglättung
+Eggs	Eier
+Empty hands	Leere Hände
+Endless ammo	Endlos Munition
+Ends the game and goes back to the launcher. Save your game first.	Beendet das Spiel und kehrt zum Launcher zurück. Speichere vorher dein Spiel.
+Ends the mission and takes you back to where you started it from this menu.	Beendet die Mission und bringt dich dorthin zurück, von wo du sie aus diesem Menü gestartet hast.
+Ends the mission you are in as if you had done it.	Beendet die Mission, in der du bist, als hättest du sie geschafft.
+Ends the mission you are in. You can do it again later.	Beendet die Mission, in der du bist. Du kannst sie später noch einmal machen.
+Everybody likes you	Alle mögen dich
+Everyday bicycle	Alltagsfahrrad
+Everything done	Alles erledigt
+Everything done: press again to do it	Alles erledigt: Drücke noch einmal
+Everything to throw, shoot and swing, and the skateboard.	Alles zum Werfen, Schießen und Schwingen, und das Skateboard.
+FSR 1	FSR 1
+Family car	Familienauto
+Fill your pockets	Taschen füllen
+Fills up your health.	Füllt deine Gesundheit auf.
+Finish this mission	Diese Mission abschließen
+Finishes the whole story and opens everything. This cannot be undone: save your game first.	Schließt die ganze Geschichte ab und schaltet alles frei. Das lässt sich nicht rückgängig machen: Speichere vorher dein Spiel.
+Fire extinguisher	Feuerlöscher
+Fire or throw	Feuern oder werfen
+Firecrackers	Knallfrösche
+Firework fountain	Feuerwerksfontäne
+Firm flick	Kräftiger Ruck
+Flashlight	Taschenlampe
+Football	Football
+Foreign car	Ausländisches Auto
+Forget it	Vergessen
+Forward	Vorwärts
+Freak show	Freakshow
+Free aim	Freies Zielen
+Free aim: you aim with the mouse. Lock on: the game picks somebody, as it does with empty hands.	Freies Zielen: Du zielst mit der Maus. Anvisieren: Das Spiel sucht jemanden aus, wie mit leeren Händen.
+Frisbee	Frisbee
+Front desk	Empfang
+Funhouse	Spaßhaus
+General store	Gemischtwarenladen
+Get off	Absteigen
+Get off first.	Steig erst ab.
+Get well	Gesund werden
+Girls' dorm	Mädcheninternat
+Give up and go back	Aufgeben und zurück
+Give up this mission	Diese Mission aufgeben
+Given up.	Aufgegeben.
+Gives you everything that fits in your pockets, with ammo. It takes a few seconds.	Gibt dir alles, was in die Taschen passt, mit Munition. Das dauert ein paar Sekunden.
+Go anywhere at once, and save places of your own.	Geh sofort überall hin und speichere eigene Orte.
+Go there, or forget it.	Hingehen oder vergessen.
+Go-kart	Gokart
+Go-kart track	Gokartbahn
+Grab, use, get on	Greifen, benutzen, aufsteigen
+Greasers	Greaser
+Greasers' hideout	Versteck der Greaser
+Green car	Grünes Auto
+Gym	Turnhalle
+Hair salon	Frisiersalon
+Hallways	Flure
+Harrington House	Harrington House
+Health, money, clothes, no trouble.	Gesundheit, Geld, Kleidung, kein Ärger.
+Here we go.	Auf geht's.
+Hit, or use what is in your hand	Schlagen oder benutzen, was du in der Hand hast
+Hold instead of tapping fast	Halten statt schnell tippen
+Hold the aim key, or press once to aim and again to stop.	Halte die Zieltaste, oder drücke einmal zum Zielen und noch einmal zum Aufhören.
+Hop, horn	Hüpfen, Hupe
+How big the menus are. Also: the A- and A+ buttons on top of a menu, or L3 / R3 on a pad.	Wie groß die Menüs sind. Außerdem: die Tasten A- und A+ oben in einem Menü oder L3 / R3 am Controller.
+How big the picture is before the upscaler enlarges it. Smaller is faster.	Wie groß das Bild ist, bevor der Upscaler es vergrößert. Kleiner ist schneller.
+How far away people, objects and detailed buildings still show up. Costs memory.	Wie weit weg Personen, Objekte und detaillierte Gebäude noch erscheinen. Kostet Speicher.
+How far the camera turns when you move the mouse.	Wie weit sich die Kamera dreht, wenn du die Maus bewegst.
+How far you can see with light fog. With the original fog, the fog ends the view as on the PS2.	Wie weit du bei leichtem Nebel siehst. Beim Original-Nebel endet die Sicht im Nebel wie auf der PS2.
+How fast the hours go by. Press Enter to do it.	Wie schnell die Stunden vergehen. Drücke Enter, um es zu tun.
+How many pictures you see each second. More is smoother.	Wie viele Bilder du pro Sekunde siehst. Mehr ist flüssiger.
+In a fight, hold the lock on key and flick the mouse to the left or right. Small moves do nothing.	Halte im Kampf die Anvisiertaste und schnipse die Maus nach links oder rechts. Kleine Bewegungen bewirken nichts.
+In a mission, a class or a film	In einer Mission, im Unterricht oder in einem Film
+In classes and when somebody grabs you: hold the button and it taps for you.	In Unterrichtsstunden und wenn dich jemand packt: Halte die Taste, und das Tippen übernimmt das Spiel.
+In the hand	In der Hand
+In the school	In der Schule
+In the town	In der Stadt
+Is done	Ist erledigt
+It does not work on this computer, so FSR 1 is used.	Das funktioniert auf diesem Computer nicht, deshalb wird FSR 1 benutzt.
+It does not work with the original frame rate, so FSR 1 is used.	Das funktioniert nicht mit der originalen Bildrate, deshalb wird FSR 1 benutzt.
+It is not shown while edge smoothing is on.	Wird nicht angezeigt, solange die Kantenglättung an ist.
+It is {0} o'clock.	Es ist {0} Uhr.
+Itching powder	Juckpulver
+Item 1	Gegenstand 1
+Item 2	Gegenstand 2
+Item 3	Gegenstand 3
+Item 4	Gegenstand 4
+Item 5	Gegenstand 5
+Item 6	Gegenstand 6
+Item 7	Gegenstand 7
+Item 8	Gegenstand 8
+Item 9	Gegenstand 9
+Item before	Vorheriger Gegenstand
+Item keys	Gegenstandstasten
+Jocks	Sportler
+Jocks' clubhouse	Clubhaus der Sportler
+Junkyard	Schrottplatz
+Kept in the pockets	In den Taschen getragen
+Lawn mower	Rasenmäher
+Lead pipe	Bleirohr
+Leaves out the movies at the start.	Lässt die Filme am Anfang weg.
+Left	Links
+Library	Bibliothek
+Light flick	Leichter Ruck
+Like the screen ({0})	Wie der Bildschirm ({0})
+Limousine	Limousine
+Lock on	Anvisieren
+Look around with the mouse	Mit der Maus umsehen
+Look back	Nach hinten schauen
+Mallet	Holzhammer
+Marbles	Murmeln
+Mark as done	Als erledigt markieren
+Marked as done.	Als erledigt markiert.
+MetalFX	MetalFX
+MetalFX temporal	MetalFX temporal
+Missions	Missionen
+More townspeople	Mehr Stadtbewohner
+Mountain bike	Mountainbike
+Mouse and keyboard	Maus und Tastatur
+Mouse speed	Mausgeschwindigkeit
+Mouse speed while aiming	Mausgeschwindigkeit beim Zielen
+Mouse up and down swapped	Maus hoch und runter vertauscht
+Music, voices and everything else.	Musik, Stimmen und alles andere.
+Nerds	Streber
+Never hurt	Nie verletzt
+New Coventry	New Coventry
+Next item	Nächster Gegenstand
+No group picks a fight with you by itself. Switched off, they think of you as before.	Keine Gruppe sucht von sich aus Streit mit dir. Ausgeschaltet sehen sie dich wieder wie vorher.
+No mission is running.	Es läuft keine Mission.
+No trouble	Kein Ärger
+No-clip off	No-Clip aus
+No-clip on	No-Clip an
+Nobody and nothing can take your health.	Niemand und nichts kann dir Gesundheit nehmen.
+Nobody on the streets	Niemand auf den Straßen
+Nobody yet	Noch niemand
+Not on the PS2 pad.	Nicht am PS2-Controller.
+Nothing yet	Noch nichts
+Observatory	Observatorium
+Observatory hill	Observatoriumshügel
+Off: the camera follows you by itself.	Aus: Die Kamera folgt dir von selbst.
+Old Bullworth Vale	Old Bullworth Vale
+Old bicycle	Altes Fahrrad
+Old lady's bicycle	Damenfahrrad der alten Dame
+On the PS2 pad: {0}.	Am PS2-Controller: {0}.
+On the school grounds	Auf dem Schulgelände
+On top of the mouse speed. Lower is easier to aim with.	Kommt zur Mausgeschwindigkeit hinzu. Niedriger lässt sich leichter zielen.
+On: move the mouse up to look down.	An: Maus nach oben bewegen, um nach unten zu schauen.
+Outside	Draußen
+PS2: the original picture at 4:3 and 30 fps. Best for this device: sharp, smooth and wide. My own: your values. Sound and controls stay as you set them.	PS2: das Originalbild in 4:3 und mit 30 fps. Optimal für dieses Gerät: scharf, flüssig und breit. Eigene: deine Werte. Ton und Steuerung bleiben, wie du sie eingestellt hast.
+Pedal fast (hold)	Schnell treten (halten)
+Pedal, gas	Treten, Gas
+People and traffic disappear, and no new ones come. Missions still bring their own.	Leute und Verkehr verschwinden, und es kommen keine neuen. Missionen bringen weiter ihre eigenen mit.
+Pickup truck	Pick-up
+Picture	Bild
+Pitchfork	Heugabel
+Places to sleep	Schlafplätze
+Plank	Brett
+Police	Polizei
+Police bicycle	Polizeifahrrad
+Police car	Polizeiauto
+Prefects	Präfekten
+Prefects, teachers and police do not come after you, whatever you do.	Präfekten, Lehrer und Polizei kommen nicht hinter dir her, egal was du tust.
+Preppies	Snobs
+Preppies' beach house	Strandhaus der Snobs
+Press once to crouch and again to stand up, or hold the key.	Einmal drücken zum Ducken und noch einmal zum Aufstehen, oder die Taste halten.
+Principal's office	Büro des Direktors
+Problem capture saved	Problemaufnahme gespeichert
+Puts it in front of you and you on it.	Stellt es vor dich, und du sitzt darauf.
+Puts it in front of you and you at the wheel. Stop before you get out.	Stellt es vor dich, und du sitzt am Steuer. Halte an, bevor du aussteigst.
+Puts it on.	Zieht es an.
+Puts on one of the game's outfits. It is in your wardrobe from then on.	Zieht eines der Outfits des Spiels an. Es ist danach in deinem Kleiderschrank.
+Puts the skateboard in your hand.	Nimmt das Skateboard in die Hand.
+Puts this much in your pocket. Press Enter to do it.	Steckt dir so viel in die Tasche. Drücke Enter, um es zu tun.
+Racing BMX	Renn-BMX
+Racing bicycle	Rennrad
+Remember this place	Diesen Ort merken
+Removes every vehicle around you.	Entfernt jedes Fahrzeug um dich herum.
+Removes everybody around you. New ones come by after a while.	Entfernt alle um dich herum. Nach einer Weile kommen neue.
+Removes the ones you got from this page.	Entfernt die, die du von dieser Seite geholt hast.
+Removes the people you called from these lists.	Entfernt die Leute, die du aus diesen Listen gerufen hast.
+Riding keys	Fahrtasten
+Right	Rechts
+Rubber band ball	Gummibandball
+Saved as "{0}".	Gespeichert als „{0}“.
+Saves the picture on the screen.	Speichert das Bild auf dem Bildschirm.
+Saves what a problem report needs: the picture, where you are, your settings and the log.	Speichert, was ein Problembericht braucht: das Bild, wo du bist, deine Einstellungen und das Log.
+Saves where you stand now, so that you can come back any time.	Speichert, wo du jetzt stehst, damit du jederzeit zurückkommen kannst.
+School grounds	Schulgelände
+Scooter	Roller
+Screenshot saved	Screenshot gespeichert
+Select	Select
+Send everybody away	Alle wegschicken
+Send mine away	Meine wegschicken
+Sets the clock. Press Enter to do it.	Stellt die Uhr. Drücke Enter, um es zu tun.
+Show frame rate	Bildrate anzeigen
+Show other tasks	Andere Aufgaben anzeigen
+Show tasks	Aufgaben anzeigen
+Skateboard	Skateboard
+Skip the movies	Filme überspringen
+Sledgehammer	Vorschlaghammer
+Slingshot	Schleuder
+Slingshot with a scope	Schleuder mit Zielfernrohr
+Smooth steering	Weiches Lenken
+Snow shovel	Schneeschaufel
+Snowball	Schneeball
+Soccer ball	Fußball
+Souvenir tent	Souvenirzelt
+Spray can	Spraydose
+Sprint (hold)	Sprinten (halten)
+Spud gun	Kartoffelkanone
+Square	Quadrat
+Square, R1	Quadrat, R1
+Staff room	Lehrerzimmer
+Stalls	Buden
+Start a game or load one first.	Starte zuerst ein Spiel oder lade eins.
+Start it	Starten
+Start it, or mark it as done.	Starte sie oder markiere sie als erledigt.
+Start one of its missions, or mark it as done.	Starte eine ihrer Missionen oder markiere sie als erledigt.
+Start one, or mark it as done.	Starte sie oder markiere sie als erledigt.
+Start, finish or skip missions.	Missionen starten, abschließen oder überspringen.
+Starts right away. A mission you are in ends. Out of its turn, something in it may be missing.	Startet sofort. Eine laufende Mission endet. Außer der Reihe kann etwas darin fehlen.
+Station wagon	Kombi
+Stays until you choose something else. Press Enter to do it.	Bleibt, bis du etwas anderes wählst. Drücke Enter, um es zu tun.
+Stick down	Stick runter
+Stick left	Stick links
+Stick response on foot	Stick zu Fuß
+Stick right	Stick rechts
+Stick up	Stick hoch
+Stick, half way	Stick, halb ausgelenkt
+Stink bombs	Stinkbomben
+Stop the clock	Uhr anhalten
+Students	Schüler
+Swimming pool	Schwimmbad
+Switch targets with the mouse	Ziele mit der Maus wechseln
+Take all away	Alle wegnehmen
+Take mine away	Meine wegnehmen
+Takes the jagged steps out of edges.	Nimmt die Treppenstufen aus den Kanten.
+Takes the place off the list.	Nimmt den Ort aus der Liste.
+Takes you there. Doors may be locked and people missing when the story has not got that far.	Bringt dich dorthin. Türen können zu sein und Leute fehlen, wenn die Geschichte noch nicht so weit ist.
+Takes you to the place you saved.	Bringt dich zu dem Ort, den du gespeichert hast.
+Tattoo trailer	Tattoo-Wagen
+Taxi	Taxi
+Teachers and staff	Lehrer und Personal
+Teddy bear	Teddybär
+Tells the game which chapter it is. Missions you skip this way stay open. Press Enter to do it.	Sagt dem Spiel, in welchem Kapitel es ist. Missionen, die du so überspringst, bleiben offen. Drücke Enter, um es zu tun.
+Tenements	Mietshäuser
+The game could not get that.	Das Spiel konnte das nicht holen.
+The game did not do that.	Das Spiel hat das nicht getan.
+The game treats it as done, without playing it.	Das Spiel behandelt sie als erledigt, ohne sie zu spielen.
+The graphics card draws the campus, buildings, props and people itself. Off: the PS2's own drawing code does, which is slower.	Die Grafikkarte zeichnet Campus, Gebäude, Objekte und Personen selbst. Aus: Das übernimmt der Zeichencode der PS2, der langsamer ist.
+The handlebars turn bit by bit when you steer with keys.	Der Lenker dreht sich nach und nach, wenn du mit Tasten lenkst.
+The list is there once a game is running.	Die Liste ist da, sobald ein Spiel läuft.
+The map and texts may only have the right shape after a restart.	Karte und Texte haben die richtige Form vielleicht erst nach einem Neustart.
+The names are there once a game is running.	Die Namen sind da, sobald ein Spiel läuft.
+The story	Die Geschichte
+The time of day stays as it is. So you are never out too late and never fall asleep either.	Die Tageszeit bleibt, wie sie ist. So bist du nie zu spät draußen und schläfst auch nie ein.
+Never tired	Nie müde
+You can stay up all night: you do not fall asleep at two o'clock.	Du kannst die ganze Nacht aufbleiben: Um zwei Uhr schläfst du nicht ein.
+The upscaler you chose already does this.	Der gewählte Upscaler macht das schon.
+There is no room for anybody else.	Für niemanden sonst ist Platz.
+There is no room for that here.	Hier ist dafür kein Platz.
+Things that ran by the picture and not by the clock (bicycles, fights, weather) keep their pace above 30 pictures a second. Off: as on the PS2.	Was am Bild hing und nicht an der Uhr (Fahrräder, Kämpfe, Wetter), behält über 30 Bildern pro Sekunde sein Tempo. Aus: wie auf der PS2.
+This mission cannot be given up. You are back where you were.	Diese Mission lässt sich nicht aufgeben. Du bist wieder dort, wo du warst.
+This one can only be played.	Die kann man nur spielen.
+This save was made with other mods ({0}). If something goes wrong, turn those on again.	Dieser Spielstand entstand mit anderen Mods ({0}). Wenn etwas schiefgeht, schalte diese wieder ein.
+This save was made without the mods you have on now. If something goes wrong, start a new game.	Dieser Spielstand entstand ohne die Mods, die du jetzt an hast. Wenn etwas schiefgeht, starte ein neues Spiel.
+Time	Zeit
+Time, weather, Christmas.	Zeit, Wetter, Weihnachten.
+Timing fixes	Zeitkorrekturen
+To throw	Zum Werfen
+Townies' hideout	Versteck der Städter
+Townspeople	Stadtbewohner
+Triangle	Dreieck
+Turn on an upscaler first.	Schalte zuerst einen Upscaler ein.
+Ultra performance	Ultra-Leistung
+Umbrella	Regenschirm
+Upscaler quality	Qualität des Upscalers
+Wait until the place is loaded.	Warte, bis der Ort geladen ist.
+Wait until you can walk around again.	Warte, bis du wieder herumlaufen kannst.
+Walk slowly (hold)	Langsam gehen (halten)
+Warehouse	Lagerhaus
+Water balloon	Wasserbombe
+Water pipe	Wasserrohr
+What the next person from the lists below does.	Was die nächste Person aus den Listen unten tut.
+What the school and the town put up. Press Enter to do it.	Was die Schule und die Stadt aufstellen. Drücke Enter, um es zu tun.
+What you hold is filled up again before it runs out.	Was du hältst, wird wieder aufgefüllt, bevor es ausgeht.
+Where you were before	Wo du vorher warst
+Who you call	Wen du rufst
+With an engine	Mit Motor
+With an upscaler, its quality decides this.	Mit einem Upscaler bestimmt dessen Qualität das.
+Yardstick	Zollstock
+You are well again.	Du bist wieder gesund.
+You go back in a moment.	Gleich geht es zurück.
+You hold it until you put it down or throw it.	Du hältst es, bis du es ablegst oder wirfst.
+You keep it, with ammo for a while.	Du behältst es, mit Munition für eine Weile.
+Your pockets are full.	Deine Taschen sind voll.
+Zoom in, lean forward	Heranzoomen, nach vorn lehnen
+Zoom out, lean back	Wegzoomen, nach hinten lehnen
+as the game wants	wie das Spiel will
+attacks you	greift dich an
+blue sky	blauer Himmel
+comes with you	kommt mit dir
+fair	heiter
+fog	Nebel
+goes their own way	geht eigene Wege
+grey	grau
+half	halb
+normal	normal
+rain	Regen
+rain and fog	Regen und Nebel
+snow	Schnee
+stays there	bleibt dort stehen
+twice	doppelt
+{0} of window	{0} vom Fenster
+{0}: yours.	{0}: gehört dir.
+{0}x original	{0}x Original
+Enter: on / off    Tab: category    Esc: back	Enter: an / aus    Tab: Kategorie    Esc: zurück
+Restart to apply ({0} change)	Neustart zum Anwenden ({0} Änderung)
+Restart to apply ({0} changes)	Neustart zum Anwenden ({0} Änderungen)
+R: Restart now	R: Jetzt neu starten
+RESTART	NEUSTART
+on, priority {0}	an, Priorität {0}
+The game started before this mod was switched on or installed: it is taken at the next start.	Das Spiel lief schon, bevor dieser Mod eingeschaltet oder installiert wurde: Er gilt ab dem nächsten Start.
+Same files as {0}: this one wins.	Gleiche Dateien wie {0}: dieser gewinnt.
+Same files as {0}: that one wins.	Gleiche Dateien wie {0}: der andere gewinnt.
+Every change here applies at the next start.	Jede Änderung hier gilt ab dem nächsten Start.
+One folder is one mod. Every change here applies at the next start.	Ein Ordner ist ein Mod. Jede Änderung hier gilt ab dem nächsten Start.
+installing	wird installiert
+{0} change	{0} Änderung
+{0} changes	{0} Änderungen
+Both change files of the same name ({0} files in all).	Beide ändern Dateien mit demselben Namen ({0} Dateien insgesamt).
+{0} wins: it loads later.	{0} gewinnt: er wird später geladen.
+{0} script collections in the enabled mods, {1} running.	{0} Skriptsammlungen in den eingeschalteten Mods, {1} laufen.
+A collection is a folder with main.lua. A stopped one starts again when a game is loaded.	Eine Sammlung ist ein Ordner mit main.lua. Eine gestoppte startet wieder, wenn ein Spielstand geladen wird.
+The mods folder: switch mods on and off, install, see conflicts and the load order. Changes apply at the next start.	Der Mod-Ordner: Mods ein- und ausschalten, installieren, Konflikte und Ladereihenfolge sehen. Änderungen gelten ab dem nächsten Start.
+Script collections of the enabled mods: which run, start and stop them, restart them all.	Skriptsammlungen der eingeschalteten Mods: welche laufen, starten und stoppen, alle neu starten.
+It applies at the next start.	Das gilt ab dem nächsten Start.
+Models	Modelle
+no game files	keine Spieldateien
+{0} files, {1}	{0} Dateien, {1}
+It replaces or adds {0} of the game's files ({1}).	Er ersetzt oder ergänzt {0} Dateien des Spiels ({1}).
+It gives the game no file of its own.	Er gibt dem Spiel keine eigene Datei.
+{0} files are the same as the game's own.	{0} Dateien sind dieselben wie die des Spiels.
+{0} wins {1} of its files: {2}	{0} gewinnt {1} seiner Dateien: {2}
+Not used here: {0} files, for example {1}	Hier nicht benutzt: {0} Dateien, zum Beispiel {1}
+Program files a mod cannot replace: {0}	Programmdateien, die ein Mod nicht ersetzen kann: {0}
+Cannot be used: {0}	Nicht nutzbar: {0}
+{0} is on. {1}	{0} ist an. {1}
+{0} is off. {1}	{0} ist aus. {1}
+{0} loads later and wins more files. {1}	{0} wird später geladen und gewinnt mehr Dateien. {1}
+{0} loads earlier. {1}	{0} wird früher geladen. {1}
+Installing...	Wird installiert...
+Nothing changed.	Nichts geändert.
+Mods folder: {0}	Mod-Ordner: {0}
+Close the game and start it again.	Schließe das Spiel und starte es neu.
+The corner for the radar (minimap), with the health and trouble meters around it.	Die Ecke für das Radar (Minikarte), mit der Gesundheits- und Ärgeranzeige rundherum.
+The corner for the weapon or item in your hand.	Die Ecke für die Waffe oder den Gegenstand in deiner Hand.
+Mission text position	Position des Missionstexts
+The corner for the big mission and objective texts.	Die Ecke für die großen Missions- und Zieltexte.
+Prompts position	Position der Auswahl
+The corner for the choices and their buttons when you lock on to somebody.	Die Ecke für die Auswahl und ihre Tasten, wenn du jemanden anvisierst.
+Timer position	Position der Zeit
+The corner for the timer of a mission or class.	Die Ecke für die Zeit einer Mission oder Unterrichtsstunde.
+Counter position	Position des Zählers
+The corner for counts like 3/10 in errands and classes.	Die Ecke für Zähler wie 3/10 bei Aufträgen und im Unterricht.
+Every HUD part back to where the game puts it.	Jeder HUD-Teil zurück an die Stelle, an die das Spiel ihn setzt.
+Scholarship Edition content	Inhalte der Scholarship Edition
+Extra missions, classes, people, music and cutscenes from your own copy of Bully: Scholarship Edition.	Zusätzliche Missionen, Unterrichtsfächer, Leute, Musik und Zwischensequenzen aus deinem eigenen Bully: Scholarship Edition.
+Extra missions from your own Scholarship Edition copy, once the launcher has added them. Applies at the next start.	Zusätzliche Missionen aus deiner eigenen Scholarship Edition, sobald der Launcher sie hinzugefügt hat. Gilt ab dem nächsten Start.
+Unfinished missions	Unfertige Missionen
+Offers the Scholarship Edition missions that can't be played to the end yet. They may get stuck. Applies at the next start.	Bietet auch die Missionen der Scholarship Edition an, die noch nicht bis zum Ende spielbar sind. Sie können hängen bleiben. Gilt ab dem nächsten Start.
+Scholarship Edition	Scholarship Edition
+# Scholarship Edition classes (games/bully/se_class_*.cpp)
+Answer as many questions as you can before the class ends. A wrong answer costs time.	Beantworte so viele Fragen wie möglich, bevor die Stunde endet. Eine falsche Antwort kostet Zeit.
+Biology	Biologie
+Class failed	Nicht bestanden
+Class passed	Bestanden
+Click or press Space to start	Klicken oder Leertaste zum Starten
+Cross or R2: hold to carry a flag\nR1: slow hand\nSquare: help   Triangle: leave	Kreuz oder R2: halten, um eine Flagge zu tragen\nR1: langsame Hand\nQuadrat: Hilfe   Dreieck: verlassen
+Excellent	Ausgezeichnet
+Flags: {0} of {1}	Flaggen: {0} von {1}
+Geography	Erdkunde
+How many circles?	Wie viele Kreise?
+How many squares?	Wie viele Quadrate?
+How many triangles?	Wie viele Dreiecke?
+Left mouse or Space: hold to carry a flag\nShift: slow hand\nH: help   Backspace: leave	Linke Maustaste oder Leertaste: halten, um eine Flagge zu tragen\nUmschalt: langsame Hand\nH: Hilfe   Rücktaste: verlassen
+Level {0} of 5	Stufe {0} von 5
+Maths	Mathe
+Mouse or arrows: point\nLeft mouse or Space: answer\nShift: slow pointer\nH: help   Backspace: leave	Maus oder Pfeiltasten: zeigen\nLinke Maustaste oder Leertaste: antworten\nUmschalt: langsamer Zeiger\nH: Hilfe   Rücktaste: verlassen
+Music	Musik
+Needed: {0} %	Nötig: {0} %
+Not passed	Nicht bestanden
+Passed	Bestanden
+Perfect	Perfekt
+Press Backspace again to leave the class	Nochmal Rücktaste, um die Stunde zu verlassen
+Press Cross to start	Kreuz drücken zum Starten
+Press Triangle again to leave the class	Nochmal Dreieck, um die Stunde zu verlassen
+Put every flag on its state or country before the time runs out. A wrong flag costs 5 seconds.	Setze jede Flagge auf ihren Staat oder ihr Land, bevor die Zeit abläuft. Eine falsche Flagge kostet 5 Sekunden.
+Report card	Zeugnis
+Score: {0} %	Punkte: {0} %
+Spot the difference	Finde den Unterschied
+Sticks: point\nCross or R2: answer\nR1: slow pointer\nSquare: help   Triangle: leave	Sticks: zeigen\nKreuz oder R2: antworten\nR1: langsamer Zeiger\nQuadrat: Hilfe   Dreieck: verlassen
+Time: {0}	Zeit: {0}
+Which is the biggest?	Was ist am größten?
+Which is the fastest?	Was ist am schnellsten?
+Which is the highest?	Was ist am höchsten?
+Which is the lowest?	Was ist am niedrigsten?
+Which is the shortest?	Was ist am kürzesten?
+Which is the slowest?	Was ist am langsamsten?
+Which is the smallest?	Was ist am kleinsten?
+Which is the tallest?	Was ist am höchsten gebaut?
+Dithering	Dithering
+Smooth	Weich
+PS2 pattern	PS2-Muster
+The PS2 drew its picture with a fine dot pattern. PS2 pattern shows it as the console did; Smooth keeps the same colours without the dots.	Die PS2 zeichnete ihr Bild mit einem feinen Punktmuster. PS2-Muster zeigt es wie die Konsole; Weich behält dieselben Farben ohne die Punkte.
+Keyboard and mouse	Tastatur und Maus
+Auto: a keyboard or mouse in use hides the on-screen controls and the mouse turns the camera. A touch brings them back. On: hidden while one is connected. Off: never hidden.	Auto: Sobald Tastatur oder Maus benutzt werden, verschwinden die Bildschirmtasten und die Maus dreht die Kamera. Eine Berührung holt sie zurück. An: ausgeblendet, solange Tastatur oder Maus verbunden ist. Aus: nie ausgeblendet.
+World limits	Weltgrenzen
+How many people, bikes, buildings, objects and running scripts the game can hold at once. How many people and bikes are out on the streets stays the game's own.	Wie viele Personen, Fahrräder, Gebäude, Objekte und laufende Skripte das Spiel auf einmal fassen kann. Wie viele Personen und Fahrräder unterwegs sind, bestimmt weiter das Spiel.
+Limit reached: {0} pool full ({1}). General > Memory > World limits raises it.	Grenze erreicht: Pool {0} voll ({1}). Allgemein > Speicher > Weltgrenzen erhöht sie.
+Limit reached: {0} pool full ({1}).	Grenze erreicht: Pool {0} voll ({1}).
+Game memory is running low. General > Memory > Game memory gives the game more.	Der Spielspeicher wird knapp. Allgemein > Speicher > Spielspeicher gibt dem Spiel mehr.
+Do each step of the dissection before the class ends. The step to do is shown on the right; a wrong tool costs time.	Mach jeden Schritt der Sezierung, bevor die Stunde endet. Der nächste Schritt steht rechts; ein falsches Werkzeug kostet Zeit.
+Get ready	Mach dich bereit
+Good	Gut
+L1 or left: left beat   R1 or right: right beat   Both at once: both	L1 oder links: linker Schlag   R1 oder rechts: rechter Schlag   Beide zugleich: beide
+Left arrow, A or left mouse: left beat   Right arrow, D or right mouse: right beat   Both at once: both	Pfeil links, A oder linke Maustaste: linker Schlag   Pfeil rechts, D oder rechte Maustaste: rechter Schlag   Beide zugleich: beide
+Missed	Verpasst
+Mouse or arrows: move\n1 to 4 or a click on the left: tool\nLeft mouse or Space: use (hold to cut or carry)\nH: help   Backspace: leave	Maus oder Pfeiltasten: bewegen\n1 bis 4 oder Klick links: Werkzeug\nLinke Maustaste oder Leertaste: benutzen (halten zum Schneiden oder Tragen)\nH: Hilfe   Rücktaste: verlassen
+Play along with the song. When a sign reaches the box, press its button: left, right, or both together. Stay on time to pass.	Spiel zum Lied mit. Wenn ein Zeichen das Kästchen erreicht, drück seine Taste: links, rechts oder beide zusammen. Bleib im Takt, um zu bestehen.
+Sticks: move\nD-pad up / down: tool\nCross or R2: use (hold to cut or carry)\nSquare: help   Triangle: leave	Sticks: bewegen\nSteuerkreuz hoch / runter: Werkzeug\nKreuz oder R2: benutzen (halten zum Schneiden oder Tragen)\nQuadrat: Hilfe   Dreieck: verlassen
+Use the forceps to peel both skin flaps back.	Zieh beide Hautlappen mit der Pinzette zurück.
+Use the forceps to take out the {0} and put it in the dish.	{0}: mit der Pinzette herausnehmen und in die Schale legen.
+Use the forceps to take the pebbles out and put them in the dish.	Nimm die Steinchen mit der Pinzette heraus und leg sie in die Schale.
+Use the forceps to take the skin flap off and put it in the dish.	Nimm den Hautlappen mit der Pinzette ab und leg ihn in die Schale.
+Use the magnifying glass to find the {0}.	{0}: mit der Lupe finden.
+Use the pins to hold the skin flaps open.	Steck die Hautlappen mit den Nadeln fest.
+Use the pins to hold the {0} on the tray.	{0}: mit den Nadeln auf dem Brett feststecken.
+Use the scalpel to cut around the {0}.	{0}: mit dem Skalpell rundherum schneiden.
+Use the scalpel to cut the {0} open.	{0}: mit dem Skalpell aufschneiden.
+Use the scalpel to make the cut along the dots.	Schneide mit dem Skalpell entlang der Punkte.
+Wrong tool	Falsches Werkzeug
+eye	Auge
+frog	Frosch
+gills	Kiemen
+gizzard	Muskelmagen
+heart	Herz
+intestines	Darm
+liver	Leber
+lungs	Lunge
+perch	Barsch
+pig	Schwein
+pigeon	Taube
+rat	Ratte
+snout	Rüssel
+stomach	Magen
+testes	Hoden
+umbilical cord	Nabelschnur
+{0} in a row	{0} in Folge
+Version: {0}	Version: {0}
+Scholarship Edition: this first start runs without it while the game notes your disc's missions. Start the game again to play with it.	Scholarship Edition: Dieser erste Start läuft ohne sie, während sich das Spiel die Missionen deiner Disc merkt. Starte das Spiel noch einmal, um damit zu spielen.
+Add the Scholarship Edition again in the launcher: Mods > Catalogue.	Füge die Scholarship Edition im Launcher noch einmal hinzu: Mods > Katalog.
+Reindeer antlers	Rentiergeweih
+Band shirt	Band-Shirt
+Classes	Unterricht
+Eiffel Tower hat	Eiffelturm-Hut
+Genius hat	Genie-Hut
+Elf boy	Elfenjunge
+Elf girl	Elfenmädchen
+Bass hat	Fischhut
+Finish or leave your mission: then you come into {0}'s world.	Beende oder verlasse deine Mission: Dann kommst du in die Welt von {0}.
+Geography teacher	Geografielehrer
+Go back	Zurück
+Hats	Hüte
+Hats, tops, trousers and shoes, one at a time.	Hüte, Oberteile, Hosen und Schuhe, einzeln.
+Hazmat headgear	Schutzanzug-Haube
+Hip 2 B Squared shirt	Hip 2 B Squared-Shirt
+Hobo Santa	Penner-Weihnachtsmann
+It comes from your own Scholarship Edition copy. Add it in the launcher: Mods > Catalogue.	Das kommt aus deiner eigenen Scholarship Edition. Füge sie im Launcher hinzu: Mods > Katalog.
+Its classes, missions, people and clothes, when you have added it.	Ihr Unterricht, ihre Missionen, Leute und Kleider, sobald du sie hinzugefügt hast.
+Math shirt	Mathe-Shirt
+Muscle shirt	Muskelshirt
+Music jammie pants	Musik-Pyjamahose
+Music jammie shirt	Musik-Pyjamaoberteil
+Music keys shirt	Klaviertasten-Shirt
+Music teacher	Musiklehrer
+New people	Neue Leute
+Not added yet	Noch nicht hinzugefügt
+Pageant fairy	Fee aus dem Krippenspiel
+Pageant flower boy	Blumenjunge aus dem Krippenspiel
+Pageant flower girl	Blumenmädchen aus dem Krippenspiel
+Pete as the nutcracker	Pete als Nussknacker
+Shut Your Pi Hole shirt	Shut Your Pi Hole-Shirt
+Pig head	Schweinekopf
+Pith helmet	Tropenhelm
+Puts it on. It is in your wardrobe from then on.	Zieht es an. Ab dann ist es in deinem Kleiderschrank.
+Santa	Weihnachtsmann
+Santa without his beard	Weihnachtsmann ohne Bart
+Single pieces	Einzelteile
+Switch it on in Mods > My mods, then start the game again.	Schalte sie unter Mods > Meine Mods ein und starte das Spiel neu.
+Switched off	Ausgeschaltet
+The class could not start. Add the Scholarship Edition again in the launcher: Mods > Catalogue.	Die Stunde konnte nicht starten. Füge die Scholarship Edition im Launcher noch einmal hinzu: Mods > Katalog.
+The mission could not start.	Die Mission konnte nicht starten.
+Tops	Oberteile
+Trousers	Hosen
+Watches and wristbands	Uhren und Armbänder
+not tried yet	noch nicht ausprobiert
+not working yet	geht noch nicht
+Nerd	Nerd
+Tap to start	Zum Starten tippen
+Tap Leave again to leave the class	Nochmal LEAVE antippen, um die Stunde zu verlassen
+Hold a flag with your finger, drag it to its place, let go	Eine Flagge mit dem Finger halten, an ihren Platz ziehen, loslassen
+Tap the answer	Tippe auf die Antwort
+Tap a tool on the left, then the animal\nHold and drag to cut or carry	Links ein Werkzeug antippen, dann das Tier\nHalten und ziehen, um zu schneiden oder zu tragen
+Left button: left beat   Right button: right beat   Both at once: both	Linke Taste: linker Schlag   Rechte Taste: rechter Schlag   Beide zugleich: beide
+First to %d rounds	Wer zuerst %d Runden gewinnt
+Nobody else has the race mod: you drive alone	Sonst hat niemand den Rennmod: du fährst allein
+Nobody joins: no fight	Niemand macht mit: kein Kampf
+The connection ended: no fight	Verbindung beendet: kein Kampf
+The connection ended: no race	Die Verbindung ist weg: kein Rennen
+The connection ended: the fight is over	Verbindung beendet: Der Kampf ist vorbei
+The connection ended: you go on alone	Die Verbindung ist weg: du fährst allein weiter
+The fight began without you	Der Kampf hat ohne dich begonnen
+The fight did not start	Der Kampf hat nicht begonnen
+The fight is off	Der Kampf ist abgesagt
+The fight is over	Der Kampf ist vorbei
+The race began without you	Das Rennen hat ohne dich begonnen
+The race did not start	Das Rennen ist nicht gestartet
+The race is off	Das Rennen fällt aus
+There is nobody to fight	Es ist niemand zum Kämpfen da
+Whoever made the fight has left	Wer den Kampf gestartet hat, ist weg
+Whoever made the race has left	Wer das Rennen gestartet hat, ist nicht mehr da
+You are not in the fight any more	Du bist nicht mehr im Kampf
+You are not in the race any more	Du bist nicht mehr im Rennen
+a checkpoint is off the map	ein Checkpoint liegt außerhalb der Karte
+gave up	aufgegeben
+it is too close	das Ziel ist zu nah
+it is too short	die Strecke ist zu kurz
+left	weg
+no checkpoints	keine Checkpoints
+no start line	keine Startlinie
+the number of laps is wrong	die Rundenzahl ist falsch
+too late	zu spät
+too many checkpoints	zu viele Checkpoints
+Player %d	Spieler %d
+not now	jetzt nicht
+{0} helps you.	{0} hilft dir.
+You help {0}: {1}	Du hilfst {0}: {1}
+{0} is in a scene.	{0} ist in einer Szene.
+{0}'s mission failed.	Die Mission von {0} ist gescheitert.
+{0} plays a mission that isn't in your game.	{0} spielt eine Mission, die es in deinem Spiel nicht gibt.
+Mission passed with {0}.	Mission mit {0} geschafft.
+Mission passed with {0}. You're not that far yet, so you only get the money.	Mission mit {0} geschafft. Du bist noch nicht so weit, daher bekommst du nur das Geld.
+Your reward waits in your own story.	Deine Belohnung wartet in deiner eigenen Geschichte.
+{0} counts as passed in your own story now.	{0} gilt jetzt auch in deiner eigenen Geschichte als geschafft.
+Ask	Fragen
+Ask before missions	Vor Missionen fragen
+Ask: the others get a card and can say no. Everybody joins: nobody is asked. Never: each player plays missions alone.	Fragen: Die anderen bekommen eine Karte und können ablehnen. Alle machen mit: Niemand wird gefragt. Nie: Jeder spielt Missionen allein.
+Everybody joins	Alle machen mit
+Finish the small game or the punishment first.	Beende erst das kleine Spiel oder die Strafe.
+It runs in your game and doesn't start without your yes.	Sie läuft in deinem Spiel und startet nicht ohne dein Ja.
+It starts as soon as {0} says yes.	Es geht los, sobald {0} Ja sagt.
+Join them	Mitmachen
+Joins: {0}	Macht mit: {0}
+Not answered yet: {0}	Noch keine Antwort: {0}
+Not now	Jetzt nicht
+Not now: {0}	Jetzt nicht: {0}
+Play together?	Zusammen spielen?
+Somebody else is asking already. Try again in a moment.	Jemand anders fragt gerade. Versuch es gleich noch einmal.
+Start now	Jetzt starten
+The host plays this mission now. You are brought there and help.	Der Gastgeber spielt diese Mission gerade. Du wirst hingebracht und hilfst mit.
+The mission didn't start.	Die Mission ist nicht gestartet.
+The others are asked whether they join.	Die anderen werden gefragt, ob sie mitmachen.
+This can't be played together yet. The others wait in free roam.	Das lässt sich noch nicht zusammen spielen. Die anderen warten im freien Spiel.
+Wait a little before you ask again.	Warte ein wenig, bevor du wieder fragst.
+When you host: Ask gives the others a card, and they can say no. Everybody joins: nobody is asked. Never: each player plays missions alone.	Wenn du Gastgeber bist: Bei Fragen bekommen die anderen eine Karte und können ablehnen. Alle machen mit: Niemand wird gefragt. Nie: Jeder spielt Missionen allein.
+You can't join this mission now.	Du kannst bei dieser Mission jetzt nicht mitmachen.
+{0} can't answer now. Try again in a moment.	{0} kann gerade nicht antworten. Versuch es gleich noch einmal.
+{0} couldn't start now.	{0} konnte jetzt nicht starten.
+{0} didn't answer.	{0} hat nicht geantwortet.
+{0} doesn't start it after all.	{0} startet sie doch nicht.
+{0} doesn't want to start it now.	{0} möchte sie jetzt nicht starten.
+{0} has started {1}.	{0} hat {1} gestartet.
+{0} is busy. Try again later.	{0} ist beschäftigt. Versuch es später noch einmal.
+{0} is in class.	{0} ist im Unterricht.
+Passed, for this visit only: what counts is {0}'s game. Your own story stays as it was.	Bestanden, aber nur für diesen Besuch: Es zählt das Spiel von {0}. Deine eigene Geschichte bleibt, wie sie war.
+{0} doesn't have the Scholarship Edition content for {1}.	{0} hat die Inhalte der Scholarship Edition für {1} nicht.
+{0} started a Scholarship Edition mission. Your game doesn't have that content.	{0} hat eine Mission der Scholarship Edition gestartet. Deinem Spiel fehlen diese Inhalte.
+{0} started a mission your game doesn't have.	{0} hat eine Mission gestartet, die es in deinem Spiel nicht gibt.
+{0} isn't in {1}'s game.	{0} gibt es im Spiel von {1} nicht.
+{0} isn't open in {1}'s game.	{0} ist im Spiel von {1} nicht offen.
+{0} plays {1} alone.	{0} spielt {1} allein.
+{0} starts {1}. You can join them later on the Multiplayer page.	{0} startet {1}. Du kannst später auf der Mehrspieler-Seite mitmachen.
+{0} wants to start {1}.	{0} möchte {1} starten.
+{0} can't be played together yet, so only {1} can start it.	{0} lässt sich noch nicht zusammen spielen, daher kann nur {1} es starten.
+Back to the last checkpoint	Zurück zum letzten Checkpoint
+A course that does not end where it begins is always driven once.	Eine Strecke, die nicht endet, wo sie beginnt, wird immer einmal gefahren.
+A draw	Unentschieden
+Another round	Noch eine Runde
+Another round?	Noch eine Runde?
+Ask the others	Die anderen fragen
+Back on your bicycle! Else you get a new one at the last checkpoint.	Zurück aufs Rad! Sonst bekommst du ein neues am letzten Kontrollpunkt.
+Banana bike	Bananenrad
+Bare fists, in rounds. Who is beaten down loses the round.	Bloße Fäuste, in Runden. Wer niedergeschlagen wird, verliert die Runde.
+Bicycle	Fahrrad
+Bicycle race	Fahrradrennen
+Course	Strecke
+Egg fight	Eierschlacht
+Every hit is a point.	Jeder Treffer ist ein Punkt.
+Everybody gets a card and can join or not. It starts when all have answered, or when you say so.	Alle bekommen eine Karte und können mitmachen oder nicht. Es beginnt, wenn alle geantwortet haben oder wenn du es sagst.
+First to {0} hits	Wer zuerst {0} Treffer hat
+First to {0} rounds	Wer zuerst {0} Runden gewinnt
+Fist fight	Faustkampf
+From where you stand to a place you choose. Every way is allowed.	Von dort, wo du stehst, zu einem Ort deiner Wahl. Jeder Weg ist erlaubt.
+GO!	LOS!
+Give up	Aufgeben
+Go-karts on the game's own courses. Everybody is brought to the start.	Gokarts auf den Strecken des Spiels. Alle werden zum Start gebracht.
+Goal	Ziel
+Host or join a game first.	Starte zuerst ein Spiel für andere oder tritt einem bei.
+Kart race	Gokart-Rennen
+Lady's bicycle	Damenrad
+Laps	Runden
+No fight: {0}	Kein Kampf: {0}
+No race: {0}	Kein Rennen: {0}
+On a new bicycle. It happens by itself a few seconds after you lose yours.	Auf einem neuen Rad. Das geschieht von selbst ein paar Sekunden, nachdem du deins verlierst.
+On the game's own courses. Everybody gets the same bicycle and is brought to the start.	Auf den Strecken des Spiels. Alle bekommen das gleiche Rad und werden zum Start gebracht.
+Play against each other	Gegeneinander spielen
+Race to a place	Rennen zu einem Ort
+Round {0}	Runde {0}
+Snowball fight	Schneeballschlacht
+That's enough	Es reicht
+The courses of the game's own races.	Die Strecken der Rennen des Spiels.
+The finish. It is marked on the radar and the map.	Das Ziel. Es ist auf dem Radar und der Karte markiert.
+The first one is home: {0} s left	Der Erste ist im Ziel: noch {0} s
+The same for everybody.	Für alle das gleiche.
+To	Nach
+Waiting for the others ...	Warten auf die anderen ...
+Who gets there first wins.	Wer es zuerst schafft, gewinnt.
+With those who have joined.	Mit denen, die mitmachen.
+You are brought back to where you were. The others go on.	Du wirst dorthin zurückgebracht, wo du warst. Die anderen machen weiter.
+You are in. It starts soon ...	Du bist dabei. Es geht gleich los ...
+You win!	Du gewinnst!
+on the way	unterwegs
+this course is not on your disc	diese Strecke ist nicht auf deiner Disc
+{0} laps	{0} Runden
+{0} m as the crow flies	{0} m Luftlinie
+{0} wins!	{0} gewinnt!
+Arcade scores	Automatenpunkte
+Nobody has played yet.	Noch hat niemand gespielt.
+Play Monkey Fling, Nut Shots or ConSumo at an arcade machine while you are together: everybody sees the points.	Spielt zusammen im Spiel Monkey Fling, Nut Shots oder ConSumo an einem Automaten: Alle sehen die Punkte.
+The points of everybody at the arcade machines.	Die Punkte aller an den Spielautomaten.
+{0} has {1} points in {2}	{0} hat {1} Punkte in {2}
+Playing together	Zusammen spielen
+Share missions nobody has tried yet	Auch unerprobte Missionen teilen
+When you host, friends can also join missions and errands that were never tested with two players. A friend may get stuck or see less.	Wenn du hostest, können Freunde auch bei Missionen und Aufträgen mitmachen, die nie zu zweit getestet wurden. Ein Freund kann hängen bleiben oder weniger sehen.
+The game closed while you were in a friend's world. Go back to where you were before?	Das Spiel wurde beendet, während du in der Welt eines Freundes warst. Zurück dorthin, wo du vorher warst?
+You are back in your own story.	Du bist zurück in deiner eigenen Geschichte.
+You are in {0}'s world now, chapter {1}. Your own story waits as it is.	Du bist jetzt in der Welt von {0}, Kapitel {1}. Deine eigene Geschichte wartet unverändert.
+You can't save in a friend's game.	Im Spiel eines Freundes kannst du nicht speichern.
+Your own story could not be loaded. Close the game and start it again: nothing is lost.	Deine eigene Geschichte konnte nicht geladen werden. Beende das Spiel und starte es neu: Es ist nichts verloren.
+Your own story could not be written to the disk, so you stay in it. Make room on the disk and join again.	Deine eigene Geschichte konnte nicht auf die Festplatte geschrieben werden, deshalb bleibst du in ihr. Schaffe Platz auf der Festplatte und tritt erneut bei.
+Your own story was saved, as it was before you joined your friend.	Deine eigene Geschichte wurde gespeichert, so wie sie vor dem Beitritt war.
+Your story before you joined	Deine Geschichte vor dem Beitritt
+{0} is still at the very start of the story. You come into this world after it.	{0} ist noch ganz am Anfang der Geschichte. Danach kommst du in diese Welt.
+Back into your kart! Else you get a new one at the last checkpoint.	Zurück ins Kart! Sonst bekommst du ein neues am letzten Kontrollpunkt.
+{0} has other mods: scripts, missions and game data can differ	{0} hat andere Mods: Skripte, Missionen und Spieldaten können anders sein
+{0} has other script mods: missions and people can differ	{0} hat andere Skript-Mods: Missionen und Leute können anders sein
+{0} has other data mods: things can differ	{0} hat andere Daten-Mods: Manches kann anders sein
+{0} does not have the same Scholarship Edition content: people, clothes and missions can differ	{0} hat nicht dieselben Inhalte der Scholarship Edition: Leute, Kleidung und Missionen können anders sein
+Both change the same things of the game ({0} in all).	Beide ändern dieselben Dinge des Spiels ({0} insgesamt).
+The mod loaded last wins. Switch one of them off to use the other.	Der zuletzt geladene Mod gewinnt. Schalte einen davon aus, um den anderen zu nutzen.
+The mods of this game: switch them on and off, see what each did at the start and which change the same things. Changes apply at the next start.	Die Mods dieses Spiels: schalte sie ein und aus, sieh, was jeder beim Start getan hat und welche dasselbe ändern. Änderungen gelten ab dem nächsten Start.
+Sprint button	Sprint-Taste
+Hold: full speed while you hold it, on every device. Tap: tap fast for full speed, as on the PS2.	Halten: volles Tempo, solange du sie hältst, mit jedem Gerät. Tippen: schnell tippen für volles Tempo, wie auf der PS2.
+Tap (PS2)	Tippen (PS2)
+Hold, also on bicycles	Halten, auch auf Fahrrädern
+Left stick click on foot	Klick des linken Sticks zu Fuß
+Sprint: click while CJ moves. Standing still, the click still crouches.	Sprinten: klicken, während CJ läuft. Im Stehen duckt sich CJ weiterhin.
+A single file wins over the same file in another mod's whole game archive, as in the PC game. The load order does not count here. To turn it round, use the launcher's Mods page (Which one wins?).	Eine einzelne Datei gewinnt gegen dieselbe Datei im ganzen Spielarchiv eines anderen Mods, wie im PC-Spiel. Die Ladereihenfolge zählt hier nicht. Umdrehen kannst du es auf der Mods-Seite des Launchers (Welche gewinnt?).
+You chose this winner on the launcher's Mods page (Which one wins?).	Du hast diesen Gewinner auf der Mods-Seite des Launchers gewählt (Welche gewinnt?).
+Easier bicycles	Einfacher Fahrrad fahren
+Speed up scene	Szene beschleunigen
+Fast forward in scenes	Szenen vorspulen
+Scenes in missions that the game cannot skip run faster after one press of the button that skips cutscenes.	Szenen in Missionen, die das Spiel nicht überspringen kann, laufen schneller, sobald du einmal die Taste zum Überspringen drückst.
+On: CJ keeps pedalling with the stick pushed forward. Off: he stops, as on the PS2.	Ein: CJ tritt weiter, wenn du den Stick nach vorn drückst. Aus: Er hört auf, wie auf der PS2.
+A flag on its state or country is 1 point, on one with a star 2. A wrong flag costs 5 seconds. The most points win; if they are equal, who was faster.	Eine Flagge auf ihrem Staat oder Land ist 1 Punkt, mit Stern 2. Eine falsche Flagge kostet 5 Sekunden. Die meisten Punkte gewinnen; bei Gleichstand, wer schneller war.
+Against	Gegen
+Ask to play	Zum Spielen fragen
+Biology for two	Biologie zu zweit
+Both get the same questions. Every right answer is a point; after a wrong one you wait 3 seconds for the next. The most points win.	Beide bekommen dieselben Fragen. Jede richtige Antwort ist ein Punkt; nach einer falschen wartest du 3 Sekunden auf die nächste. Die meisten Punkte gewinnen.
+Both play the same song. A perfect beat is 100 points, a good one 50; after 10 perfect beats in a row they count double until you miss. The most points win.	Beide spielen dasselbe Lied. Ein perfekter Schlag ist 100 Punkte, ein guter 50; nach 10 perfekten in Folge zählen sie doppelt, bis du einen verfehlst. Die meisten Punkte gewinnen.
+Finish what you are doing first.	Mach erst fertig, was du gerade tust.
+Games for two	Spiele zu zweit
+Geography for two	Erdkunde zu zweit
+Go into the world first.	Geh erst in die Spielwelt.
+It took too long. The game for two is over.	Es hat zu lange gedauert. Das Spiel zu zweit ist vorbei.
+Level	Stufe
+Maths for two	Mathe zu zweit
+Music for two	Musik zu zweit
+Nobody has answered.	Niemand hat geantwortet.
+Nobody is there to play with.	Es ist niemand zum Mitspielen da.
+One moment, please.	Einen Moment bitte.
+Points count double	Punkte zählen doppelt
+Shooting gallery for two	Schießbude zu zweit
+The carnival's shooting gallery, both at the same time. The most points in 60 seconds win.	Die Schießbude vom Jahrmarkt, beide gleichzeitig. Die meisten Punkte in 60 Sekunden gewinnen.
+The class's five lessons. The same for both; your grades do not change.	Die fünf Stunden des Fachs. Für beide gleich; deine Noten ändern sich nicht.
+The connection is gone. The game for two is over.	Die Verbindung ist weg. Das Spiel zu zweit ist vorbei.
+The game for two ends for both of you.	Das Spiel zu zweit endet für euch beide.
+The game for two is over.	Das Spiel zu zweit ist vorbei.
+The game for two was called off, or somebody else was quicker.	Das Spiel zu zweit wurde abgesagt, oder jemand anders war schneller.
+The other player	Der andere Spieler
+The other player gets a card. It begins when both of you are ready.	Der andere Spieler bekommt eine Karte. Es beginnt, wenn ihr beide bereit seid.
+The same dissection for both. Quick steps give more points, wrong tools cost some.	Dieselbe Sezierung für beide. Schnelle Schritte geben mehr Punkte, falsche Werkzeuge kosten welche.
+The same flags for both. A flag in its place is 1 point, with a star 2.	Dieselben Flaggen für beide. Eine Flagge an ihrem Platz ist 1 Punkt, mit Stern 2.
+The same questions for both, 60 seconds. A wrong answer costs 3 seconds.	Dieselben Fragen für beide, 60 Sekunden. Eine falsche Antwort kostet 3 Sekunden.
+The same song for both. Perfect beats give the most points.	Dasselbe Lied für beide. Perfekte Schläge geben die meisten Punkte.
+This game cannot start: {0}	Dieses Spiel kann nicht starten: {0}
+This needs the Scholarship Edition's content.	Dafür braucht es die Inhalte der Scholarship Edition.
+Wait	Warten
+Waiting for {0} ...	Warten auf {0} ...
+Who answers first	Wer zuerst antwortet
+Who dissects better? Every step is 100 points and up to 50 more if you are quick. A wrong tool costs 60 points and 3 seconds. The most points win.	Wer seziert besser? Jeder Schritt ist 100 Punkte und bis zu 50 mehr, wenn du schnell bist. Ein falsches Werkzeug kostet 60 Punkte und 3 Sekunden. Die meisten Punkte gewinnen.
+Who gets the card.	Wer die Karte bekommt.
+{0} does not have the Scholarship Edition's content.	{0} hat die Inhalte der Scholarship Edition nicht.
+{0} does not want to play now.	{0} möchte jetzt nicht spielen.
+{0} has left. The game for two is over.	{0} ist gegangen. Das Spiel zu zweit ist vorbei.
+{0} has loaded another game. The game for two is over.	{0} hat einen anderen Spielstand geladen. Das Spiel zu zweit ist vorbei.
+{0} is busy now.	{0} ist gerade beschäftigt.
+{0} is still playing ...	{0} spielt noch ...
+{0} points	{0} Punkte
+{0} wants to play {1} with you.	{0} möchte {1} mit dir spielen.
+{0} wants to play {1} with you. It needs the Scholarship Edition's content. Add it in the launcher: Mods > Catalogue.	{0} möchte {1} mit dir spielen. Dafür braucht es die Inhalte der Scholarship Edition. Füge sie im Launcher hinzu: Mods > Katalog.
+Lawn mowing for two	Rasenmähen zu zweit
+English for two	Englisch zu zweit
+The English class's word game, both at the same time. The most points for words win.	Das Wortspiel der Englischstunde, beide gleichzeitig. Die meisten Punkte für Wörter gewinnen.
+Nut Shots for two	Nut Shots zu zweit
+ConSumo for two	ConSumo zu zweit
+One game at the machine for each. Who has more points at the end?	Ein Spiel am Automaten für jeden. Wer hat am Ende mehr Punkte?
+The same lawn for each. Who has mown 70 percent first wins; if nobody gets there, who has mown more.	Derselbe Rasen für jeden. Wer zuerst 70 Prozent gemäht hat, gewinnt; schafft es niemand, wer mehr gemäht hat.
+The new Scholarship Edition content from your mods folder is in.	Die neuen Scholarship-Edition-Inhalte aus deinem Mod-Ordner sind drin.
+The Scholarship Edition file in your mods folder was not added. Open the launcher to see why.	Die Scholarship-Edition-Datei in deinem Mod-Ordner wurde nicht hinzugefügt. Öffne den Launcher, er sagt dir, warum.
+You should both have the same Scholarship Edition content. In the launcher, Mods > Catalogue: Export on one device, import that file on the other.	Ihr solltet beide dieselben Scholarship-Edition-Inhalte haben. Im Launcher unter Mods > Katalog: auf einem Gerät exportieren, die Datei auf dem anderen importieren.
+{0}'s world could not be opened here: you stay in your own story, and you do not see each other. Join again to try once more.	Die Welt von {0} konnte hier nicht geöffnet werden: Du bleibst in deiner eigenen Geschichte, und ihr seht euch nicht. Tritt noch einmal bei, um es erneut zu versuchen.
+{0}'s world has not arrived yet: you do not see each other. The game keeps asking for it.	Die Welt von {0} ist noch nicht angekommen: Ihr seht euch nicht. Das Spiel fragt weiter danach.
+You come into {0}'s world as soon as you can walk around.	Du kommst in die Welt von {0}, sobald du herumlaufen kannst.
+{0} comes into your world when you are through the start of the story. You do not see each other until then.	{0} kommt in deine Welt, wenn du den Anfang der Geschichte hinter dir hast. Bis dahin seht ihr euch nicht.
+{0} has to finish or leave a mission first. You do not see each other until then.	{0} muss erst eine Mission beenden oder verlassen. Bis dahin seht ihr euch nicht.
+Your world could not be opened on {0}'s side. {0} can join again to try once more.	Deine Welt konnte bei {0} nicht geöffnet werden. {0} kann noch einmal beitreten, um es erneut zu versuchen.
+{0} is not in your world yet. You do not see each other until then.	{0} ist noch nicht in deiner Welt. Bis dahin seht ihr euch nicht.
+You are not in a friend's game: your own story starts from the beginning. You can still join from Settings > Multiplayer.	Du bist nicht im Spiel eines Freundes: Deine eigene Geschichte beginnt von vorn. Du kannst weiterhin über Einstellungen > Mehrspieler beitreten.
+Your friend's game takes too long to answer: your own story starts meanwhile. You go to your friend as soon as it answers.	Das Spiel deines Freundes braucht zu lange für eine Antwort: Inzwischen beginnt deine eigene Geschichte. Du kommst zu deinem Freund, sobald es antwortet.
+Going to {0}...	Auf dem Weg zu {0}...
+Remap on-screen buttons	Bildschirmtasten umbelegen
+Sprint toggle	Sprint umschalten
+On foot a tap on Cross keeps sprinting until you tap it again.	Zu Fuß sprintest du nach einem Tipp auf Kreuz weiter, bis du es wieder antippst.
+Accelerator lock	Gas halten
+A button in vehicles that holds the accelerator until you brake or tap it again.	Eine Taste in Fahrzeugen, die das Gas hält, bis du bremst oder sie wieder antippst.
+Look latch	Blick halten
+In a vehicle a quick tap on L2 or R2 keeps looking to that side until you tap again. Holding works as before.	Im Fahrzeug hält ein kurzer Tipp auf L2 oder R2 den Blick zur Seite, bis du wieder tippst. Gedrückt halten geht wie bisher.
+Double-tap fires	Doppeltippen schießt
+Tap the camera side twice and hold the second tap: fires, and dragging aims meanwhile.	Tippe zweimal auf die Kameraseite und halte den zweiten Tipp: schießt, und Ziehen zielt dabei.
+Two-finger aim	Zielen mit zwei Fingern
+On foot a tap with two fingers on the camera side is a tap on AIM.	Zu Fuß ist ein Tipp mit zwei Fingern auf die Kameraseite ein Tipp auf ZIELEN.
+Weapon swipe	Waffe wischen
+On foot swipe the weapon picture at the top right: the next or the previous weapon.	Wische zu Fuß über das Waffenbild oben rechts: nächste oder vorige Waffe.
+Quick save buttons	Schnellspeicher-Tasten
+Two small buttons at the top: save where you stand, and load the last quick save (tap that one twice).	Zwei kleine Tasten oben: speichern, wo du stehst, und den letzten Schnellspeicherstand laden (diese zweimal antippen).
+Camera stick	Kamera-Stick
+The camera's side works as a stick under your thumb: hold it to one side and the view keeps turning. Off: drag to look.	Die Kameraseite wird zum Stick unter deinem Daumen: Halte ihn zu einer Seite, und die Sicht dreht sich weiter. Aus: ziehen zum Umsehen.
+Minus and plus: opacity	Minus und Plus: Deckkraft
+Minus and plus: size	Minus und Plus: Größe
+Gas and brake pedals	Gas- und Bremspedal
+In vehicles two tall pedals at the right take the place of the round gas and brake buttons.	In Fahrzeugen ersetzen zwei hohe Pedale rechts die runden Tasten für Gas und Bremse.
+Fast-forward button	Vorspultaste
+A small button at the top that speeds the game up until you tap it again.	Eine kleine Taste oben, die das Spiel beschleunigt, bis du sie wieder antippst.
+What this on-screen button presses while you play. In menus it stays itself.	Was diese Bildschirmtaste beim Spielen drückt. In Menüs bleibt sie, was sie ist.
+The game's memory has no room for +{0} MB.	Im Spielspeicher ist kein Platz für +{0} MB.
+Raised by the game: +{0} MB was too little here.	Vom Spiel erhöht: +{0} MB waren hier zu wenig.
+Game memory is running low. Fewer mods or a shorter draw distance help.	Der Spielspeicher wird knapp. Weniger Mods oder eine kürzere Sichtweite helfen.
+This device was short of memory at the start, so the game runs with {0} MB instead of 256.	Beim Start war auf diesem Gerät wenig Speicher frei, darum läuft das Spiel mit {0} MB statt 256.
+Walk slowly	Langsam gehen
+On foot: walk with the movement keys instead of running, as with the stick pushed halfway.	Zu Fuß: mit den Bewegungstasten gehen statt laufen, wie mit halb gedrücktem Stick.
+Walk key	Taste zum Gehen
+Hold the walk key, or press once to walk and again to run.	Halte die Gehtaste oder drücke einmal zum Gehen und nochmal zum Laufen.
+All missions	Alle Missionen
+Decorations	Dekoration
+Get money	Geld holen
+Speed of time	Tempo der Zeit
+{0}, done	{0}, fertig
+Restart all scripts	Alle Skripte neu starten
+Leaves out the movies at the start. Applies after a restart.	Lässt die Filme am Anfang weg. Wirkt erst nach einem Neustart.
+Things that ran by the picture and not by the clock (bicycles, fights, weather) keep their pace above 30 pictures a second. Off: as on the PS2. Applies after a restart.	Was am Bild hing und nicht an der Uhr (Fahrräder, Kämpfe, Wetter), behält über 30 Bildern pro Sekunde sein Tempo. Aus: wie auf der PS2. Wirkt erst nach einem Neustart.
+The graphics card draws the campus, buildings, props and people itself. Off: the PS2's own drawing code does, which is slower. Applies after a restart.	Die Grafikkarte zeichnet Campus, Gebäude, Objekte und Personen selbst. Aus: Das übernimmt der Zeichencode der PS2, der langsamer ist. Wirkt erst nach einem Neustart.
+Gang: join me / follow	Gang: komm mit / folgt mir
+Gang: wait here	Gang: hier warten
+On foot. Aim at a gang member and press it: he joins you. Without aiming: your gang follows. Hold it: they leave. Arrow up does the same.	Zu Fuß. Ziele auf ein Gangmitglied und drücke die Taste: Er kommt mit. Ohne Zielen: Deine Gang folgt dir. Halten: Sie geht. Pfeil hoch macht dasselbe.
+On foot: your gang waits here. Hold it: they leave. Arrow down does the same.	Zu Fuß: Deine Gang wartet hier. Halten: Sie geht. Pfeil runter macht dasselbe.
+Customize screen	Bildschirm anpassen
+The settings button must stay: it opens the menu	Die Einstellungen-Taste muss bleiben: sie öffnet das Menü
+On-screen buttons	Bildschirmtasten
+Move and resize buttons	Tasten verschieben und skalieren
+Button size	Tastengröße
+Button opacity	Deckkraft der Tasten
+Load a button layout	Tastenlayout laden
+Reset the button layout	Tastenlayout zurücksetzen
+Left- or right-handed	Links- oder Rechtshänder
+Button look	Aussehen der Tasten
+Button style	Tastenstil
+Touch gestures and vibration	Touch-Gesten und Vibration
+Show all controls	Alle Steuerungen zeigen
+Lists the settings of every device here: on-screen buttons, keyboard, mouse and gamepad, also the ones that are not connected. Until you close the game.	Zeigt hier die Einstellungen aller Geräte: Bildschirmtasten, Tastatur, Maus und Gamepad, auch die nicht verbundenen. Bis du das Spiel schließt.
+What is on the screen: move, resize or hide the on-screen buttons and the parts of the HUD.	Was auf dem Bildschirm ist: Bildschirmtasten und HUD-Teile verschieben, skalieren oder ausblenden.
+Lowrider contest	Lowrider-Wettbewerb
+Dancing	Tanzen
+Riding	Fahren
+Small games	Kleine Spiele
+Class	Unterricht
+Music class	Musikunterricht
+Arcade machines	Spielautomaten
+Art class	Kunstunterricht
+# The settings search (src/ui/settings_search_words.cpp: the words a player types, commas between them)
+Camera speed	Kameratempo
+Common searches	Häufige Suchen
+Controller	Controller
+Finds a setting on every page: type what you are looking for, in your own words.	Findet eine Einstellung auf allen Seiten: Tippe mit deinen eigenen Worten ein, was du suchst.
+Invert camera	Kamera umkehren
+Keyboard	Tastatur
+Minimap	Minikarte
+Move buttons	Tasten verschieben
+Nothing found for "{0}". Try another word.	Nichts gefunden für „{0}“. Versuch ein anderes Wort.
+Search settings	Einstellungen durchsuchen
+Tap a setting to go to it	Tippe auf eine Einstellung, um sie zu öffnen
+Type a word: buttons, map, sound	Tippe ein Wort: Tasten, Karte, Ton
+Vibration	Vibration
+ammo, gun icon	Munition, Waffensymbol
+auto aim, lock on, targeting, aim assist	automatisches Zielen, Zielhilfe, anvisieren, zielen
+black bars, stretch, widescreen, aspect ratio, 16:9, 4:3, fill screen, wide screen	schwarze Balken, schwarze Streifen, strecken, gestreckt, Breitbild, Seitenverhältnis, 16:9, 4:3, Bild füllen
+blurry, blur, pixelated, sharp, resolution, bad quality, unclear	unscharf, verschwommen, pixelig, scharf, Auflösung, schlechte Qualität, matschig
+button icons, button symbols, wrong buttons	Tastensymbole, Knopfsymbole, falsche Tasten
+console icons, ps2 icons, original icons, playstation buttons	Konsolensymbole, PS2-Symbole, originale Symbole, PlayStation-Tasten
+button size, bigger buttons, smaller buttons, buttons too small	Tastengröße, Knopfgröße, größere Tasten, kleinere Tasten, Tasten zu klein
+buttons, button	Tasten, Taste, Knöpfe, Knopf
+cash, dollars	Geld, Dollar
+cheats, trainer, god mode	Cheats, Schummelcodes, Trainer, Gottmodus
+close game, exit, leave	Spiel beenden, beenden, verlassen
+controller, gamepad, joypad, xbox, playstation, dualshock, bluetooth	Controller, Gamepad, Joypad, Xbox, PlayStation, DualShock, Bluetooth
+factory settings, default settings, start over	Werkseinstellungen, Standardwerte, zurücksetzen
+film, clip, capture video	filmen, Clip, Video aufnehmen
+fog, far away, pop-in, view distance	Nebel, weit weg, aufploppen, Sichtweite
+fps, frame rate, frames per second, fps limit, unlock fps, 60 fps, smooth	FPS, Bildrate, Bilder pro Sekunde, FPS-Grenze, 60 FPS, flüssig
+full screen, windowed, window mode, borderless	Vollbild, ganzer Bildschirm, Fenster, Fenstermodus, rahmenlos
+gyroscope, tilt, motion controls	Gyroskop, neigen, Bewegungssteuerung
+health, armour, life bar	Gesundheit, Rüstung, Lebensbalken
+hot, battery, overheating	heiß, Akku, überhitzt
+hud, hud size, interface position	HUD, HUD-Größe, Anzeigen
+hud parts, move hud, move hud parts	HUD-Teile, HUD verschieben, HUD-Teile verschieben
+invert camera, inverted, invert y, upside down, up and down swapped	Kamera umkehren, invertiert, Y invertieren, verkehrt herum, oben und unten vertauscht
+jagged edges, anti-aliasing, antialiasing	Treppchen, gezackte Kanten, Kantenglättung, Antialiasing
+joystick, thumbstick, analog stick	Joystick, Analogstick, Steuerknüppel
+keyboard, keys, key bindings, change keys, remap, rebind, wasd	Tastatur, Tasten, Tastenbelegung, Tasten ändern, umbelegen, WASD
+lag, slow, performance, stutter, choppy, low fps, faster, runs badly, optimize	Lag, langsam, Leistung, ruckeln, ruckelt, stockt, wenig FPS, schneller, läuft schlecht
+language, translation, subtitles, text language	Sprache, Übersetzung, Untertitel, Textsprache
+left-handed, swap sides	Linkshänder, Seiten tauschen
+menu too small, menu size, font size, bigger text	Menü zu klein, Menügröße, Schriftgröße, größerer Text
+minimap, map position, move map, radar, radar position	Minikarte, Karte verschieben, Kartenposition, Radar
+mods, memory, ram, out of memory, crash	Mods, Speicher, RAM, Absturz, stürzt ab
+move buttons, button position, edit buttons, customize controls, edit controls, drag buttons, touch layout, hide buttons	Tasten verschieben, Knöpfe verschieben, Tasten bewegen, Tastenposition, Tasten bearbeiten, Steuerung anpassen, Tasten ausblenden
+online, play with friends, lan, network	online, mit Freunden spielen, LAN, Netzwerk
+own music, mp3	eigene Musik, MP3
+people, pedestrians, crowds	Leute, Menschen, Fußgänger, Passanten
+photo, take picture	Foto, Bild machen, Bildschirmfoto
+radio, change station	Radio, Sender wechseln
+rotate screen, portrait, landscape	Bildschirm drehen, Hochformat, Querformat
+save, saving, load game, savegame, save slot, memory card	speichern, Speicherstand, Spielstand, laden, Spiel laden, Memory Card
+sensitivity, camera speed, turn speed, mouse speed, camera too fast, camera too slow	Empfindlichkeit, Kameratempo, Kamerageschwindigkeit, Mausgeschwindigkeit, Kamera zu schnell, Kamera zu langsam
+shadows, bloom, effects, filter, colours, orange	Schatten, Bloom, Effekte, Filter, Farben, orange
+skip intro, logos, start faster	Intro überspringen, Logos, schneller starten
+sound, loud, quiet, mute, no sound, music	Ton, Sound, laut, leise, stumm, kein Ton, Musik, Lautstärke
+sprint, run, running	sprinten, rennen, laufen
+stars, police	Sterne, Fahndung, Polizei
+subtitles, captions, text too small	Untertitel, Text zu klein
+tearing	Tearing, zerrissenes Bild
+touch controls, touchscreen, virtual buttons, on-screen buttons, buttons are gone	Touch-Steuerung, Touchscreen, virtuelle Tasten, Tasten auf dem Bildschirm, Tasten sind weg
+traffic, cars, number of cars	Verkehr, Autos, Anzahl der Autos
+transparent buttons, button transparency, see through, hide buttons, buttons invisible	durchsichtige Tasten, Tasten durchsichtig, Transparenz, Tasten ausblenden, unsichtbare Tasten
+trophies	Trophäen
+two players, second player, split screen, coop	zwei Spieler, zweiter Spieler, geteilter Bildschirm, Koop
+type	tippen
+vibration, vibrate, rumble, haptic	Vibration, vibrieren, rütteln
+walk, slowly	gehen, langsam gehen
+Touch layout	Touch-Layout
+Touch gestures	Touch-Gesten
+Walking	Gehen
+Corners at the picture's edges	Ecken an den Bildrändern
+Cutscene	Zwischensequenz
+A tap opens and closes the group.	Ein Tippen öffnet und schließt die Gruppe.
+Greyed because Render scale (Graphics > Quality and speed) has a fixed size now. The row below makes it follow the window or screen and sets 67 %.	Ausgegraut, weil Render-Skalierung (Grafik > Qualität und Tempo) jetzt eine feste Größe hat. Die Zeile darunter lässt sie dem Fenster oder Bildschirm folgen und stellt 67 % ein.
+Hold Select and press Start to open the trainer menu. Select and L3 make a quick save.	Halte Select und drücke Start, um das Trainer-Menü zu öffnen. Select und L3 speichern schnell.
+How sharp the picture is. Low is blurry, as on the PS2; high is sharper and needs a faster graphics chip.	Wie scharf das Bild ist. Niedrig ist unscharf wie auf der PS2; hoch ist schärfer und braucht einen schnelleren Grafikchip.
+Lets you open the trainer menu. Off: the menu and its Mods, CLEO and Tools pages are closed, so manage mods and CLEO scripts from the launcher. The settings, scripts and toasts keep working. Ends no-clip and free camera; other cheats stay on.	Erlaubt das Öffnen des Trainer-Menüs. Aus: Das Menü und seine Seiten Mods, CLEO und Tools sind geschlossen, verwalte Mods und CLEO-Skripte dann im Launcher. Die Einstellungen, Skripte und Meldungen laufen weiter. Beendet No-Clip und freie Kamera; andere Cheats bleiben an.
+Like the screen	Wie der Bildschirm
+Lower is faster and softer.	Niedriger ist schneller und weicher.
+Match the screen	Bildschirmgröße
+Needs the Vulkan renderer (Graphics > Advanced > Renderer) on an NVIDIA card.	Braucht den Vulkan-Renderer (Grafik > Erweitert > Renderer) auf einer NVIDIA-Karte.
+Needs the Vulkan renderer (Graphics > Advanced > Renderer), then a restart.	Braucht den Vulkan-Renderer (Grafik > Erweitert > Renderer), dann einen Neustart.
+Play with friends, in the same network or over the internet with a code: start a game or join one. Opens its own page.	Spiel mit Freunden, im selben Netz oder mit einem Code über das Internet: ein Spiel starten oder beitreten. Öffnet eine eigene Seite.
+Play with up to seven friends, in the same network or over the internet with a code: start a game or join one.	Spiel mit bis zu sieben Freunden, im selben Netz oder mit einem Code über das Internet: ein Spiel starten oder beitreten.
+Play with up to three friends, in the same network or over the internet with a code: start a game or join one.	Spiel mit bis zu drei Freunden, im selben Netz oder mit einem Code über das Internet: ein Spiel starten oder beitreten.
+Rare, technical and testing settings of this page.	Seltene, technische und Test-Einstellungen dieser Seite.
+Sets the game up for a frame generation or upscaling app you installed yourself (Lossless Scaling and similar): a fixed frame rate on v-sync, the game's own frame interpolation and upscaler off, the original resolution, the screen kept on. The game's window can be captured (it is not marked secure). No such app comes with the game and none is tested by us. The Performance choice in Graphics undoes it.	Richtet das Spiel für eine selbst installierte App für Frame Generation oder Upscaling ein (Lossless Scaling und ähnliche): feste Bildrate mit V-Sync, Bildinterpolation und Upscaler des Spiels aus, Originalauflösung, Bildschirm bleibt an. Das Fenster des Spiels kann aufgenommen werden (es ist nicht als sicher markiert). Keine solche App kommt mit dem Spiel, und wir testen keine. Die Leistungs-Auswahl unter Grafik macht es rückgängig.
+Settings of this page: {0}.	Einstellungen dieser Seite: {0}.
+Show keyboard and gamepad settings	Tastatur- und Gamepad-Einstellungen zeigen
+Show touch settings	Touch-Einstellungen zeigen
+The button that then opens the trainer menu.	Die Taste, die dann das Trainer-Menü öffnet.
+The presets of this page.	Die Voreinstellungen dieser Seite.
+The trainer menu is switched off (General > Interface): the chord opens the settings menu instead; Select + R3 still captures.	Das Trainer-Menü ist abgeschaltet (Allgemein > Oberfläche): Die Kombi öffnet stattdessen das Einstellungsmenü; Select + R3 nimmt weiter auf.
+This button must stay: it is there when no other is	Diese Taste muss bleiben: Sie ist da, wenn keine andere da ist
+Normal place	Üblicher Platz
+new missions, extra missions, wii, santa, classes	neue Missionen, zusätzliche Missionen, Wii, weihnachtsmann, unterricht
+{0} of the screen	{0} des Bildschirms
+{0} or Right opens the group, Left closes it.	{0} oder Rechts öffnet die Gruppe, Links schließt sie.
+{0}, then press a key (Esc: cancel).	{0}, dann eine Taste drücken (Esc: abbrechen).
+{0}, then press a key, mouse button or wheel (Esc: cancel). Delete or right click: clear.	{0}, dann Taste, Maustaste oder Rad drücken (Esc: abbrechen). Entf oder Rechtsklick: löschen.
+Tap	Antippen
+Enter	Enter
+Second screen layout	Aufteilung des zweiten Bildschirms
+What is large on the second screen. Buttons only: the HUD stays on the main screen.	Was auf dem zweiten Bildschirm groß ist. Nur Tasten: Das HUD bleibt auf dem Hauptbildschirm.
+Large minimap	Große Karte
+Large status	Große Anzeigen
+Same size	Gleich groß
+Buttons only	Nur Tasten
+Minimap side	Seite der Karte
+Where the minimap is: left or right on a wide screen, at the bottom or the top of a tall one.	Wo die Karte ist: links oder rechts auf einem breiten Bildschirm, unten oder oben auf einem hohen.
+Left / bottom	Links / unten
+Right / top	Rechts / oben
+On: on the second screen. Off: it stays on the main screen.	Ein: auf dem zweiten Bildschirm. Aus: Es bleibt auf dem Hauptbildschirm.
+A button for it on the second screen. There is room for eight.	Eine Taste dafür auf dem zweiten Bildschirm. Es ist Platz für acht.
+Minimap there	Karte dort
+Weapon there	Waffe dort
+Health bars there	Lebensbalken dort
+Clock there	Uhr dort
+Money there	Geld dort
+Wanted level there	Fahndungslevel dort
+Trainer button	Trainer-Taste
+Settings button	Einstellungen-Taste
+Multiplayer button	Mehrspieler-Taste
+Achievements button	Erfolge-Taste
+Quick save button	Schnell-speichern-Taste
+Quick load button	Schnell-laden-Taste
+Screenshot button	Screenshot-Taste
+Second screen HUD	HUD auf dem zweiten Bildschirm
+Second screen buttons	Tasten auf dem zweiten Bildschirm
+A small line that shows how many pictures you see each second. If buttons or the game's own display are in its place, it moves to the next free place.	Eine kleine Zeile, die zeigt, wie viele Bilder du pro Sekunde siehst. Wenn Tasten oder die Anzeige des Spiels an ihrem Platz sind, rückt sie an den nächsten freien Platz.
+What it shows	Was sie zeigt
+Simple: the frame rate. Detailed: also how long a frame takes and the longest one, on a phone how hot it is and its battery, and with frame generation the game's real frame rate.	Einfach: die Bildrate. Detailliert: auch wie lange ein Bild braucht und das längste, auf dem Handy wie heiß es ist und den Akku, und mit Frame Generation die echte Bildrate des Spiels.
+How large the frame rate is written.	Wie groß die Bildrate geschrieben wird.
+real	echt
+FG paused: low frame rate	FG pausiert: niedrige Bildrate
+cool	kühl
+warm	warm
+hot	heiß
+too hot	zu heiß
+Details with the frame rate	Details zur Bildrate
+stats, statistics, performance overlay, fps counter, frame time	stats, statistik, leistungsanzeige, fps-zähler, fps-anzeige, frametime
+Frame rate there	Bildrate dort
+The small frame rate line is on the second screen instead of the main one, also while Show frame rate is off.	Die kleine Zeile mit der Bildrate ist auf dem zweiten Bildschirm statt auf dem Hauptbildschirm, auch wenn Bildrate anzeigen aus ist.
+Clock and timer there	Uhr und Zeit dort
+Counter there	Zähler dort
+Race display there	Rennanzeige dort
+Trouble text there	Ärger-Text dort
+The touch buttons are hidden. Tap the three dots at the top to show them.	Die Bildschirmtasten sind ausgeblendet. Tippe oben auf die drei Punkte, um sie einzublenden.
+The touch buttons are off. Turn them on in Settings > Controls > On-screen buttons.	Die Bildschirmtasten sind aus. Schalte sie unter Einstellungen > Steuerung > Bildschirmtasten ein.
+Missions and saves	Missionen und Spielstände
+Vehicle stunt buttons	Fahrzeug-Stunttasten
+Hold Burnout for gas and brake, Wheelie for gas and lean back, or Stoppie for brake and lean forward. Steer with the other thumb; balance and timing remain yours.	Halte Burnout für Gas und Bremse, Wheelie für Gas und Zurücklehnen oder Stoppie für Bremse und Vorlehnen. Lenke mit dem anderen Daumen; Balance und Timing bleiben deine Aufgabe.
+Strict local eligibility	Strenge lokale Bedingungen
+Restart the game to apply this choice.	Starte das Spiel neu, um diese Auswahl anzuwenden.
+Couldn't save the choice.	Die Auswahl konnte nicht gespeichert werden.
+Strict eligibility pauses achievements after gameplay changes. Casual eligibility allows them. Changes apply after restarting the game.	Strenge Bedingungen pausieren Erfolge nach Änderungen am Spielablauf. Die lockere Einstellung erlaubt sie. Änderungen gelten nach einem Neustart.
+Paused by strict eligibility: {0}. Restart the game to earn achievements.	Durch strenge Bedingungen pausiert: {0}. Starte das Spiel neu, um Erfolge zu erhalten.
+RetroAchievements runs in casual mode. Strict local eligibility is optional.	RetroAchievements läuft im lockeren Modus. Strenge lokale Bedingungen sind optional.
+Strict eligibility paused achievements for this session	Strenge Bedingungen haben Erfolge für diese Sitzung pausiert
+Normal speed	Normale Geschwindigkeit
+Horn / hydraulics switch	Hupe / Hydraulikschalter
+Left stick click (L3) in a vehicle. Switches the hydraulics on a lowrider with hydraulics fitted.	Linken Stick im Fahrzeug drücken (L3). Schaltet bei einem Lowrider mit Hydraulik die Hydraulik um.
+Right stick down	Rechter Stick nach unten
+Right stick left	Rechter Stick nach links
+Right stick right	Rechter Stick nach rechts
+Right stick up	Rechter Stick nach oben
+Vehicle special controls, including hydraulics.	Spezialsteuerung für Fahrzeuge, einschließlich Hydraulik.
+Vehicle special controls, including hydraulics. Combine directions to hop diagonally.	Spezialsteuerung für Fahrzeuge, einschließlich Hydraulik. Richtungen kombinieren, um diagonal zu springen.
+Vehicle special controls, including hydraulics. On a lowrider with hydraulics, use Horn / hydraulics switch and move the right stick to hop.	Spezialsteuerung für Fahrzeuge, einschließlich Hydraulik. Beim Lowrider mit Hydraulik die Hupe / den Hydraulikschalter drücken und mit dem rechten Stick springen.
+Lowrider timing	Lowrider-Timing
+Original	Original
+Forgiving	Verzeihend
+Original uses the game's timing. Forgiving widens the beat windows slightly in lowrider contests.	Original verwendet das Timing des Spiels. Verzeihend erweitert die Trefferfenster bei Lowrider-Wettbewerben etwas.
+Choose a key for this game.	Wähle eine Taste für dieses Spiel.
+Frame limit	Bildratenlimit
+Maximum requested update rate. The actual rate depends on the scene.	Gewünschte maximale Aktualisierungsrate. Die tatsächliche Rate hängt von der Szene ab.
+Adjust the volume of all game sounds.	Stelle die Lautstärke aller Spielgeräusche ein.
+Speakers	Lautsprecher
+Use stereo, mix both channels into mono or swap the left and right channels.	Wähle Stereo, mische beide Kanäle zu Mono oder vertausche links und rechts.
+Swap left and right	Links und rechts vertauschen
+Mute audio	Ton ausschalten
+Silence the game.	Schalte den Spielton aus.
+Internal resolution	Interne Auflösung
+Higher resolutions sharpen the picture and require more graphics memory.	Höhere Auflösungen machen das Bild schärfer und benötigen mehr Grafikspeicher.
+Anti-aliasing (MSAA)	Kantenglättung (MSAA)
+Smooth the edges of 3D objects.	Glätte die Kanten von 3D-Objekten.
+Performance overlay	Leistungsanzeige
+See the host frame time during play.	Zeige beim Spielen die Zeit pro Bild auf dem Gerät an.

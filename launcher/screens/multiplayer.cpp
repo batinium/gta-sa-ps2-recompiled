@@ -46,6 +46,7 @@ namespace screens
 
         struct Page
         {
+            std::string title; // whose page this is (App::gameId): another title's tab starts it anew
             Part part = Part::Start;
             bool agreeToJoin = false;    // Agree was reached by joining, not by hosting
             bool more = false, trouble = false; // the two folds
@@ -69,6 +70,9 @@ namespace screens
             sa_net::Invite invite;
             bool understood = false, pasted = false;
             bool lastTime = false;   // the friend of last time, filled in by itself
+            const core::Title *other = nullptr; // [stories] the invite is for this title of the launcher, not the open one
+            std::string otherText;              // ... and this is it, taken again when that one is opened
+            bool openOther = false;             // pressed: once the page is drawn
             std::string loose;       // a code for a game in the same network, without its address: the list below has it
             // a game chosen in the list: its address is the invite's then, only its code is asked
             bool picked = false;
@@ -95,7 +99,12 @@ namespace screens
             return v.substr(0, v.find(' '));
         }
 
-        std::string invite(const App &app) { return sa_net::inviteText({g.own, g.code, mpOwnVersion(app)}); }
+        std::string invite(const App &app)
+        {
+            sa_net::Invite i{g.own, g.code, mpOwnVersion(app)};
+            i.game = core::netGameName();
+            return sa_net::inviteText(i);
+        }
 
         bool sameNetworkGame(const sa_net::FoundGame &f) { return f.sameVersion && f.players < f.maxPlayers; }
 
@@ -105,13 +114,19 @@ namespace screens
             mpReach.stop(); // its answer was another address's
             g.picked = g.lastTime = false;
             g.loose.clear();
+            if ((g.other = np::otherTitleIn(text))) // nothing of it is used here: the two never meet
+            {
+                g.otherText = text;
+                g.understood = false, g.invite = {}, g.field.clear();
+                return;
+            }
             const std::string kept = g.understood && text == np::shortText(g.invite) ? g.invite.version : std::string();
             g.understood = np::understand(text, g.invite);
             if (const std::string code = np::codeAlone(text); !g.understood && !code.empty())
                 g.understood = true, g.invite = {{}, code, {}};
             else if (!g.understood && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isalnum(c) || c == '-' || c == ' '; }))
-                if (const std::string near = sa_net::cleanCode(text); near.size() == 8 || near.size() == sa_net::kOpenCodeLetters)
-                    g.loose = near;
+                if (const std::string loose = sa_net::cleanCode(text); loose.size() == 8 || loose.size() == sa_net::kOpenCodeLetters)
+                    g.loose = loose; // (not `near`: a macro of windows.h)
             if (g.understood && !g.invite.version.empty())
                 g.field = np::shortText(g.invite);
             else
@@ -310,6 +325,8 @@ namespace screens
             return pressed;
         }
 
+        bool shortPhoneView() { return theme::touchFirst && g.viewH < px(330); }
+
         // the way back and the page's name
         void pageHead(Rect r, float &y, const std::string &title)
         {
@@ -321,7 +338,7 @@ namespace screens
             const float h = ui::paragraphHeight(kFontSemibold, size, r.right() - x, title, 1.3f);
             const float row = back ? std::max(bh, h) : h;
             ui::paragraph(kFontSemibold, size, {x, y + (row - h) * 0.5f, r.right() - x, 0}, theme::kText, title, 1.3f);
-            y += row + px(14);
+            y += row + px(shortPhoneView() ? 6 : 14);
         }
 
         // a group's name with its icon
@@ -380,7 +397,7 @@ namespace screens
 
         // ---- the folds ------------------------------------------------------------------------------------------------
 
-        std::string worldName(const App &app) { return app.settings.mpOwnSave ? tr("My story save") : tr("Free roam"); }
+        std::string worldName(const App &app) { return app.settings.mpOwnSave || !core::kGame.gamePages ? tr("My story save") : tr("Free roam"); }
 
         // Free roam or the own save: each player's choice, the two can be mixed in one game
         void worldChoice(App &app, Rect r, float &y)
@@ -404,7 +421,7 @@ namespace screens
             std::string now = worldName(app);
             if (host)
                 now = trf("{0} players", {std::to_string(g.players)}) + ", " + now;
-            if (app.settings.mpWithoutMods)
+            if (app.settings.mpWithoutMods && core::kGame.gamePages)
                 now += ", " + tr("without mods");
             if (!folded(r, y, "#mp-more", tr("More options"), now, g.more))
                 return;
@@ -413,7 +430,7 @@ namespace screens
                 ui::label(kFontSemibold, px(theme::smallText()), {r.x, y, r.w, px(18)}, theme::kDim, tr("How many can play"));
                 y += px(24);
                 std::vector<std::string> counts;
-                for (int n = 2; n <= sa_net::kMaxPlayers; ++n)
+                for (int n = 2; n <= np::playerLimit(); ++n)
                     counts.push_back(std::to_string(n));
                 int pick = g.players - 2;
                 if (ui::segmented("#mp-players", {r.x, y, r.w, px(theme::tap(34))}, counts, pick))
@@ -425,10 +442,14 @@ namespace screens
                 if (g.players > sa_net::kUsualPlayers)
                     para(r, y, tr("With 5 or more, host on a computer with a fast line: your game sends everything to everybody."), theme::kDim, 0, 16);
             }
-            ui::label(kFontSemibold, px(theme::smallText()), {r.x, y, r.w, px(18)}, theme::kDim, tr("Your world"));
-            y += px(24);
-            worldChoice(app, r, y);
-            if (optionRow(r, y, "#mp-without-mods", tr("Start without mods"), app.settings.mpWithoutMods,
+            if (core::kGame.gamePages) // San Andreas' free roam or the own save; Bully plays the own save
+            {
+                ui::label(kFontSemibold, px(theme::smallText()), {r.x, y, r.w, px(18)}, theme::kDim, tr("Your world"));
+                y += px(24);
+                worldChoice(app, r, y);
+            }
+            if (core::kGame.gamePages && // San Andreas' SA_MODS=0
+                optionRow(r, y, "#mp-without-mods", tr("Start without mods"), app.settings.mpWithoutMods,
                           tr("Mods stay on your computer and are not sent. Looks are fine. For scripts, maps and cars everybody should have the same ones.")))
                 app.saveSettings();
             y += px(6);
@@ -455,7 +476,7 @@ namespace screens
             const float w = std::max(ui::buttonWidth(tr("Asking..."), theme::icon::kLink), ui::buttonWidth(tr("Check connection"), theme::icon::kLink));
             if (ui::button(label + "##mp-check", {in.x, y, std::min(in.w, w), px(theme::tap(36))}, ButtonStyle::Secondary, theme::icon::kLink, !asking && (g.understood || g.picked) && !g.invite.at.empty()))
             {
-                mpReach.start(g.invite.at, np::versionNumber(mpOwnVersion(app)), !g.invite.code.empty());
+                mpReach.start(g.invite.at, np::gameVersionNumber(mpOwnVersion(app)), !g.invite.code.empty());
             }
             y += px(theme::tap(36) + 8);
             if (mpReach.running())
@@ -548,6 +569,11 @@ namespace screens
                     y += px(theme::tap(38) + 8);
                     if (event == ui::FieldEvent::Changed)
                     {
+                        if (np::otherTitleIn(typed)) // another title's invite: the field below says so
+                        {
+                            takeInvite(typed);
+                            break;
+                        }
                         sa_net::Invite whole; // the whole invite was pasted here: its code is in it
                         pickedCode(np::understand(typed, whole) && !whole.code.empty() ? whole.code : typed);
                     }
@@ -581,16 +607,17 @@ namespace screens
         void trustNotice(Rect r, float &y, const std::string &title, const std::string &text)
         {
             const Color orange = mix(theme::kPink, theme::kText, 0.35f * (1 - theme::darkness)); // (the light theme's orange alone is too pale to read)
-            const float pad = px(g.low ? 9 : 12), head = px(theme::bodyText()), body = g.low ? px(theme::smallText()) : head, icon = px(20), tx = r.x + pad + icon + px(10), textW = r.right() - pad - tx;
-            const float h1 = ui::paragraphHeight(kFontSemibold, head, textW, title, 1.35f), h2 = ui::paragraphHeight(kFontBody, body, textW, text, 1.35f);
+            const float pad = px(shortPhoneView() ? 6 : g.low ? 9 : 12), head = px(theme::bodyText()), body = g.low ? px(theme::smallText()) : head, icon = px(20), tx = r.x + pad + icon + px(10), textW = r.right() - pad - tx;
+            const float bodyX = shortPhoneView() ? r.x + pad : tx, bodyW = r.right() - pad - bodyX;
+            const float h1 = ui::paragraphHeight(kFontSemibold, head, textW, title, 1.35f), h2 = ui::paragraphHeight(kFontBody, body, bodyW, text, 1.35f);
             const Rect box{r.x, y, r.w, pad * 2 + h1 + px(2) + h2};
             rectEx(box, theme::kWellGlow, theme::kWellGlow, px(theme::kRadius), theme::kPink, std::max(ui::hairline(), px(1.5f)));
             const Rect seen = render::currentClip();
             ui::interact(ui::id(box.y >= seen.y && box.bottom() <= seen.bottom() ? "#mp-notice" : "#mp-notice-cut"), box, false, false); // (no widget: for tools/launcher_multiplayer_check.py)
             drawIcon(kFontIcons, icon, r.x + pad + icon * 0.5f, box.y + pad + h1 * 0.5f, orange, theme::icon::kWarning);
             ui::paragraph(kFontSemibold, head, {tx, box.y + pad, textW, 0}, orange, title, 1.35f);
-            ui::paragraph(kFontBody, body, {tx, box.y + pad + h1 + px(2), textW, 0}, theme::kText, text, 1.35f);
-            y = box.bottom() + px(g.low ? 10 : 14);
+            ui::paragraph(kFontBody, body, {bodyX, box.y + pad + h1 + px(2), bodyW, 0}, theme::kText, text, 1.35f);
+            y = box.bottom() + px(shortPhoneView() ? 5 : g.low ? 10 : 14);
         }
         // a game over the internet needs the server that helps the games find each other: whether it answers now, a dot and its words
         np::Server serverNow()
@@ -638,7 +665,9 @@ namespace screens
             default: break;
             }
             y += px(18);
-            para(r, y, tr("Up to 8 players, each on their own device with their own copy. Everybody needs the same version of the game."), theme::kDim, 0, 4);
+            const int most = np::saidPlayers();
+            para(r, y, most == 8 ? tr("Up to 8 players, each on their own device with their own copy. Everybody needs the same version of the game.")
+                                 : trf("Up to {0} players, each on their own device with their own copy. Everybody needs the same version of the game.", {std::to_string(most)}), theme::kDim, 0, 4);
         }
 
         void wherePage(App &app, Rect r, float &y)
@@ -689,7 +718,7 @@ namespace screens
             ui::paragraph(kFontBody, small, {tx + in, ty, textW - in, 0}, dot ? theme::kText : theme::kDim, note, 1.35f);
             if (ui::button(change + "##mp-where", {r.right() - bw, y + (h - px(theme::tap(34))) * 0.5f, bw, px(theme::tap(34))}, ButtonStyle::Secondary))
                 goTo(Part::Where);
-            y += h + px(14);
+            y += h + px(g.low ? 8 : 14);
         }
 
         // the one thing to send: the code, large, and what copies it. In a low window the code and Copy share a line
@@ -704,7 +733,7 @@ namespace screens
             const std::string shown = g.code.empty() ? tr("No code needed") : sa_net::codeText(g.code), what = g.online ? tr("Code for the internet") : tr("Code for your network");
             const bool share = launcher::kTextShare && !theme::touchFirst; // (a phone's layout on a Mac: a test)
             const std::string copyL = g.online ? tr("Copy the code") : tr("Copy invite"), shareL = tr("Share...") + "##mp";
-            const float pad = px(g.low ? 10 : 14), gap = px(8), h = px(theme::tap(g.low ? 34 : 38)), in = r.w - pad * 2;
+            const float pad = px(g.low ? 6 : 14), gap = px(8), h = px(theme::tap(g.low ? 34 : 38)), in = r.w - pad * 2;
             const float cw = std::min(in - gap - h, ui::buttonWidth(copyL, theme::icon::kCopy)), first = cw + gap + h, sw = share ? ui::buttonWidth(shareL, theme::icon::kShare) : 0;
             const bool stacked = share && first + gap + sw > in;
             const float buttonsW = !share || stacked ? first : first + gap + sw;
@@ -712,7 +741,8 @@ namespace screens
             const float need = measure(kFontSemibold, size, shown), beside = std::floor(size * std::min(1.0f, (in - px(16) - buttonsW) / need));
             const bool line = g.low && beside >= px(17);
             size = line ? beside : std::floor(size * std::min(1.0f, in / need));
-            const float small = g.code.empty() ? 0 : px(theme::smallText()) * 1.4f, big = std::ceil(size * 1.3f), space = px(g.low ? 6 : 10);
+            // (in a low window with the buttons below the code, a small phone on its side, the caption goes: the head has said it, and the notice below has to be seen whole)
+            const float small = g.code.empty() || (g.low && !line && g.online) ? 0 : px(theme::smallText()) * 1.4f, big = std::ceil(size * 1.3f), space = px(g.low ? 6 : 10);
             const float textH = small + big, buttonsH = h + (stacked ? gap + h : 0);
             const Rect box{r.x, y, r.w, pad * 2 + (line ? std::max(textH, buttonsH) : textH + space + buttonsH)};
             rectEx(box, theme::kWell, theme::kWellBottom, px(theme::kRadius), theme::ink(0.10f), ui::hairline());
@@ -738,7 +768,7 @@ namespace screens
                 if (ui::button(shareL, b, ButtonStyle::Secondary, theme::icon::kShare))
                 {
                     const auto open = [text, b] {
-                        if (!launcher::shareText(text, "San Andreas invite.txt", b.x, b.y, b.w, b.h))
+                        if (!launcher::shareText(text, std::string(core::netGameName()) + " invite.txt", b.x, b.y, b.w, b.h))
                             toast(tr("Couldn't open the share menu. Copy the invite instead."), theme::kAmber);
                     };
                     if (!offscreen())
@@ -760,10 +790,15 @@ namespace screens
                 iconLine(r, y, theme::kAmber, theme::icon::kWarning, tr("No network found. Connect to one and the invite appears here."), 14);
             else
             {
-                sendBox(app, r, y);
+                // A translated Copy button may wrap below the code. Keep the warning ahead of it on short phones.
+                const bool noticeFirst = g.online && shortPhoneView();
+                if (!noticeFirst)
+                    sendBox(app, r, y);
                 if (g.online)
                 {
                     trustNotice(r, y, tr("Share this only with friends you trust"), tr("Everybody who joins can see your internet address, and you see theirs."));
+                    if (noticeFirst)
+                        sendBox(app, r, y);
                     if (!g.low || serverNow() == np::Server::Silent) // (else the head has said it all)
                         serverLine(r, y);
                     para(r, y, tr("They press Multiplayer, then Join a game, and type the code. It works while your game is running."), theme::kDim, 0, 4);
@@ -786,6 +821,15 @@ namespace screens
         // one line under the field: what was understood, or what is wrong
         void verdict(const App &app, Rect in, float &y)
         {
+            if (g.other)
+            {
+                iconLine(in, y, theme::kAmber, theme::icon::kInfo, trf("That is an invite for {0}. You are in {1}, and the two cannot meet.", {g.other->title, app.title()}), 8);
+                const std::string open = trf("Open {0}", {g.other->title});
+                if (ui::button(open + "##mp-other", {in.x, y, std::min(in.w, ui::buttonWidth(open)), px(theme::tap(34))}, ButtonStyle::Secondary, 0, app.canSwitch()))
+                    g.openOther = true;
+                y += px(theme::tap(34) + 14);
+                return;
+            }
             std::string text;
             Color color = theme::kAmber;
             char32_t icon = theme::icon::kInfo;
@@ -914,7 +958,8 @@ namespace screens
             }
             rect({r.x, y, r.w, ui::hairline()}, theme::ink(0.08f));
             y += px(14);
-            para(r, y, tr("Achievements are off until you close the game."), theme::kDim, 0, 4);
+            if (launcher::caps().hasAchievements || !core::openTitle().netGame) // (Bully's page says it as it did)
+                para(r, y, tr("Achievements are off until you close the game."), theme::kDim, 0, 4);
         }
 
         Footer footer(const App &app)
@@ -1004,12 +1049,16 @@ namespace screens
         return true;
     }
 
+    bool multiplayerAsking() { return g.question != nullptr; }
+
     void multiplayerOpened(App &app)
     {
         g = {};
+        g.title = app.gameId;
+        mpReach.stop();
         readOwn();
         const App::NetChoice saved = app.netChoice();
-        g.players = saved.players;
+        g.players = std::min(saved.players, np::playerLimit());
         g.code = saved.code == "off" ? std::string() : sa_net::cleanCode(saved.code);
         g.codeMade = saved.codeMade;
         g.online = saved.online, g.explained = saved.explained, g.chosen = saved.chosen;
@@ -1025,6 +1074,17 @@ namespace screens
         if (!saved.address.empty()) // the friend of last time
             takeInvite(saved.address + (saved.joinCode.empty() ? "" : " " + saved.joinCode));
         g.lastTime = g.understood;
+    }
+
+    void multiplayerTitleChanged(App &app)
+    {
+        if (g.title.empty() || (g.title == app.gameId && !app.partTab)) // never opened, or opened for this title (an invite's)
+            return;
+        g = {}; // no address, code or friend of the other title is left
+        mpReach.stop();
+        ui::clearFieldFocus();
+        if (shell.sheet == Sheet::Multiplayer)
+            openSheet(Sheet::Multiplayer); // the new title's, or none where there is no multiplayer
     }
 
     void multiplayerDemo(App &app, const std::string &which)
@@ -1049,6 +1109,14 @@ namespace screens
             takeInvite(sa_net::inviteText({good.at, good.code, "0.1.1"}));
         else if (which == "typing")
             takeInvite("192.168.1");
+        else if (which == "other") // an invite of another title of this launcher
+        {
+            sa_net::Invite theirs = good;
+            for (const core::Title &t : core::kTitles)
+                if (&t != &core::openTitle())
+                    theirs.game = core::netGameOf(t);
+            takeInvite(sa_net::inviteText(theirs));
+        }
         else if (which == "code") // with a meeting point: a code for the internet
             takeInvite("ABCD-2345-EFGH");
         else if (which == "near") // a code of the same network, whose game is not there
@@ -1108,6 +1176,18 @@ namespace screens
         case Part::Join: enter = joinPage(app, r, y, scroll); break;
         }
         ui::endScroll(scroll, y + px(16));
+        if (g.openOther) // [stories] the invite's own title, and the invite in its field
+        {
+            g.openOther = false;
+            const std::string text = g.otherText;
+            if (g.other && app.selectTitle(g.other->id))
+            {
+                openSheet(Sheet::Multiplayer);
+                goTo(Part::Join);
+                takeInvite(text);
+            }
+            return ui::keepAnimating();
+        }
         if (g.part != part) // another page now: drawn with the next frame
             return ui::keepAnimating();
         const bool pressed = f.shown && (mainButton(foot, f) || enter);

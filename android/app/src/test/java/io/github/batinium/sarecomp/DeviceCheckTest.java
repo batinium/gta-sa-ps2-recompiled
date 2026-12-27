@@ -77,7 +77,58 @@ public final class DeviceCheckTest {
         check(!r.blocksPlay(), "Adreno 740: plays");
         check(r.summary.startsWith("Ready"), "Adreno 740: summary " + r.summary);
         check("Adreno 7xx".equals(DeviceCheck.family(r.gpu)), "Adreno 740: family " + DeviceCheck.family(r.gpu));
-        check(all(r).contains("Not yet tested on a real phone"), "Adreno 740: honest note");
+        check(all(r).contains("Tested on an Adreno 840 only") && !r.untested, "Adreno 740: honest note");
+        r = DeviceCheck.evaluate(phone("Adreno (TM) 840", DeviceCheck.VENDOR_QUALCOMM, 1, 3, swap, push));
+        check(r.summary.startsWith("Ready") && all(r).contains("the chip the game is tested on"), "Adreno 840: the tested chip\n" + all(r));
+
+        // every other family: yellow with everything there, never "Ready", Play allowed
+        for (String[] g : new String[][] {{"Mali-G720-Immortalis MC12", "" + DeviceCheck.VENDOR_ARM}, {"Xclipse 940", "" + DeviceCheck.VENDOR_SAMSUNG},
+                {"PowerVR DXT-48-1536", "" + DeviceCheck.VENDOR_IMG}}) {
+            r = DeviceCheck.evaluate(phone(g[0], Integer.parseInt(g[1]), 1, 3, swap, push));
+            check(r.untested && r.level == DeviceCheck.Level.WARN && !r.blocksPlay() && item(r, "Chip not tested") != null
+                    && r.summary.startsWith("Not tested on this chip"), g[0] + ": yellow, not tested\n" + r.summary + "\n" + all(r));
+        }
+
+        // Explicit SoC identity is independent of Vulkan GPU naming and never blocks Play.
+        DeviceCheck.Probe known = phone("Graphics Adapter", 0, 1, 3, swap, push);
+        known.soc = "Samsung Exynos 2400";
+        r = DeviceCheck.evaluate(known);
+        check(r.unsupportedChip && r.untested && r.level == DeviceCheck.Level.WARN && !r.blocksPlay()
+                && r.summary.contains("Exynos") && item(r, "Chip not tested") != null, "Exynos with an unknown GPU: warning");
+        known.soc = "Samsung s5e9945";
+        check(DeviceCheck.evaluate(known).unsupportedChip, "An exact Exynos model alias is recognized");
+        known.soc = "HiSilicon Kirin 9000S";
+        known.hardware = "samsungexynos9810";
+        known.probeRan = false;
+        known.gpus.clear();
+        r = DeviceCheck.evaluate(known);
+        check(r.unsupportedChip && r.untested && r.level == DeviceCheck.Level.WARN && !r.blocksPlay()
+                && r.summary.contains("Kirin"), "Reported Kirin SoC wins over hardware alias even without a GPU probe");
+
+        known = phone("Adreno (TM) 740", DeviceCheck.VENDOR_QUALCOMM, 1, 3, swap, push);
+        known.sdk = 30;
+        known.hardware = "hi3670";
+        r = DeviceCheck.evaluate(known);
+        check(r.unsupportedChip && r.untested && !r.blocksPlay() && r.summary.contains("Kirin"),
+                "Older Android hardware alias wins over an Adreno-looking probe name");
+        known.hardware = "samsungexynos9810";
+        known.gpus.get(0).features.put("shaderDemoteToHelperInvocation", false);
+        r = DeviceCheck.evaluate(known);
+        check(r.unsupportedChip && r.blocksPlay() && r.firstFailure().title.equals("shaderDemoteToHelperInvocation"),
+                "Known Exynos preserves the actual Vulkan failure and repair advice");
+
+        known = phone("Adreno (TM) 740", DeviceCheck.VENDOR_QUALCOMM, 1, 3, swap, push);
+        known.manufacturer = "Samsung";
+        known.hardware = "notexynos9810";
+        known.soc = "Qualcomm SM8550";
+        r = DeviceCheck.evaluate(known);
+        check(!r.unsupportedChip && !r.untested && r.level == DeviceCheck.Level.OK,
+                "Vendor and embedded words do not misidentify a Snapdragon phone");
+        known = phone("Mali-G78", DeviceCheck.VENDOR_ARM, 1, 3, swap, push);
+        known.manufacturer = "HUAWEI";
+        r = DeviceCheck.evaluate(known);
+        check(!r.unsupportedChip && r.untested && !r.blocksPlay() && !r.summary.contains("Kirin"),
+                "Generic Mali remains a GPU fallback, not a Kirin classification");
 
         // Mali without push descriptors: yellow (the fallback), the extension named, a fix, Play allowed
         r = DeviceCheck.evaluate(phone("Mali-G78", DeviceCheck.VENDOR_ARM, 1, 3, swap));

@@ -1,14 +1,18 @@
 // See netplay.h.
 #include "netplay.h"
 
+#include "core/game.h"
+#include "net/invite.h"
 #include "net/protocol.h"
 #include "util/clock.h"
 #include "util/crc32.h"
 #include "util/env.h"
 #include "util/https.h"
+#include "util/str.h"
 
 #include <chrono>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -29,16 +33,16 @@ namespace launcher::netplay
         if (s.host)
         {
             e.push_back({"SA_NET_HOST", std::to_string(sa_net::kDefaultPort)});
-            e.push_back({"SA_NET_PLAYERS", std::to_string(std::clamp(s.players, 2, int(sa_net::kMaxPlayers)))});
+            e.push_back({"SA_NET_PLAYERS", std::to_string(std::clamp(s.players, 2, playerLimit()))});
         }
         else
             e.push_back({"SA_NET_JOIN", s.at.empty() ? "meet" : addressList(s.at)});
         if (!s.code.empty())
             e.push_back({"SA_NET_CODE", s.code});
         e.push_back({"SA_NET_WAIT", "1"});
-        if (s.freeRoam)
+        if (s.freeRoam && core::kGame.gamePages) // San Andreas' free roam (Bully's game is always the player's own)
             e.push_back({"SA_NET_FREEROAM", "1"});
-        if (s.withoutMods)
+        if (s.withoutMods && core::kGame.gamePages)
             e.push_back({"SA_MODS", "0"});
         return e;
     }
@@ -67,7 +71,25 @@ namespace launcher::netplay
         return at;
     }
 
-    uint32_t versionNumber(const std::string &version) { return sa_util::crc32(reinterpret_cast<const uint8_t *>(version.data()), version.size()); }
+    uint32_t gameVersionNumber(const std::string &version) { return sa_net::versionNumber(version, core::netGameName()); }
+
+    int playerLimit() { return std::max(2, std::min(int(sa_net::kMaxPlayers), core::kGame.netPlayers)); }
+
+    int saidPlayers() { return playerLimit(); }
+
+    const core::Title *otherTitleIn(const std::string &text)
+    {
+        std::string words = " "; // lower case, one space between two words: a chat may have wrapped the line
+        for (char c : sa_util::lower(text.substr(0, 4000)))
+            if (!std::isspace(static_cast<unsigned char>(c)))
+                words += c;
+            else if (words.back() != ' ')
+                words += ' ';
+        for (const core::Title &t : core::kTitles)
+            if (&t != &core::openTitle() && t.netGame && words.find(" my " + sa_util::lower(t.netGame) + " game") != std::string::npos)
+                return &t;
+        return nullptr;
+    }
 
     Search lookForGames(const std::string &version)
     {
@@ -78,21 +100,38 @@ namespace launcher::netplay
             Search found;
             double wanted = 0;
             bool runs = false;
+            uint32_t number = 0; // whose games: another title's tab has another one
         };
         static Shared &s = *new Shared; // the thread may outlive main() by a moment
+        const uint32_t number = gameVersionNumber(version);
         std::lock_guard<std::mutex> lock(s.mutex);
         s.wanted = sa_clock::nowMsF();
+        if (s.number != number)
+            s.number = number, s.found = {}; // the thread that runs starts again
         if (s.runs)
             return s.found;
         s.runs = true, s.found = {};
-        std::thread([number = versionNumber(version)] {
-            sa_net::Finder finder(number);
-            finder.start();
-            const double begin = sa_clock::nowMsF();
+        std::thread([number] {
+            uint32_t mine = number;
+            auto search = std::make_unique<sa_net::Finder>(mine);
+            search->start();
+            double begin = sa_clock::nowMsF();
             double heard = begin, nextHint = 0;
             for (;;)
             {
                 const double now = sa_clock::nowMsF();
+                {
+                    std::lock_guard<std::mutex> l(s.mutex);
+                    if (s.number != mine)
+                    {
+                        mine = s.number;
+                        search.reset(); // its port first
+                        search = std::make_unique<sa_net::Finder>(mine);
+                        search->start();
+                        begin = heard = now, nextHint = 0;
+                    }
+                }
+                sa_net::Finder &finder = *search;
                 if (!finder.looking()) // no network when the page was opened
                     finder.start();
                 finder.poll(now);
@@ -116,6 +155,8 @@ namespace launcher::netplay
                         s.runs = false;
                         return;
                     }
+                    if (s.number != mine)
+                        continue; // what was found is the other title's
                     s.found.games = finder.games(), s.found.seconds = (now - begin) / 1000.0;
                     if (look || !silent)
                         s.found.hint = hint;

@@ -610,6 +610,8 @@ namespace gtasa::mods::datafiles
                                 vocab.insert(lower(t[1]));
                         }
                     }
+                    if (p.ctx && p.ctx->newPeds) // [sa] the people mods add
+                        vocab.insert(p.ctx->newPeds->begin(), p.ctx->newPeds->end());
                 }
                 else if (p.ctx && p.ctx->vehicles)
                     for (const std::string &v : *p.ctx->vehicles)
@@ -941,14 +943,16 @@ namespace gtasa::mods::datafiles
             r.bytes = base;
             const std::string want = firstSig(base);
             std::string winner;
+            r.shares.resize(mods.size());
             for (const Source &s : mods)
             {
+                Result::Share &own = r.shares[static_cast<size_t>(&s - mods.data())];
                 if (!s.bytes)
                     continue;
                 const std::string got = firstSig(*s.bytes);
                 if (got != want)
                 {
-                    ++r.misfits;
+                    ++r.misfits, ++own.misfits;
                     ++r.guarded;
                     std::string why = "refused: the file starts with '" + (got.empty() ? std::string("(nothing)") : got) + "', the PS2 game's file with '" + want + "'";
                     if (path == "data/water.dat" && got.rfind("processed", 0) == 0)
@@ -966,6 +970,7 @@ namespace gtasa::mods::datafiles
                 winner = s.mod;
                 if (*s.bytes != r.bytes)
                     ++r.changed;
+                own.changed = *s.bytes != base;
                 r.bytes = *s.bytes;
             }
             return r;
@@ -994,12 +999,14 @@ namespace gtasa::mods::datafiles
             };
             std::unordered_map<std::string, Win> changed, added;
             std::vector<std::string> addedOrder;
+            r.shares.resize(mods.size());
             for (const Source &s : mods)
             {
+                Result::Share &own = r.shares[static_cast<size_t>(&s - mods.data())];
                 if (!s.bytes)
                     continue;
                 auto refuse = [&](const std::string &key, const std::string &why) {
-                    ++r.misfits;
+                    ++r.misfits, ++own.misfits;
                     ++r.guarded;
                     r.guardNotes.push_back(s.mod + ": '" + key + "' refused: " + why + "; the disc's value stays");
                 };
@@ -1055,6 +1062,7 @@ namespace gtasa::mods::datafiles
                             r.notes.push_back(rec.key + ": changed by " + c->second.mod + " and " + s.mod + ", " + s.mod + " wins");
                         }
                         const std::string k = rec.key;
+                        ++own.changed;
                         changed[k] = Win{std::move(rec), s.mod};
                         continue;
                     }
@@ -1083,6 +1091,7 @@ namespace gtasa::mods::datafiles
                         r.notes.push_back(rec.key + ": added by " + a->second.mod + " and " + s.mod + ", " + s.mod + " wins");
                     }
                     const std::string k = rec.key;
+                    ++own.added;
                     added[k] = Win{std::move(rec), s.mod};
                 }
             }

@@ -22,6 +22,9 @@ build/analysis/
 ghidra/project/
 ghidra/export/
 
+# the note tools/recomplauncher.py writes in a folder RecompLauncher installed into
+/recomplauncher-data.txt
+
 # --- Build outputs ---
 build/
 build_*/

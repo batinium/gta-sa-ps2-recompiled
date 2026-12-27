@@ -6,10 +6,14 @@
 #import <Foundation/Foundation.h>
 
 #include "ios/ios_app.h"
+#include "ios/ios_update_policy.h"
 #include "util/https.h"
+#include "util/update_check.h"
+#include "../../launcher/embed.h"
 
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <string>
 #include <thread>
 
@@ -122,4 +126,31 @@ namespace
 namespace sa_ios
 {
     void installAchievementsHttps() { sa_https::setTransport(request); }
+}
+
+// The launcher is linked as a sealed library. This bridge shares the native transport without sharing its globals.
+// Only the published-release endpoints for the supported apps are accepted.
+extern "C" int sa_ios_update_get(void *, const char *url, char *body, size_t capacity, size_t *size)
+{
+    if (size)
+        *size = 0;
+    if (!url || !body || !size || capacity < SA_LAUNCHER_UPDATE_BYTES)
+        return 0;
+    if (!sa_ios::updateEndpointAllowed(url))
+        return 0;
+    sa_https::Request q;
+    q.url = url;
+    q.allowHosts = {"api.github.com"};
+    q.userAgent = update::kUserAgent;
+    q.accept = std::string_view(url) == update::kAnnouncements ? update::kAnnouncementAccept : "application/vnd.github+json";
+    q.timeoutSeconds = update::kTimeoutSeconds;
+    q.maxBytes = SA_LAUNCHER_UPDATE_BYTES;
+    if (!sa_https::urlPermitted(q.url, q))
+        return 0;
+    const sa_https::Response answer = request(q, nullptr); // redirects are refused by the NSURLSession delegate
+    if (answer.error != sa_https::Error::None || answer.body.size() > capacity)
+        return 0;
+    std::memcpy(body, answer.body.data(), answer.body.size());
+    *size = answer.body.size();
+    return answer.status;
 }

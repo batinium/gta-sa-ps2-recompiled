@@ -5,6 +5,8 @@
 #include "ui/theme.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace ui
 {
@@ -94,6 +96,48 @@ namespace ui
         return w;
     }
 
+    // Prefer a control in the same row or column, then the nearest diagonal.
+    // Work from last frame so all four directions see the complete layout.
+    static void movePadFocus(int key)
+    {
+        const auto &order = state.focusOrderPrev;
+        if (order.empty())
+            return;
+        const bool horizontal = key == platform::kKeyLeft || key == platform::kKeyRight;
+        const bool reverse = key == platform::kKeyLeft || key == platform::kKeyUp;
+        if (!state.focusVisible || std::find(order.begin(), order.end(), state.focus) == order.end())
+        {
+            state.focus = state.preferredPrev ? state.preferredPrev : (reverse ? order.back() : order.front());
+            state.focusVisible = true;
+            return;
+        }
+        const Widget &from = state.widgets.at(state.focus);
+        if (horizontal && from.adjustsValue)
+        {
+            platform::input.keyPressed[key] = true;
+            return;
+        }
+        const Rect a = from.navBounds;
+        float best = std::numeric_limits<float>::max();
+        Id next = state.focus;
+        for (const Id id : order)
+        {
+            const Rect b = state.widgets.at(id).navBounds;
+            const float along = (reverse ? -1 : 1) * (horizontal ? b.cx() - a.cx() : b.cy() - a.cy());
+            const float across = std::abs(horizontal ? b.cy() - a.cy() : b.cx() - a.cx());
+            const bool aligned = across < (horizontal ? b.h + a.h : b.w + a.w) * 0.5f;
+            if (along < 1 || (!aligned && (horizontal || along < (a.h + b.h) * 0.25f)))
+                continue;
+            const float cost = along + across * (aligned ? 0.35f : 2.0f);
+            if (cost < best)
+            {
+                next = id;
+                best = cost;
+            }
+        }
+        state.focus = next;
+    }
+
     void beginFrame(float dt, double wall)
     {
         state.dt = dt;
@@ -122,10 +166,16 @@ namespace ui
         g_layerStack.clear();
         state.focusOrderPrev.swap(state.focusOrder);
         state.focusOrder.clear();
+        state.preferredPrev = state.preferred;
+        state.preferred = 0;
 
         state.grabbedKeys.clear();
         if (state.keysGrabbed)
         {
+            if (platform::input.padDirection)
+                state.grabbedKeys.push_back(platform::input.padDirection);
+            platform::input.padDirection = 0;
+            platform::input.padStep = false;
             for (int vk = 1; vk < 256; ++vk)
                 if (platform::input.keyPressed[vk])
                     state.grabbedKeys.push_back(vk);
@@ -142,6 +192,8 @@ namespace ui
             state.focus = state.focusRequest;
             state.focusRequest = 0;
         }
+        if (in.padDirection && !in.key(platform::kKeyTab))
+            movePadFocus(in.padDirection);
         if (in.key(platform::kKeyTab) && !state.focusOrderPrev.empty())
         {
             const auto &order = state.focusOrderPrev;
@@ -160,6 +212,12 @@ namespace ui
     {
         if (g_hitsOn)
             g_hitsDone = g_hits;
+        if (state.focusVisible && state.preferred &&
+            std::find(state.focusOrder.begin(), state.focusOrder.end(), state.focus) == state.focusOrder.end())
+        {
+            state.focus = state.preferred; // return from a detail page to its cover
+            keepAnimating();
+        }
         // a tooltip whose widget is no longer hovered goes away
         if (state.tooltipId && state.tooltipId != state.hot)
         {
@@ -270,7 +328,10 @@ namespace ui
             state.hotNext = wid;
         out.hovered = inside && state.hot == wid;
         if (focusable && allowed)
+        {
+            w.navBounds = r.offset(render::draw.dx, render::draw.dy);
             state.focusOrder.push_back(wid);
+        }
         if (out.hovered && in.pressed[platform::kMouseLeft])
         {
             state.active = wid;
@@ -303,6 +364,8 @@ namespace ui
             }
         }
         out.focused = state.focus == wid && allowed;
+        if (out.focused)
+            state.focusRect = r;
         if (out.focused && state.focusVisible && (in.key(platform::kKeyEnter) || in.key(platform::kKeySpace)))
         {
             out.clicked = true;

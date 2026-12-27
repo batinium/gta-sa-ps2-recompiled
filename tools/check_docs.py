@@ -11,6 +11,7 @@ Markdown file is checked against that file's headings. Also checks that `path/fi
 mentions of repository files exist. Code blocks are ignored.
 Every page in docs/ has to be linked from the index, docs/README.md; a folder with a README.md of its own
 is named by that one page, which links the rest of its folder.
+A way through the settings menu, "F2 > Graphics > Quality and speed > ...", is checked against the menu's own pages, groups and row names (menu_ways).
 Everything under internal/ is skipped: those are private, historical agent notes and status
 reports that name files which have since moved or gone, not documentation.
 Exit code 0 when everything resolves, 1 otherwise.
@@ -96,11 +97,45 @@ def index_holes(pages):
             yield page, index
 
 
+# where the settings menu's rows are named: "Page", "Group" side by side (the shared table, each game's own rows) and every text of the menus
+MENU_PLACES = ("src/settings/settings_layout.cpp", "src/game/sa_profile.cpp", "games/bully/options.cpp", "games/bully/menu_settings.cpp", "games/stories/common/stories_menus.cpp")
+MENU_TEXTS = ("src/ui/lang/en.lang", "games/stories/lang/en.lang")
+MENU_FIRST = ("Search settings", "Multiplayer", "Saves", "Achievements", "Create your CJ")  # rows of the first page that are no page of settings
+MENU_WAY = re.compile(r"F2\*{0,2}\)? (?:>|&gt;) ([^\n|`]{3,120})")
+MENU_SKIP = REF_SKIP + ("games/stories/docs/UPSTREAM_README.md", "games/stories/docs/releases/")  # (each release's page: as it was)
+
+
+def menu_ways():
+    """A function that says what is wrong with the text after "F2 > ", None when it leads somewhere."""
+    code = "".join(open(os.path.join(ROOT, p), encoding="utf-8").read() for p in MENU_PLACES if os.path.exists(os.path.join(ROOT, p)))
+    texts = {line.split("\t")[0] for p in MENU_TEXTS if os.path.exists(os.path.join(ROOT, p)) for line in open(os.path.join(ROOT, p), encoding="utf-8") if "\t" in line}
+    found = re.search(r"kCategories = \{([^}]*)\}", code)
+    pages = re.findall(r'"([^"]+)"', found.group(1)) if found else []
+    groups = {p: {g for g in re.findall(r'"%s",\s*"([^"]+)"' % re.escape(p), code)} | {"Advanced"} for p in pages}
+    shortest = {t for t in texts if len(t) > 2}
+
+    def starts(text, names):  # the longest of `names` that `text` begins with, as whole words
+        return max((n for n in names if text.startswith(n) and not text[len(n):len(n) + 1].isalnum()), key=len, default=None)
+
+    def wrong(way):
+        steps = [re.sub(r"^[*\"']+", "", p).strip() for p in re.split(r"\s*(?:>|&gt;)\s*", re.split(r" F2|\.\s", way)[0])]
+        page = starts(steps[0], pages)
+        if not page:
+            return None if starts(steps[0], MENU_FIRST) else "no such page"
+        if len(steps) == 1:
+            return None
+        if not starts(steps[1], groups[page]):
+            return "no such group on " + page if len(steps) > 2 or not starts(steps[1], shortest) else None
+        return "no such row or heading" if len(steps) > 2 and not starts(steps[2], shortest | set(re.findall(r'"([^"]{3,60})"', code))) else None
+    return wrong if pages else lambda way: None
+
+
 def main():
     quiet = "--quiet" in sys.argv
     bad = 0
     checked = 0
     pages = sorted(p for p in tracked_markdown() if os.path.isfile(os.path.join(ROOT, p)))
+    wrong_way = menu_ways()
     for rel in pages:
         # internal/ = historical agent notes (private repo only); they legitimately name files
         # that no longer exist, so they are not documentation and are not checked.
@@ -114,6 +149,12 @@ def main():
                 checked += 1
                 if not os.path.exists(os.path.join(ROOT, m.group(1))):
                     print(f"{rel}: names a file that is not there -> {m.group(1)}")
+                    bad += 1
+        if not rel.startswith(MENU_SKIP):
+            for m in MENU_WAY.finditer(re.sub(r"\n(?!\n)[ \t]*", " ", text)):  # (a way may go on in the next line)
+                checked += 1
+                if why := wrong_way(m.group(1)):
+                    print(f"{rel}: {why} in the settings menu -> F2 > {m.group(1)[:80]}")
                     bad += 1
         for kind, target in doc_targets(text):
             checked += 1

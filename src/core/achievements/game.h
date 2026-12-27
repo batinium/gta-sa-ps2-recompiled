@@ -28,6 +28,7 @@ namespace core::achievements
         bool (*memoryReady)(const uint8_t *ram);
         std::vector<ach::MovedRange> (*movedRanges)() = nullptr; // tables the build keeps elsewhere than the PS2 had them
         std::string (*status)() = nullptr;                       // more for the `ach` command
+        bool onByDefault = false; // the setting until the player has chosen; on and signed out sends nothing. The launcher's Title says the same
     };
     // Main thread, after the ELF is loaded. `game` must stay. `dir`: the achievements folder (<settings folder>/achievements: the launcher
     // uses the same one: settings.ini, the token's file, badges/). `executable`: the one the runtime loads; its hash is compared with
@@ -38,12 +39,15 @@ namespace core::achievements
     // emulated frame for half a second) and delivers its events on this thread then. Off: one atomic load. Never evaluates anything.
     void hostFrame();
 
-    // THE one function every cheat source calls. From the first call until the process ends no unlock is processed or sent; loading
-    // a save does not lift it. Any thread; before install() too (the lock stands).
+    // A source records a gameplay change from any thread. Strict local eligibility pauses unlocks until process restart.
+    // Casual eligibility keeps the reason without blocking evaluation.
     void cheatUsed(const char *reason);
     // What the sources call: `ruleId` is a row of the game's rules. The row counts: cheatUsed(its reason). It does not count, or is
     // unknown: nothing happens. After install().
     void ruleHit(const char *ruleId);
+    // This local preference takes effect at the next game start.
+    bool strictEligibilitySelected();
+    bool setStrictEligibility(bool strict);
     bool sessionLocked();
     std::string lockReason(); // the first reason, "" while open
 }

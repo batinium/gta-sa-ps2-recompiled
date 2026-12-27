@@ -34,15 +34,8 @@ def prev_dir(root):
 
 def _move(src, dst):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    try:
-        os.rename(src, dst)
-    except OSError:
-        if os.path.isdir(src) and not os.path.islink(src):
-            shutil.copytree(src, dst, symlinks=True)
-            shutil.rmtree(src)
-        else:
-            shutil.copy2(src, dst, follow_symlinks=False)
-            os.remove(src)
+    # A partial cross-device copy cannot be recovered by the swap journal.
+    os.rename(src, dst)
 
 
 def _remove(path):
@@ -52,29 +45,65 @@ def _remove(path):
         shutil.rmtree(path)
 
 
+def journal_path_ok(root, rel):
+    """Match the source swap's protected paths and refuse linked parent folders."""
+    if not isinstance(rel, str) or not rel or any(c in rel for c in ":\\\0") or rel.startswith("/"):
+        return False
+    parts = rel.split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        return False
+    lower = rel.lower()
+    top = parts[0].lower()
+    protected = {".git", ".sa-build-dir", ".env", "build", "deps", "python", "disc", "gamefiles", "mods", "logs", "crashes",
+                 "captures", "reports", "screenshots", "recordings", "out", "gtasalauncher", "gtasalauncher.app",
+                 "gtasalauncher.exe", "gtastorieslauncher", "gtastorieslauncher.app", "gtastorieslauncher.exe",
+                 "sa.ini", "launcher.ini", "update_check.json", ".sa-source-stamp", ".sa-source-files", JOURNAL, JOURNAL + ".tmp"}
+    if top in protected or top.startswith(("bullylauncher", "generated", "build_", "bundled", "slus_", "sles_", "scus_")):
+        return False
+    if lower == "third_party/parallel-gs" or lower.startswith("third_party/parallel-gs/"):
+        return False
+    if any(p.lower() in (".git", "__pycache__", "sa.ini", "vcs.ini", "launcher.ini", "mc0", "mc1") or
+           p.lower().startswith("mc0_") or p.lower().endswith("-build-dir") for p in parts):
+        return False
+    extensions = (".iso", ".bin", ".cue", ".chd", ".sapack", ".bullypack", ".storiespack", ".mcd", ".ps2", ".jks",
+                  ".keystore", ".p12", ".p8", ".pem", ".mobileprovision", ".ipa", ".apk", ".aab", ".dmg", ".exe",
+                  ".pdb", ".ilk", ".log", ".sha256tmp")
+    if parts[-1].lower().endswith(extensions):
+        return False
+    return not any(os.path.islink(os.path.join(root, *parts[:i])) for i in range(1, len(parts)))
+
+
 def rollback(root, prev):
     """The same as update::rollbackSwap (src/util/update_apply.cpp): the journal's parked entries go back, the installed ones go.
     Returns (ok, message)."""
     try:
-        with open(os.path.join(prev, JOURNAL), encoding="utf-8") as f:
+        journal_file = os.path.join(prev, JOURNAL)
+        if os.path.islink(prev) or os.path.islink(journal_file) or not os.path.isfile(journal_file):
+            return False, "there is no previous version to go back to"
+        with open(journal_file, encoding="utf-8") as f:
             journal = json.load(f)
     except (OSError, ValueError):
         return False, "there is no previous version to go back to"
+    if not isinstance(journal, dict) or journal.get("state") not in ("swapping", "swapped"):
+        return False, "the previous version's journal is invalid"
     parked, installed = journal.get("parked", []), journal.get("installed", [])
-    for rel in reversed(installed):
-        if rel in parked and not os.path.lexists(os.path.join(prev, rel)):
-            continue  # the swap never got to this one: what is in the install is the old entry
-        _remove(os.path.join(root, rel))
-    for rel in reversed(parked):
-        src = os.path.join(prev, rel)
-        if not os.path.lexists(src):
-            continue
-        _remove(os.path.join(root, rel))
-        _move(src, os.path.join(root, rel))
+    if (not isinstance(parked, list) or not isinstance(installed, list) or not installed or
+            not all(journal_path_ok(root, rel) and journal_path_ok(prev, rel) for rel in parked + installed)):
+        return False, "the previous version's journal contains an unsafe path"
     try:
-        os.remove(os.path.join(prev, JOURNAL))
-    except OSError:
-        pass
+        for rel in reversed(installed):
+            if rel in parked and not os.path.lexists(os.path.join(prev, rel)):
+                continue  # the swap never got to this one: what is in the install is the old entry
+            _remove(os.path.join(root, rel))
+        for rel in reversed(parked):
+            src = os.path.join(prev, rel)
+            if not os.path.lexists(src):
+                continue
+            _remove(os.path.join(root, rel))
+            _move(src, os.path.join(root, rel))
+        os.remove(journal_file)
+    except OSError as e:
+        return False, "could not restore the previous source: " + str(e)
     for folder, _dirs, _files in os.walk(prev, topdown=False):  # empty folders only: whatever is left stays for the player
         try:
             os.rmdir(folder)
@@ -119,7 +148,8 @@ def start_launcher(exe, root):
     if sys.platform == "darwin" and exe.endswith(".app"):
         subprocess.Popen(["open", exe], env=env)
     elif os.name == "nt":
-        subprocess.Popen([exe], cwd=root, env=env, creationflags=0x00000008 | 0x00000200, close_fds=True)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+        subprocess.Popen([exe], cwd=root, env=env, creationflags=0x00000008 | 0x00000200, close_fds=True,  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         subprocess.Popen([exe], cwd=root, env=env, start_new_session=True, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -134,6 +164,19 @@ def write_note(path, **fields):
             json.dump(fields, f)
     except OSError:
         pass
+
+
+def output_to_file(path):
+    """Everything this script and the build say goes to `path`. The launcher that started it gave it a pipe (every version up to
+    0.1.2 does): that pipe breaks when the launcher closes, and the first line said after that would end this script."""
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    except OSError:
+        fd = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(fd, 1)
+    os.dup2(fd, 2)
+    os.close(fd)
 
 
 def main(argv=None):
@@ -158,8 +201,14 @@ def main(argv=None):
         print(message)
         return 0 if ok else 1
 
+    by_launcher = a.pid > 0 and bool(a.note)
+    if by_launcher:
+        output_to_file(os.path.join(os.path.dirname(os.path.abspath(a.note)), "update_handoff.log"))
+
+    # until something better is known: should this script end half way (the computer goes off), a launcher started by hand is still
+    # the old program on the new source, and every version since 0.1.0 says with this note what to do
+    write_note(a.note, ok=False, stage="wait", message="The launcher was not rebuilt. Close it, then run start.sh (start-windows.bat) to finish the update.")
     if not wait_for_exit(a.pid, a.wait):
-        write_note(a.note, ok=False, stage="wait", message="The launcher did not close. Close it, then run start.sh (start-windows.bat) to finish the update.")
         print("the launcher did not end; nothing was built")
         return 1
 
@@ -167,7 +216,12 @@ def main(argv=None):
     cmd = [t[1:-1] if len(t) > 1 and t[0] == t[-1] == '"' else t for t in shlex.split(a.build_cmd, posix=False)] if a.build_cmd and os.name == "nt" else \
         shlex.split(a.build_cmd) if a.build_cmd else [sys.executable, "-I", "-X", "utf8", a.build or os.path.join(root, "tools", "build.py"), "--launcher"]
     print("--- building the launcher from the new source ---", flush=True)
-    code = subprocess.call(cmd, cwd=root, env=env)
+    # named here because Windows does not hand on what dup2 changed
+    try:
+        code = subprocess.call(cmd, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=1, stderr=2) if by_launcher else subprocess.call(cmd, cwd=root, env=env)
+    except OSError as e:
+        print("could not start the launcher build: " + str(e), flush=True)
+        code = 127
     if code == 0:
         write_note(a.note, ok=True, stage="built", message="The launcher was rebuilt from the new source.", prev=prev if os.path.isdir(prev) else "")
         if a.exe and not a.no_launch:
@@ -176,7 +230,10 @@ def main(argv=None):
 
     print("the launcher did not build (exit %d): putting the previous version back" % code, flush=True)
     ok, message = rollback(root, prev)
-    write_note(a.note, ok=False, stage="build", message="The new version did not build, so the previous one was put back. " + (message if ok else "Rolling back failed: " + message))
+    if not ok:
+        write_note(a.note, ok=False, stage="recovery", message="The launcher did not build. Restoring the previous source failed: " + message)
+        return 1
+    write_note(a.note, ok=False, stage="build", message="The new version did not build, so the previous one was put back. " + message)
     old = a.exe if os.path.exists(a.exe) else a.fallback
     if old and not a.no_launch and os.path.exists(old):
         start_launcher(old, root)

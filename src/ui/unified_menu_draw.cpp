@@ -35,7 +35,20 @@ namespace ui::unified
         const float gap = std::round(fs * 0.5f);
         // [sa] docs/UX_MENUS.md: as wide as the page's rows (ui.menu_fit), Classic keeps the fixed 24 / 27 fs
         const float pageW = menufit::pageWidth(menufit::trainerNeed().value(), menufit::widthUnit(fs), touch, availW);
-        if (const menufit::Box sheet = menufit::placeNow(fs); sheet.place == menufit::Place::Bottom)
+        const menufit::Box sheet = menufit::placeNow(fs);
+        const float touchRail = std::round(fs * 12.5f);
+        if ((sheet.place == menufit::Place::Full || sheet.place == menufit::Place::Wide) && (!compactPages() || railFocus) && sheet.x1 - sheet.x0 >= touchRail + gap + fs * 22.0f)
+        {
+            // the second screen, wide enough for both: the rail, and the page in all the rest
+            p.layout = Layout::Medium;
+            p.showHelp = false;
+            p.railX0 = sheet.x0;
+            p.railW = touchRail;
+            p.pageX0 = sheet.x0 + touchRail + gap;
+            p.pageW = sheet.x1 - p.pageX0;
+            return p;
+        }
+        if (sheet.place != menufit::Place::Left)
         {
             // [sa] an upright phone: the rail and the page are one bottom sheet under the picture (the rail OR the page, as Narrow)
             p.layout = Layout::Narrow;

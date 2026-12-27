@@ -2,8 +2,14 @@
 // (D-pad and stick are one direction, shoulders are tabs, triggers are pages, Select / Start), the report decoding of the F5 menu's
 // pad filter, auto-repeat and its dead zone, the chord's timing (tap passes Select on release, the chord hides both buttons and Start
 // after it, Start alone is the game's). No game, no SDL.
+#include "game/sa_stickwalk_core.h"
 #include "core/input/pad_chord_core.h"
+#include "core/input/hold_toggle.h"
+#include "core/input/stick_sprint.h"
+#include "game/sa_bikestick_core.h"
 #include "game/sa_padlayout_core.h"
+#include "game/sa_sceneskip_core.h"
+#include "game/sa_sprint_core.h"
 #include "core/input/pad_lock.h"
 #include "ui/pad_nav_core.h"
 
@@ -282,25 +288,263 @@ static void testChord()
 static void testLayout()
 {
     using namespace gtasa::padlayout;
+    constexpr uint16_t kAll[] = {kL1, kR1, kL2, kR2, kCross, kCircle, kSquare};
     auto down = [](unsigned mask) { return static_cast<uint16_t>(~mask); };
+    auto job = [&down](Kind k, uint16_t pad) { Layout l; return static_cast<uint16_t>(~l.apply(down(pad), k)); }; // pressed fresh
+    // Classic (menus, bicycles, a script holds the controls): every report as it is
+    {
+        Layout l;
+        for (unsigned v = 0; v <= 0xFFFFu; ++v)
+            CHECK(l.apply(static_cast<uint16_t>(v), Kind::Classic, static_cast<uint16_t>(v * 7u), v) == v);
+        CHECK(buttonFor(Kind::Classic, kR1) == kR1 && buttonFor(Kind::Classic, kCross) == kCross);
+    }
+    // every situation: the whole table. On foot a fresh LB waits (below).
+    struct Row { Kind kind; uint16_t l1, r1, l2, r2, cross, circle, square; };
+    for (const Row &r : {Row{Kind::Foot, 0, kR2, kR1, kCircle, kCross, kCircle, kSquare}, Row{Kind::GettingIn, 0, kR2, kSquare, kCross, kCross, kCircle, kSquare},
+                         Row{Kind::Drive, kL1, kR1, kSquare, kCross, kR2, kCircle, kL2}, Row{Kind::Fly, kL2, kR2, kSquare, kCross, kR1, kCircle, kL1}})
+        CHECK(job(r.kind, kL1) == r.l1 && job(r.kind, kR1) == r.r1 && job(r.kind, kL2) == r.l2 && job(r.kind, kR2) == r.r2 && job(r.kind, kCross) == r.cross &&
+              job(r.kind, kCircle) == r.circle && job(r.kind, kSquare) == r.square);
+    // every PS2 button stays within reach, and the button a prompt names presses it, also when both bumpers' texts are up
+    for (const Kind k : {Kind::Foot, Kind::Drive, Kind::Fly})
+        for (const uint16_t ps2 : kAll)
+        {
+            Layout l;
+            CHECK(l.apply(down(buttonFor(k, ps2)), k, 0, 0, static_cast<uint16_t>(ps2 & (kL1 | kL2))) == down(ps2));
+        }
+    CHECK(buttonFor(Kind::Foot, kCircle) == kR2 && buttonFor(Kind::Foot, kR1) == kL2 && buttonFor(Kind::Foot, kL1) == kL1 && buttonFor(Kind::Foot, 0x1000u) == 0x1000u);
+    // the pause menu's picture: the names go where the jobs are
+    for (const bool foot : {true, false})
+    {
+        PageRow rows[kPageRows] = {};
+        const char *foots[][4] = {{"CWL", "ZSO", "CWL", "ZSO"}, {"LOF", "VST", "FWT", "ANP"}}, *cars[][4] = {{"LL", "RL"}, {"CAW"}};
+        const struct { int row; const char *foot, *car; } names[] = {{9, "CWR", "LR"}, {10, "TAR", "HAB"}, {13, "JUM", "BRA"}, {15, "ATT", "CAW"}, {16, "RUN", "ACC"}, {18, "", "LBA"}};
+        for (int r = 0; r < 2; ++r)
+            for (int t = 0; t < 4; ++t)
+                if (const char *n = foot ? foots[r][t] : cars[r][t])
+                    std::strcpy(rows[r][t], n);
+        for (const auto &n : names)
+            std::strcpy(rows[n.row][0], foot ? n.foot : n.car);
+        renamePage(rows, foot);
+        auto is = [&rows](int r, int t, const char *n) { return std::strcmp(rows[r][t], n) == 0; };
+        if (foot)
+            CHECK(is(0, 0, "TAR") && is(9, 0, "ATT") && is(10, 0, "CWR") && is(15, 0, "ATT") && is(16, 0, "RUN") && is(13, 0, "JUM") && is(1, 0, "CWL") &&
+                  is(1, 1, "VST") && is(1, 2, "ZSO") && is(1, 3, "ANP"));
+        else
+            CHECK(is(0, 0, "BRA") && is(9, 0, "ACC") && is(10, 0, "HAB") && is(15, 0, "CAW") && is(16, 0, "LR") && is(13, 2, "LL") && is(1, 0, "CAW") && is(1, 1, "RL"));
+    }
     Layout l;
-    CHECK(l.apply(down(kR2), false) == down(kR2)); // Classic, or not in a car
-    l.apply(down(0), true);
-    CHECK(l.apply(down(kR2), true) == down(kCross));
-    CHECK(l.apply(down(kR2 | kL2), true) == down(kCross | kSquare));
-    CHECK(l.apply(down(kR2 | 0x0800u), true) == down(kCross | 0x0800u)); // the others stay
-    CHECK(l.apply(down(kR2), false) == down(kCross)); // out of the car with the gas held: still that button
-    CHECK(l.apply(down(0), false) == down(0));
-    CHECK(l.apply(down(kR2), false) == down(kR2)); // pressed again: the weapon change
-    l.apply(down(0), true);
-    CHECK(l.apply(down(kCross | kSquare), true) == down(kR2 | kL2)); // look behind
-    l.apply(down(0), true);
-    CHECK(l.apply(down(kCross), true, kCross) == down(kCross)); // the touch controls' own button
+    for (const uint16_t pad : {kCross, kCircle, kSquare, kL1, kR1, kL2, kR2}) // every button in turn, then the gas (tools/pad_layout_check.py, the boat)
+        CHECK(l.apply(down(pad), Kind::Drive) == down(job(Kind::Drive, pad)) && l.apply(down(0), Kind::Drive) == down(0));
+    CHECK(l.apply(down(kR2), Kind::Drive) == down(kCross) && l.apply(down(kR2), Kind::Drive) == down(kCross) && l.apply(down(0), Kind::Drive) == down(0));
+    CHECK(l.apply(down(kR2 | kL2 | 0x0810u), Kind::Drive) == down(kCross | kSquare | 0x0810u)); // the others stay
+    CHECK(l.apply(down(kR2), Kind::Foot) == down(kCross)); // out of the car with the gas held: no shot
+    CHECK(l.apply(down(0), Kind::Foot) == down(0) && l.apply(down(kR2), Kind::Foot) == down(kCircle)); // pressed again: fire
+    CHECK(l.apply(down(kR2 | kL2), Kind::Foot) == down(kCircle | kR1));                                // aim and fire
+    CHECK(l.apply(down(kR2 | kL2), Kind::Drive) == down(kCross | kSquare)); // held while he sits down: gas and brake at once
+    CHECK(l.apply(down(0), Kind::Drive) == down(0) && l.apply(down(kCross | kSquare), Kind::Drive) == down(kR2 | kL2)); // look behind
+    CHECK(l.apply(down(kCross), Kind::Classic) == down(kR2) && l.apply(down(0), Kind::Classic) == down(0)); // a scene begins: kept until let go
+    CHECK(l.apply(down(kCross), Kind::Foot) == down(kCross) && l.apply(down(kCross), Kind::Drive) == down(kCross)); // in with sprint held: drives off
+    l.apply(down(0), Kind::Drive);
+    for (const Kind k : {Kind::Foot, Kind::GettingIn, Kind::Drive, Kind::Fly}) // the touch controls' own buttons
+        for (const uint16_t mask : kAll)
+            CHECK(l.apply(down(mask), k, mask) == down(mask) && l.apply(down(0), k) == down(0));
+    // LB on foot: a tap is the weapon before, holding is L1
+    int64_t t = 1000;
+    auto step = [&l, &t, &down](unsigned pad, uint16_t asked = 0, Kind k = Kind::Foot) { return static_cast<uint16_t>(~l.apply(down(pad), k, 0, t += 33, asked)); };
+    CHECK(step(kL1) == 0 && step(kL1) == 0 && step(0) == kL2 && step(0) == kL2 && step(0) == 0 && step(0) == 0);
+    for (int i = 0; i < 8; ++i)
+        CHECK(step(kL1) == 0);
+    CHECK(step(kL1) == kL1 && step(kL1) == kL1 && step(0) == 0 && step(0) == 0);
+    CHECK(step(kL1, kL1) == kL1 && step(kL1) == kL1 && step(0) == 0);             // "Press L1 to answer your phone"
+    CHECK(step(kL1, kL2) == kL2 && step(kL1) == kL2 && step(0) == 0);             // "Press L2 or R2 to cycle"
+    CHECK(step(kL1, kL1 | kL2) == 0 && step(0, kL1 | kL2) == kL2);                // both named: tap or hold
+    step(0), step(0);
+    CHECK(step(kL2) == kR1 && step(kL2 | kL1) == (kR1 | kL2) && step(kL2 | kL1) == (kR1 | kL2) && step(0) == 0); // aiming: at once, held for the scope's zoom
+    CHECK(step(kL1) == 0 && step(0, 0, Kind::Drive) == 0);                        // let go in the car: no look to the left
+}
+
+static void testBikeStick()
+{
+    gtasa::bikestick::Stick b;
+    CHECK(b.step(-1.0f, true, false, false, 0) == -1.0f);        // never pedalled: the game's
+    CHECK(b.step(-1.0f, true, true, false, 1000) == -0.5f);      // Cross held, fully forward
+    CHECK(b.step(-0.3f, true, true, false, 1010) == -0.3f && b.step(0.0f, true, true, false, 1020) == 0.0f);
+    CHECK(b.step(1.0f, true, true, false, 1030) == 1.0f);        // back: a wheelie
+    CHECK(b.step(-1.0f, true, false, false, 1200) == -0.5f);     // between two taps
+    CHECK(b.step(-1.0f, true, false, false, 1500) == -1.0f);     // rolls on without pedalling
+    CHECK(b.step(-1.0f, false, true, false, 1600) == -1.0f);     // in the air, on one wheel, a motorbike, switched off
+    CHECK(b.step(-1.0f, true, true, true, 1700) == -1.0f);       // braking (the stoppie), hopping
+}
+
+static void testStickSprint()
+{
+    core::input::StickSprint s;
+    constexpr uint16_t none = 0xFFFFu, l3 = 0xFFFDu, l3cross = 0xBFFDu;
+    auto step = [&s](uint16_t in, float push, bool usable = true, uint16_t keep = 0, bool hidden = false) {
+        uint16_t b = in;
+        const bool on = s.step(b, 0.0f, -push, usable, keep);
+        CHECK(b == (hidden ? static_cast<uint16_t>(in | 2u) : in));
+        return on;
+    };
+    CHECK(!step(l3, 0.0f)); // standing: the game's crouch
+    CHECK(!step(l3, 1.0f)); // held on into a run: still that press
+    CHECK(!step(none, 1.0f));
+    CHECK(step(l3, 1.0f, true, 0, true)); // a click on the move
+    CHECK(step(none, 1.0f));
+    CHECK(step(none, 0.4f));  // a dip of the stick
+    CHECK(!step(none, 0.1f)); // let go
+    CHECK(!step(none, 1.0f)); // and pushed again: a run
+    CHECK(step(l3, 1.0f, true, 0, true) && step(none, 1.0f));
+    CHECK(!step(l3, 1.0f, true, 0, true)); // the second click
+    CHECK(!step(none, 1.0f));
+    CHECK(!step(l3cross, 1.0f)); // Cross + L3: a mod's combination
+    CHECK(!step(none, 1.0f));
+    CHECK(!step(l3, 1.0f, false)); // in a car: the horn
+    CHECK(!step(none, 1.0f));
+    CHECK(!step(l3, 1.0f, true, 2)); // the touch controls' crouch
+    CHECK(!step(none, 1.0f));
+    CHECK(step(l3, 1.0f, true, 0, true) && !step(l3, 1.0f, false, 0, true)); // aiming ends it, the click stays hidden until let go
+}
+
+// the game's own count of one frame (docs/CONTROLS.md "Sprinting"): the speed, 0 = no sprint
+static float gameSprint(const gtasa::sprint::Kind &k, float &count, float &energy, bool held, bool press, float step)
+{
+    const bool may = count > 0.0f || energy > 0.0f;
+    if (press && may)
+        count = std::min(k.most, count + k.tap);
+    else if (held && may)
+        count = std::max(1.0f, count - k.held * step);
+    else if (count > 0.0f)
+        count = std::max(0.0f, count - k.loose * step);
+    const float ratio = count > k.full ? count / k.full : count > 0.0f && may ? 1.0f : 0.0f;
+    if (ratio <= 0.0f)
+        return 0.0f;
+    const float cost = (count > k.full ? k.fastCost : k.slowCost) * step;
+    if (cost != 0.0f)
+    {
+        if (energy <= -150.0f)
+            return count = 0.0f;
+        energy = std::max(-150.0f, energy - cost);
+    }
+    return 1.0f + k.extra * std::max(0.0f, ratio - 1.0f);
+}
+
+static void testSprintHold()
+{
+    using namespace gtasa::sprint;
+    const Kind foot{4, 0.7f, 0.2f, 5, 10, 1, 0.5f, 0.3f}, bicycle{4, 0.7f, 0.2f, 5, 10, 0, 0.4f, 1};
+    auto near = [](float a, float b) { return std::fabs(a - b) < 0.02f; };
+    for (const float step : {1.6667f, 0.8333f, 0.1f}) // 30, 60, 500 frames a second
+    {
+        const int second = static_cast<int>(50.0f / step);
+        auto run = [&](const Kind &k, bool on, int seconds, float &energy, float &last) {
+            Hold h;
+            float count = 0.0f;
+            for (int i = 0; i < seconds * second; ++i)
+            {
+                count = h.before(k, count, energy, true, i == 0, false, on, step);
+                last = gameSprint(k, count, energy, true, i == 0, step);
+            }
+            return h.before(k, count, energy, false, false, false, on, step); // let go: what is left
+        };
+        float energy = 500.0f, speed = 0.0f;
+        const float left = run(foot, false, 5, energy, speed);
+        CHECK(near(speed, 1.0f) && std::fabs(energy - 250.0f) < 12.0f && near(left, 1.0f)); // the PS2's hold
+        energy = 500.0f;
+        const float after = run(foot, true, 5, energy, speed);
+        CHECK(near(speed, 1.3f) && std::fabs(energy - 375.0f) < 12.0f); // the speed and the cost of tapping
+        CHECK(near(after, 1.0f)); // let go: he slows down as after the PS2's hold
+        energy = 20.0f;
+        run(foot, true, 20, energy, speed);
+        CHECK(speed == 0.0f); // tired out
+        energy = 20.0f;
+        run(bicycle, true, 20, energy, speed);
+        CHECK(near(speed, 1.0f)); // tired out on a bicycle: pedals on
+    }
+}
+
+static void testHoldToggle()
+{
+    core::input::HoldToggle k;
+    CHECK(!k.step(false, false) && k.step(true, false) && !k.step(false, false)); // hold
+    CHECK(k.step(true, true) && k.step(true, true) && k.step(false, true));       // one press on, kept after it
+    CHECK(!k.step(true, true) && !k.step(false, true));                           // the next off
+    CHECK(k.step(true, true) && !k.step(false, false) && !k.step(false, true));   // forgotten in a menu or a vehicle
+}
+
+// "Easier walking" (src/game/sa_stickwalk_core.h): the same pace in every direction, a walk up to 70 % of the way, full speed at 95 %
+static void testStickWalk()
+{
+    {
+        gtasa::stickwalk::SoftLanding land;
+        const auto way = [&land](float y, int64_t ms) {
+            float x = 0.0f;
+            land.step(x, y, ms);
+            return y;
+        };
+        CHECK(way(0.8f, 0) < 0.61f && way(0.8f, 299) < 0.61f && way(0.8f, 300) > 0.79f); // came down off the middle: a walk at first
+        way(0.0f, 5000);
+        CHECK(way(0.8f, 5050) < 0.61f);
+        CHECK(way(0.96f, 5100) > 0.95f && way(0.8f, 5200) > 0.79f); // moved: as it is, until it is let go
+        way(0.0f, 5300);
+        CHECK(way(1.0f, 5400) < 0.61f && way(1.0f, 5750) > 0.99f); // came down at the end
+        way(0.0f, 5900);
+        CHECK(way(0.3f, 6000) == 0.3f && way(0.6f, 6016) == 0.6f && way(1.0f, 6032) == 1.0f); // dragged from the middle
+    }
+    using gtasa::stickwalk::shape;
+    for (int deg = 0; deg < 360; deg += 15)
+    {
+        const float dx = std::cos(deg * 3.14159265f / 180.0f), dy = std::sin(deg * 3.14159265f / 180.0f);
+        float before = 0.0f;
+        for (int p = 1; p <= 100; ++p)
+        {
+            const float way = p / 100.0f;
+            const auto s = shape(dx * way, dy * way);
+            const float pace = std::hypot(static_cast<float>(s.x), static_cast<float>(s.y)) / 60.0f;
+            CHECK(p < 12 ? pace == 0.0f : pace > 0.0f || p == 12);
+            CHECK(p < 13 || p > 69 || pace < 1.0f);
+            CHECK(p < 72 || pace > 1.0f);
+            CHECK(p < 95 || pace > 2.08f);
+            CHECK(pace + 0.03f >= before);
+            CHECK(p < 13 || std::fabs(std::remainder(std::atan2(static_cast<float>(s.y), static_cast<float>(s.x)) - std::atan2(dy, dx), 6.2831853f)) < 0.13f);
+            const auto fast = shape(dx * way, dy * way, true);
+            CHECK(p < 13 || std::hypot(static_cast<float>(fast.x), static_cast<float>(fast.y)) > 0.58f * 60.0f);
+            before = pace;
+        }
+    }
+}
+
+// [sa] Fast forward in a scene (src/game/sa_sceneskip_core.h)
+static void testSceneSkip()
+{
+    using namespace gtasa::sceneskip;
+    Machine m;
+    Now n{.on = true, .scene = true};
+    const auto at = [&](uint32_t ms, bool cross) { n.gameMs = ms, n.cross = cross, m.step(n); return m.fast(); };
+    n.scene = false;
+    CHECK(!at(0, true) && m.kind() == Kind::None);
+    n.scene = true;
+    CHECK(!at(100, true) && m.kind() == Kind::Fast);  // still held from before the scene
+    CHECK(!at(600, true) && !at(700, false));
+    CHECK(at(800, true) && at(900, false) && !at(1000, true) && !at(1100, true) &&
+          !at(1150, false) && at(1160, true)); // each fresh press toggles; holding does not repeat
+    n.scene = false;
+    CHECK(!at(1200, false) && m.kind() == Kind::None);
+    n.scene = true;
+    CHECK(!at(1300, false) && !at(1500, true) && !at(1600, false)); // tapped as he ran in
+    CHECK(at(1800, true));
+    n.skippable = true;
+    CHECK(!at(1850, false) && m.kind() == Kind::Skip); // the next scene has its own skip
+    n.on = false; // somebody joins
+    CHECK(!at(1900, true) && m.kind() == Kind::None);
+    n.on = true, n.skippable = true; // the game's own skip
+    CHECK(!at(2000, false) && !at(2600, true) && m.kind() == Kind::Skip);
+    CHECK(!lineOver(500, 0.0, 400, 1.0f) && !lineOver(500, 900.0, 1500, 1.0f) && lineOver(500, 1000.0, 1500, 1.0f) && !lineOver(500, 1000.0, -1, 1.0f));
 }
 
 int main()
 {
-    void (*const suites[])() = {testActs, testReport, testTracker, testChord, testLayout};
+    void (*const suites[])() = {testActs, testReport, testTracker, testChord, testLayout, testBikeStick, testStickSprint, testSprintHold, testHoldToggle, testStickWalk, testSceneSkip};
     for (auto run : suites)
         run();
     std::printf("pad_nav_check: %s (%d failure(s))\n", g_fail ? "FAILED" : "ok", g_fail);

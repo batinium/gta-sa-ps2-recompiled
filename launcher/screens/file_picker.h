@@ -1,4 +1,5 @@
-// The launcher's own file dialog, for a Linux session that has none: a Steam Deck's Game Mode (gamescope) shows one window at a
+// The launcher's in-window file dialog for native desktop gamepad actions and for Linux sessions without a system
+// picker. A Steam Deck's Game Mode (gamescope) shows one window at a
 // time and its desktop portal has no file chooser (docs/LINUX.md "Game Mode"), and a small system may have no portal, zenity or
 // kdialog. main.cpp runs the frames while it is up (platform::setOwnPicker).
 #pragma once

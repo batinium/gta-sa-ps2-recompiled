@@ -81,6 +81,23 @@ int main()
     lowEnd("Apple A15 GPU", false);
     lowEnd("", false);
     lowEnd("Some New GPU", false);
+    // the "not tested" note: every phone GPU family but Adreno, and never an unknown name
+    auto untested = [](const char *gpu, bool want) {
+        const bool ok = isUntestedPhoneGpu(gpu) == want;
+        std::printf("%s untested %-32s\n", ok ? "ok  " : "FAIL", gpu[0] ? gpu : "(empty)");
+        g_failed += ok ? 0 : 1;
+    };
+    untested("Mali-G720-Immortalis MC12", true);
+    untested("Mali-G57 MC2", true);
+    untested("Xclipse 940", true); // "Samsung Xclipse 940" too
+    untested("Samsung Xclipse 940", true);
+    untested("PowerVR DXT-48-1536", true);
+    untested("Adreno (TM) 840", false);
+    untested("Turnip Adreno (TM) 650", false);
+    untested("Apple A17 Pro GPU", false);
+    untested("SwiftShader Device (Subzero)", false);
+    untested("", false);
+    untested("Some New GPU", false);
     // a strong GPU with little memory lands on Battery, and is still not "low end"
     expect("Adreno (TM) 840", 3700, kBattery);
     lowEnd("Adreno (TM) 840", false);

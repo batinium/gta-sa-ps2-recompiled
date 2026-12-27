@@ -95,7 +95,7 @@ namespace launcher
         m_killOnClose = options.killOnClose;
         // a tool leads its own group; the game its own session (and so group); CLI mode (inheritConsole) stays in ours,
         // so Ctrl+C in the terminal reaches the tool too
-        m_ownGroup = !options.killOnClose || !options.inheritConsole;
+        m_ownGroup = options.killOnClose ? !options.inheritConsole : options.ownSession;
 
         // everything the child needs is made before fork: after it, only async-signal-safe calls
         std::vector<char *> args;
@@ -167,7 +167,10 @@ namespace launcher
         if (pid == 0)
         {
             if (!killOnClose)
-                ::setsid(); // the game: a session of its own, outliving the launcher and its terminal
+            {
+                if (ownGroup)
+                    ::setsid(); // the game: a session of its own, outliving the launcher and its terminal
+            }
             else if (ownGroup)
             {
                 ::setpgid(0, 0);
@@ -315,7 +318,7 @@ namespace launcher
 
     void Process::kill()
     {
-        if (m_pid <= 0)
+        if (m_pid <= 0 || (!m_ownGroup && m_exit->exited)) // (a lone process that was reaped: its number may be another's)
             return;
         const pid_t target = m_ownGroup ? -m_pid : m_pid;
         ::kill(target, SIGTERM);
@@ -330,7 +333,7 @@ namespace launcher
 
     void Process::requestClose()
     {
-        if (m_pid > 0)
+        if (m_pid > 0 && (m_ownGroup || !m_exit->exited))
             ::kill(m_ownGroup ? -m_pid : m_pid, SIGTERM);
     }
 

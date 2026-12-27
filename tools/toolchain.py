@@ -51,6 +51,11 @@ BUILD = os.path.abspath(os.environ.get("SA_BUILD_DIR") or _BASE_BUILD)
 BUILD_DIR = os.path.join(BUILD, "release")
 
 
+def guide_address(name):
+    """Where to read docs/NAME: here, or in San Andreas' repository (a game's public source does not have its pages)."""
+    return "docs/" + name if os.path.isfile(os.path.join(ROOT, "docs", name)) else "https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/" + name
+
+
 def show(path):
     """A path for messages: relative to the repository when it is inside it, else absolute (the build folder can be on
     another drive, where os.path.relpath fails)."""
@@ -169,7 +174,13 @@ GAME_INI = os.path.join(BUILD, "sa.ini")
 ROOT_INI = os.path.join(ROOT, "sa.ini")
 
 
-def find_iso(given=None):
+def requested_iso(given=None):
+    """Validate a command-line or environment disc override without searching for a disc."""
+    chosen = given or os.environ.get(ISO_ENV)
+    return find_iso(chosen) if chosen else None
+
+
+def find_iso(given=None, required=True):
     """The disc image: `given`, SA_ISO, iso=... in build/sa.ini (the one sa.exe reads) or the repository root's
     sa.ini, or a '*San Andreas*.iso' (then .chd) in the repository root."""
     if given:
@@ -180,12 +191,14 @@ def find_iso(given=None):
         return find_iso(os.environ[ISO_ENV])
     for ini in (GAME_INI, ROOT_INI):
         value = ini_value(ini, "iso")
-        if value:
-            return find_iso(value)
+        if value and os.path.isfile(value):
+            return os.path.abspath(value)
     found = [f for ext in (".iso", ".chd") for where in (os.path.join(PATHS["disc"], "*.iso"), os.path.join(ROOT, ISO_GLOB))
              for f in sorted(glob.glob(where.replace(".iso", ext)))]
     if found:
         return found[0]
+    if not required:
+        return None  # a build using existing generated code does not need a disc
     fail("no disc image: pass your %s (USA) .iso, set %s, or put the .iso in the repository root" % (GAME_TITLE, ISO_ENV),
          "no_disc")
 
@@ -864,7 +877,7 @@ def _linux_llvm_bin(env):
 
 # Windows builds with llvm-mingw (github.com/mstorsjo/llvm-mingw), one zip with clang, lld, libc++,
 # compiler-rt, llvm-windres and mingw-w64's Windows headers and import libraries (D3D11, DirectWrite, dbghelp...) - no
-# Visual Studio (DECISIONS.md 2026-11-03). Pinned and SHA-256 checked (GitHub's asset digest), unpacked into
+# Visual Studio. Pinned and SHA-256 checked (GitHub's asset digest), unpacked into
 # build/build-tools the first time a build needs it; SA_LLVM_MINGW=<folder> takes another copy. The default since its
 # ThinLTO build is as fast as clang-cl's (PERFORMANCE.md 29); SA_TOOLCHAIN=msvc keeps Visual Studio's for comparison.
 LLVM_MINGW_DOWNLOADS = {
@@ -1273,11 +1286,16 @@ def _download_tool(title, downloads, probe, minimum, names, hint=CMAKE_HINT, cod
             path = _tool_program(target, names, probe, minimum)
             if path:
                 return path
-    stage("download_" + title.lower(), "Downloading " + title)
+    packaged = bundled.file_item(url.rsplit("/", 1)[1], sha256)
+    if packaged:
+        archive = packaged
+        stage("unpack_" + title.lower(), "Unpacking " + title)
+    else:
+        stage("download_" + title.lower(), "Downloading " + title)
     # [sa] OFFLINE: the archive was saved here by hand (the launcher's Manual setup page, docs/OFFLINE_SETUP.md): used when its
     # SHA-256 is the pinned one, no network at all. A file that does not match is left alone and the download below runs.
     if os.path.isfile(archive) and _sha256_file(archive) == sha256:
-        print("[toolchain] %s: using %s that was put here by hand (SHA-256 checked)" % (title, archive))
+        print("[toolchain] %s: using %s (SHA-256 checked)" % (title, archive))
     else:
         if os.path.isfile(archive):
             print("[toolchain] %s: %s is not the pinned file (SHA-256 differs): ignored" % (title, archive))
@@ -1296,7 +1314,8 @@ def _download_tool(title, downloads, probe, minimum, names, hint=CMAKE_HINT, cod
                 t.extractall(unpacked, filter="data")  # py-ok: behind hasattr
             else:
                 t.extractall(unpacked)
-    os.remove(archive)
+    if not packaged:
+        os.remove(archive)
     inner = os.listdir(unpacked)  # CMake's archives hold one folder, Ninja's the program alone
     shutil.rmtree(target, ignore_errors=True)
     source = os.path.join(unpacked, inner[0]) if len(inner) == 1 and os.path.isdir(os.path.join(unpacked, inner[0])) \
@@ -1445,15 +1464,22 @@ def configure(env, force=False, build_dir=BUILD_DIR, defines=None, afresh=False)
     configured again for this one, which rebuilds everything. A tree that was set up before and now fails is set up
     once more without its cache (`afresh`: straight away)."""
     import bundled
-    force = drop_foreign_cache(build_dir, ROOT) or foreign_paths_dropped(build_dir, env) or stale_tools(build_dir) or python_changed(build_dir) or \
-        bundled.outdated(build_dir, LIBS_DIR) or force
-    kept = drop_other_compiler(build_dir, env)
-    if kept is not None:
-        force, defines = True, dict(kept, **(defines or {}))
+    kept = own_settings(build_dir, ROOT)
+    if not drop_foreign_cache(build_dir, ROOT):
+        kept = foreign_paths_dropped(build_dir, env)
+        if kept is None:
+            kept = drop_other_compiler(build_dir, env)
+    if kept is not None:  # the cache went, and the caller passes only what it lacked
+        defines = dict(kept, **(defines or {}))
+    force = kept is not None or stale_tools(build_dir) or python_changed(build_dir) or bundled.outdated(build_dir, LIBS_DIR) or force
     if afresh:
         force, defines = True, dict(reset_cache(build_dir), **(defines or {}))
+
+    def current(key):  # what the tree is set up with, or will be
+        return (defines or {}).get(key) or cached_value(build_dir, key)
     level = check_cpu()
-    configured = os.path.isfile(os.path.join(build_dir, "build.ninja"))
+    configured = is_set_up(build_dir)
+    old_cache = os.path.isfile(os.path.join(build_dir, "CMakeCache.txt"))  # a set-up stopped half way has one too
     cached = cached_value(build_dir, "PS2X_CPU") or "AVX2"  # CMakeLists.txt's default
     if not configured or cached != level:
         if configured and not afresh:
@@ -1466,11 +1492,11 @@ def configure(env, force=False, build_dir=BUILD_DIR, defines=None, afresh=False)
     sanitize = os.environ.get("SA_SANITIZE", "").strip().lower()
     if sanitize not in ("", "address"):
         fail("SA_SANITIZE=%s: address (or empty: off)" % sanitize, "bad_sanitize")
-    if sanitize != (cached_value(build_dir, "SA_SANITIZE") or ""):
+    if sanitize != (current("SA_SANITIZE") or ""):
         defines = dict(defines or {}, SA_SANITIZE=sanitize)
     # SA_PARDRAW_BUILD=0: without the scratchpad per thread that Faster frames needs (CMakeLists.txt; on by default, phones never)
     pardraw = "OFF" if os.environ.get("SA_PARDRAW_BUILD", "").strip() == "0" else "ON"
-    if pardraw != (cached_value(build_dir, "SA_PARDRAW_BUILD") or "ON"):
+    if pardraw != (current("SA_PARDRAW_BUILD") or "ON"):
         defines = dict(defines or {}, SA_PARDRAW_BUILD=pardraw)
     # SA_RHI_VULKAN=1 / 0: the Vulkan renderer built in / left out where it is not the default (Windows next to D3D11,
     # macOS through MoltenVK) to compare the backends (docs/BACKEND_PARITY.md); unset: the tree keeps what it has
@@ -1492,7 +1518,7 @@ def configure(env, force=False, build_dir=BUILD_DIR, defines=None, afresh=False)
         return
     cmd = ["cmake", "-S", ROOT, "-B", build_dir, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DPS2X_ENABLE_AGRESSIVE_LOGS=OFF"]
     cmd += ["-D%s=%s" % (k, v) for k, v in (defines or {}).items()]
-    vulkan_on = (vulkan or cached_value(build_dir, "SA_RHI_VULKAN") or "").upper() == "ON"
+    vulkan_on = (vulkan or current("SA_RHI_VULKAN") or "").upper() == "ON"
     cmd += compiler_defines(env) + ccache_defines() + deps_defines(vulkan=IS_WINDOWS and vulkan_on, build_dir=build_dir) + python_defines()
     if IS_MACOS or vulkan_on or bundled_tools():  # the Metal / Vulkan shaders' compilers (built once from pinned sources)
         import shader_tools
@@ -1504,10 +1530,32 @@ def configure(env, force=False, build_dir=BUILD_DIR, defines=None, afresh=False)
     log = os.path.join(BUILD, "configure.log")
     if run_with_progress(cmd, log, "[build] configure", env=env) != 0:
         show_failure(log)
-        if configured and not afresh:
+        if old_cache and not afresh:
             print("[build] configuring " + show(build_dir) + " once more without its old CMake cache")
             return configure(env, True, build_dir, defines, afresh=True)
         fail("CMake configure failed (full log: %s)" % show(log), configure_failure(log), log)
+
+
+def path_sign_message(source, build, windows=IS_WINDOWS):
+    """A sign in a folder's name that no Windows build gets past, as a sentence for the player; "" when there is none. The game's
+    link runs its steps inside a second cmd /C, which reads & and ^ of the build folder as its own (CMake writes that line; & and ^
+    are allowed in a user name, and a short 8.3 name keeps them). CMake splits every path at a ;."""
+    if not windows:
+        return ""
+    for path, signs, what, advice in (
+            (build, "&^;", "data folder", "Choose another data folder in the launcher (Settings > Your data > Change folder), for example "
+                                          "C:\\GTASA, or set SA_HOME=C:\\GTASA" if PATHS["mode"] != "legacy" else "Move the folder to a path without it"),
+            (source, ";", "game's folder", "Move the folder to a path without it")):
+        found = next((c for c in path if c in signs), "")
+        if found:
+            return "The %s has a %s in its path, and Windows' build tools stop at that sign: %s. %s" % (what, found, path, advice)
+    return ""
+
+
+def is_set_up(build_dir):
+    """Did CMake finish with this tree? Stopped while it writes (the launcher closed during setup), it leaves a build.ninja without
+    the rules that file names, and Ninja stops there until CMake runs again."""
+    return all(os.path.isfile(os.path.join(build_dir, *name)) for name in (("CMakeCache.txt",), ("build.ninja",), ("CMakeFiles", "rules.ninja")))
 
 
 def drop_foreign_cache(build_dir, source):
@@ -1524,11 +1572,49 @@ def drop_foreign_cache(build_dir, source):
                     break
     except OSError:
         return False
+    moved = drop_moved_downloads(build_dir)
     if not home or os.path.normcase(os.path.abspath(home)) == os.path.normcase(os.path.abspath(source)):
-        return False
-    print("[build] %s was set up from another source folder (%s): setting it up again" % (show(build_dir), home))
+        if not moved:
+            return False
+        print("[build] %s was moved: setting it up again" % show(build_dir))
+    else:
+        print("[build] %s was set up from another source folder (%s): setting it up again" % (show(build_dir), home))
     drop_cache(build_dir)
     return True
+
+
+def drop_moved_downloads(build_dir):
+    """FetchContent's small projects (_deps/<name>-subbuild) keep a cache of their own, and CMake stops when it was made
+    at another path (the source folder was renamed). Those caches go; the downloaded sources stay. The same for a library built from source inside
+    the tree (FFmpeg). True when something went."""
+    dropped = False
+    for cache in glob.glob(os.path.join(glob.escape(build_dir), "_deps", "*-subbuild", "CMakeCache.txt")):
+        here = os.path.dirname(cache)
+        made = None
+        with open(cache, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("CMAKE_CACHEFILE_DIR:"):
+                    made = line.partition("=")[2].strip()
+                    break
+        if made and os.path.normcase(os.path.realpath(made)) != os.path.normcase(os.path.realpath(here)):
+            drop_cache(here)
+            dropped = True
+    # ExternalProject's FFmpeg, built beside its source: its Makefile is one line, "include <source>/Makefile", which a new
+    # configure keeps. Its build folder goes, with the marks of the steps after the download. (Windows: msys paths, not compared)
+    for makefile in [] if IS_WINDOWS else glob.glob(os.path.join(glob.escape(build_dir), "ThirdParty", "*-prefix", "src", "*-build", "Makefile")):
+        here = os.path.dirname(makefile)
+        with open(makefile, encoding="utf-8", errors="replace") as f:
+            made = re.match(r"include (/.*)/Makefile$", f.readline().rstrip("\n"))
+        if made and os.path.realpath(made.group(1)) != os.path.realpath(here[:-len("-build")]):
+            shutil.rmtree(here)
+            os.makedirs(here)
+            name = os.path.basename(here)[:-len("-build")]
+            for step in ("configure", "build", "install", "done"):
+                mark = os.path.join(here[:-len("-build")] + "-stamp", name + "-" + step)
+                if os.path.exists(mark):
+                    os.remove(mark)
+            dropped = True
+    return dropped
 
 
 def drop_cache(build_dir):
@@ -1540,27 +1626,44 @@ def drop_cache(build_dir):
 def reset_cache(build_dir):
     """drop_cache for a set-up that failed. Returns the project's own settings the cache held, for the new set-up:
     build.py passes only what a cache lacks. PS2X_CPU is left out: configure() works it out again."""
-    kept = {}
+    kept = own_settings(build_dir)
     try:
-        with open(os.path.join(build_dir, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
-            for line in f:
-                m = re.match(r"((?:SA_|PS2X_LTO\b|PS2X_PGO\b)\w*):(?!INTERNAL|STATIC)\w+=(.*)", line.rstrip("\n"))
-                if m:
-                    kept[m.group(1)] = m.group(2)
         drop_cache(build_dir)
     except OSError:
         pass
     return kept
 
 
-KEPT_ON_RESET = ("PS2X_LTO", "PS2X_PGO")  # the build's optimisation (build.py --opt) survives a new compiler
+def own_settings(build_dir, source=None, without=()):
+    """The project's own settings in a tree's cache. `source`: where the source folder is now; paths of the one the tree
+    was set up from are put right. Not what lies in a folder of `without` (the compiler that goes) or among the build tools:
+    configure() names today's."""
+    kept, home = {}, None
+    try:
+        with open(os.path.join(build_dir, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = re.match(r"((?:SA_|VCS_|PS2X_LTO\b|PS2X_PGO\b)\w*):(?!INTERNAL|STATIC)\w+=(.*)", line.rstrip("\n"))
+                if m:
+                    kept[m.group(1)] = m.group(2)
+                elif line.startswith("CMAKE_HOME_DIRECTORY:"):
+                    home = line.partition("=")[2].strip()
+    except OSError:
+        return {}
+    if source and home:
+        now = source.replace(os.sep, "/")
+        kept = {k: now + v[len(home):] if v == home or v.startswith(home + "/") else v for k, v in kept.items()}
+    gone = tuple(p.replace("\\", "/").rstrip("/").lower() + "/" for p in without)
+
+    def stays(value):
+        parts = [part.strip().replace("\\", "/").lower() + "/" for part in value.split(";")]
+        return not any(part.startswith(gone) or "/build-tools/" in part for part in parts)
+    return {k: v for k, v in kept.items() if stays(v)}
 
 
 def drop_other_compiler(build_dir, env):
     """Windows: a build tree set up with the other compiler (SA_TOOLCHAIN switched, or a newer llvm-mingw pinned) -
     CMake can't change the compiler of a tree, so its cache goes and the tree is set up again (a full rebuild).
-    Returns the optimisation the tree had ({"PS2X_LTO": ..., "PS2X_PGO": ...}) for the new set-up, None when the tree
-    is kept."""
+    Returns the settings the tree had (own_settings) for the new set-up, None when the tree is kept."""
     cached = cached_value(build_dir, "CMAKE_CXX_COMPILER") if IS_WINDOWS else None
     if not cached:
         return None
@@ -1571,11 +1674,12 @@ def drop_other_compiler(build_dir, env):
         same = bool(want) and os.path.normcase(os.path.abspath(cached)) == os.path.normcase(os.path.abspath(want))
     if same:
         return None
-    kept = {k: cached_value(build_dir, k) for k in KEPT_ON_RESET}
+    old = os.path.dirname(os.path.dirname(cached))  # its folder; "" for a bare name, and a drive says nothing
+    kept = own_settings(build_dir, ROOT, [old] if len(old) > 3 else ())
     print("[build] %s was set up with another compiler (%s): setting it up again for %s - everything is rebuilt"
           % (show(build_dir), cached, "Visual Studio's clang-cl" if windows_toolchain() == "msvc" else "llvm-mingw"))
     drop_cache(build_dir)
-    return {k: v for k, v in kept.items() if v is not None}
+    return kept
 
 
 DEPS_DIR = os.path.join(ROOT, "deps")
@@ -1608,9 +1712,11 @@ def deps_defines(deps_dir=DEPS_DIR, vulkan=False, build_dir=None):
             defines.append("-DFFMPEG_PREBUILT_URL=" + path.replace(os.sep, "/"))
         elif name.startswith("ffmpeg-") and name.endswith(".tar.xz"):  # macOS: the source FFmpeg is built from
             defines.append("-DFFMPEG_SOURCE_URL=" + path.replace(os.sep, "/"))
-    if os.path.isfile(os.path.join(deps_dir, "manifest.json")):  # complete (tools/deps.py fetch): never download
-        if not (vulkan and not all(os.path.isdir(os.path.join(deps_dir, n)) for n in VULKAN_DEPS)):
-            defines.append("-DFETCHCONTENT_FULLY_DISCONNECTED=ON")
+    if os.path.isfile(os.path.join(deps_dir, "manifest.json")):  # complete (tools/deps.py fetch): never download, unless the source
+        import deps  # was updated since and needs one more library
+        have = all(os.path.isdir(os.path.join(deps_dir, n)) for n in (VULKAN_DEPS if vulkan else [])) and \
+            all(os.path.isdir(os.path.join(deps_dir, d["name"])) for d in deps.declared(vulkan=vulkan)[0])
+        defines.append("-DFETCHCONTENT_FULLY_DISCONNECTED=" + ("ON" if have else "OFF"))
     return defines
 
 
@@ -1748,12 +1854,15 @@ def drop_foreign_paths(build_dir, prefixes):
 
 
 def foreign_paths_dropped(build_dir, env):
-    """drop_foreign_paths for this computer's build: Windows with llvm-mingw only, where the prefixes are ignored."""
+    """drop_foreign_paths for this computer's build: Windows with llvm-mingw only, where the prefixes are ignored. The settings the
+    tree had (own_settings) for the new set-up, None when the tree is kept."""
     if not IS_WINDOWS or windows_toolchain() == "msvc":
-        return False
+        return None
     clang = _which("clang", env)
     own = ((os.path.dirname(os.path.dirname(clang)),) if clang else ()) + (TOOLS_DIR,)
-    return drop_foreign_paths(build_dir, foreign_prefixes(env, build_tools(env)["cmake"], own))
+    prefixes = foreign_prefixes(env, build_tools(env)["cmake"], own)
+    kept = own_settings(build_dir, ROOT, prefixes)
+    return kept if drop_foreign_paths(build_dir, prefixes) else None
 
 
 def compiler_defines(env):
@@ -1780,8 +1889,8 @@ def compiler_defines(env):
         return bundled_defines(root) + ninja
     clang, clangxx = _which("clang", env), _which("clang++", env)
     if not clang or not clangxx or clang_version(clang) < MIN_CLANG:
-        fail("clang %d or newer not found - install it (docs/LINUX.md); python3 tools/build.py --check-deps "
-             "names the packages" % MIN_CLANG)
+        fail("clang %d or newer not found - install it (%s); python3 tools/build.py --check-deps "
+             "names the packages" % (MIN_CLANG, guide_address("LINUX.md")))
     if not _which("ld.lld", env):
         fail("ld.lld %d not found (the LLVM linker, next to clang): python3 tools/build.py --check-deps names its package" % clang_version(clang))
     defines = ["-DCMAKE_C_COMPILER=" + clang, "-DCMAKE_CXX_COMPILER=" + clangxx] + ninja
@@ -1940,9 +2049,9 @@ def _package_names(packages, family):
 STEAMOS_TEXT = ("SteamOS (the Steam Deck) has a read-only system without a compiler, so the game cannot be built on it as it is, "
                 "and a package install such as pacman does not work there. Use the AppImage of the game: it carries the compiler "
                 "and every build tool, so nothing is installed (tried so far in x86-64 Linux containers that have no compiler; "
-                "not yet on a Deck itself: docs/LINUX.md, section 'AppImage'). Or build on another Linux computer, or work inside a "
+                "not yet on a Deck itself: " + guide_address("LINUX.md") + ", section 'AppImage'). Or build on another Linux computer, or work inside a "
                 "distrobox container that has the build tools and run ./start.sh from inside it: the recipe is in "
-                "docs/LINUX.md, section 'Steam Deck (SteamOS)'.")
+                + guide_address("LINUX.md") + ", section 'Steam Deck (SteamOS)'.")
 
 
 def steamos(os_release=None):
@@ -2285,6 +2394,9 @@ def build_failure(log):
         return "file_locked"
     if "out of memory" in text or "bad_alloc" in text or "not enough memory" in text:
         return "out_of_memory"
+    if "error: downloading '" in text or "hash mismatch, removing" in text:
+        return "download_failed"  # FFmpeg, which CMake fetches during the first build of the game (after its retries: 1 to 2 minutes);
+        # a wrong or half file is deleted, so the next try downloads it again
     if "still dirty after" in text:
         return "file_dates"  # Ninja re-running CMake for ever: files dated in the future (fix_future_files)
     return "build_failed"

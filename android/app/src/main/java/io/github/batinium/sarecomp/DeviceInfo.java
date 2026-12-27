@@ -55,6 +55,7 @@ final class DeviceInfo {
         // Build.SOC_* exist from Android 12 (API 31); the app installs from Android 10 (tools/android_pins.py MIN_SDK)
         p.soc = Build.VERSION.SDK_INT < 31 ? "" : (Build.SOC_MANUFACTURER == null ? "" : Build.SOC_MANUFACTURER + " ") + (Build.SOC_MODEL == null ? "" : Build.SOC_MODEL);
         p.soc = p.soc.trim();
+        p.hardware = Build.HARDWARE == null ? "" : Build.HARDWARE;
         p.abis = Build.SUPPORTED_ABIS;
         p.appVersion = BuildConfig.VERSION_NAME + " (" + BuildConfig.SA_BUILD_TAG + ")";
         p.customDriverSupport = BuildConfig.SA_ADRENOTOOLS;
@@ -88,7 +89,7 @@ final class DeviceInfo {
                 finish.run();
             }
         };
-        Intent i = new Intent(c, ProbeService.class).putExtra(ProbeService.EXTRA_RECEIVER, receiver);
+        Intent i = ProjectRuntime.probe(c).putExtra(ProbeService.EXTRA_RECEIVER, receiver);
         if (driver != null)
             i.putExtra(ProbeService.EXTRA_DRIVER_DIR, driver.dir.getAbsolutePath()).putExtra(ProbeService.EXTRA_DRIVER_LIB,
                     driver.libraryName);
@@ -188,7 +189,7 @@ final class DeviceInfo {
         List<String> out = new ArrayList<>();
         try {
             for (ApplicationExitInfo e : am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 8)) {
-                if (e.getProcessName() == null || !e.getProcessName().endsWith(":game"))
+                if (e.getProcessName() == null || !e.getProcessName().endsWith(ProjectRuntime.process("game")))
                     continue;
                 out.add(android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", e.getTimestamp()) + " " + reason(e.getReason())
                         + " status " + e.getStatus() + (e.getDescription() != null ? " (" + e.getDescription() + ")" : ""));
@@ -209,7 +210,7 @@ final class DeviceInfo {
             return false;
         try {
             for (ApplicationExitInfo e : am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 8)) {
-                if (e.getProcessName() == null || !e.getProcessName().endsWith(":game") || e.getTimestamp() < sinceMs)
+                if (e.getProcessName() == null || !e.getProcessName().endsWith(ProjectRuntime.process("game")) || e.getTimestamp() < sinceMs)
                     continue;
                 int r = e.getReason();
                 return r == ApplicationExitInfo.REASON_CRASH || r == ApplicationExitInfo.REASON_CRASH_NATIVE
@@ -244,7 +245,7 @@ final class DeviceInfo {
         if (am == null || am.getRunningAppProcesses() == null)
             return false;
         for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses())
-            if (p.processName != null && p.processName.endsWith(":game"))
+            if (p.processName != null && p.processName.endsWith(ProjectRuntime.process("game")))
                 return true;
         return false;
     }
@@ -257,6 +258,6 @@ final class DeviceInfo {
         String fail = failure;
         if (exits != null)
             fail = (fail == null ? "" : fail.trim() + "\n") + "Android's exit reasons (game process):\n" + exits;
-        return DeviceReport.report(BuildConfig.GAME_LABEL, p, r, fail, logTail(c, 40));
+        return DeviceReport.report(ProjectRuntime.LABEL, p, r, fail, logTail(c, 40));
     }
 }

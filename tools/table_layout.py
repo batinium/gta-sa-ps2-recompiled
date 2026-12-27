@@ -41,11 +41,11 @@ class LayoutError(Exception):
 
 def default_options(root=ROOT):
     """tools/relocate_tables.py's arguments of a default recompile, from tools/recompile.py's own statements (from
-    `default_tables = ...` to `shift_args = ...` in recompile()), run with an empty environment: what a player's pack gets."""
+    `default_tables = ...` to `shift_args = ...` in _convert_sa_sources()), run with an empty environment: what a player's pack gets."""
     path = os.path.join(root, "tools", "recompile.py")
     with open(path, encoding="utf-8") as f:
         tree = ast.parse(f.read())
-    body = next((n.body for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "recompile"), [])
+    body = next((n.body for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_convert_sa_sources"), [])
 
     def assigns(node, name):
         return isinstance(node, ast.Assign) and any(getattr(t, "id", "") == name for t in node.targets)

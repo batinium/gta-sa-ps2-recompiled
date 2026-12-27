@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -25,6 +26,7 @@ import progress  # noqa: E402
 
 if __name__ == "__main__":
     progress.apply_game_arg()  # --game NAME -> SA_TOOLS_GAME before toolchain reads it
+import local_codepack  # noqa: E402
 import pack_content  # noqa: E402
 import toolchain as tc  # noqa: E402
 
@@ -214,13 +216,23 @@ def inputs_hash(game="sa"):
     return pack_content.converter_id(tc.ROOT)
 
 
-def generated_files(root):
-    """One number for which files the generated code has and how long each is: a stamp belongs to the files it was written for."""
+def generated_files(root, ends=None):
+    """One number for which files the generated code has and how long each is: a stamp belongs to the files it was written for.
+    `ends`: the lengths as they would be with "lf" or "crlf" line endings (a copy through git on Windows has the other ones); None:
+    as the files are."""
+    def length(e):
+        if not ends:
+            return e.stat().st_size
+        with open(e.path, "rb") as f:
+            data = f.read()
+        crlf = data.count(b"\r\n")
+        return len(data) - crlf if ends == "lf" else len(data) + data.count(b"\n") - crlf
+
     h = hashlib.sha1()
     for part in ("ee", "vu1", "overlays"):
         try:
             with os.scandir(os.path.join(root, part)) as found:
-                for name, size in sorted((e.name, e.stat().st_size) for e in found):
+                for name, size in sorted((e.name, length(e)) for e in found):
                     h.update(("%s/%s %d\n" % (part, name, size)).encode())
         except OSError:
             pass
@@ -230,12 +242,13 @@ def generated_files(root):
 def read_stamp(root=GENERATED):
     try:
         with open(os.path.join(root, "recompile_stamp.json"), encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
     except (OSError, ValueError):
         return None
 
 
-def why_recompile(game="sa", root=None, source="game/sa", inputs=None, made_with=None):
+def why_recompile(game="sa", root=None, source="game/sa", inputs=None, made_with=None, disc=None):
     """None when generated code came from this source's recompiler and config, else the reason. Another game (Bully) gives the folder its
     config is in, the hash of what its code depends on, and the newest fix in that code."""
     root = root or generated_root(game)
@@ -249,13 +262,14 @@ def why_recompile(game="sa", root=None, source="game/sa", inputs=None, made_with
         return "the generated code has no stamp (made before stamps existed)"
     if stamp.get("game", "sa") != game:
         return "the generated code is %s's, not %s's" % (stamp.get("game", "sa"), game)
-    if int(stamp.get("revision") or 0) < (pack_content.made_with() if made_with is None else made_with):
+    if local_codepack.stamp_revision(stamp) < (pack_content.made_with() if made_with is None else made_with):
         return "this version has a fix in the converted code that this build lacks"
-    if stamp.get("inputs") != (inputs or inputs_hash(game)):
+    if not local_codepack.converter_matches(root, stamp, inputs or inputs_hash(game), disc):
         return "the recompiler, its config or the function map changed (%s)" % source
-    if stamp.get("files") != generated_files(root):
+    # as the files are, else with the other line endings (the files are read only then)
+    if not any(stamp.get("files") == generated_files(root, ends) for ends in (None, "lf", "crlf")):
         return "the generated code is not the one its stamp was written for"
-    return None
+    return local_codepack.why_codepack_stale(root, game, stamp["inputs"], disc)
 
 
 def write_stamp(game="sa", root=GENERATED):
@@ -296,11 +310,17 @@ def run_logged(cmd, log, what, cwd=tc.ROOT):
 
 
 def recompile(iso, env=None, verbose=False, game="sa", out_dir=None):
+    with local_codepack.codepack_lock(generated_root(game, out_dir), tc.BUILD):
+        return _convert_sa_sources(iso, env, verbose, game, out_dir)
+
+
+def _convert_sa_sources(iso, env=None, verbose=False, game="sa", out_dir=None):
     env = env or tc.build_env()
     if game != "sa":
         tc.fail("unknown game %s (only sa is supported)" % game)
     iso = tc.find_iso(iso)
     out_dir = generated_root(game, out_dir)
+    identity = local_codepack.conversion_disc(out_dir, iso, game)
     os.makedirs(os.path.dirname(ELF), exist_ok=True)
 
     step("extracting %s from %s" % (ELF_NAME, os.path.basename(iso)), "disc")
@@ -373,19 +393,21 @@ def recompile(iso, env=None, verbose=False, game="sa", out_dir=None):
     if reloc:
         subprocess.run(tc.PY + [tc.tool("relocate_tables.py"), "apply", fresh_overlays, "--no-stamp", "--tables", reloc_tables] + shift_args, cwd=tc.ROOT, check=True)
 
-    try:
-        os.remove(os.path.join(out_dir, "recompile_stamp.json"))  # from here to the new stamp the folder is half old, half new
-    except OSError:
-        pass
-    for made, part in ((fresh, "ee"), (fresh_vu1, "vu1"), (fresh_overlays, "overlays")):
-        if os.path.isdir(made):
-            subprocess.run(tc.PY + [tc.tool("sync_generated.py"), made, os.path.join(out_dir, part)], cwd=tc.ROOT, check=True)
-    stamp_file = os.path.join(out_dir, "relocate_tables.json")
-    if reloc:
-        subprocess.run(tc.PY + [tc.tool("relocate_tables.py"), "stamp", out_dir, "--tables", reloc_tables] + shift_args, cwd=tc.ROOT, check=True)
-    elif os.path.exists(stamp_file):
-        os.remove(stamp_file)
+    parts = {"ee": fresh, "vu1": fresh_vu1, "overlays": fresh_overlays}
+    relocation_stamp = "relocate_tables.json"
+    stamp_file = os.path.join(out_dir, relocation_stamp)
+    with tempfile.TemporaryDirectory(dir=tc.BUILD) as metadata:
+        if reloc:
+            subprocess.run(tc.PY + [tc.tool("relocate_tables.py"), "stamp", metadata, "--tables", reloc_tables] + shift_args,
+                           cwd=tc.ROOT, check=True)
+        local_codepack.sync_parts(out_dir, parts, iso, identity)
+        if reloc:
+            shutil.copyfile(os.path.join(metadata, relocation_stamp), stamp_file)
+        elif os.path.exists(stamp_file):
+            os.remove(stamp_file)
+    local_codepack.save_codepack(out_dir, game, inputs_hash(game), identity)
     write_stamp(game, out_dir)
+    local_codepack.finish_publish(out_dir)
     step("done: " + out_dir)
     return out_dir
 
@@ -399,7 +421,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="only say whether the generated code is current (exit 0) or not (1)")
     a = ap.parse_args()
     if a.check:
-        why = why_recompile(a.game, generated_root(a.game, a.out))
+        why = why_recompile(a.game, generated_root(a.game, a.out), disc=tc.requested_iso(a.iso))
         print("[recompile] " + ("needed: " + why if why else "generated code is current"))
         sys.exit(1 if why else 0)
     tc.fix_future_files()  # as build.py: else Ninja re-runs CMake until it gives up

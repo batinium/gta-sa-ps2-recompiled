@@ -139,7 +139,7 @@ namespace gtasa::mods::formats
             static const char *kCleo =
                 "CLEO script: compiled for the PC game's script engine and CLEO's extra commands, which the console game does not "
                 "have. Not run here (CLEO layer off with SA_CLEO=0, or a CLEO file kind that is not supported: .cs3 / .cs4 / .cm)";
-            static const char *kAsi = "PC plug-in (native code for the PC game): not used here, and not needed: the rest of the mod works without it";
+            static const char *kAsi = "PC plug-in (native code for the PC game): not used here. Game files beside it are used without it";
             add(".dff", "model", Kind::Disc, probeDff);
             add(".txd", "texture dictionary", Kind::Disc, probeTxd);
             add(".col", "collision", Kind::Disc, probeCol);

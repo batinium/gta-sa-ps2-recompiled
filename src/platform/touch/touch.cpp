@@ -7,6 +7,7 @@
 #include "platform/input_router.h"
 #include "platform/second_screen.h" // [sa] a menu on the second screen: its unit, no controls there
 #include "platform/touch/touch_controller.h"
+#include "platform/touch/touch_icons.h"
 #include "platform/touch/touch_internal.h"
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include "util/u8path.h"
 #include <mutex>
 #include <sstream>
+#include <utility>
 
 namespace touch
 {
@@ -54,6 +56,7 @@ namespace touch
         std::atomic<bool> g_enabled{true};
         std::atomic<uint64_t> g_presses{0};
         std::atomic<int> g_ctxForLabels{0};
+        std::atomic<uint64_t> g_remapForLabels{kRemapNone};
 
         const char *modeName(Mode m) { return m == Mode::On ? "on" : m == Mode::Off ? "off" : "auto"; }
         Mode modeFrom(const std::string &s) { return s == "on" ? Mode::On : s == "off" ? Mode::Off : Mode::Auto; }
@@ -107,6 +110,7 @@ namespace touch
             s.settings.opacity = s.schema.defaults.opacity;
             s.settings.leftHanded = s.schema.defaults.leftHanded;
             s.settings.haptics = s.schema.defaults.haptics;
+            s.settings.extras = s.schema.extrasOn;
             s.offsetsDirty = true;
             s.ctl.setSchema(&s.schema);
         }
@@ -190,6 +194,15 @@ namespace touch
             s.settings.style = style == "minimal" ? 1 : style == "outline" ? 2 : 0;
             s.settings.icons = v.string("icons", s.settings.icons ? "buttons" : "actions") == "buttons" ? 1 : 0;
             s.settings.iconPack = v.string("icon_pack", s.settings.iconPack);
+            if (const json::Value *x = v.find("extras")) // [stories]
+                for (int e = 0; e < static_cast<int>(Extra::Count); ++e)
+                    if ((s.schema.extras & ~kExtraOffers) >> e & 1u)
+                    {
+                        const bool on = x->boolean(extraId(static_cast<Extra>(e)), (s.settings.extras >> e & 1u) != 0);
+                        s.settings.extras = (s.settings.extras & ~(1u << e)) | (on ? 1u << e : 0u);
+                    }
+            if (const json::Value *m = v.find("remap"); m && s.schema.extras & extraBit(Extra::Remap))
+                s.settings.remap = readRemap(*m);
             if (const json::Value *o = v.find("offsets")) // version 1: one set of moves per hand, for every screen class
                 for (int hand = 0; hand < 2; ++hand)
                 {
@@ -231,6 +244,15 @@ namespace touch
             v.set("style", json::Value::makeString(s.settings.style == 1 ? "minimal" : s.settings.style == 2 ? "outline" : "neon"));
             v.set("icons", json::Value::makeString(s.settings.icons ? "buttons" : "actions"));
             v.set("icon_pack", json::Value::makeString(s.settings.iconPack));
+            if (s.schema.extras) // [stories] only where the game has them: the other games' files stay as they are
+            {
+                json::Value x = json::Value::makeObject();
+                for (int e = 0; e < static_cast<int>(Extra::Count); ++e)
+                    if ((s.schema.extras & ~kExtraOffers) >> e & 1u)
+                        x.set(extraId(static_cast<Extra>(e)), json::Value::makeBool((s.settings.extras >> e & 1u) != 0));
+                v.set("extras", x);
+                v.set("remap", writeRemap(s.settings.remap));
+            }
             v.set("layout", json::Value::makeNumber(s.layoutIndex));
             v.set("edits", writeHands(s.edits, s.schema));
             v.set("custom", writeSlots(s.slots, s.schema));
@@ -267,6 +289,7 @@ namespace touch
             sc.topScale = s.settings.topScale / 100.0f;
             sc.noTrainer = !s.trainerButton;
             sc.noMultiplayer = !s.multiplayerButton;
+            sc.extras = s.settings.extras & s.schema.extras;
             sc.insetL = s.host.insetL;
             sc.insetT = s.host.insetT;
             sc.insetR = s.host.insetR;
@@ -289,8 +312,9 @@ namespace touch
             // a fold, opened past 30 degrees: a crease of 4 mm when flat, 10 mm half open (where the screen bends)
             const int fold = s.foldOverride >= 0 ? s.foldOverride : s.host.foldAngle > 30.0f ? (s.host.foldVertical ? 1 : 2) : 0;
             const float angle = s.foldOverride >= 0 ? s.foldOverrideAngle : s.host.foldAngle;
+            sc.foldFlat = fold && angle >= 165.0f;
             if (fold)
-                setFold(sc, fold == 1, (angle >= 165.0f ? 4.0f : 10.0f) / 25.4f * 135.0f * sc.u);
+                setFold(sc, fold == 1, (sc.foldFlat ? 4.0f : 10.0f) / 25.4f * 135.0f * sc.u);
             return sc;
         }
 
@@ -304,6 +328,8 @@ namespace touch
             o.opacity = s.settings.opacity / 100.0f;
             o.topOpacity = s.settings.topOpacity / 100.0f;
             o.haptics = s.settings.haptics;
+            static const bool oldHide = sa_env::is1("SA_TOUCH_HIDE_OLD"); // [shared] switch back: the hide button only hides what is there
+            o.dotsShow = !oldHide;
             o.look = s.settings.look;
             o.touchPrimary = s.host.touchPrimary;
             o.lookDegPerCm = lookDegreesPerCm(s.settings.lookSens);
@@ -312,6 +338,9 @@ namespace touch
             o.lookInvertY = s.settings.lookInvert;
             o.lookFling = s.settings.lookFling;
             o.stickFloating = s.settings.stickFloat;
+            o.extras = s.settings.extras & s.schema.extras;
+            o.remap = s.schema.extras & extraBit(Extra::Remap) ? s.settings.remap : kRemapNone;
+            g_remapForLabels.store(o.remap, std::memory_order_relaxed);
             s.ctl.setOptions(o);
             Screen sc = hostScreen();
             sc.modern = s.settings.icons == 0; // [sa] TOUCHICONS: the old placement comes with the old pictures
@@ -330,7 +359,13 @@ namespace touch
             if (s.offsetsDirty)
             {
                 s.offsetsDirty = false;
-                s.ctl.setEdits(s.edits[s.settings.leftHanded ? 1 : 0][s.classId]);
+                Edits edits = s.edits[s.settings.leftHanded ? 1 : 0][s.classId];
+                // a phone's layout with both small buttons that lead to the settings switched off (saved before the editor kept the gear)
+                const int gear = s.schema.topButton("settings"), trainer = s.schema.topButton("trainer");
+                const auto off = [&](int i) { return i < 0 || i >= static_cast<int>(edits.tops.size()) || edits.tops[i].off; };
+                if (s.host.touchPrimary && gear >= 0 && gear < static_cast<int>(edits.tops.size()) && edits.tops[gear].off && (!s.trainerButton || off(trainer)))
+                    edits.tops[gear].off = false;
+                s.ctl.setEdits(edits);
             }
             s.ctl.setScreen(sc);
         }
@@ -342,17 +377,23 @@ namespace touch
             const char *id = "on_foot";
             if (g.settingsMenu)
                 id = "settings";
-            else if ((g.trainer || (g_scriptMenu && g.context != GameContext::Menu)) && schema.context("panel") >= 0)
-                id = "panel"; // our own menus take a finger directly: only the top row
+            else if ((g.trainer || g.inputBlocked || (g_scriptMenu && g.context != GameContext::Menu)) && schema.context("panel") >= 0)
+                id = "panel"; // our own menus take a finger directly: only the top row. inputBlocked: whatever is open, named by the game or not
             else if (g.trainer || g.context == GameContext::Menu)
                 id = "menu";
+            else if (g.layoutContext && schema.context(g.layoutContext) >= 0)
+                id = g.layoutContext;
+            else if (g.layoutFallback && schema.context(g.layoutFallback) >= 0)
+                id = g.layoutFallback;
             else
                 switch (g.context)
                 {
                 case GameContext::Car: id = "car"; break;
                 case GameContext::Bike: id = "bike"; break;
+                case GameContext::Bicycle: id = schema.context("bicycle") >= 0 ? "bicycle" : "bike"; break;
                 case GameContext::Boat: id = "boat"; break;
                 case GameContext::Aircraft: id = "aircraft"; break;
+                case GameContext::SmallGame: id = "game"; break;
                 default: break;
                 }
             const int c = schema.context(id);
@@ -367,6 +408,15 @@ namespace touch
             g_ctxForLabels.store(gameContextIndex(s.schema, s.game), std::memory_order_relaxed);
             const bool playing = s.haveGame && s.game.game && s.game.context != GameContext::Menu && !s.game.settingsMenu &&
                                  !s.game.trainer && !s.game.inputBlocked;
+            s.ctl.setScene(s.game.scene);
+            Box weapon;
+            if (const Screen &sc = s.ctl.layout().screen; s.game.weaponR > s.game.weaponL && sc.picR > sc.picL)
+            {
+                const float w = sc.picR - sc.picL, h = sc.picB - sc.picT;
+                weapon = Box{sc.picL + s.game.weaponL * w, sc.picT + s.game.weaponT * h, sc.picL + s.game.weaponR * w, sc.picT + s.game.weaponB * h, true};
+            }
+            s.ctl.setWeaponBox(weapon);
+            s.playing = playing;
             s.ctl.setPlaying(playing || s.host.lookWanted, s.haveGame && s.game.game);
         }
     }
@@ -377,9 +427,14 @@ namespace touch
         State &s = S();
         s.host = host;
         s.ctl.setRealGamepad(host.realGamepad);
+        s.ctl.setKeyboardMouse(host.keyboardMouse);
         applySettings();
         updateContext();
+        s.ctl.setLatching(s.game.holdStays);
+        if (s.ctl.buttonsOn())
+            s.hiddenTouches = 0, s.hiddenNoted = false;
         s.ctl.setEnterWanted(s.settings.icons != 0 || !s.game.game || s.game.context != GameContext::OnFoot || s.game.vehicleNear);
+        s.ctl.setWeaponWanted(s.settings.icons != 0 || !s.game.game || s.game.context != GameContext::OnFoot || s.game.weaponInHand);
         detail::layoutPanel();
         detail::prepareFont();
     }
@@ -392,12 +447,44 @@ namespace touch
     void setCardFinger(bool (*fn)(const Finger &)) { g_cardFinger = fn; }
     void setScriptMenu(bool shown) { g_scriptMenu = shown; }
 
+    namespace
+    {
+        // [shared] A finger on the game, taken by nothing. The first one says so when the setting hides the buttons; after the hide button
+        // it takes three: who hid them for a picture knows how to get them back.
+        void noteHiddenTouch()
+        {
+            State &s = S();
+            if (!s.host.touchPrimary || !s.playing || s.host.realGamepad || s.host.keyboardMouse || s.hiddenNoted || !s.ctl.options().dotsShow)
+                return;
+            if (++s.hiddenTouches < (s.ctl.options().mode == Mode::Off ? 1 : 3))
+                return;
+            s.hiddenNoted = true;
+            const int dots = s.schema.topButton("hide");
+            s.hiddenNote = dots >= 0 && s.ctl.layout().topShown(dots, s.ctl.context()) ? HiddenNote::Dots : HiddenNote::Setting;
+        }
+
+        // the hide button brought the buttons back over the setting Off: the setting follows, or they were gone at the next start
+        void keepShown()
+        {
+            State &s = S();
+            if (!s.ctl.forced() || s.modeOverride >= 0 || s.settings.mode != Mode::Off)
+                return;
+            Settings on = s.settings;
+            on.mode = Mode::Auto;
+            setSettings(on);
+            std::fprintf(stderr, "[touch] the hide button showed the controls again: On-screen controls is Auto now\n");
+        }
+    }
+
+    HiddenNote takeHiddenNote() { return std::exchange(S().hiddenNote, HiddenNote::None); }
+
     bool handleFinger(const Finger &f)
     {
         if (!g_enabled.load(std::memory_order_relaxed))
             return false;
         ensure();
         State &s = S();
+        s.ctl.setTime(sa_clock::nowSeconds());
         if (!f.synthetic)
             s.ctl.setTouchSeen();
         else
@@ -427,6 +514,8 @@ namespace touch
             const bool took = s.ctl.down(f.id, f.x, f.y);
             if (took)
                 g_presses.fetch_add(1, std::memory_order_relaxed);
+            else if (!s.ctl.buttonsOn())
+                noteHiddenTouch();
             return took;
         }
         case Phase::Move:
@@ -436,7 +525,8 @@ namespace touch
         case Phase::Cancel:
         {
             const bool owned = s.ctl.ownsFinger(f.id);
-            s.ctl.up(f.id, f.x, f.y);
+            f.phase == Phase::Up ? s.ctl.up(f.id, f.x, f.y) : s.ctl.lost(f.id);
+            keepShown();
             return owned;
         }
         }
@@ -483,6 +573,7 @@ namespace touch
             s.published = false;
             return;
         }
+        s.ctl.setTime(sa_clock::nowSeconds());
         input::setVirtualPad(input::Source::Touch, s.ctl.pad());
         input::setVirtualPadInjected(s.syntheticFingers);
         s.published = true;
@@ -505,6 +596,12 @@ namespace touch
                 input::request(input::Request::Trainer);
             else if (a == TopAction::Multiplayer)
                 input::request(input::Request::Multiplayer);
+            else if (a == TopAction::QuickSave)
+                input::request(input::Request::QuickSave);
+            else if (a == TopAction::QuickLoad)
+                input::request(input::Request::QuickLoad);
+            else if (a == TopAction::FastForward)
+                input::request(input::Request::FastForward);
             else if (a == TopAction::EditLayout)
                 openEditor();
             else if (a == TopAction::Debug)
@@ -571,6 +668,18 @@ namespace touch
         return S().settings;
     }
 
+    uint32_t offeredExtras()
+    {
+        ensure();
+        return S().schema.extras;
+    }
+
+    uint32_t defaultExtras()
+    {
+        ensure();
+        return S().schema.extrasOn;
+    }
+
     void setSettings(const Settings &in)
     {
         ensure();
@@ -584,11 +693,14 @@ namespace touch
         v.lookSmooth = std::clamp(v.lookSmooth, 0, 10);
         v.style = std::clamp(v.style, 0, 2);
         v.icons = std::clamp(v.icons, 0, 1);
+        v.extras &= s.schema.extras;
+        v.remap = cleanRemap(v.remap);
         const bool same = v.mode == s.settings.mode && v.scale == s.settings.scale && v.opacity == s.settings.opacity &&
                           v.topScale == s.settings.topScale && v.topOpacity == s.settings.topOpacity &&
                           v.leftHanded == s.settings.leftHanded && v.haptics == s.settings.haptics && v.look == s.settings.look &&
                           v.lookSens == s.settings.lookSens && v.lookSmooth == s.settings.lookSmooth &&
-                          v.lookInvert == s.settings.lookInvert && v.lookFling == s.settings.lookFling && v.stickFloat == s.settings.stickFloat && v.style == s.settings.style && v.icons == s.settings.icons && v.iconPack == s.settings.iconPack;
+                          v.lookInvert == s.settings.lookInvert && v.lookFling == s.settings.lookFling && v.stickFloat == s.settings.stickFloat && v.style == s.settings.style && v.icons == s.settings.icons && v.iconPack == s.settings.iconPack && v.extras == s.settings.extras &&
+                          v.remap == s.settings.remap;
         if (v.scale != s.settings.scale || v.leftHanded != s.settings.leftHanded)
             s.layoutIndex = -1;
         if (v.leftHanded != s.settings.leftHanded)
@@ -668,6 +780,8 @@ namespace touch
         return g_enabled.load(std::memory_order_relaxed) && s.schemaLoaded && (s.ctl.visible() || s.ctl.topRowShown());
     }
 
+    bool controlsInUse() { return g_enabled.load(std::memory_order_relaxed) && S().schemaLoaded && S().ctl.visible(); }
+
     uint64_t pressCount() { return g_presses.load(std::memory_order_relaxed); }
 
     std::string labelFor(uint32_t bit)
@@ -678,13 +792,27 @@ namespace touch
         const int ctx = g_ctxForLabels.load(std::memory_order_relaxed);
         if (ctx < 0 || ctx >= static_cast<int>(s.schema.contexts.size()))
             return "";
+        const uint64_t map = s.schema.contexts[ctx].stick ? g_remapForLabels.load(std::memory_order_relaxed) : kRemapNone;
         for (const ControlSpec &c : s.schema.controls)
-            if ((c.when >> ctx & 1u) && c.bits == bit && c.shape != Shape::Dpad)
+            if ((c.when >> ctx & 1u) && remapBits(map, c.bits) == bit && c.shape != Shape::Dpad && c.extra != static_cast<int>(Extra::AcceleratorLock))
             {
                 const std::string &l = c.labelIn(ctx);
                 if (!l.empty())
                     return l;
             }
+        return "";
+    }
+
+    std::string buttonPicture(uint32_t bit)
+    {
+        const State &s = S();
+        const int ctx = s.schemaLoaded ? gameContextIndex(s.schema, s.game) : -1;
+        if (!bit || ctx < 0 || s.settings.icons != 0 || s.schema.contexts[ctx].symbols)
+            return "";
+        const uint64_t map = s.schema.contexts[ctx].stick ? s.ctl.options().remap : kRemapNone;
+        for (const ControlSpec &c : s.schema.controls)
+            if ((c.when >> ctx & 1u) && remapBits(map, c.bits) == bit && c.shape != Shape::Dpad && c.shape != Shape::Stick && c.extra != static_cast<int>(Extra::AcceleratorLock))
+                return c.weapon && s.schema.contexts[ctx].id == "on_foot" && s.game.weaponIcon ? s.game.weaponIcon : icons::iconName(c.iconIn(ctx));
         return "";
     }
 
@@ -781,7 +909,7 @@ namespace touch
         // takes that room
         static int lastPlay = 0;
         const int ctx = s.ctl.context();
-        if (ctx >= 0 && ctx < static_cast<int>(s.schema.contexts.size()) && s.schema.contexts[ctx].stick)
+        if (ctx >= 0 && ctx < static_cast<int>(s.schema.contexts.size()) && (s.schema.contexts[ctx].stick || (s.game.layoutContext && s.schema.contexts[ctx].id == s.game.layoutContext)))
             lastPlay = ctx;
         const uint32_t play = 1u << std::min(lastPlay, 31);
         if (s.ctl.visible() || s.ctl.hidden())
@@ -824,10 +952,10 @@ namespace touch
         const Layout &l = s.ctl.layout();
         char buf[768];
         std::snprintf(buf, sizeof buf,
-                      "enabled=%d mode=%s override=%d visible=%d top=%d hidden=%d editing=%d context=%s pad_on=%d buttons=0x%04x "
+                      "enabled=%d mode=%s override=%d visible=%d on=%d top=%d hidden=%d editing=%d context=%s pad_on=%d buttons=0x%04x "
                       "lx=%.2f ly=%.2f lt=%.0f rt=%.0f stick=%d screen=%.0fx%.0f unit=%.2f d=%.2f scale=%d opacity=%d hand=%s look=%d look_sens=%d presses=%llu "
                       "class=%s fold=%d style=%d smooth=%d invert=%d fling=%d layout=%d select=%d look_counts=%.1f,%.1f rad_per_count=%.5f deg_per_cm=%.1f",
-                      g_enabled.load() ? 1 : 0, modeName(s.settings.mode), s.modeOverride, s.ctl.visible() ? 1 : 0,
+                      g_enabled.load() ? 1 : 0, modeName(s.settings.mode), s.modeOverride, s.ctl.visible() ? 1 : 0, s.ctl.buttonsOn() ? 1 : 0,
                       s.ctl.topRowShown() ? 1 : 0, s.ctl.hidden() ? 1 : 0, s.ctl.editing() ? 1 : 0,
                       s.schema.contexts.empty() ? "?" : s.schema.contexts[s.ctl.context()].id.c_str(), p.on ? 1 : 0, p.buttons,
                       p.axes[0], p.axes[1], p.axes[4], p.axes[5], s.ctl.stickHeld() ? 1 : 0, s.host.w, s.host.h, s.host.unit, l.d,
@@ -836,7 +964,16 @@ namespace touch
                       l.screen.hasFold() ? (l.screen.foldB - l.screen.foldT > l.screen.foldR - l.screen.foldL ? 1 : 2) : 0, s.settings.style,
                       s.settings.lookSmooth, s.settings.lookInvert ? 1 : 0, s.settings.lookFling ? 1 : 0, s.layoutIndex, s.ctl.editControl(),
                       s.lookTotalX, s.lookTotalY, s.ctl.options().lookRadPerCount, s.ctl.options().lookDegPerCm);
-        return buf;
+        std::string line = buf;
+        if (s.schema.extras) // [stories]
+        {
+            std::snprintf(buf, sizeof buf, " extras=0x%02x remap=%016llx fast=%d held=", s.settings.extras & s.schema.extras, static_cast<unsigned long long>(s.ctl.options().remap), s.game.fast ? 1 : 0);
+            line += buf;
+            for (size_t i = 0; i < s.schema.controls.size(); ++i)
+                if (s.ctl.tapHeld(static_cast<int>(i)))
+                    line += s.schema.controls[i].id + ",";
+        }
+        return line;
     }
 
     std::string layoutError()
@@ -1061,6 +1198,11 @@ namespace touch
             s.ctl.setEditWhole(arg != "off");
         else if (verb == "size")
             s.ctl.setSelectionSize(static_cast<float>(std::atof(arg.c_str())) / 100.0f);
+        else if (verb == "fade" && s.schema.extras & extraBit(Extra::ButtonOpacity)) // [stories]
+        {
+            s.ctl.setSelectionOpacity(static_cast<float>(std::atof(arg.c_str())) / 100.0f);
+            detail::commitEdits();
+        }
         else if (verb == "snap")
             s.ctl.setSnap(arg != "off");
         else if (verb == "reset")
@@ -1119,7 +1261,23 @@ namespace touch
     {
         using sa_clock::nowSeconds; // util/clock.h
 
-        static const char *const kContextIds[] = {"on_foot", "car", "bike", "boat", "aircraft", "menu"};
+        // The contexts the editor offers: the usual ones first and in this order, then the layout's own (a small game, a class, a contest).
+        // Not the ones without a button of their own (our menus: only the top row, which every context shows).
+        static std::vector<int> editorContexts(const Schema &schema)
+        {
+            std::vector<int> out;
+            const auto offer = [&](int c) {
+                if (c < 0 || std::find(out.begin(), out.end(), c) != out.end() || schema.contexts[c].id == "settings" || schema.contexts[c].id == "panel")
+                    return;
+                if (std::any_of(schema.controls.begin(), schema.controls.end(), [&](const ControlSpec &k) { return k.when >> c & 1u; }))
+                    out.push_back(c);
+            };
+            for (const char *id : {"on_foot", "car", "bike", "bicycle", "boat", "aircraft", "menu"})
+                offer(schema.context(id));
+            for (size_t c = 0; c < schema.contexts.size(); ++c)
+                offer(static_cast<int>(c));
+            return out;
+        }
 
         // a layout's name in the menu language (the player's own names as they are)
         static std::string shownLayoutName(int i)
@@ -1141,16 +1299,14 @@ namespace touch
             m.tr = s.tr;
             m.page = s.panelPage;
             m.busy = s.ctl.editHeld();
-            const std::string names[] = {s.tr("On foot"), s.tr("Car"), s.tr("Bike"), s.tr("Boat"), s.tr("Aircraft"), s.tr("Menus")};
             m.contexts.clear();
             m.context = -1;
-            for (size_t i = 0; i < std::size(kContextIds); ++i)
-                if (const int c = s.schema.context(kContextIds[i]); c >= 0)
-                {
-                    if (c == s.ctl.context())
-                        m.context = static_cast<int>(m.contexts.size());
-                    m.contexts.push_back(names[i]);
-                }
+            for (const int c : editorContexts(s.schema))
+            {
+                if (c == s.ctl.context())
+                    m.context = static_cast<int>(m.contexts.size());
+                m.contexts.push_back(s.tr(s.schema.contexts[c].name)); // tools/i18n_game.py reads the names from the layout files
+            }
             // what the bar keeps off: every control shown, the small buttons at the top, a fold
             const Layout &l = s.ctl.layout();
             m.obstacles.clear();
@@ -1175,6 +1331,9 @@ namespace touch
             m.selectionOff = s.ctl.selectionOff();
             m.selectionChanged = s.ctl.selectionChanged();
             m.selectionSize = static_cast<int>(std::lround(s.ctl.selectionSize() * 100.0f));
+            m.canFade = s.schema.extras & extraBit(Extra::ButtonOpacity);
+            m.fading = m.canFade && s.fading;
+            m.selectionOpacity = static_cast<int>(std::lround(s.ctl.selectionOpacity() * 100.0f));
             m.size = s.settings.scale;
             m.opacity = s.settings.opacity;
             m.snap = s.ctl.snap();
@@ -1264,10 +1423,8 @@ namespace touch
             case PanelAct::Back: s.panelPage = PanelPage::More; break;
             case PanelAct::Context:
             {
-                int shown = 0;
-                for (const char *id : kContextIds)
-                    if (s.schema.context(id) >= 0 && shown++ == arg)
-                        setEditorContext(id);
+                if (const std::vector<int> all = editorContexts(s.schema); arg >= 0 && arg < static_cast<int>(all.size()))
+                    setEditorContext(s.schema.contexts[all[static_cast<size_t>(arg)]].id);
                 s.ctl.selectNone();
                 s.panelPage = PanelPage::None;
                 break;
@@ -1290,13 +1447,27 @@ namespace touch
                 break;
             case PanelAct::SizeDown:
             case PanelAct::SizeUp:
+                if (s.panelModel.fading)
+                {
+                    s.ctl.setSelectionOpacity(s.ctl.selectionOpacity() + (a == PanelAct::SizeUp ? 0.1f : -0.1f));
+                    commitEdits("opacity " + picked);
+                    break;
+                }
                 s.ctl.setSelectionSize(s.ctl.selectionSize() + (a == PanelAct::SizeUp ? 0.05f : -0.05f));
                 commitEdits("size " + picked);
                 break;
+            case PanelAct::Fade:
+                s.fading = !s.fading;
+                panelStatus(s.fading ? s.tr("Minus and plus: opacity") : s.tr("Minus and plus: size"));
+                break;
             case PanelAct::ResetThis: s.ctl.resetSelection(); break;
             case PanelAct::OnOff:
-                if (!s.ctl.toggleSelection())
-                    panelStatus(s.tr("Start or Settings must stay: they open the menus"));
+                // a phone or tablet has no key for the settings: their button stays, or a layout could never be mended
+                if (const int gear = s.schema.topButton("settings"); s.host.touchPrimary && gear >= 0 && !s.ctl.selectionOff() &&
+                                                                     s.ctl.editControl() == static_cast<int>(s.schema.controls.size()) + gear)
+                    panelStatus(s.tr("The settings button must stay: it opens the menu"));
+                else if (!s.ctl.toggleSelection())
+                    panelStatus(s.ctl.mustStay(s.ctl.editControl()) ? s.tr("This button must stay: it is there when no other is") : s.tr("Start or Settings must stay: they open the menus"));
                 else if (s.ctl.selectionOff())
                     panelStatus(s.tr("Switched off. It stays faint here, so you can switch it on again."));
                 break;

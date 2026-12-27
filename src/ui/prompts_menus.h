@@ -9,7 +9,9 @@ namespace ui::prompts
 {
     // F2 settings footer: `level` -1 is the page list, 0.. a page; `capturing` a key binding waits for a key; `anyRestart` a
     // setting applies at the next start.
-    std::vector<Hint> settingsFooter(int level, bool capturing, bool anyRestart);
+    std::vector<Hint> settingsFooter(int level, bool capturing, bool anyRestart, bool search = false); // search: a key and a button open it
+    // The search of F2 (ui/settings_search_view.h): the list of results; on a pad Triangle goes to the letters.
+    std::vector<Hint> settingsSearchFooter();
     // F5 trainer footer: `pick` is a list of entries (spawn, teleport) rather than rows.
     std::vector<Hint> trainerFooter(bool pick);
     // F5 unified menu, Mods tab (first page): the Mod Bay card page's wording for the switch and the category chips.

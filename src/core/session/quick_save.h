@@ -1,9 +1,10 @@
 // Quick save and autosave, the part that does not depend on a game (docs/SAVES.md "Quick saves and autosaves", docs/SHARED_CODE.md):
-// the settings (F2 > Game > Saving: Autosave, Autosave after a mission; F2 > Keyboard & mouse > Menus: Quick save, Quick load), the
+// the settings (F2 > Gameplay > Saving: Autosave, Autosave after a mission; F2 > Controls > Menu and tool keys: Quick save, Quick load), the
 // two keys, and the autosave's clock. What a save is (which guest function, which moments are safe, the files) is each game's own:
 // San Andreas' src/game/sa_quicksave.cpp, Bully's games/bully/quicksave.cpp. The files are util/quicksave_file.h.
 #pragma once
 
+#include <functional>
 #include <string>
 
 namespace core::quicksave
@@ -12,6 +13,14 @@ namespace core::quicksave
     void registerAutosaveSettings();
     // ... and the two keys (controls.quicksave_key F6, controls.quickload_key F7). San Andreas adds its own row between the two calls.
     void registerQuickKeys();
+
+    // Save before a mission (docs/SAVES.md "Try a mission again"): the row Game > Saving > Save before a mission (save.before,
+    // SA_AUTOSAVE_BEFORE, on), between the autosave rows and the keys. `help` says when this game makes that save.
+    void registerBeforeMission(const char *help);
+    bool beforeMission(); // on; in a hidden test run only when its setting was given
+    // The card after a mission (or a school's test) that failed: Try again / No, the quick load key is yes too (ui/ask_card.h).
+    // `load` loads the save from before it (main thread).
+    void offerRetry(bool test, std::function<void()> load);
 
     double autosaveSeconds(); // 0: off
     bool autosaveAfterMission();

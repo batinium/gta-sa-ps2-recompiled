@@ -357,7 +357,7 @@ namespace rhi
         virtual std::unique_ptr<Texture> createTexture(const TextureDesc &desc, const void *data = nullptr, uint32_t rowPitch = 0) = 0;
         virtual void updateTexture(Texture &texture, uint32_t x, uint32_t y, uint32_t width, uint32_t height, const void *data,
                                    uint32_t rowPitch = 0) = 0;
-        // Waits for the GPU and copies a region out (RGBA8 / R32F only). Slow: screenshots, dumps, tests.
+        // Waits for the GPU and copies a region out (RGBA8 / R32F, and D32F with one sample). Slow: screenshots, dumps, tests.
         virtual bool readTexture(Texture &texture, uint32_t x, uint32_t y, uint32_t width, uint32_t height, void *out,
                                  uint32_t rowPitch = 0) = 0;
         // [sa] Gameplay recording (core/capture/record.h): an RGBA8 region copied out without waiting - the copy is queued

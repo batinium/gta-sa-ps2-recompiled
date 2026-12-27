@@ -2,6 +2,7 @@
 #include "game/sa_portkeys.h"
 
 #include "core/input/tool_keys.h"
+#include "ui/ask_card.h"
 #include "game/sa_quicksave.h"
 #include "platform/platform.h"
 #include "settings/settings.h"
@@ -28,7 +29,7 @@ namespace gtasa::portkeys
 
     bool hiddenFromMods(int k)
     {
-        if (portKey(k, settings::value("controls.menu_key"), settings::value("controls.trainer_key")) || quicksave::ownsKey(k) ||
+        if (portKey(k, settings::value("controls.menu_key"), settings::value("controls.trainer_key")) || quicksave::ownsKey(k) || ui::askcard::takesKey(k) ||
             (k > 0 && k == settings::value("controls.map_key")))
             return true;
         int keys[kToolCount];

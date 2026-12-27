@@ -3,6 +3,7 @@
 #include "game/sa_addr.h"
 #include "game/sa_cleo_holds.h"
 #include "game/sa_cleo_plus.h"
+#include "game/sa_cleo_render.h"
 #include "game/sa_cleo_urbanize.h"
 #include "game/sa_keygen.h"
 #include "game/sa_wideids.h"
@@ -19,6 +20,18 @@
 
 using namespace gtasa::cleo::plus;
 namespace fs = std::filesystem;
+
+// the things on bones need the game's memory: the test leaves them out (the render commands answer as if they were switched off)
+namespace gtasa::cleo::render
+{
+    bool renderOn() { return false; } // dup-ok: the test has no game memory to draw in
+    void stageRender(const Spec &) {} // dup-ok: the test has no game memory to draw in
+    bool isRenderObject(uint32_t) { return false; } // dup-ok: the test has no game memory to draw in
+    void dropRender(uint32_t) {} // dup-ok: the test has no game memory to draw in
+    void setObjectVisible(uint32_t, bool) {} // dup-ok: the test has no game memory to draw in
+    void setObjectScale(uint32_t, float, float, float) {} // dup-ok: the test has no game memory to draw in
+    void forgetRender() {} // dup-ok: the test has no game memory to draw in
+}
 
 namespace
 {
@@ -81,6 +94,34 @@ namespace
             return true;
         }
         uint32_t rd32(uint32_t a) override { auto it = mem.find(a); return it == mem.end() ? 0 : it->second; }
+        struct Open // [sa] 0AD5-0ADA: a file the test opened
+        {
+            std::fstream io;
+            bool eof = false, text = true;
+        };
+        std::map<uint32_t, std::unique_ptr<Open>> files;
+        bool file(uint32_t h, File &o) override
+        {
+            auto it = files.find(h);
+            if (it == files.end())
+                return err = "file handle not open", false;
+            o = {&it->second->io, &it->second->eof, it->second->text, dir};
+            return true;
+        }
+        bool format(const std::string &fm, size_t first, std::string &out) override // one %d at most is enough here
+        {
+            char b[256];
+            std::snprintf(b, sizeof b, fm.c_str(), first < in.size() ? static_cast<int>(in[first]) : 0);
+            out = b;
+            return true;
+        }
+        bool resolveDir(const std::string &rel, fs::path &o) override
+        {
+            if (rel.find("..") != std::string::npos)
+                return false;
+            o = rel.empty() ? dir : dir / rel;
+            return fs::is_directory(o);
+        }
         void reset() { in.clear(); txt.clear(); out.clear(); outTxt.clear(); labels.clear(); condSet = false; condVal = false; jumpedTo = -1; err.clear(); }
     };
 
@@ -168,6 +209,20 @@ namespace
         go(a, 0x0EF7, {static_cast<uint32_t>(-5), 1, 100, 0});
         check(f.out[3] == 1, "ext: clamp");
 
+        // [sa] 0ABD / 0ABF
+        constexpr uint32_t kVehs = 0x01400000u, kVeh = kVehs + 0xA80u;
+        f.w(ad::kVehPoolPtr, kPool + 0x80), f.w(kPool + 0x80, kVehs), f.w(kPool + 0x84, kFlags + 0x20), f.w(kPool + 0x88, 2);
+        f.bytes[kFlags + 0x20] = 0x80, f.bytes[kFlags + 0x21] = 3; // car 0x103
+        go(a, 0x0ABD, {0x103});
+        const bool quiet = f.condVal;
+        f.bytes[kVeh + ax::kVehSirenByte] = static_cast<uint8_t>(ax::kVehSirenBit);
+        go(a, 0x0ABD, {0x103});
+        check(!quiet && f.condVal, "ext: 0ABD reads the siren flag");
+        go(a, 0x0ABD, {0x203});
+        check(!f.condVal, "ext: 0ABD of a car that is gone: false");
+        check(go(a, 0x0ABF, {0x103, 5}) == Res::Call && f.forward.id == 0x0918 && f.forward.args == std::vector<uint32_t>{0x103, 1}, "ext: 0ABF is the game's SET_CAR_ENGINE_ON");
+        check(go(a, 0x0ABF, {0x203, 1}) == Res::Ok, "ext: 0ABF of a car that is gone does nothing");
+
         // ---- the stand-in: made-up lists, the format of the mod's
         namespace ur = gtasa::cleo::urbanize;
         const fs::path dir = fs::temp_directory_path() / "cleo_urbanize_test", home = dir / "CLEO" / "Urbanize";
@@ -186,6 +241,14 @@ namespace
             ur::readLists("NODE\nCHAT1 0x0 0x8 7\nSWEEP 0x5FF15 0x41 3\nEnd\n", nl);
             check(nl.nodes.size() == 2 && nl.nodes[0].script == "CHAT1" && nl.nodes[0].all == 8 && nl.nodes[0].chance == 7 && nl.nodes[1].any == 0x5FF15 && nl.places.empty(),
                   "urbanize: the street scenes (NODE) are read, not taken for places");
+            ur::Now here;
+            const bool unknown = ur::nodeFits(nl.nodes[1], here), chat = ur::nodeFits(nl.nodes[0], here);
+            here.zone = 0; // business
+            const bool offices = ur::nodeFits(nl.nodes[1], here);
+            here.rain = true;
+            const bool wet = ur::nodeFits(nl.nodes[1], here);
+            here.rain = false, here.zone = 6; // residential, poor
+            check(chat && !unknown && offices && !wet && !ur::nodeFits(nl.nodes[1], here), "urbanize: the sweeper comes in the zones of its list, not in the rain");
         }
         ur::Director d;
         check(d.open(dir) && d.lists().places.size() == 3 && d.lists().zones.size() == 1 && d.lists().peds.at(5).size() == 1, "urbanize: the lists are read");
@@ -194,7 +257,7 @@ namespace
         auto s = d.poll(now, 9);
         const auto has = [&](const char *key) { return std::find_if(s.begin(), s.end(), [&](const ur::Start &x) { return x.key == key; }); };
         check(s.size() == 3 && has("LS:0") != s.end() && has("OBJ:2") != s.end() && has("PED:261") != s.end(), "urbanize: near the place, the bench and the tramp", std::to_string(s.size()));
-        check(has("LS:0")->locals.size() == 7 && has("LS:0")->locals[5] == 3 && flt(has("LS:0")->locals[6]) == 1.5f && has("OBJ:2")->locals[0] == 2, "urbanize: what the scripts are given");
+        check(has("LS:0")->locals.size() == 7 && flt(has("LS:0")->locals[5]) == 3.0f && flt(has("LS:0")->locals[6]) == 1.5f && has("OBJ:2")->locals[0] == 2, "urbanize: what the scripts are given");
         check(d.poll(now, 9).empty(), "urbanize: each one once");
         d.ended("LS:0", false, now.ms, 500);
         check(d.poll(now, 9).empty(), "urbanize: a place rests after a fault");
@@ -209,12 +272,20 @@ namespace
         check(d.poll(now, 9).empty(), "urbanize: a place that was shot up stays empty");
         now.area = 7;
         s = d.poll(now, 9);
-        check(s.size() == 1 && s[0].locals[5] == 7 && s[0].locals[6] == 8, "urbanize: a room");
+        check(s.size() == 1 && s[0].locals[5] == 7 && flt(s[0].locals[6]) == 8.0f, "urbanize: a room");
         now.area = 0, now.camera[0] = 500.0f;
         check(d.poll(now, 9).empty(), "urbanize: nothing in an exclusion zone");
         const uint32_t none = static_cast<uint32_t>(-1);
         check(d.has("Ext_GetCharModel") && !d.has("ForcePedHelmet"), "urbanize: which functions there are");
         check(d.call("Ext_GetCharModel", {none, none, 0}, now.guest, 0, {}) == 7 && d.call("Ext_GetCharModelByStyleUsingIndex", {0, 5}, now.guest, 0, {}) == 1280, "urbanize: a person by style, last argument first");
+        check(d.call("Ext_GetCharModelByStyleUsingIndex", {3, 5}, now.guest, 0, {}) == 1280 && d.call("Ext_GetCharModelByStyleUsingIndex", {0, 77}, now.guest, 0, {}) == static_cast<uint32_t>(-1),
+              "urbanize: the index goes round in a short list, an unknown style has nobody");
+        // the numbers a CPedModelInfo of the console game holds, read in the running game: person 7 (type 4, stat 16), gang member 102 (7, 4)
+        f.w(gtasa::wideids::kModelInfoPtrs + 4 * 9, kInfo + 0x100), f.w(gtasa::wideids::kModelInfoPtrs + 4 * 102, kInfo + 0x200);
+        f.w(kInfo + 0x124, 118), f.w(kInfo + 0x128, 4), f.w(kInfo + 0x12C, 16);
+        f.w(kInfo + 0x224, 121), f.w(kInfo + 0x228, 7), f.w(kInfo + 0x22C, 4);
+        check(d.call("Ext_GetCharModel", {none, none, none}, now.guest, 0, {}) == 9 && d.call("Ext_GetCharModel", {none, 4, none}, now.guest, 0, {}) == 102,
+              "urbanize: anybody is an everyday person, a stat finds its person");
         check(d.call("Ext_GetObjectModelChances", {1280}, now.guest, 0, {}) == 100, "urbanize: an object's chance");
         fs::remove_all(dir);
     }
@@ -284,6 +355,66 @@ namespace
         check(ids(h).empty(), "cleared and removed by the script itself: nothing held", ids(h));
         check(!about(0x00E1) && about(0x08D4), "a button test is no such command");
     }
+}
+
+// [sa] CLEO 4's text files (0AD5-0ADA), file search (0AE6-0AE8), float text (0AED), moves and folder copies (0B02 / 0B03 / 0B05)
+void testFiles(Fake &f, State &st)
+{
+    const auto go = [&](uint16_t id, std::vector<uint32_t> in, std::vector<std::string> txt = {}) { f.reset(); f.in = std::move(in); f.txt = std::move(txt); f.txt.resize(f.in.size()); return run(f, st, id); };
+    { std::ofstream(f.dir / "lines.txt", std::ios::binary) << "first line\r\nsecond\n12 3.5 car\nlast"; }
+    auto &h = f.files[1] = std::make_unique<Fake::Open>();
+    h->io.open(f.dir / "lines.txt", std::ios::in | std::ios::out | std::ios::binary);
+    check(go(0x0AD7, {1, 0, 64}) == Res::Ok && f.condVal && f.outTxt[1] == "first line\n", "0AD7 reads one line with its end (\\r\\n reads as \\n in text mode)", f.outTxt[1]);
+    check(go(0x0AD7, {1, 0, 4}) == Res::Ok && f.outTxt[1] == "sec", "0AD7 reads size - 1 characters at most");
+    go(0x0AD7, {1, 0, 64});
+    check(f.outTxt[1] == "ond\n", "0AD7 ... and the rest of the line next time");
+    check(go(0x0ADA, {1, 0, 0, 0, 0, 0}, {"", "%d %f %s"}) == Res::Ok && f.out[2] == 3 && f.out[3] == 12 && flt(f.out[4]) == 3.5f && f.outTxt[5] == "car" && f.condVal, "0ADA scans the file from its place");
+    go(0x0AD6, {1});
+    const bool early = f.condVal;
+    go(0x0AD7, {1, 0, 64});
+    check(f.outTxt[1] == "\n", "0ADA leaves the place after what it read");
+    go(0x0AD7, {1, 0, 64});
+    const bool lastOk = f.condVal && f.outTxt[1] == "last";
+    go(0x0AD6, {1});
+    check(!early && lastOk && f.condVal, "0AD6: the end is seen after a read met it (as feof)");
+    check(go(0x0AD7, {1, 0, 64}) == Res::Ok && !f.condVal, "0AD7 at the end: false");
+    check(go(0x0AD5, {1, 6, 0}) == Res::Ok && f.condVal && go(0x0AD6, {1}) == Res::Ok && !f.condVal, "0AD5 moves the place and clears the end");
+    go(0x0AD7, {1, 0, 64});
+    check(f.outTxt[1] == "line\n", "0AD5 from the start");
+    check(go(0x0AD5, {1, static_cast<uint32_t>(-4), 2}) == Res::Ok && f.condVal && go(0x0AD7, {1, 0, 64}) == Res::Ok && f.outTxt[1] == "last", "0AD5 from the end");
+    check(go(0x0AD5, {1, static_cast<uint32_t>(-100), 0}) == Res::Ok && !f.condVal, "0AD5 before the start: false");
+    check(go(0x0AD5, {1, 0, 2}) == Res::Ok && go(0x0AD8, {1, 0}, {"", "\nadded"}) == Res::Ok && f.condVal, "0AD8 writes text");
+    check(go(0x0AD9, {1, 0, 42}, {"", " n=%d"}) == Res::Ok, "0AD9 writes formatted text");
+    go(0x0AD5, {1, static_cast<uint32_t>(-5), 2});
+    check(go(0x0AD7, {1, 0, 64}) == Res::Ok && f.outTxt[1] == " n=42", "0AD8 / 0AD9: the text is in the file", f.outTxt[1]);
+    check(go(0x0AD7, {9, 0, 64}) == Res::Fail && go(0x0AD6, {9}) == Res::Ok && f.condVal, "a handle that is not open: the read stops the script, 0AD6 is true");
+    f.files.clear();
+
+    fs::create_directories(f.dir / "saves" / "sub");
+    for (const char *n : {"b.sav", "A.SAV", "c.txt"})
+        std::ofstream(f.dir / "saves" / n) << "x";
+    check(go(0x0AE6, {0, 0, 0}, {"saves\\*.sav"}) == Res::Ok && f.condVal && f.out[1] != 0 && f.outTxt[2] == "A.SAV", "0AE6 finds the first file (any case, \\ as a separator)", f.outTxt[2]);
+    const uint32_t search = f.out[1];
+    check(go(0x0AE7, {search, 0}) == Res::Ok && f.condVal && f.outTxt[1] == "b.sav" && go(0x0AE7, {search, 0}) == Res::Ok && !f.condVal, "0AE7 the next one, then false");
+    check(go(0x0AE8, {search}) == Res::Ok && go(0x0AE7, {search, 0}) == Res::Ok && !f.condVal, "0AE8 closes the search");
+    go(0x0AE6, {0, 0, 0}, {"saves/*.*"});
+    int n = f.condVal ? 1 : 0;
+    const uint32_t all = f.out[1];
+    while (go(0x0AE7, {all, 0}) == Res::Ok && f.condVal)
+        ++n;
+    go(0x0AE8, {all});
+    check(n == 4, "0AE6 *.* is every name, folders too, without . and ..", std::to_string(n));
+    check(go(0x0AE6, {0, 0, 0}, {"../*"}) == Res::Ok && !f.condVal && f.out[1] == 0 && go(0x0AE6, {0, 0, 0}, {"none/*.x"}) == Res::Ok && !f.condVal, "0AE6 outside the mod or in no folder: false, handle 0");
+
+    check(go(0x0AED, {floatBits(3.14159f), 0, 0}, {"", "%.2f", ""}) == Res::Ok && f.outTxt[2] == "3.14", "0AED formats a float");
+    check(go(0x0AED, {floatBits(1.5f), 0, 0}, {"", "%s", ""}) == Res::Fail && go(0x0AED, {floatBits(1.5f), 0, 0}, {"", "%f %f", ""}) == Res::Fail, "0AED refuses other fields and two fields");
+
+    check(go(0x0B02, {0, 0}, {"saves/c.txt", "saves/d.txt"}) == Res::Ok && f.condVal && fs::exists(f.dir / "saves/d.txt") && !fs::exists(f.dir / "saves/c.txt"), "0B02 moves a file");
+    check(go(0x0B02, {0, 0}, {"saves/d.txt", "saves/b.sav"}) == Res::Ok && !f.condVal, "0B02 never over a file that is there");
+    check(go(0x0B05, {0, 0}, {"saves", "copy"}) == Res::Ok && f.condVal && fs::exists(f.dir / "copy/b.sav") && fs::is_directory(f.dir / "copy/sub"), "0B05 copies a folder");
+    check(go(0x0B05, {0, 0}, {"saves", "saves/sub/x"}) == Res::Ok && !f.condVal, "0B05 never into itself");
+    check(go(0x0B03, {0, 0}, {"copy", "moved"}) == Res::Ok && f.condVal && fs::exists(f.dir / "moved/b.sav") && !fs::exists(f.dir / "copy"), "0B03 moves a folder");
+    check(go(0x0B03, {0, 0}, {"", "elsewhere"}) == Res::Ok && !f.condVal && go(0x0B03, {0, 0}, {"moved", "saves"}) == Res::Ok && !f.condVal, "0B03 never the mod folder, never over a folder");
 }
 
 int main()
@@ -398,7 +529,8 @@ int main()
     run(f, st, 0x0E78);
     check(f.out[2] == 7, "list: value by index");
     f.reset(); f.in = {H, 4, 0};
-    check(run(f, st, 0x0E78) == Res::Fail, "list: index past the end stops");
+    f.out[2] = 99;
+    check(run(f, st, 0x0E78) == Res::Ok && f.out[2] == 0, "list: index past the end answers 0");
     f.reset(); f.in = {H, 6};
     run(f, st, 0x0E75);
     f.reset(); f.in = {H, 0};
@@ -468,10 +600,20 @@ int main()
     check(!f.condVal && f.out[1] == 0, "a loaded PC library: none, false and 0");
     testHolds();
     testExt();
+    testFiles(f, st);
     int hits = 0;
     for (int i = 0; i < 2000; ++i)
         hits += loc(0x0E4D, {30}) ? 1 : 0;
     check(hits > 450 && hits < 750, "random percent 30 hits about 30 %", std::to_string(hits));
+    int first = 0;
+    for (int i = 0; i < 2000; ++i)
+    {
+        State other; // a new script
+        f.reset(); f.in = {30};
+        run(f, other, 0x0E4D);
+        first += f.condVal ? 1 : 0;
+    }
+    check(first > 450 && first < 750, "random percent: new scripts do not all begin with the same roll", std::to_string(first));
     check(!loc(0x0E4D, {0}) && loc(0x0E4D, {100}), "random percent 0 never, 100 always");
     f.reset(); f.in = {7, 10, 20, 0}; run(f, st, 0x0EBC);
     const uint32_t r1 = f.out[3];

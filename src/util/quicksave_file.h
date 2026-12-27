@@ -46,6 +46,7 @@ namespace sa_util::quicksave
         int hour = 0, minute = 0;   // the game's clock
         float heading = -1.0f;      // where the player looked, degrees: the game's bytes do not hold it (below 0: not known)
         std::string at;             // where the player stood, in the game's own numbers, when its bytes do not hold it (Bully: "area x y z"); empty: not kept
+        std::string car;            // [sa] the vehicle the player sat in, one line of ours (game/sa_quicksave_car.h); empty: on foot
     };
 
     // What differs from game to game (Bully keeps its quick saves in the same way: games/bully/quicksave.cpp). A default Format is
@@ -80,7 +81,7 @@ namespace sa_util::quicksave
     }
     inline std::string trailer(const Info &i, const char *mark = kMark)
     {
-        return std::string(mark) + lineOf("kind", kindWord(i.kind)) + lineOf("time", std::to_string(static_cast<long long>(i.time))) + lineOf("title", i.title) + lineOf("place", i.place) + lineOf("heading", std::to_string(i.heading)) + (i.at.empty() ? "" : lineOf("at", i.at)) + (i.school ? lineOf("school", std::to_string(i.school)) : "");
+        return std::string(mark) + lineOf("kind", kindWord(i.kind)) + lineOf("time", std::to_string(static_cast<long long>(i.time))) + lineOf("title", i.title) + lineOf("place", i.place) + lineOf("heading", std::to_string(i.heading)) + (i.at.empty() ? "" : lineOf("at", i.at)) + (i.car.empty() ? "" : lineOf("car", i.car)) + (i.school ? lineOf("school", std::to_string(i.school)) : "");
     }
 
     // What the file's bytes say; false when they are no save of this game. The time is 0 without our lines.
@@ -122,6 +123,8 @@ namespace sa_util::quicksave
                 out.school = std::clamp(std::atoi(value.c_str()), 0, static_cast<int>(Boat));
             else if (key == "at")
                 out.at = value;
+            else if (key == "car")
+                out.car = value;
             else if (key == "heading")
                 out.heading = static_cast<float>(std::atof(value.c_str()));
         }
@@ -156,7 +159,8 @@ namespace sa_util::quicksave
         return p;
     }
 
-    // Writes the game's bytes as a new file of `folder`, then takes away what is more than kKeep of its kind. "" or the reason.
+    // Writes the game's bytes as a new file of `folder`, then takes away what is more than kKeep of its kind, never the new one (a clock
+    // that was set back makes it look the oldest). "" or the reason.
     inline std::string storeSave(const std::filesystem::path &folder, const std::string &save, Info &info, const Format &f = Format{})
     {
         if (save.size() != f.size || *(f.problem ? f.problem : &saveProblem)(save))
@@ -169,9 +173,9 @@ namespace sa_util::quicksave
         for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
             if (std::error_code gone; u8(it->path().filename()).find(std::string(kEnding) + ".tmp-") != std::string::npos)
                 std::filesystem::remove(it->path(), gone);
-        int kept = 0;
+        int kept = 1;
         for (const Info &old : listSaves(folder, f))
-            if (old.kind == info.kind && ++kept > (info.kind == Kind::Mission ? 1 : kKeep))
+            if (old.kind == info.kind && old.path != info.path && ++kept > (info.kind == Kind::Mission ? 1 : kKeep))
                 std::filesystem::remove(old.path, ec);
         return "";
     }

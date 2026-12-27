@@ -1,7 +1,11 @@
 // See game_settings.h.
 #include "game_settings.h"
+#include "library_preferences.h"
+#include "util/file_io.h"
+#include "util/playtime_lock.h"
 
 #include "core/game.h"
+#include "settings/profiles.h" // needsDefaultsMark
 #include "system.h"
 #include "util/str.h"
 
@@ -13,6 +17,46 @@ namespace fs = std::filesystem;
 
 namespace launcher
 {
+    namespace library
+    {
+        std::string launcherSettings(const fs::path &build, const fs::path &file, const Preferences &keys)
+        {
+            std::string text = sa_util::readFile(build / "launcher.ini");
+            if (file.empty())
+                return text;
+            for (const auto &[key, value] : settings::profiles::parseIni(sa_util::readFile(file)))
+                if (keys.count(key))
+                    text += "\n" + key + "=" + value;
+            return text;
+        }
+
+        void saveLibraryValues(const fs::path &file, const Preferences &current, Preferences &snapshot, const Preferences &defaults)
+        {
+            if (file.empty() || snapshot.empty())
+                return;
+            const sa_util::playtime::MetadataLock lock(file.parent_path());
+            if (!lock)
+                return;
+            std::string text;
+            std::error_code ec;
+            if (!sa_util::readFile(file, text) && (fs::exists(file, ec) || ec))
+                return;
+            const auto pairs = settings::profiles::parseIni(text);
+            const Preferences saved(pairs.begin(), pairs.end());
+            std::vector<std::pair<std::string, std::string>> changes;
+            for (const auto &[key, value] : current)
+            {
+                // A second launcher may have changed other keys while this one was open.
+                // Migrate old non-default choices only once. Never infer consent to report.
+                const bool migrate = !saved.count(key) && value != defaults.at(key) && key != "report_card_interest";
+                if (migrate || value != snapshot.at(key))
+                    changes.emplace_back(key, value);
+            }
+            if (!changes.empty() && sa_util::writeFileAtomic(file, settings::profiles::setKeys(text, changes)))
+                snapshot = current;
+        }
+    }
+
     namespace
     {
         double steadySeconds()
@@ -127,12 +171,15 @@ namespace launcher
     bool GameSettings::write(const std::map<std::string, int> &changes, std::string &why)
     {
         std::vector<std::string> lines;
+        std::string text;
         {
             std::ifstream in(ini, std::ios::binary);
             std::string line;
             while (std::getline(in, line))
-                lines.push_back(line);
+                text += line + "\n", lines.push_back(line);
         }
+        if (settings::profiles::needsDefaultsMark(text)) // a change before the first start: still a new player's file (profiles.h)
+            lines.push_back("defaults.version=" + std::to_string(settings::profiles::kDefaultsVersion));
         std::map<std::string, bool> written;
         for (std::string &line : lines)
         {

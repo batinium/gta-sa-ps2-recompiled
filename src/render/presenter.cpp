@@ -494,7 +494,7 @@ namespace present
         desc.vulkan.instanceExtensions = platform::vulkanInstanceExtensions;
         desc.vulkan.createSurface = platform::vulkanCreateSurface;
         desc.vulkan.setFrameRate = platform::setWindowFrameRate; // [android] frame generation (LSFG)
-        desc.offscreen = platform::windowHidden();
+        desc.offscreen = platform::windowHidden() && !platform::windowHeld();
         // [sa] DLSS (docs/UPSCALING.md "DLSS"): Streamline must be loaded before the Vulkan instance, so only when DLSS is the
         // upscaler at the start (sa.ini / SA_UPSCALE=10), or SA_DLSS_PRELOAD=1 (tests: `upscale dlss` later in the run); the
         // backend ignores it where it has no Streamline
@@ -820,9 +820,17 @@ namespace present
 
     namespace
     {
+        // [sa] capturePicture: the part of the window (pixels) whose Dear ImGui output goes onto the whole capture
+        struct UiCrop
+        {
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            int windowWidth = 0, windowHeight = 0;
+        };
+
         // The picture as shown (and the window's Dear ImGui output, scaled) drawn into `target` (made / remade at width x height).
+        // [sa] `crop`: only the Dear ImGui output inside crop's part of the window, stretched over the target (capturePicture)
         bool renderCapture(std::unique_ptr<rhi::Texture> &target, const char *name, const Picture &picture, int srcWidth, int srcHeight,
-                           float aspect, int width, int height, float frameAspect)
+                           float aspect, int width, int height, float frameAspect, const UiCrop *crop = nullptr)
         {
             if (width <= 0 || height <= 0)
                 return false;
@@ -853,6 +861,14 @@ namespace present
             {
                 ImDrawData scaled = *data; // the window's UI, stretched to the capture size
                 scaled.FramebufferScale = ImVec2(width / data->DisplaySize.x, height / data->DisplaySize.y);
+                if (crop && crop->windowWidth > 0 && crop->windowHeight > 0 && crop->w > 0.0f && crop->h > 0.0f)
+                {
+                    // [sa] window pixels to Dear ImGui's units (a Retina window has two pixels per unit)
+                    const float kx = data->DisplaySize.x / crop->windowWidth, ky = data->DisplaySize.y / crop->windowHeight;
+                    scaled.DisplayPos = ImVec2(data->DisplayPos.x + crop->x * kx, data->DisplayPos.y + crop->y * ky);
+                    scaled.DisplaySize = ImVec2(crop->w * kx, crop->h * ky);
+                    scaled.FramebufferScale = ImVec2(width / scaled.DisplaySize.x, height / scaled.DisplaySize.y);
+                }
                 for (const void *hidden : g_captureHidden) // [sa] the recording indicator and the sign-in box stay out of captures
                     for (int i = 0; hidden && i < scaled.CmdLists.Size; ++i)
                         if (scaled.CmdLists[i] == hidden)
@@ -903,10 +919,60 @@ namespace present
         return true;
     }
 
+    bool keptTextureSize(int slot, uint32_t &width, uint32_t &height)
+    {
+        if (slot < 0 || static_cast<size_t>(slot) >= g_kept.size() || !g_kept[static_cast<size_t>(slot)])
+            return false;
+        const rhi::TextureDesc &desc = g_kept[static_cast<size_t>(slot)]->desc();
+        width = desc.width;
+        height = desc.height;
+        return true;
+    }
+
+    std::shared_ptr<rhi::Readback> readKeptAsync(int slot)
+    {
+        if (slot < 0 || static_cast<size_t>(slot) >= g_kept.size() || !g_kept[static_cast<size_t>(slot)])
+            return nullptr;
+        rhi::Texture &t = *g_kept[static_cast<size_t>(slot)];
+        return g_device->readTextureAsync(t, 0, 0, t.desc().width, t.desc().height);
+    }
+
     void dropKept(int from)
     {
         if (from >= 0 && static_cast<size_t>(from) < g_kept.size())
             g_kept.resize(static_cast<size_t>(from));
+    }
+
+    void pictureShotSize(int srcWidth, int srcHeight, float aspect, int &width, int &height)
+    {
+        width = std::max(srcWidth, 1), height = std::max(srcHeight, 1);
+        if (aspect <= 0.0f)
+            return;
+        // the source's pixels are not square (640x448 shown at 4:3): the side that is short for the aspect is stretched, none shrunk
+        if (static_cast<float>(width) / height > aspect)
+            height = static_cast<int>(std::lround(width / aspect));
+        else
+            width = static_cast<int>(std::lround(height * aspect));
+        width = std::clamp(width, 1, 16384), height = std::clamp(height, 1, 16384);
+    }
+
+    bool capturePicture(const Picture &picture, int srcWidth, int srcHeight, float aspect, int windowWidth, int windowHeight,
+                        float frameAspect, std::vector<uint8_t> &rgb, int &width, int &height)
+    {
+        pictureShotSize(srcWidth, srcHeight, aspect, width, height);
+        UiCrop crop;
+        crop.windowWidth = windowWidth, crop.windowHeight = windowHeight;
+        if (windowWidth > 0 && windowHeight > 0 && aspect > 0.0f)
+            fitRect(aspect, frameAspect, static_cast<float>(windowWidth), static_cast<float>(windowHeight), crop.x, crop.y, crop.w, crop.h);
+        // the shot has the picture's own shape: drawn over all of it, no frame of the game's shape around it
+        if (!renderCapture(g_captureTarget, "capture", picture, srcWidth, srcHeight, aspect, width, height, 0.0f, &crop))
+            return false;
+        g_captureRgba.resize(static_cast<size_t>(width) * height * 4);
+        if (!g_device->readTexture(*g_captureTarget, 0, 0, static_cast<uint32_t>(width), static_cast<uint32_t>(height),
+                                   g_captureRgba.data()))
+            return false;
+        captureRgb(width, height, rgb);
+        return true;
     }
 
     bool capture(const Picture &picture, int srcWidth, int srcHeight, float aspect, int width, int height, std::vector<uint8_t> &rgb,

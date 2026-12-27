@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,15 +28,19 @@
 #include "game/sa_modconv.h"
 #include "game/sa_modmgr.h"
 #include "game/sa_mods_merge.h"
+#include "game/sa_newweapons.h"
 #include "game/sa_hotreload_kinds.h" // [sa] which data files are read again while playing
 #include "core/mods/mod_install.h" // modmanager.ini: the one text form (managerIniText)
+#include "core/mods/mod_rank.h"    // a single file against one in a game archive
 #include "core/mods/mod_status.h"  // accessRevoked, accessLine
+#include "core/mods/mod_meta.h"    // [sa] toUtf8: a data list in UTF-16
 #include "util/kv.h"             // falsy / iniSections / splitLine: the shared key=value helpers
 #include "util/str.h"            // lower / trim: the shared string helpers
 #include "game/sa_mapmods.h"
 #include "core/text/gxt.h" // [sa] a PC text table in the languages folder
 #include "game/sa_imgtxd.h" // [sa] dictionaries read inside a mod's .img
 #include "game/sa_fxmod.h" // [sa] effects of mods (Effects Loader's layout)
+#include "core/rw/rwpc.h" // [sa] a script's own PC dictionary (models/txd/<name>.txd) made a console one
 #include "game/sa_paintjobs.h"
 #include "runtime/ps2_control.h"
 #include "util/u8path.h" // u8 / pathOf: a path as UTF-8 text and back
@@ -52,6 +57,7 @@ namespace gtasa::mods
         constexpr uint32_t kWindow = kMaxOffsetSectors + 1; // an archive's address space when it is moved
         constexpr uint32_t kFileBudget = 4u * kWindow; // sectors (8 GB of addresses) for loose files behind the image
         constexpr uint64_t kMaxFileBytes = 0x7FFFFFFFull; // the game's file sizes are signed 32-bit numbers
+        constexpr uint32_t kScriptTxdSide = 256; // [sa] a script's own dictionary: the largest side of a texture (256 x 256 x 4 bytes: a sixteenth of the GS)
         constexpr const char *kArchives[2] = {"MODELS/GTA3.IMG", "MODELS/GTA3_1.IMG"}; // the second is the second-layer copy
 
         using sa_util::lower;
@@ -161,13 +167,72 @@ namespace gtasa::mods
             int id = -1;
             std::string model, type, handling; // lower case, handling upper case
         };
+        constexpr size_t kPedColumns = 14; // id model txd type stat anims drives flags animfile radio radio voicetype voice voice
         struct DiscFacts
         {
             std::vector<bool> used;             // model ids 0..15079
             std::vector<DiscVehicle> vehicles;  // vehicles.ide order
+            std::vector<std::vector<std::string>> peds; // [sa] peds.ide lines, their fields as written
             std::vector<std::string> handlings; // upper case
+            std::vector<std::vector<std::string>> weaponLines; // [sa] the `weap` records: id, model, dictionary, animation file ...
+            std::set<std::string> heldWeapons;  // [sa] the model ids weapon.dat names: weapons a hand can hold (not gift boxes, armour, ..)
             int weapons = 0;                    // [sa] WEAPIDE: `weap` lines of the disc's IDE files (each takes a weapon model store entry)
         };
+        // [sa] The ids added vehicles got, one "name id" a line in <mods>/.cache/newids/car_ids.txt: garages and parked cars in a save name a
+        // vehicle by its id, so an added vehicle keeps its id when other mods come and go. SA_NEWIDS_CARIDS=0: not kept.
+        std::map<std::string, int> readCarIds(const fs::path &file)
+        {
+            std::map<std::string, int> ids;
+            if (!sa_env::defaultOn("SA_NEWIDS_CARIDS"))
+                return ids;
+            std::ifstream in(file);
+            std::string name;
+            int id = -1;
+            while (ids.size() < 4096 && in >> name >> id)
+                if (id >= 0 && id < static_cast<int>(::gtasa::wideids::kModelSlots) && name.size() < 24)
+                    ids[name] = id;
+            return ids;
+        }
+        void writeCarIds(const fs::path &file, const std::map<std::string, int> &ids)
+        {
+            std::error_code ec;
+            fs::create_directories(file.parent_path(), ec);
+            const fs::path tmp = fs::path(file).concat(".tmp");
+            {
+                std::ofstream out(tmp, std::ios::trunc);
+                for (const auto &[n, id] : ids)
+                    out << n << ' ' << id << '\n';
+                if (!out)
+                    return;
+            }
+            fs::rename(tmp, file, ec);
+        }
+        // An added pedestrian's peds.ide line with only what the game knows: a word no line of the disc has in that column would leave a
+        // pointer or an index unset. The changed columns are named in `why`; false: the line cannot be used.
+        bool fitPedLine(std::vector<std::string> &f, const std::vector<std::string> &donor, const std::vector<std::vector<std::string>> &disc, std::string &why)
+        {
+            if (f.size() != kPedColumns || donor.size() != kPedColumns)
+            {
+                why = std::to_string(f.size()) + " columns instead of " + std::to_string(kPedColumns);
+                return false;
+            }
+            static const char *names[kPedColumns] = {"id", "model", "textures", "type", "stats", "animations", "drives", "flags", "animation file", "radio", "radio", "voice type", "voice", "voice"};
+            for (size_t c = 3; c < kPedColumns; ++c)
+            {
+                bool ok;
+                if (c == 6)
+                    ok = f[c].size() <= 8 && f[c].find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
+                else if (c == 7 || c == 9 || c == 10)
+                    ok = intOf(f[c]) >= 0 && intOf(f[c]) <= (c == 7 ? 65535 : 12);
+                else
+                    ok = std::any_of(disc.begin(), disc.end(), [&](const std::vector<std::string> &d) { return lower(d[c]) == lower(f[c]); });
+                if (ok)
+                    continue;
+                why += std::string(why.empty() ? "" : ", ") + names[c] + " " + f[c].substr(0, 24) + " -> " + donor[c];
+                f[c] = donor[c];
+            }
+            return true;
+        }
         const DiscFacts &discFacts(const IsoImage &iso)
         {
             static std::mutex m;
@@ -200,7 +265,13 @@ namespace gtasa::mods
                     if (id >= 0 && id < static_cast<int>(d.used.size()))
                         d.used[static_cast<size_t>(id)] = true;
                     if (sec == "weap" && id >= 0)
+                    {
                         ++d.weapons;
+                        if (f.size() >= 4)
+                            d.weaponLines.push_back(f);
+                    }
+                    if (path == "DATA/PEDS.IDE" && sec == "peds" && f.size() >= kPedColumns && id > 0)
+                        d.peds.push_back(f);
                     if (veh && sec == "cars" && f.size() >= 5 && id >= 0)
                     {
                         std::string h = f[4];
@@ -209,6 +280,19 @@ namespace gtasa::mods
                         d.vehicles.push_back(DiscVehicle{id, lower(f[1]), lower(f[3]), h});
                     }
                 });
+            }
+            if (IsoEntry we; iso.find("DATA/WEAPON.DAT", we) && read("", we, bytes))
+            {
+                std::istringstream text(std::string(bytes.begin(), bytes.end()));
+                for (std::string line; std::getline(text, line);)
+                {
+                    std::istringstream words(line);
+                    std::string mark, name, w;
+                    if (words >> mark >> name && mark != "#" && mark != "%")
+                        for (int c = 2; c < 7 && words >> w; ++c)
+                            if (c > 4 && w != "0" && w != "-1")
+                                d.heldWeapons.insert(w);
+                }
             }
             IsoEntry he;
             if (iso.find("DATA/HANDLING.CFG", he) && read("", he, bytes))
@@ -368,9 +452,13 @@ namespace gtasa::mods
         // `COLFILE 0 path`, `IMG path` lines) names: leaf name (lower case) -> kind (IDE / IPL / COLFILE / IMG)
         bool parseDataList(const fs::path &file, std::map<std::string, std::string> &out)
         {
-            std::ifstream in(file);
-            if (!in)
+            std::ifstream raw(file, std::ios::binary);
+            if (!raw)
                 return false;
+            // [sa] a list saved as UTF-16 or with a UTF-8 BOM (Illuminated Vinewood Sign's Loader.txt): read as text, not as an empty
+            // list that leaves the mod's own .ipl out. SA_MODS_LIST_UTF16=0: the bytes as they are (old)
+            std::string bytes((std::istreambuf_iterator<char>(raw)), std::istreambuf_iterator<char>());
+            std::istringstream in(sa_env::off("SA_MODS_LIST_UTF16") ? bytes : core::modmeta::toUtf8(bytes));
             std::string line;
             while (std::getline(in, line))
             {
@@ -410,31 +498,7 @@ namespace gtasa::mods
                 v = v.substr(1, v.size() - 2);
             return !k.empty();
         }
-        // '*' and '?' wildcards, case-insensitive ('/' and '\' are the same)
-        bool wildcard(const std::string &pattern, const std::string &text)
-        {
-            auto norm = [](std::string s) {
-                for (char &c : s)
-                    c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                return s;
-            };
-            const std::string p = norm(pattern), t = norm(text);
-            size_t pi = 0, ti = 0, star = std::string::npos, mark = 0;
-            while (ti < t.size())
-            {
-                if (pi < p.size() && (p[pi] == '?' || p[pi] == t[ti]))
-                    ++pi, ++ti;
-                else if (pi < p.size() && p[pi] == '*')
-                    star = pi++, mark = ti;
-                else if (star != std::string::npos)
-                    pi = star + 1, ti = ++mark;
-                else
-                    return false;
-            }
-            while (pi < p.size() && p[pi] == '*')
-                ++pi;
-            return pi == p.size();
-        }
+        using sa_util::wildcard; // '*' and '?', any case (src/util/str.h)
         // files a mod folder holds that are not disc files: the mod's own settings, scripts and their saved data
         bool ownFile(const std::string &rel, const std::string &lleaf)
         {
@@ -958,6 +1022,7 @@ namespace gtasa::mods
         // [sa] mod manager state (written by the in-game manager): overrides every other source
         std::unordered_map<std::string, int> managerOn; // lower-case mod name -> 0 / 1
         std::unordered_map<std::string, std::string> managerAllow; // [sa] lower-case mod name -> its [allow] line
+        core::modrank::Choices choices; // [sa] the player's "Which one wins?" pairs, [wins]
         if (const fs::path st = m_root / "modmanager.ini"; fs::is_regular_file(st, ec))
         {
             auto sec = iniSections(st);
@@ -971,6 +1036,11 @@ namespace gtasa::mods
             for (const std::string &l : sec["allow"])
                 if (splitKv(l, k, v))
                     managerAllow[lower(k)] = lower(v);
+            std::vector<std::pair<std::string, std::string>> wins;
+            for (const std::string &l : sec["wins"])
+                if (splitKv(l, k, v))
+                    wins.emplace_back(k, v);
+            choices = core::modrank::choicesOf(wins);
         }
         struct Entry
         {
@@ -1007,7 +1077,48 @@ namespace gtasa::mods
         std::unordered_map<std::string, Slot> imgOwner;                       // winner of an archive entry
         std::vector<sa::carlogic::Served> logicSeen;                          // [sa] CARLOGIC: what this scan made of each PC vehicle
         std::unordered_map<std::string, Slot> pcOwner;                        // [sa] winner of a PC-format model / dictionary name
+        // a single file goes over another mod's whole game archive (explained below, where it is applied)
+        static const bool looseFirst = sa_env::defaultOn("SA_MODS_LOOSE_FIRST");
+        // [sa] TXDFILL: the PC dictionaries that lost to another mod's of the same name (PcFile::below, made when all mods are read)
+        static const bool txdFill = sa_env::defaultOn("SA_MODS_TXDFILL");
+        struct LostTxd
+        {
+            size_t mod; // index in snap->mods: the load order
+            core::modrank::Holder holder;
+            PcFile file;
+        };
+        std::unordered_map<std::string, std::vector<LostTxd>> lostTxds;
+        auto keepLost = [&](const std::string &txd, size_t mod, bool packed, PcFile f) {
+            if (!txdFill || formats::extensionOf(txd) != ".txd")
+                return;
+            std::vector<LostTxd> &l = lostTxds[txd];
+            l.erase(std::remove_if(l.begin(), l.end(), [&](const LostTxd &x) { return x.mod == mod; }), l.end()); // a mod's own second copy
+            const core::modrank::Holder holder{f.mod, looseFirst && packed};
+            l.push_back(LostTxd{mod, holder, std::move(f)});
+        };
+        auto keepBeaten = [&](const std::string &txd, const std::string &winner) { // the one in use, before `winner`'s takes its place
+            const auto was = snap->pc.find(txd);
+            if (!txdFill || was == snap->pc.end() || was->second.mod == winner)
+                return;
+            const auto m = std::find_if(snap->mods.begin(), snap->mods.end(), [&](const ModInfo &x) { return x.name == was->second.mod; });
+            const auto o = pcOwner.find(txd);
+            const size_t idx = static_cast<size_t>(m - snap->mods.begin());
+            if (m != snap->mods.end())
+                keepLost(txd, idx, o != pcOwner.end() && o->second.first == idx && core::modrank::inGameArchive(m->entries[o->second.second].rel), was->second);
+        };
         std::unordered_map<std::string, std::vector<Slot>> looseSlots;        // parallel to looseCands
+        // [sa] binary stream IPLs of the mods' gta3.img entries (`bnry`, PC model ids): translated by the map mods step below
+        struct BnrySrc
+        {
+            std::string mod, leaf; // leaf: lower-case entry name
+            fs::path file;
+            std::shared_ptr<const std::vector<uint8_t>> data;
+            bool whole = false;
+            Slot report;
+        };
+        std::vector<BnrySrc> bnrySrcs;
+        std::map<std::string, owncars::AudioRow> carSounds; // [sa] vehicle model -> its line in a mod's sound settings
+        std::vector<Slot> carSoundFiles;
         // [sa] new IDs (sa_newids.h): archives a mod adds, and loose .dff / .txd files with names the disc does not have.
         // SA_MODS_NEWENTRIES=1: the older experiment instead (new entries appended to gta3.img's directory).
         static const bool newEntries = sa_env::isSet("SA_MODS_NEWENTRIES");
@@ -1034,6 +1145,20 @@ namespace gtasa::mods
         const bool newObjects = useNewIds && mapmods::objectsEnabled();
         std::vector<std::pair<std::string, std::string>> newDataFiles;
         int newDataSeq = 0;
+        std::unordered_map<std::string, std::string> newDataNames; // [sa] lower-case .ipl file name -> its DATA/MAPS/MODnnn key
+        const bool newDataByName = !sa_env::off("SA_MODS_NEWDATA_BYNAME");
+        // [sa] CLEO folder models: the loose .dff / .txd of a mod's CLEO folder that its CLEO+ scripts load themselves (LOAD_SPECIAL_MODEL;
+        // Urbanize's CLEO/Urbanize/_Props: umbrellas, backpacks ...). They become new objects as if an IDE line of the mod named them
+        // (written below, one per folder). SA_CLEO_MODELS=0: "CLEO data, not used" as before
+        const bool cleoModels = newObjects && sa_env::defaultOn("SA_CLEO_MODELS");
+        struct CleoFolder
+        {
+            std::string mod;
+            Slot report{0, 0};
+            std::vector<NewSrc> dffs;
+            std::vector<std::string> txds; // lower-case names without the extension
+        };
+        std::map<std::string, CleoFolder> cleoFolders; // mod + "|" + folder
         // [sa] effects of mods (sa_fxmod.h): (mod, .fxs file) in scan order; put into MODELS/EFFECTS.FXP / .TXD after the scan
         const bool fxOn = sa::fxmod::effectsOn();
         std::vector<std::pair<std::string, fs::path>> fxFiles;
@@ -1114,7 +1239,7 @@ namespace gtasa::mods
                         lower(sa_util::u8(it->path().parent_path().filename())).rfind("_unpacked_", 0) != 0)
                     {
                         const std::string l = lower(sa_util::u8(it->path().filename()));
-                        if (l == "gta3.img" || l == "player.img" || l == "gta_int.img" || l == "cutscene.img" || l == "cuts.img")
+                        if (core::modrank::isGameArchive(l))
                             imgs.push_back(it->path());
                     }
                 for (const fs::path &img : imgs)
@@ -1149,8 +1274,8 @@ namespace gtasa::mods
                     const int64_t imgTime = static_cast<int64_t>(fs::last_write_time(img, ec).time_since_epoch().count());
                     const fs::path outDir = img.parent_path() / sa_util::pathOf("_unpacked_" + lower(sa_util::u8(img.stem())));
                     const fs::path marker = outDir / ".unpacked";
-                    // "v2": a DFF behind a UV animation dictionary keeps its clump; entries equal to the disc's are left out
-                    const std::string stamp = "v2/" + std::to_string(imgSize) + "/" + std::to_string(imgTime);
+                    // "v2": a DFF behind a UV animation dictionary keeps its clump; entries equal to the disc's are left out. "v3": all clumps of a DFF
+                    const std::string stamp = "v3/" + std::to_string(imgSize) + "/" + std::to_string(imgTime);
                     std::string have;
                     size_t written = 0, same = 0;
                     {
@@ -1207,17 +1332,10 @@ namespace gtasa::mods
                                     continue;
                                 }
                             }
-                            if (le == ".dff" || le == ".txd") // cut the sector padding: the chunk's own size
+                            if (le == ".dff" || le == ".txd") // without the sector padding
                             {
                                 readAt(at, static_cast<size_t>(std::min<uint64_t>(len, 1u << 16)));
-                                const size_t clump = le == ".dff" ? core::rw::pc::clumpStart(buf.data(), buf.size()) : 0;
-                                if (clump + 12 <= buf.size())
-                                {
-                                    uint32_t chunk;
-                                    std::memcpy(&chunk, buf.data() + clump + 4, 4);
-                                    if (static_cast<uint64_t>(clump) + chunk + 12u <= len)
-                                        len = static_cast<uint64_t>(clump) + chunk + 12u;
-                                }
+                                len = core::rw::pc::entryBytes(buf.data(), buf.size(), len, le == ".dff");
                             }
                             if (inPlace)
                                 slices[outDir / sa_util::pathOf(n)] = Slice{img, at, len, imgTime};
@@ -1448,12 +1566,18 @@ namespace gtasa::mods
                             PcFile pf{name, nullptr, file, sa::imgtxd::dictionaryBytes(head, x.bytes), stamp, !m_imgByName.count(x.name)};
                             pf.offset = x.offset;
                             pf.length = pf.bytes;
+                            keepBeaten(x.name, name);
                             if (auto o = pcOwner.find(x.name); o != pcOwner.end()) // an earlier mod's file of that name
                             {
-                                FileReport &lost = snap->mods[o->second.first].entries[o->second.second];
-                                lost.status = FileStatus::Overridden;
-                                lost.by = name;
-                                lost.detail = "replaced by " + name + " (higher priority)";
+                                // [sa] the owner may be this mod itself (RoSA Evolved: a loose dictionary and an archive entry of one name in one
+                                // mod): it is not in snap->mods yet, and indexing it there crashed the scan on Windows. Its own report line stays
+                                if (o->second.first != modIdx || !sa_env::defaultOn("SA_MODS_IMGTXD_SELF"))
+                                {
+                                    FileReport &lost = o->second.first == modIdx ? mi.entries[o->second.second] : snap->mods[o->second.first].entries[o->second.second];
+                                    lost.status = FileStatus::Overridden;
+                                    lost.by = name;
+                                    lost.detail = "replaced by " + name + " (higher priority)";
+                                }
                                 pcOwner.erase(o);
                             }
                             snap->pc[x.name] = std::move(pf);
@@ -1559,7 +1683,38 @@ namespace gtasa::mods
                     mi.files += ok ? 1 : 0;
                     continue;
                 }
-                if (lower(rel).rfind("cleo/", 0) == 0)
+                const std::string lrel = lower(rel);
+                if (cleoModels && (lrel.rfind("cleo/", 0) == 0 || lrel.find("/cleo/") != std::string::npos) && (ext == ".dff" || ext == ".txd") &&
+                    lleaf.size() <= 23 && !m_imgByName.count(lleaf) && sideOf(lleaf) < 0)
+                {
+                    std::error_code se;
+                    const uint64_t sz = sizeOfFile(file, se);
+                    auto data = std::make_shared<std::vector<uint8_t>>();
+                    if (!se && sz > 0 && sz <= kMaxFileBytes)
+                    {
+                        data->resize(static_cast<size_t>(sz));
+                        if (readWhole(file, data->data(), sz))
+                        {
+                            fr.target = "MODELS/MODADD.IMG/" + lleaf;
+                            const size_t ri = addReport(FileStatus::Unmatched, "a model of the mod's CLEO scripts: a new object when its model and dictionary can be loaded");
+                            mi.entries[ri].restart = true;
+                            CleoFolder &cf = cleoFolders[name + "|" + lower(sa_util::u8Generic(file.parent_path().lexically_relative(dirFor(name))))];
+                            cf.mod = name;
+                            NewSrc src{leaf, lleaf, name, file, std::move(data), {modIdx, ri}};
+                            if (ext == ".dff")
+                            {
+                                if (cf.dffs.empty())
+                                    cf.report = src.report;
+                                cf.dffs.push_back(src);
+                            }
+                            else
+                                cf.txds.push_back(lleaf.substr(0, lleaf.size() - 4));
+                            newLoose.push_back(std::move(src));
+                            continue;
+                        }
+                    }
+                }
+                if (lrel.rfind("cleo/", 0) == 0)
                 {
                     addReport(FileStatus::Unsupported, cleo::enabled() ? "CLEO folder file (PC CLEO's own data): not read here; the mod's CLEO scripts still run through the game's own CLEO layer" : "CLEO folder file: the CLEO layer is off (SA_CLEO=0)");
                     snap->unmatched.push_back(name + "/" + rel + " (CLEO data, not used)");
@@ -1583,6 +1738,7 @@ namespace gtasa::mods
                 // .ipl, cc_fr.col) is served as a new disc file; the merged gta.dat gets its line (below). A mod with a gtadat.txt /
                 // loader.txt list only gets the files it lists, as the PC game's Mod Loader would load them
                 std::string newDataKind;
+                bool newDataSame = false; // [sa] takes the place of an earlier mod's file of its name
                 if (newObjects && !isImg && side < 0 && looseKey.empty() && (ext == ".ide" || ext == ".ipl" || ext == ".col"))
                 {
                     if (haveDataList && !dataList.count(lleaf))
@@ -1591,10 +1747,113 @@ namespace gtasa::mods
                         addReport(FileStatus::Skipped, "not listed in the mod's gtadat.txt / loader.txt: the PC game would not load it either");
                         continue;
                     }
-                    char kb[48];
-                    std::snprintf(kb, sizeof(kb), "DATA/MAPS/MOD%03d.%s", newDataSeq++, ext == ".ide" ? "IDE" : ext == ".ipl" ? "IPL" : "COL");
-                    looseKey = kb;
-                    newDataKind = ext == ".ide" ? "IDE" : ext == ".ipl" ? "IPL" : "COLFILE";
+                    // [sa] a placement .ipl of the same file name as an earlier mod's (a compatibility part that replaces the main part's
+                    // file, Project Props' LOD Trees): the later mod's copy takes its place, as with a disc file and as Mod Loader does;
+                    // one gta.dat line, so the placements are not made twice. SA_MODS_NEWDATA_BYNAME=0: each copy loads (old)
+                    const auto same = ext != ".ipl" || !newDataByName ? newDataNames.end() : newDataNames.find(lleaf);
+                    if (same != newDataNames.end())
+                    {
+                        looseKey = same->second;
+                        newDataSame = true;
+                    }
+                    else
+                    {
+                        char kb[48];
+                        std::snprintf(kb, sizeof(kb), "DATA/MAPS/MOD%03d.%s", newDataSeq++, ext == ".ide" ? "IDE" : ext == ".ipl" ? "IPL" : "COL");
+                        looseKey = kb;
+                        newDataKind = ext == ".ide" ? "IDE" : ext == ".ipl" ? "IPL" : "COLFILE";
+                        if (ext == ".ipl")
+                            newDataNames[lleaf] = looseKey;
+                    }
+                }
+                // [sa] new vehicles: their sounds, the file the PC's limit adjuster / audio loader reads (sa_owncars.h). Which lines are used is
+                // known once the new vehicles are (below)
+                if (useNewIds && !isImg && side < 0 && looseKey.empty() && owncars::audioOn() && (lleaf == "gtasa_vehicleaudiosettings.cfg" || lleaf == "vehicleaudiosettings.cfg"))
+                {
+                    std::error_code se;
+                    const uint64_t sz = sizeOfFile(file, se);
+                    std::vector<uint8_t> bytes(!se && sz <= kMaxFileBytes ? static_cast<size_t>(sz) : 0);
+                    std::vector<std::string> notes;
+                    if (!bytes.empty() && readWhole(file, bytes.data(), bytes.size()))
+                        for (owncars::AudioRow &row : owncars::parseAudio(bytes, notes))
+                            carSounds[row.model] = row;
+                    for (const std::string &n : notes)
+                        snap->newNotes.push_back(name + ": " + n);
+                    carSoundFiles.push_back({modIdx, addReport(FileStatus::Unmatched, "vehicle sounds: no line for a vehicle a mod adds (the disc's vehicles keep theirs)")});
+                    continue;
+                }
+                // [sa] a script's own texture dictionary: models/txd/<name>.txd of a mod that the disc does not have (Cold Water's ICE.txd,
+                // which its CLEO script loads with LOAD_TXD_DICTIONARY and draws full screen). Served to the game as MODELS/TXD/<NAME>.TXD,
+                // a PC dictionary made a console one (32 bits a pixel, at most kScriptTxdSide a side), so the game's own script commands
+                // (LOAD_TXD_DICTIONARY, LOAD_SPRITE, DRAW_SPRITE) load and draw it. SA_MODS_SCRIPT_TXD=0: unmatched, as before.
+                if (!isImg && side < 0 && looseKey.empty() && ext == ".txd" && lleaf.size() > 4 && lleaf.size() <= 4 + 24 &&
+                    (lrel == "models/txd/" + lleaf || (lrel.size() > 12 + lleaf.size() && lrel.compare(lrel.size() - 12 - lleaf.size(), std::string::npos, "/models/txd/" + lleaf) == 0)) &&
+                    sa_env::defaultOn("SA_MODS_SCRIPT_TXD"))
+                {
+                    std::error_code se;
+                    const uint64_t sz = sizeOfFile(file, se);
+                    std::vector<uint8_t> bytes;
+                    std::string why;
+                    if (se || sz == 0 || sz > kMaxFileBytes)
+                        why = "empty or unreadable";
+                    else
+                    {
+                        bytes.resize(static_cast<size_t>(sz));
+                        if (!readWhole(file, bytes.data(), sz))
+                            why = "unreadable";
+                    }
+                    std::shared_ptr<std::vector<uint8_t>> out;
+                    if (why.empty())
+                    {
+                        const std::string plat = core::rw::pc::txdPlatform(bytes.data(), bytes.size());
+                        if (plat == "PS2")
+                            out = std::make_shared<std::vector<uint8_t>>(std::move(bytes));
+                        else if (plat != "PC")
+                            why = "not a texture dictionary";
+                        else
+                        {
+                            std::vector<core::rw::pc::Texture> pc;
+                            std::vector<std::string> skipped;
+                            std::vector<uint8_t> head;
+                            if (!core::rw::pc::parseTxd(bytes.data(), bytes.size(), pc, why, &skipped))
+                                why = "not read (" + why + ")";
+                            else if (pc.empty())
+                                why = "no texture of it could be read";
+                            else if (!discLooseRange("MODELS/EFFECTS.TXD", 0, 12, head) || head.size() < 12)
+                                why = "the game's MODELS/EFFECTS.TXD (for the dictionary format) was not found";
+                            else
+                            {
+                                std::vector<sa::fxmod::NewTexture> add;
+                                for (const core::rw::pc::Texture &t : pc)
+                                {
+                                    core::rw::teximage::Image img;
+                                    img.width = t.width, img.height = t.height, img.rgba = t.rgba;
+                                    sa::fxmod::NewTexture nt = sa::fxmod::fromImage(t.name, img, kScriptTxdSide);
+                                    nt.mask = t.mask.substr(0, sa::fxmod::kMaxNameChars);
+                                    add.push_back(std::move(nt));
+                                }
+                                std::vector<uint8_t> txd = sa::fxmod::emptyDictionary(sa_util::le32(head.data() + 8));
+                                if (sa::fxmod::addTextures(txd, add, why))
+                                    out = std::make_shared<std::vector<uint8_t>>(std::move(txd));
+                            }
+                        }
+                    }
+                    if (!out)
+                    {
+                        snap->unmatched.push_back(name + "/" + rel + " (" + why + ")");
+                        addReport(FileStatus::Skipped, "a texture dictionary for the mod's scripts (models/txd), not used: " + why);
+                        continue;
+                    }
+                    std::string upper = lleaf;
+                    for (char &c : upper)
+                        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                    const std::string key = IsoImage::normalizePath("MODELS/TXD/" + upper);
+                    fr.target = key;
+                    addReport(FileStatus::Loaded, "a texture dictionary for the mod's scripts: served to the game as " + key + " (console textures, at most " +
+                                                      std::to_string(kScriptTxdSide) + " pixels a side)");
+                    ++mi.files;
+                    snap->loose[key] = File{name, file, std::move(out), false};
+                    continue;
                 }
                 // [sa] world objects: a dictionary named after a disc model that is no dictionary of the disc (lamppost3.txd beside
                 // lamppost3.dff: the map object's textures, its disc dictionary has another name) is the host drawer's when it is
@@ -1615,7 +1874,8 @@ namespace gtasa::mods
                         modelTxd = true;
                 }
                 // [sa] the PC game's ground grass textures: on the disc they are two sheets of particle.txd (sa_texmod.cpp grassSheets)
-                if (lleaf == "plant1.txd" && looseKey.empty())
+                // and its button pictures (sa_texmod.cpp: they stand for ps2btns')
+                if ((lleaf == "plant1.txd" || lleaf == "pcbtns.txd") && looseKey.empty())
                     modelTxd = true;
                 // [sa] M4: a .dff / .txd the disc does not have becomes a new archive entry (models of new ids, see docs/MODS.md)
                 // EXPERIMENTAL, off by default (SA_MODS_NEWENTRIES=1, gta3.img's directory has room for 12): superseded by new IDs below
@@ -1677,6 +1937,65 @@ namespace gtasa::mods
                 }
                 const std::string imgTarget = (side >= 0 ? m_side[size_t(side)].label : std::string("gta3.img")) + "/" + lleaf;
                 fr.target = isImg ? imgTarget : modelTxd ? std::string("host model drawer") : looseKey;
+                // [sa] a mod's whole game archive (its gta3.img) takes the place of the game's; a file another mod has on its own goes over
+                // it, whichever loads later, as in the PC game's Mod Loader: a car mod shows beside Proper Fixes. The player's choice for
+                // the two mods counts more (modmanager.ini [wins]). SA_MODS_LOOSE_FIRST=0: only the load order counts, as up to 0.1.2
+                const bool packed = core::modrank::inGameArchive(rel);
+                // the file in use of this name when it is another mod's and of the other kind (single / in a game archive), else null
+                auto otherKind = [&](const std::unordered_map<std::string, Slot> &owners, const std::string &key) -> const Slot * {
+                    const auto o = owners.find(key);
+                    if (!looseFirst || o == owners.end() || o->second.first == modIdx ||
+                        core::modrank::inGameArchive(snap->mods[o->second.first].entries[o->second.second].rel) == packed)
+                        return nullptr;
+                    return &o->second;
+                };
+                auto decidedBy = [](bool winnerPacked) { return winnerPacked ? Conflict::By::Choice : Conflict::By::Single; };
+                auto why = [](Conflict::By by) -> std::string {
+                    return by == Conflict::By::Choice   ? "your choice for these two mods on the launcher's Mods page"
+                           : by == Conflict::By::Single ? "a single file wins over the one in another mod's whole game archive, in any load order"
+                                                        : "";
+                };
+                auto lostTo = [&](FileReport &lost, Conflict::By by) { // this file takes the place of another mod's: its report line
+                    lost.status = FileStatus::Overridden;
+                    lost.by = name;
+                    lost.detail = "replaced by " + name + " (" + (by == Conflict::By::Order ? "higher priority" : why(by)) + ")";
+                };
+                auto pcFileOf = [&](uint64_t bytes) { // this file as the host drawer reads it, from its place in an archive too
+                    PcFile pf{name, nullptr, file, bytes, 0, !isImg}; // [sa] cutscene.img models too
+                    std::error_code te;
+                    pf.stamp = stampOfFile(file, te);
+                    if (const Slice *s = sliceOf(file))
+                        pf.path = s->img, pf.offset = s->offset, pf.length = s->length;
+                    return pf;
+                };
+                if (isImg || modelTxd)
+                {
+                    const Slot *there = otherKind(pcOwner, lleaf);
+                    const std::string ctarget = there ? "gta3.img/" + lleaf : imgTarget;
+                    if (!there)
+                        there = otherKind(imgOwner, side >= 0 ? imgTarget : lleaf);
+                    const std::string holder = there ? snap->mods[there->first].name : std::string();
+                    if (there && core::modrank::looseWins(packed ? holder : name, packed ? name : holder, choices) == packed)
+                    {
+                        const Conflict::By by = decidedBy(!packed);
+                        addReport(FileStatus::Overridden, "replaced by " + holder + " (" + why(by) + ")");
+                        mi.entries.back().by = holder;
+                        const auto c = std::find_if(snap->conflicts.begin(), snap->conflicts.end(), [&](const Conflict &x) { return x.target == ctarget; });
+                        if (c == snap->conflicts.end())
+                            snap->conflicts.push_back({ctarget, holder, {name}, why(by), false, by});
+                        else
+                        {
+                            if (std::find(c->losers.begin(), c->losers.end(), name) == c->losers.end())
+                                c->losers.push_back(name);
+                            c->note = why(by);
+                            c->by = by;
+                        }
+                        if (std::error_code se; pcOwner.count(lleaf))
+                            keepLost(lleaf, modIdx, packed, pcFileOf(sizeOfFile(file, se)));
+                        ++mi.files;
+                        continue;
+                    }
+                }
                 const uint64_t size = sizeOfFile(file, ec);
                 // [sa] only what the formats can say: a PC .txd / .dff (read by the host) has a 32-bit size, a file of the game's own 31 bits
                 const uint64_t maxBytes = ext == ".txd" || ext == ".dff" ? sa::imgtxd::kFormatMax : kMaxFileBytes;
@@ -1725,9 +2044,17 @@ namespace gtasa::mods
                     static const bool keepBnry = sa_env::is1("SA_MAPMODS_BNRY");
                     if (!keepBnry)
                     {
-                        snap->unmatched.push_back(name + "/" + rel + " (binary IPL: PC model ids, not usable; the disc's stream stays)");
-                        addReport(FileStatus::Skipped, "binary IPL with PC model ids (no names to translate them): left out, the disc's stream stays (SA_MAPMODS_BNRY=1 serves it)");
-                        logOut += "skip " + name + "/" + rel + " (binary IPL, PC model ids)\n";
+                        // [sa] a gta3.img stream IPL is translated by name after the mods' IDE files are read (the map mods step);
+                        // the report says "left out" until then. SA_MAPMODS_BNRYIDS=0: left out, the disc's streams stay (as up to 0.1.2)
+                        static const bool translate = sa_env::defaultOn("SA_MAPMODS_BNRYIDS");
+                        const size_t ri = addReport(FileStatus::Skipped, "binary IPL with PC model ids (no names to translate them): left out, the disc's stream stays (SA_MAPMODS_BNRY=1 serves it)");
+                        if (translate && isImg && side < 0)
+                            bnrySrcs.push_back(BnrySrc{name, lleaf, file, data, whole, {modIdx, ri}});
+                        else
+                        {
+                            snap->unmatched.push_back(name + "/" + rel + " (binary IPL: PC model ids, not usable; the disc's stream stays)");
+                            logOut += "skip " + name + "/" + rel + " (binary IPL, PC model ids)\n";
+                        }
                         continue;
                     }
                 }
@@ -1753,12 +2080,8 @@ namespace gtasa::mods
                             if (isImg || modelTxd || !looseKey.empty()) // [sa] the host model drawer (sa_moddraw.h) reads them from the snapshot
                             {
                                 // the bytes are not kept: a pack holds hundreds of MB of PC models, read when first drawn
-                                PcFile pf{name, nullptr, file, size, 0, !isImg}; // [sa] cutscene.img models too
-                                std::error_code te;
-                                pf.stamp = stampOfFile(file, te);
-                                if (const Slice *s = sliceOf(file))
-                                    pf.path = s->img, pf.offset = s->offset, pf.length = s->length;
-                                snap->pc[lleaf] = std::move(pf);
+                                keepBeaten(lleaf, name);
+                                snap->pc[lleaf] = pcFileOf(size);
                             }
                             std::string logicNote; // [sa] CARLOGIC S2: a PC vehicle's logic stand-in is served as the disc entry (SA_CARLOGIC=0: not)
                             std::shared_ptr<const std::vector<uint8_t>> logicBytes;
@@ -1800,12 +2123,19 @@ namespace gtasa::mods
                             // still reported as loaded and no conflict showed. Now it is OVERRIDDEN with a conflict (SA_MODS_PCCONFLICT=0: old)
                             if (sa_env::defaultOn("SA_MODS_PCCONFLICT"))
                             {
-                                if (auto o = pcOwner.find(lleaf); o != pcOwner.end() && o->second.first != modIdx)
+                                // [sa] a second copy of the name in this mod (a variant in a sub folder): the first is not drawn. It stayed
+                                // "loaded", also when another mod replaced both
+                                if (auto o = pcOwner.find(lleaf); o != pcOwner.end() && o->second.first == modIdx)
                                 {
-                                    FileReport &lost = snap->mods[o->second.first].entries[o->second.second];
-                                    lost.status = FileStatus::Overridden;
+                                    FileReport &lost = mi.entries[o->second.second];
+                                    lost.status = FileStatus::Duplicate;
                                     lost.by = name;
-                                    lost.detail = "replaced by " + name + " (higher priority)";
+                                    lost.detail = "duplicate in the same mod, kept " + rel;
+                                }
+                                else if (o != pcOwner.end())
+                                {
+                                    const Conflict::By by = otherKind(pcOwner, lleaf) ? decidedBy(packed) : Conflict::By::Order;
+                                    lostTo(snap->mods[o->second.first].entries[o->second.second], by);
                                     const std::string ctarget = "gta3.img/" + lleaf;
                                     Conflict *c = nullptr;
                                     for (Conflict &x : snap->conflicts)
@@ -1814,12 +2144,15 @@ namespace gtasa::mods
                                     if (!c)
                                     {
                                         snap->conflicts.push_back({ctarget, name, {snap->mods[o->second.first].name}, "", false});
+                                        c = &snap->conflicts.back();
                                     }
                                     else
                                     {
                                         c->losers.push_back(c->winner);
                                         c->winner = name;
                                     }
+                                    c->by = by;
+                                    c->note = why(by);
                                 }
                                 pcOwner[lleaf] = {modIdx, pri};
                             }
@@ -1953,22 +2286,31 @@ namespace gtasa::mods
                         continue;
                     }
                 }
+                // [sa] a console-format model or dictionary over another mod's PC-format one: that one is not drawn any more
+                if (looseFirst && isImg && side < 0)
+                    if (const auto o = pcOwner.find(lleaf); o != pcOwner.end() && o->second.first != modIdx)
+                    {
+                        imgOwner[lleaf] = o->second; // (its console stand-in, if any, is the same report line)
+                        pcOwner.erase(o);
+                        snap->pc.erase(lleaf);
+                        snap->logic.erase(lleaf);
+                    }
                 // the earlier archive entry of this name (mod `owner`, report `entry`): a duplicate when it is this mod's own,
                 // else overridden by this one (higher priority); true = overridden (the caller records the conflict)
+                const Conflict::By by = isImg && otherKind(imgOwner, side >= 0 ? imgTarget : lleaf) ? decidedBy(packed) : Conflict::By::Order;
                 auto markLost = [&](size_t owner, size_t entry) {
                     FileReport &lost = owner == modIdx ? mi.entries[entry] : snap->mods[owner].entries[entry];
-                    lost.by = name;
                     if (owner == modIdx)
                     {
+                        lost.by = name;
                         lost.status = FileStatus::Duplicate;
                         lost.detail = "duplicate in the same mod, kept " + rel;
                         return false;
                     }
-                    lost.status = FileStatus::Overridden;
-                    lost.detail = "replaced by " + name + " (higher priority)";
+                    lostTo(lost, by);
                     return true;
                 };
-                const size_t ri = addReport(FileStatus::Loaded, (isImg ? "replaces the archive entry " + (side >= 0 ? imgTarget : lleaf) : isNew ? "new archive entry (experimental)" : !newDataKind.empty() ? "new disc file " + looseKey + ", loaded by a gta.dat " + newDataKind + " line" : "replaces " + looseKey) + convNote);
+                const size_t ri = addReport(FileStatus::Loaded, (isImg ? "replaces the archive entry " + (side >= 0 ? imgTarget : lleaf) : isNew ? "new archive entry (experimental)" : !newDataKind.empty() ? "new disc file " + looseKey + ", loaded by a gta.dat " + newDataKind + " line" : newDataSame ? "takes the place of the file of this name an earlier mod brings (" + looseKey + ")" : "replaces " + looseKey) + convNote);
                 if (isNew || (!isImg && side < 0))
                     mi.entries[ri].restart = true; // [sa] a new archive entry or a loose disc file: read once at start
                 if (isNew)
@@ -1979,7 +2321,7 @@ namespace gtasa::mods
                     {
                         // [sa] same mod twice: informational only (SA_MODS_DUP=0: old Overridden + conflict)
                         if (markLost(o->second.first, o->second.second))
-                            snap->conflicts.push_back({imgTarget, name, {snap->mods[o->second.first].name}, "", false});
+                            snap->conflicts.push_back({imgTarget, name, {snap->mods[o->second.first].name}, why(by), false, by});
                     }
                     imgOwner[imgTarget] = {modIdx, ri};
                     snap->side[lleaf] = std::move(f);
@@ -2003,6 +2345,8 @@ namespace gtasa::mods
                         else
                             c->losers.push_back(c->winner);
                         c->winner = name;
+                        c->by = by;
+                        c->note = why(by);
                         }
                     }
                     imgOwner[lleaf] = {modIdx, ri};
@@ -2018,6 +2362,53 @@ namespace gtasa::mods
                 ++mi.files;
             }
             snap->mods.push_back(mi);
+        }
+        // [sa] CLEO folder models (above): one IDE per folder. A model takes the dictionary of its own name, else the first of its variants
+        // (urb_umbrella_1a.txd for urb_umbrella_1.dff), else the folder's one dictionary that is no variant (Urbanize.txd). Each variant
+        // also gets a copy of the model named after it, so that a script that asks for model + variant gets those textures (sa_cleo_ext.cpp 0F00)
+        for (auto &[key, cf] : cleoFolders)
+        {
+            std::set<std::string> dffNames;
+            for (const NewSrc &d : cf.dffs)
+                dffNames.insert(d.lname.substr(0, d.lname.size() - 4));
+            std::sort(cf.txds.begin(), cf.txds.end());
+            auto variantOf = [&](const std::string &t, const std::string &b) { return t.size() > b.size() && t.compare(0, b.size(), b) == 0 && !dffNames.count(t); };
+            std::vector<std::string> shared;
+            for (const std::string &t : cf.txds)
+                if (!dffNames.count(t) && std::none_of(dffNames.begin(), dffNames.end(), [&](const std::string &b) { return variantOf(t, b); }))
+                    shared.push_back(t);
+            std::string ide = "# models of the CLEO scripts of " + cf.mod + " (written by this version)\nobjs\n";
+            size_t lines = 0;
+            for (const NewSrc &d : cf.dffs)
+            {
+                const std::string b = d.lname.substr(0, d.lname.size() - 4);
+                std::vector<std::string> variants;
+                for (const std::string &t : cf.txds)
+                    if (variantOf(t, b))
+                        variants.push_back(t);
+                const std::string own = std::find(cf.txds.begin(), cf.txds.end(), b) != cf.txds.end() ? b : !variants.empty() ? variants.front() : shared.size() == 1 ? shared.front() : "";
+                if (own.empty())
+                {
+                    snap->newNotes.push_back(cf.mod + "/" + d.name + ": no texture dictionary to go with it (CLEO folder model left out)");
+                    continue;
+                }
+                ide += std::to_string(30000 + lines++) + ", " + b + ", " + own + ", 100, 0\n";
+                for (const std::string &v : variants)
+                    if (v.size() <= 19 && !m_imgByName.count(v + ".dff"))
+                    {
+                        newLoose.push_back(NewSrc{v + ".dff", v + ".dff", d.mod, d.file, d.data, d.report});
+                        ide += std::to_string(30000 + lines++) + ", " + v + ", " + v + ", 100, 0\n";
+                    }
+            }
+            if (!lines)
+                continue;
+            ide += "end\n";
+            char kb[48];
+            std::snprintf(kb, sizeof(kb), "DATA/MAPS/MOD%03d.IDE", newDataSeq++);
+            newDataFiles.emplace_back("IDE", kb);
+            looseCands[kb].push_back(File{cf.mod, sa_util::pathOf(kb), std::make_shared<std::vector<uint8_t>>(ide.begin(), ide.end()), false});
+            looseSlots[kb].push_back(cf.report);
+            snap->newNotes.push_back(cf.mod + "/" + key.substr(key.find('|') + 1) + ": " + std::to_string(lines) + " models of its CLEO scripts as new objects (" + kb + ")");
         }
         sa::carlogic::publish(std::move(logicSeen));
         // [sa] declared dependencies: `requires` names another installed, enabled mod by id, folder name or title
@@ -2076,16 +2467,16 @@ namespace gtasa::mods
                                 taken[static_cast<size_t>(id)] = true;
                         });
             }
-            std::string up;
+            const fs::path idFile = m_root / ".cache" / "newids" / "car_ids.txt";
+            const std::map<std::string, int> before = lines.empty() ? std::map<std::string, int>{} : readCarIds(idFile);
+            std::map<std::string, int> kept = before;
             for (const auto &[f, mod] : lines)
             {
                 NewCar car;
                 car.modId = intOf(f[0]);
                 car.model = lower(f[1]);
                 car.type = lower(f[3]);
-                car.handling = f[4];
-                for (char &ch : car.handling)
-                    ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                car.handling = sa_util::upper(f[4]);
                 car.mod = mod;
                 if (std::any_of(disc.vehicles.begin(), disc.vehicles.end(), [&](const DiscVehicle &v) { return v.model == car.model; }))
                 {
@@ -2116,15 +2507,18 @@ namespace gtasa::mods
                     snap->newNotes.push_back("vehicle " + car.model + " (" + mod + "): over " + std::to_string(newCarsMax) + " new vehicles: not added");
                     continue;
                 }
-                if (car.modId >= 0 && car.modId < static_cast<int>(taken.size()) && !taken[static_cast<size_t>(car.modId)])
+                const auto isFree = [&](int i) { return i >= 0 && i < static_cast<int>(taken.size()) && !taken[static_cast<size_t>(i)]; };
+                const auto had = before.find(car.model);
+                if (isFree(car.modId))
                     car.id = car.modId;
+                else if (had != before.end() && isFree(had->second))
+                    car.id = had->second;
                 else
-                    for (int i = 612; i < static_cast<int>(taken.size()); ++i)
-                        if (!taken[static_cast<size_t>(i)])
-                        {
-                            car.id = i;
-                            break;
-                        }
+                    // a free id no other added vehicle ever had, else (all handed out once) any free one
+                    for (const bool unused : {true, false})
+                        for (int i = 612; car.id < 0 && i < static_cast<int>(taken.size()); ++i)
+                            if (isFree(i) && !(unused && std::any_of(kept.begin(), kept.end(), [&](const auto &k) { return k.second == i; })))
+                                car.id = i;
                 if (car.id < 0)
                 {
                     snap->newNotes.push_back("vehicle " + car.model + " (" + mod + "): no free model id left: not added");
@@ -2132,6 +2526,225 @@ namespace gtasa::mods
                 }
                 taken[static_cast<size_t>(car.id)] = true;
                 newCars[car.model] = car;
+                for (auto k = kept.begin(); k != kept.end();)
+                    k = k->second == car.id ? kept.erase(k) : std::next(k);
+                kept[car.model] = car.id;
+            }
+            if (kept != before && sa_env::defaultOn("SA_NEWIDS_CARIDS"))
+                writeCarIds(idFile, kept);
+        }
+
+        // [sa] new people (docs/MODS_IDS.md "New people"): a mod's `peds` line for a name and id the disc does not have. As a new vehicle:
+        // a model id of its own (the mod's when free, else the lowest free one from 612 up), the console stand-in and every column the game
+        // does not know from a disc pedestrian of its type and animations. SA_NEWIDS_IDEPEDS=0: such a line is merged as it is (old).
+        struct NewPed
+        {
+            int modId = -1, id = -1;
+            std::string txd; // lower case, as the mod's line has it
+            const std::vector<std::string> *donor = nullptr;
+            bool hasModel = false, pc = false;
+        };
+        std::map<std::string, NewPed> newPeds; // model name (lower case) -> ped
+        std::set<std::string> newPedTxds;
+        static const bool newPedsOn = sa_env::defaultOn("SA_NEWIDS_IDEPEDS") && sa_env::defaultOn("SA_NEWIDS_PEDS");
+        if (useNewIds && newPedsOn)
+        {
+            const DiscFacts &disc = discFacts(m_iso);
+            std::vector<bool> taken = disc.used;
+            for (const auto &[model, car] : newCars)
+                taken[static_cast<size_t>(car.id)] = true;
+            std::vector<std::pair<std::vector<std::string>, std::string>> lines;
+            for (const auto &[key, cands] : looseCands)
+                if (key.size() > 4 && key.compare(key.size() - 4, 4, ".IDE") == 0)
+                    for (const File &c : cands)
+                        if (c.data)
+                            eachRecord(*c.data, [&](const std::string &sec, const std::vector<std::string> &f) {
+                                if (!isIdSection(sec))
+                                    return;
+                                const int id = intOf(f[0]);
+                                const bool discPed = std::any_of(disc.peds.begin(), disc.peds.end(), [&](const std::vector<std::string> &d) { return intOf(d[0]) == id; });
+                                if (sec == "peds" && f.size() == kPedColumns && id > 0 && !discPed)
+                                    lines.emplace_back(f, c.mod);
+                                else if (id >= 0 && id < static_cast<int>(taken.size()))
+                                    taken[static_cast<size_t>(id)] = true;
+                            });
+            const auto onDisc = [&](const std::vector<std::string> &d) { return m_imgByName.count(lower(d[1]) + ".dff") && m_imgByName.count(lower(d[2]) + ".txd"); };
+            const char *wanted = sa_env::nonEmpty("SA_NEWIDS_PED_DONOR");
+            for (const auto &[f, mod] : lines)
+            {
+                const std::string model = lower(f[1]);
+                const auto refuse = [&](const std::string &why) { snap->newNotes.push_back("ped " + model + " (" + mod + "): " + why + ": not added"); };
+                if (m_imgByName.count(model + ".dff"))
+                {
+                    refuse("the disc has a model of that name (one id a model)");
+                    continue;
+                }
+                NewPed ped;
+                ped.modId = intOf(f[0]);
+                ped.txd = lower(f[2]);
+                for (int pass = 0; pass < 4 && !ped.donor; ++pass) // the one asked for, same type and animations, same type, any
+                    for (const std::vector<std::string> &d : disc.peds)
+                        if (onDisc(d) && (pass == 0   ? wanted && lower(d[1]) == lower(wanted)
+                                          : pass == 1 ? lower(d[3]) == lower(f[3]) && lower(d[5]) == lower(f[5])
+                                          : pass == 2 ? lower(d[3]) == lower(f[3])
+                                                      : true))
+                        {
+                            ped.donor = &d;
+                            break;
+                        }
+                if (!ped.donor)
+                {
+                    refuse("no pedestrian of the disc to stand in for it");
+                    continue;
+                }
+                if (const auto it = newPeds.find(model); it != newPeds.end())
+                {
+                    ped.id = it->second.id; // a later mod's line for the same model keeps the id
+                    it->second = ped;
+                    continue;
+                }
+                if (static_cast<int>(newPeds.size()) >= newids::kMaxNewPeds)
+                {
+                    refuse("over " + std::to_string(newids::kMaxNewPeds) + " new people");
+                    continue;
+                }
+                // 290-399: special characters, weapons and clothes; the game asks for ids in that range by number
+                if (ped.modId < static_cast<int>(taken.size()) && (ped.modId < 290 || ped.modId > 611) && !taken[static_cast<size_t>(ped.modId)])
+                    ped.id = ped.modId;
+                for (int i = 612; ped.id < 0 && i < static_cast<int>(taken.size()); ++i)
+                    if (!taken[static_cast<size_t>(i)])
+                        ped.id = i;
+                if (ped.id < 0)
+                {
+                    refuse("no free model id left");
+                    continue;
+                }
+                taken[static_cast<size_t>(ped.id)] = true;
+                newPeds[model] = ped;
+            }
+            for (const auto &[model, ped] : newPeds)
+                newPedTxds.insert(ped.txd);
+        }
+
+        // [sa] TXDFILL: each PC dictionary in use knows the ones of its name that lost, the next one in line first. A model takes a texture
+        // from them that the one in use lacks (sa_moddraw.cpp): a mod's taxi.txd without a taxi's textures left Proper Fixes' taxi blank.
+        // SA_MODS_TXDFILL=0: only the one in use counts
+        for (auto &[txd, lost] : lostTxds)
+        {
+            const auto used = snap->pc.find(txd);
+            if (used == snap->pc.end())
+                continue;
+            std::sort(lost.begin(), lost.end(), [](const LostTxd &a, const LostTxd &b) { return a.mod < b.mod; });
+            lost.erase(std::remove_if(lost.begin(), lost.end(), [&](const LostTxd &x) { return x.file.mod == used->second.mod; }), lost.end());
+            auto line = std::make_shared<std::vector<PcFile>>();
+            while (!lost.empty())
+            {
+                std::vector<core::modrank::Holder> holders;
+                for (const LostTxd &x : lost)
+                    holders.push_back(x.holder);
+                const size_t next = core::modrank::firstInLine(holders, choices);
+                line->push_back(std::move(lost[next].file));
+                lost.erase(lost.begin() + static_cast<std::ptrdiff_t>(next));
+            }
+            if (!line->empty())
+                used->second.below = std::move(line);
+        }
+        // [sa] new weapon models (docs/MODS_IDS.md "New weapons"): the mods' `weap` lines with an id that is no disc weapon's and a model
+        // name the disc does not have. Each gets the mod's id when nothing has it, else one from the end of the id table; a PC-format model
+        // gets the console stand-in of a disc weapon with the same animation file. weapon.dat lines then name it by that id.
+        struct NewWeapon
+        {
+            int modId = -1, id = -1;
+            std::string model, txd, mod;
+            std::string donor, donorTxd; // disc model and dictionary
+            bool hasModel = false;       // a file the game can load went into MODADD.IMG
+        };
+        std::map<std::string, NewWeapon> newWeaps;       // model name (lower case) -> weapon
+        std::map<std::string, std::string> newWeapTxds; // dictionary (lower case) -> model name
+        std::set<std::string> newWeapRefused;
+        if (useNewIds && newids::weaponExtra() > 0)
+        {
+            const DiscFacts &disc = discFacts(m_iso);
+            std::set<std::string> dffs; // the model files the mods bring
+            const auto addDff = [&](const NewSrc &s) {
+                if (s.data && s.lname.size() > 4 && s.lname.compare(s.lname.size() - 4, 4, ".dff") == 0)
+                    dffs.insert(s.lname.substr(0, s.lname.size() - 4));
+            };
+            for (const NewSrc &s : newLoose)
+                addDff(s);
+            for (const ArchSrc &a : newArchives)
+                for (const NewSrc &s : a.items)
+                    addDff(s);
+            std::vector<bool> taken = disc.used;
+            for (const auto &[name, car] : newCars)
+                if (car.id >= 0 && car.id < static_cast<int>(taken.size()))
+                    taken[static_cast<size_t>(car.id)] = true;
+            for (const auto &[name, ped] : newPeds) // and the new people's ids
+                if (ped.id >= 0 && ped.id < static_cast<int>(taken.size()))
+                    taken[static_cast<size_t>(ped.id)] = true;
+            const int room = std::max(0, 51 - disc.weapons) + newids::weaponExtra();
+            for (const auto &[key, cands] : looseCands)
+            {
+                if (key.size() < 4 || key.compare(key.size() - 4, 4, ".IDE") != 0)
+                    continue;
+                for (const File &c : cands)
+                    if (c.data)
+                        eachRecord(*c.data, [&](const std::string &sec, const std::vector<std::string> &f) {
+                            if (sec != "weap" || f.size() < 4)
+                                return;
+                            NewWeapon w;
+                            w.modId = intOf(f[0]);
+                            w.model = lower(f[1]);
+                            w.txd = lower(f[2]);
+                            w.mod = c.mod;
+                            const std::string anim = lower(f[3]);
+                            const std::vector<std::string> *donor = nullptr;
+                            bool discName = false, discId = false;
+                            for (const auto &d : disc.weaponLines)
+                            {
+                                discId = discId || intOf(d[0]) == w.modId;
+                                discName = discName || lower(d[1]) == w.model;
+                                if (!donor && lower(d[3]) == anim && disc.heldWeapons.count(d[0]) && m_imgByName.count(lower(d[1]) + ".dff") && m_imgByName.count(lower(d[2]) + ".txd"))
+                                    donor = &d;
+                            }
+                            if (discId)
+                                return; // a disc weapon's own line: the merge's guards
+                            const auto refuse = [&](const std::string &why) {
+                                if (newWeapRefused.insert(w.model).second)
+                                    snap->newNotes.push_back("weapon " + w.model + " (" + c.mod + ", id " + f[0] + "): " + why + ": not added");
+                            };
+                            if (discName || m_imgByName.count(w.model + ".dff"))
+                                return refuse("the disc has a model of that name (one id a model)");
+                            if (!dffs.count(w.model))
+                                return refuse("no model file " + w.model + ".dff in the mods");
+                            if (auto it = newWeaps.find(w.model); it != newWeaps.end())
+                            {
+                                if (it->second.mod != c.mod || it->second.modId != w.modId)
+                                    snap->newNotes.push_back("weapon " + w.model + " (" + c.mod + ", id " + f[0] + "): " + it->second.mod + "'s id " + std::to_string(it->second.id) + " stays");
+                                return;
+                            }
+                            if (static_cast<int>(newWeaps.size()) >= room)
+                                return refuse("over " + std::to_string(room) + " new weapons");
+                            for (const auto &d : disc.weaponLines)
+                                if (!donor && lower(d[1]) == "colt45")
+                                    donor = &d;
+                            if (donor)
+                            {
+                                w.donor = lower((*donor)[1]);
+                                w.donorTxd = lower((*donor)[2]);
+                            }
+                            if (w.modId > 0 && w.modId < static_cast<int>(taken.size()) && !taken[static_cast<size_t>(w.modId)])
+                                w.id = w.modId;
+                            else // from the end down: map objects fill the free ids from the other side
+                                for (int i = static_cast<int>(taken.size()) - 1; i > 611 && w.id < 0; --i)
+                                    if (!taken[static_cast<size_t>(i)])
+                                        w.id = i;
+                            if (w.id < 0)
+                                return refuse("no free model id left");
+                            taken[static_cast<size_t>(w.id)] = true;
+                            newWeapTxds.emplace(w.txd, w.model);
+                            newWeaps[w.model] = w;
+                        });
             }
         }
 
@@ -2173,32 +2786,13 @@ namespace gtasa::mods
                 any = any || isMapKey(key, ".IDE") || isMapKey(key, ".IPL");
             if (any)
             {
-                static std::mutex baseMutex;
-                static std::unique_ptr<mapmods::Remapper> base;
-                static const IsoImage *baseOf = nullptr;
-                mapmods::Remapper rm;
-                {
-                    std::lock_guard<std::mutex> lock(baseMutex);
-                    if (!base || baseOf != &m_iso)
-                    {
-                        base = std::make_unique<mapmods::Remapper>();
-                        baseOf = &m_iso;
-                        std::vector<uint8_t> bytes;
-                        for (const auto &[path, e] : m_iso.entries())
-                            if (isMapKey(path, ".IDE") && !e.isDirectory && e.size <= kMaxFileBytes)
-                            {
-                                bytes.resize(e.size);
-                                if (m_iso.readBytes(static_cast<uint64_t>(e.lba) * kSector, e.size, bytes.data()))
-                                    base->addDiscIde(bytes);
-                            }
-                    }
-                    rm = *base;
-                }
+                mapmods::Remapper rm = *discIdes();
                 for (const auto &[key, cands] : looseCands)
                     if (isMapKey(key, ".IDE"))
                         for (const File &c : cands)
                             if (c.data)
                                 rm.addModIde(c.mod, *c.data);
+                rm.modDictionaries(snap->modTxdOf, snap->modTxdParents);
                 // new objects: a model file of the name the game can load (PC or PS2 format, not a ped), and its dictionary on the
                 // disc or among the mods' files
                 std::set<std::string> dffOk, txdHave;
@@ -2230,6 +2824,10 @@ namespace gtasa::mods
                 for (const auto &[model, car] : newCars)
                     if (car.id >= 0 && car.id < static_cast<int>(::gtasa::wideids::kModelSlots))
                         reserved[static_cast<size_t>(car.id)] = true;
+                for (const auto &[model, ped] : newPeds)
+                    reserved[static_cast<size_t>(ped.id)] = true;
+                for (const auto &[model, w] : newWeaps)
+                    reserved[static_cast<size_t>(w.id)] = true;
                 rm.assign(static_cast<int>(::gtasa::wideids::kModelSlots),
                           newObjects ? std::function<bool(const std::string &, const std::string &)>([&](const std::string &n, const std::string &txd) {
                               if (!dffOk.count(n))
@@ -2242,6 +2840,14 @@ namespace gtasa::mods
                     objectTxds.insert(nm.txd);
                 size_t files = 0;
                 uint32_t mapSum = 0;
+                // [sa] binary stream IPLs: for each mod's text IPL (by lower-case base name), the index of each of its `inst` lines in
+                // the served file; the mods' binary streams name their LOD by the index in the PC file
+                std::map<std::pair<std::string, std::string>, std::vector<int>> textIndex;
+                auto baseOfKey = [](const std::string &key) {
+                    const size_t sl = key.rfind('/');
+                    std::string b = lower(key.substr(sl == std::string::npos ? 0 : sl + 1));
+                    return b.size() > 4 ? b.substr(0, b.size() - 4) : b;
+                };
                 for (auto &[key, cands] : looseCands)
                 {
                     const bool ide = isMapKey(key, ".IDE"), ipl = isMapKey(key, ".IPL");
@@ -2253,7 +2859,8 @@ namespace gtasa::mods
                             continue;
                         if (ipl)
                             mapSum += sa_util::crc32(c.data->data(), c.data->size());
-                        auto out = std::make_shared<std::vector<uint8_t>>(ide ? rm.rewriteIde(c.mod, *c.data) : rm.rewriteIpl(c.mod, *c.data));
+                        std::vector<int> rwMap, alMap;
+                        auto out = std::make_shared<std::vector<uint8_t>>(ide ? rm.rewriteIde(c.mod, *c.data) : rm.rewriteIpl(c.mod, *c.data, &rwMap));
                         if (ipl && mapmods::Remapper::iplAlignEnabled())
                         {
                             // [sa] JEFFBUILD: a mod IPL replacing a disc text IPL keeps the disc's entry order (the disc's stream IPLs point at their LODs by index)
@@ -2264,7 +2871,9 @@ namespace gtasa::mods
                                 size_t kept = 0, moved = 0;
                                 if (m_iso.readBytes(static_cast<uint64_t>(de->second.lba) * kSector, de->second.size, db.data()))
                                 {
-                                    auto aligned = mapmods::Remapper::alignIplToDisc(*out, db, kept, moved);
+                                    auto aligned = mapmods::Remapper::alignIplToDisc(*out, db, kept, moved, &alMap);
+                                    if (!moved && !kept)
+                                        alMap.clear();
                                     if (moved || kept)
                                     {
                                         *out = std::move(aligned);
@@ -2274,10 +2883,224 @@ namespace gtasa::mods
                                 }
                             }
                         }
+                        if (ipl && !rwMap.empty())
+                        {
+                            if (!alMap.empty())
+                                for (int &k : rwMap)
+                                    k = k >= 0 && static_cast<size_t>(k) < alMap.size() ? alMap[static_cast<size_t>(k)] : -1;
+                            textIndex[{c.mod, baseOfKey(key)}] = std::move(rwMap);
+                        }
                         if (*out != *c.data)
                             ++files;
                         c.data = std::move(out);
                     }
+                }
+                // [sa] binary stream IPLs (docs/MODS_MAPS.md "Binary stream IPLs"): a PC map mod's gta3.img holds the city's stream IPLs with
+                // PC model ids. Each instance's id is turned into the PS2 id by its name (the mods' IDE lines), its LOD index into the index
+                // of that line in the served text IPL. The disc splits an area into more, smaller stream files than the PC (lae_stream0..6
+                // against 0..5), and the game keeps each file's rectangle from the disc: the mod's placements of an area replace the disc's
+                // whole area, each in the disc file whose placements are around it (Remapper::splitLikeDisc).
+                // An area whose translated placements are fewer than kBinAreaMin of the disc's (a mod that ships one of five files, or
+                // lacks the IDE files) stays the disc's. Parked cars of the PC files are not used (the PS2's stream files carry none).
+                // SA_MAPMODS_BNRYIDS=0: all left out (the disc's streams stay).
+                size_t binExtra = 0;
+                if (!bnrySrcs.empty())
+                {
+                    using BinInst = mapmods::Remapper::BinInst;
+                    auto rep = [&](const Slot &sl) -> FileReport & { return snap->mods[sl.first].entries[sl.second]; };
+                    auto streamNo = [](const std::string &leaf, std::string &area) -> int {
+                        area = leaf.size() > 4 ? leaf.substr(0, leaf.size() - 4) : leaf;
+                        const size_t at = area.rfind("_stream");
+                        if (at == std::string::npos || at + 7 >= area.size())
+                            return -1;
+                        int n = 0;
+                        for (size_t i = at + 7; i < area.size(); ++i)
+                        {
+                            if (!std::isdigit(static_cast<unsigned char>(area[i])) || n > 9999)
+                                return -1;
+                            n = n * 10 + (area[i] - '0');
+                        }
+                        area.resize(at);
+                        return n;
+                    };
+                    // key: the area for stream files, "=name" for a file of its own (carter.ipl, barriers1.ipl ...)
+                    auto areaKey = [&](const std::string &leaf, int &no) {
+                        std::string a;
+                        no = streamNo(leaf, a);
+                        return no >= 0 ? a : "=" + a;
+                    };
+                    std::map<std::string, std::vector<std::pair<int, std::string>>> discAreas;
+                    for (const auto &[n, idx] : m_imgByName)
+                        if (static_cast<uint32_t>(idx) < m_origCount && n.size() > 4 && n.compare(n.size() - 4, 4, ".ipl") == 0)
+                        {
+                            int no = 0;
+                            const std::string k = areaKey(n, no);
+                            discAreas[k].push_back({no, n});
+                        }
+                    for (auto &[k, v] : discAreas)
+                        std::sort(v.begin(), v.end());
+                    std::map<std::string, std::vector<const BnrySrc *>> byArea;
+                    for (const BnrySrc &b : bnrySrcs)
+                    {
+                        int no = 0;
+                        byArea[areaKey(b.leaf, no)].push_back(&b);
+                    }
+                    // the served text IPL of each base name: who serves it, its `inst` positions (the LOD check)
+                    std::map<std::string, std::pair<std::string, std::vector<std::array<float, 3>>>> servedText;
+                    for (const auto &[key, cands] : looseCands)
+                        if (isMapKey(key, ".IPL") && !cands.empty() && cands.back().data)
+                            servedText[baseOfKey(key)] = {cands.back().mod, mapmods::Remapper::instPositions(*cands.back().data)};
+                    std::map<std::string, std::unordered_map<int, std::string>> namesOf;
+                    mapmods::Remapper::BinStats all;
+                    size_t areasOk = 0, areasOut = 0, filesOut = 0, maxPer = 0, srcFiles = 0, binOutside = 0;
+                    for (auto &[akey, list] : byArea)
+                    {
+                        const std::string winner = list.back()->mod;
+                        std::vector<std::pair<int, const BnrySrc *>> mine;
+                        for (const BnrySrc *b : list)
+                        {
+                            if (b->mod == winner)
+                            {
+                                int no = 0;
+                                areaKey(b->leaf, no);
+                                mine.push_back({no, b});
+                                continue;
+                            }
+                            FileReport &r = rep(b->report);
+                            r.status = FileStatus::Overridden;
+                            r.by = winner;
+                            r.detail = "replaced by " + winner + " (higher priority): its binary stream IPLs of this area are used";
+                        }
+                        std::sort(mine.begin(), mine.end(), [](const auto &a, const auto &b) { return a.first < b.first || (a.first == b.first && a.second->leaf < b.second->leaf); });
+                        const bool stream = akey[0] != '=';
+                        const std::string base = stream ? akey : akey.substr(1);
+                        auto leaveOut = [&](const std::string &why) {
+                            for (const auto &m : mine)
+                            {
+                                FileReport &r = rep(m.second->report);
+                                r.detail = "binary IPL with PC model ids: " + why + "; left out, the disc's stream stays";
+                                snap->unmatched.push_back(winner + "/" + r.rel + " (binary IPL: " + why + ")");
+                            }
+                            ++areasOut;
+                        };
+                        const auto d = discAreas.find(akey);
+                        if (d == discAreas.end())
+                        {
+                            leaveOut("the disc has no stream file of this area (a new area is not supported)");
+                            continue;
+                        }
+                        const std::vector<int> *lodMap = nullptr;
+                        const std::vector<std::array<float, 3>> *lodPos = nullptr;
+                        const auto sv = servedText.find(base);
+                        if (sv != servedText.end())
+                            lodPos = &sv->second.second;
+                        if (const auto ti = textIndex.find({winner, base}); ti != textIndex.end() && (sv == servedText.end() || sv->second.first == winner))
+                            lodMap = &ti->second; // (another mod's text IPL of the area: its own index, checked by position)
+                        auto &names = namesOf[winner];
+                        if (names.empty())
+                            names = rm.pcNames(winner);
+                        mapmods::Remapper::BinStats st;
+                        std::vector<BinInst> placed;
+                        std::vector<std::pair<size_t, size_t>> perFile; // (instances, placed)
+                        bool cut = false;
+                        for (const auto &m : mine)
+                        {
+                            std::vector<BinInst> in;
+                            size_t cars = 0;
+                            if (!mapmods::Remapper::readBinaryIpl(*m.second->data, in, &cars))
+                            {
+                                cut = true;
+                                break;
+                            }
+                            st.cars += cars;
+                            const size_t before = st.placed;
+                            auto t = rm.translateBinary(names, in, lodMap, lodPos, st);
+                            perFile.push_back({in.size(), st.placed - before});
+                            placed.insert(placed.end(), t.begin(), t.end());
+                        }
+                        if (cut)
+                        {
+                            leaveOut("a file is cut short");
+                            continue;
+                        }
+                        size_t discCount = 0;
+                        std::vector<uint8_t> db;
+                        std::vector<std::vector<BinInst>> discFiles(d->second.size());
+                        for (size_t i = 0; i < d->second.size(); ++i)
+                            if (discImgEntry(d->second[i].second, db) && mapmods::Remapper::readBinaryIpl(db, discFiles[i]))
+                                discCount += discFiles[i].size();
+                        if (static_cast<double>(placed.size()) < mapmods::Remapper::kBinAreaMin * static_cast<double>(discCount))
+                        {
+                            leaveOut("only " + std::to_string(placed.size()) + " of the area's " + std::to_string(discCount) +
+                                     " placements on the disc could be translated (the mod lacks some of the area's files or IDE lines)");
+                            continue;
+                        }
+                        const size_t n = d->second.size();
+                        size_t outside = 0;
+                        const std::vector<std::vector<BinInst>> parts = mapmods::Remapper::splitLikeDisc(placed, discFiles, outside);
+                        binOutside += outside;
+                        for (size_t i = 0; i < n; ++i)
+                        {
+                            const std::vector<BinInst> &part = parts[i];
+                            maxPer = std::max(maxPer, part.size());
+                            const std::string &leaf = d->second[i].second;
+                            if (auto o = imgOwner.find(leaf); o != imgOwner.end() && snap->mods[o->second.first].name != winner)
+                            {
+                                FileReport &r = rep(o->second);
+                                r.status = FileStatus::Overridden;
+                                r.by = winner;
+                                r.detail = "replaced by " + winner + "'s binary stream IPLs of this area";
+                            }
+                            snap->img[leaf] = File{winner, mine.front().second->file,
+                                                   std::make_shared<std::vector<uint8_t>>(mapmods::Remapper::writeBinaryIpl(part)), mine.front().second->whole};
+                            ++filesOut;
+                        }
+                        mapmods::Remapper::ModPlaced &mp = rm.placed[winner];
+                        for (const BinInst &t : placed)
+                        {
+                            if ((t.area & 0xFF) != 0)
+                                ++mp.interior;
+                            else if (std::isfinite(t.pos[0]) && std::isfinite(t.pos[1]) && std::isfinite(t.pos[2]))
+                            {
+                                mp.pts.push_back({t.pos[0], t.pos[1], t.pos[2]});
+                                mp.ids.push_back(t.id);
+                                ++mp.binary;
+                            }
+                        }
+                        binExtra += placed.size() > discCount ? placed.size() - discCount : 0;
+                        for (size_t i = 0; i < mine.size(); ++i)
+                        {
+                            FileReport &r = rep(mine[i].second->report);
+                            r.status = FileStatus::Loaded;
+                            r.restart = true; // the game reads the stream files' areas once at start
+                            r.target = "gta3.img/" + base + (stream ? "_stream*.ipl" : ".ipl");
+                            const size_t left = perFile[i].first - perFile[i].second;
+                            r.detail = "binary stream IPL: " + std::to_string(perFile[i].second) + " of " + std::to_string(perFile[i].first) +
+                                       " placements use the game's model ids" + (left ? " (" + std::to_string(left) + " of models the game has no slot for left out)" : std::string()) +
+                                       "; the area's " + std::to_string(placed.size()) + " placements replace the disc's " + std::to_string(discCount) + " in its " +
+                                       std::to_string(n) + " stream file(s)";
+                            ++snap->mods[mine[i].second->report.first].files;
+                        }
+                        srcFiles += mine.size();
+                        all.in += st.in, all.placed += st.placed, all.unknownId += st.unknownId, all.noSlot += st.noSlot;
+                        all.lodKept += st.lodKept, all.lodLost += st.lodLost, all.cars += st.cars;
+                        for (const auto &[id, c] : st.unknownIds)
+                            all.unknownIds[id] += c;
+                        ++areasOk;
+                    }
+                    std::string unknown;
+                    for (const auto &[id, c] : all.unknownIds)
+                        if (unknown.size() < 120)
+                            unknown += (unknown.empty() ? "" : ", ") + std::to_string(id);
+                    const std::string line = "map mods: binary stream IPLs: " + std::to_string(areasOk) + " area(s) from " + std::to_string(srcFiles) + " file(s) served as " +
+                                             std::to_string(filesOut) + " disc stream file(s) (at most " + std::to_string(maxPer) + " placements each, " +
+                                             std::to_string(binOutside) + " outside every disc file's box), " +
+                                             std::to_string(areasOut) + " area(s) left out; placements " + std::to_string(all.placed) + " of " + std::to_string(all.in) +
+                                             " loaded, skipped " + std::to_string(all.unknownId) + " (PC id no IDE line names" + (unknown.empty() ? "" : ": " + unknown) + ") + " +
+                                             std::to_string(all.noSlot) + " (no model slot); LOD " + std::to_string(all.lodKept) + " kept, " + std::to_string(all.lodLost) +
+                                             " lost; " + std::to_string(all.cars) + " parked cars not used (SA_MAPMODS_BNRYIDS=0: off)";
+                    snap->newNotes.push_back(line);
+                    std::fprintf(stderr, "[mods] %s\n", line.c_str());
                 }
                 snap->newNotes.push_back("map mods: ids rewritten by model name in " + std::to_string(files) + " IDE / IPL file(s): IDE " +
                                          std::to_string(rm.ideChanged) + " of " + std::to_string(rm.ideLines) + " lines changed, " + std::to_string(rm.ideDropped) +
@@ -2286,7 +3109,7 @@ namespace gtasa::mods
                 for (const std::string &n : rm.notes)
                     snap->newNotes.push_back("map mods: " + n);
                 mapmods::setMapSum(mapSum);
-                mapmods::setModIplInstLines(rm.iplLines); // [sa] sa_limits.cpp: ptr node pools for the mods' IPLs
+                mapmods::setModIplInstLines(rm.iplLines + binExtra); // [sa] sa_limits.cpp: ptr node pools for the mods' IPLs (+ the streams' extra placements)
                 snap->placed = rm.placed; // [sa] Mod places page
                 mapRm = std::move(rm);
             }
@@ -2570,7 +3393,22 @@ namespace gtasa::mods
                         nm.donorId = car->second.donor->id;
                         nm.donor = car->second.donor->model;
                     }
-                    if (const auto ob = dff && car == newCars.end() && nm.kind != "ped" ? objByName.find(base) : objByName.end(); ob != objByName.end())
+                    const auto walker = nm.kind == "ped" ? newPeds.find(base) : newPeds.end(); // [sa] new people
+                    if (walker != newPeds.end())
+                    {
+                        nm.ideId = walker->second.id;
+                        nm.pcId = walker->second.modId;
+                    }
+                    const auto weap = dff && car == newCars.end() ? newWeaps.find(base) : newWeaps.end(); // [sa] new weapons
+                    if (weap != newWeaps.end())
+                    {
+                        nm.kind = "weapon";
+                        nm.ideId = weap->second.id;
+                        nm.pcId = weap->second.modId;
+                        nm.hasTxd = true;
+                    }
+                    const auto weapTxd = dff ? newWeapTxds.end() : newWeapTxds.find(base);
+                    if (const auto ob = dff && car == newCars.end() && weap == newWeaps.end() && nm.kind != "ped" ? objByName.find(base) : objByName.end(); ob != objByName.end())
                     {
                         // [sa] new objects: the model of an `objs` line of a mod (the id mapmods gave it)
                         nm.kind = "object";
@@ -2580,7 +3418,13 @@ namespace gtasa::mods
                         nm.hasCol = colNames.count(base) != 0;
                     }
                     std::shared_ptr<const std::vector<uint8_t>> served = s.data;
-                    if (pr.format == formats::Format::Pc && !dff && !dffBases.count(base) && !objectTxds.count(base))
+                    if (pr.format == formats::Format::Pc && !dff && newPedTxds.count(base) && !objectTxds.count(base) && !newCars.count(base))
+                    {
+                        cachePcFile(s); // [sa] new people: their line names the stand-in's dictionary, the host drawer reads this one: no slot
+                        ++pedTxdSkipped;
+                        continue;
+                    }
+                    if (pr.format == formats::Format::Pc && !dff && !dffBases.count(base) && !objectTxds.count(base) && weapTxd == newWeapTxds.end())
                     {
                         // a PC dictionary no new model is named after (vehshare.txd of a tuning pack): a stand-in would only make an
                         // unused slot; the IDE guard points such lines at a disc dictionary. The host drawer still looks in it for textures
@@ -2615,10 +3459,16 @@ namespace gtasa::mods
                     if (pr.format == formats::Format::Pc)
                     {
                         std::string donor;
-                        if (dff && nm.kind == "ped")
+                        if (walker != newPeds.end())
+                            donor = lower((*walker->second.donor)[1]);
+                        else if (dff && nm.kind == "ped")
                             donor = pedDonor;
                         else if (car != newCars.end())
                             donor = car->second.donor->model;
+                        else if (weap != newWeaps.end())
+                            donor = weap->second.donor;
+                        else if (weapTxd != newWeapTxds.end())
+                            donor = newWeaps[weapTxd->second].donorTxd;
                         else if (nm.kind == "object")
                             donor = objDonorDff;
                         else if (!dff && objectTxds.count(base))
@@ -2634,7 +3484,24 @@ namespace gtasa::mods
                                                      (donor.empty() ? "" : ", donor " + donor + " not on the disc") + ")");
                             continue;
                         }
-                        if (dff)
+                        if (weapTxd != newWeapTxds.end()) // [sa] the weapon's HUD picture under its own name
+                        {
+                            const NewWeapon &w = newWeaps[weapTxd->second];
+                            *bytes = newids::weaponTxdStandIn(*bytes, w.donor, w.model);
+                            snap->newWeapons.emplace_back(base, w.model);
+                        }
+                        // [sa] an animated object: the PC file's frames, so the game's animation moves the parts the drawer draws
+                        bool animated = false;
+                        if (const auto ob = nm.kind == "object" ? objByName.find(base) : objByName.end(); ob != objByName.end() && ob->second->sec == "anim")
+                        {
+                            if (auto made = newids::animStandIn(*s.data, *bytes, base); !made.empty())
+                                *bytes = std::move(made), animated = true;
+                            else
+                                snap->newNotes.push_back(a.key + "/" + s.name + ": an animated object without a named part: it stands still");
+                        }
+                        if (animated)
+                            donorOf[base] = donor;
+                        else if (dff)
                         {
                             const size_t tagged = newids::tagStandIn(*bytes, newids::nameTag(base));
                             if (tagged == 0)
@@ -2654,6 +3521,10 @@ namespace gtasa::mods
                     {
                         if (car != newCars.end())
                             car->second.hasModel = true;
+                        if (walker != newPeds.end())
+                            walker->second.hasModel = true, walker->second.pc = nm.pc;
+                        if (weap != newWeaps.end())
+                            weap->second.hasModel = true;
                         if (nm.kind == "ped" && !ideNames.count(base))
                             nm.virtualId = nextVirtualPed++;
                         modelAt[base] = snap->newModels.size();
@@ -2685,25 +3556,19 @@ namespace gtasa::mods
             }
             // [sa] new objects: the host drawer looks for a model's own dictionary under the model's name; the dictionary an object's
             // IDE line names (shared by many objects) is offered under each of their names
+            for (const auto &[n, w] : newWeaps)
+                if (const auto t = snap->pc.find(w.txd + ".txd"); t != snap->pc.end() && !snap->pc.count(n + ".txd"))
+                    snap->pc[n + ".txd"] = t->second;
             for (const auto &[n, om] : objByName)
                 if (const auto t = snap->pc.find(om->txd + ".txd"); t != snap->pc.end() && !snap->pc.count(n + ".txd"))
                     snap->pc[n + ".txd"] = t->second;
+            for (const auto &[n, ped] : newPeds) // [sa] and a new pedestrian's
+                if (const auto t = snap->pc.find(ped.txd + ".txd"); ped.hasModel && t != snap->pc.end() && !snap->pc.count(n + ".txd"))
+                    snap->pc[n + ".txd"] = t->second;
         }
 
-        // [sa] WEAPIDE (docs/MODS.md "Data files"): `weap` lines in a mod's other IDE files (a PC weapon pack's Weapons.ide /
-        // wpanims.ide, served as a new disc file DATA/MAPS/MODnnn.IDE) would each make a NEW weapon model info: the PS2's store
-        // (CModelInfo::AddWeaponModel 0x28BB40, 51 entries, no bound check) holds the disc's 50, so the second such line was
-        // written past it and the boot stopped (guest JALR to 0 at 0x28BB8C). They are moved into the merge of DATA/DEFAULT.IDE,
-        // where a line for a disc weapon id changes that weapon's line and a new id needs a free store entry (guards in
-        // sa_mods_merge.cpp). SA_MODS_WEAPIDE=0: as shipped (the old behaviour).
-        const bool weapIde = sa_env::defaultOn("SA_MODS_WEAPIDE");
-        std::vector<std::string> animBlocks; // the disc's .ifp archive entries, lower case, no extension
-        if (weapIde)
-        {
-            for (const auto &[n, i] : m_imgByName)
-                if (n.size() > 4 && n.compare(n.size() - 4, 4, ".ifp") == 0)
-                    animBlocks.push_back(n.substr(0, n.size() - 4));
-            std::sort(animBlocks.begin(), animBlocks.end());
+        // [sa] the lines of one section in the mods' own IDE files go into the merge of the disc's file for them
+        const auto moveSection = [&](const char *section, const char *target) {
             struct Moved
             {
                 Slot slot;
@@ -2712,7 +3577,7 @@ namespace gtasa::mods
             std::vector<Moved> moved;
             for (auto &[key, cands] : looseCands)
             {
-                if (key == "DATA/DEFAULT.IDE" || key.size() < 4 || key.compare(key.size() - 4, 4, ".IDE") != 0)
+                if (key == target || key.size() < 4 || key.compare(key.size() - 4, 4, ".IDE") != 0)
                     continue;
                 const std::vector<Slot> &slots = looseSlots[key];
                 for (size_t ci = 0; ci < cands.size() && ci < slots.size(); ++ci)
@@ -2721,14 +3586,14 @@ namespace gtasa::mods
                     if (!c.data)
                         continue;
                     size_t lines = 0;
-                    std::vector<uint8_t> keep, weap;
-                    merge::splitWeapLines(*c.data, keep, weap, lines);
+                    std::vector<uint8_t> keep, taken;
+                    merge::splitSection(*c.data, section, keep, taken, lines);
                     if (!lines)
                         continue;
-                    std::fprintf(stderr, "[mods] %s (%s): %zu weap line(s) moved into the DATA/DEFAULT.IDE merge (the PS2 weapon model store has no room for a second copy of a weapon)\n",
-                                 key.c_str(), c.mod.c_str(), lines);
-                    snap->merges.push_back("weap " + key + " (" + c.mod + "): " + std::to_string(lines) + " weap line(s) moved into the DATA/DEFAULT.IDE merge");
-                    moved.push_back(Moved{slots[ci], File{c.mod, c.path, std::make_shared<std::vector<uint8_t>>(std::move(weap)), false}});
+                    std::fprintf(stderr, "[mods] %s (%s): %zu %s line(s) moved into the %s merge\n",
+                                 key.c_str(), c.mod.c_str(), lines, section, target);
+                    snap->merges.push_back(std::string(section) + " " + key + " (" + c.mod + "): " + std::to_string(lines) + " " + section + " line(s) moved into the " + target + " merge");
+                    moved.push_back(Moved{slots[ci], File{c.mod, c.path, std::make_shared<std::vector<uint8_t>>(std::move(taken)), false}});
                     c.data = std::make_shared<std::vector<uint8_t>>(std::move(keep));
                 }
             }
@@ -2736,8 +3601,8 @@ namespace gtasa::mods
             {
                 // in load order (the mod index of the report slot) among the mods' own copies of default.ide
                 std::vector<Moved> all;
-                auto &dc = looseCands["DATA/DEFAULT.IDE"];
-                auto &ds = looseSlots["DATA/DEFAULT.IDE"];
+                auto &dc = looseCands[target];
+                auto &ds = looseSlots[target];
                 for (size_t i = 0; i < dc.size() && i < ds.size(); ++i)
                     all.push_back(Moved{ds[i], dc[i]});
                 for (Moved &m : moved)
@@ -2751,7 +3616,30 @@ namespace gtasa::mods
                     dc.push_back(std::move(m.file));
                 }
             }
+        };
+        // [sa] WEAPIDE (docs/MODS.md "Data files"): `weap` lines in a mod's other IDE files (a PC weapon pack's Weapons.ide /
+        // wpanims.ide, served as a new disc file DATA/MAPS/MODnnn.IDE) would each make a NEW weapon model info: the PS2's store
+        // (CModelInfo::AddWeaponModel 0x28BB40, 51 entries, no bound check) holds the disc's 50, so the second such line was
+        // written past it and the boot stopped (guest JALR to 0 at 0x28BB8C). They are moved into the merge of DATA/DEFAULT.IDE,
+        // where a line for a disc weapon id changes that weapon's line and a new id needs a free store entry (guards in
+        // sa_mods_merge.cpp). SA_MODS_WEAPIDE=0: as shipped (the old behaviour).
+        const bool weapIde = sa_env::defaultOn("SA_MODS_WEAPIDE");
+        std::vector<std::string> animBlocks; // the disc's .ifp archive entries, lower case, no extension
+        if (weapIde)
+        {
+            for (const auto &[n, i] : m_imgByName)
+                if (n.size() > 4 && n.compare(n.size() - 4, 4, ".ifp") == 0)
+                    animBlocks.push_back(n.substr(0, n.size() - 4));
+            for (const auto &[n, count] : snap->animPacks) // [sa] the mods' own animation files (MODADD.IMG)
+                animBlocks.push_back(n);
+            std::sort(animBlocks.begin(), animBlocks.end());
+            moveSection("weap", "DATA/DEFAULT.IDE");
         }
+        // [sa] new vehicles and people in an IDE file of the mod's own get their ids and checks in the same merge as those in vehicles.ide / peds.ide
+        if (useNewIds && newCarsOn)
+            moveSection("cars", "DATA/VEHICLES.IDE");
+        if (useNewIds && newPedsOn)
+            moveSection("peds", "DATA/PEDS.IDE");
 
         // [sa] M3 data files: text files several mods (or one mod, partially) change are merged by key (sa_mods_merge.h);
         // other kinds and `merge=0` mods replace the whole file (the last one wins). The result is also written to
@@ -2787,8 +3675,114 @@ namespace gtasa::mods
         mergeCtx.vehicles = vehicleNames.empty() ? nullptr : &vehicleNames;
         if (weapIde) // [sa] WEAPIDE (sa_mods_merge.h Context): 51 = the PS2's weapon model store
         {
-            mergeCtx.weaponFree = std::max(0, 51 - discFacts(m_iso).weapons);
+            mergeCtx.weaponFree = std::max(0, 51 - discFacts(m_iso).weapons) + (useNewIds ? newids::weaponExtra() : 0);
             mergeCtx.animBlocks = animBlocks.empty() ? nullptr : &animBlocks;
+        }
+        for (auto &[model, row] : carSounds)
+            if (const auto it = newCars.find(model); it != newCars.end() && it->second.hasModel)
+            {
+                row.id = it->second.id;
+                snap->carSounds.push_back(row);
+                for (const Slot &sl : carSoundFiles)
+                {
+                    reportOf(sl).status = FileStatus::Loaded;
+                    reportOf(sl).detail = "vehicle sounds of the added vehicles (newids cars says which)";
+                }
+            }
+        // [sa] new people: names for pedgrp.dat, and what the merge makes of their peds.ide lines
+        std::vector<std::string> pedNames;
+        if (useNewIds && newPedsOn)
+        {
+            for (const auto &[name, ped] : newPeds)
+                if (ped.hasModel)
+                    pedNames.push_back(name);
+            mergeCtx.newPeds = &pedNames;
+            const DiscFacts &disc = discFacts(m_iso);
+            mergeCtx.newPed = [&](std::vector<std::string> &f, std::string &why) {
+                const auto it = f.size() > 1 ? newPeds.find(lower(f[1])) : newPeds.end();
+                if (it == newPeds.end() || !it->second.hasModel)
+                {
+                    why = it == newPeds.end() ? "not added (newids notes says why)" : "no model " + it->first + ".dff with bones the game can load";
+                    return false;
+                }
+                const NewPed &p = it->second;
+                if (!fitPedLine(f, *p.donor, disc.peds, why))
+                    return false;
+                if (std::to_string(p.id) != f[0])
+                    why += (why.empty() ? "id " : ", id ") + f[0] + " -> " + std::to_string(p.id);
+                f[0] = std::to_string(p.id);
+                if (p.pc || (!m_imgByName.count(p.txd + ".txd") && !servedTxds.count(p.txd)))
+                    f[2] = (*p.donor)[2];
+                why += (why.empty() ? "stand-in " : ", stand-in ") + (*p.donor)[1];
+                return true;
+            };
+        }
+        // [sa] handling names of the new vehicles that the disc does not have, when a mod has the line for them (sa_owncars.h)
+        std::vector<std::string> ownHandling;
+        if (useNewIds && newCarsOn && owncars::handlingOn())
+        {
+            const std::vector<std::string> &onDisc = discFacts(m_iso).handlings;
+            for (const auto &[name, car] : newCars)
+                if (car.hasModel && car.handling.size() < 32 && std::find(onDisc.begin(), onDisc.end(), car.handling) == onDisc.end() &&
+                    std::find(ownHandling.begin(), ownHandling.end(), car.handling) == ownHandling.end())
+                    ownHandling.push_back(car.handling);
+            mergeCtx.newHandling = &ownHandling;
+            for (const auto &[name, car] : newCars)
+                if (car.hasModel && std::find(ownHandling.begin(), ownHandling.end(), car.handling) != ownHandling.end())
+                    snap->carHandling.push_back({car.id, car.handling, car.donor->handling});
+        }
+        if (weapIde && useNewIds && newids::weaponExtra() > 0) // [sa] new weapons: the ids chosen above
+        {
+            mergeCtx.newWeapon = [&newWeaps](const std::string &mod, std::vector<std::string> &f, std::string &why) {
+                const auto it = newWeaps.find(lower(f[1]));
+                if (it == newWeaps.end() || !it->second.hasModel)
+                {
+                    why = "no model file the game can load (newids notes says why)";
+                    return false;
+                }
+                if (it->second.mod != mod)
+                {
+                    why = it->second.mod + " brings a weapon of that name too";
+                    return false;
+                }
+                if (std::to_string(it->second.id) != f[0])
+                {
+                    why = "id " + f[0] + " -> " + std::to_string(it->second.id) + " (the mod's is in use or beyond the model slots)";
+                    f[0] = std::to_string(it->second.id);
+                }
+                return true;
+            };
+            if (newweapons::typesOn()) // [sa] weapon.dat lines with a name of their own (sa_newweapons.h)
+                mergeCtx.newWeaponType = [&types = snap->newWeaponTypes](const std::string &mod, const std::string &name, const std::string &base, std::string &why) {
+                    for (const newweapons::Type &t : types)
+                        if (lower(t.name) == lower(name))
+                        {
+                            if (t.mod != mod)
+                                why = t.mod + " brings a weapon of that name too";
+                            return t.mod == mod; // the other levels of the same weapon
+                        }
+                    if (name.size() > newweapons::kMaxName || types.size() >= newweapons::kMaxTypes)
+                    {
+                        why = name.size() > newweapons::kMaxName ? "the name is longer than " + std::to_string(newweapons::kMaxName) + " characters"
+                                                                 : "there is room for " + std::to_string(newweapons::kMaxTypes) + " new weapons";
+                        return false;
+                    }
+                    types.push_back({name, base, mod});
+                    return true;
+                };
+            mergeCtx.weaponSwap = [&swaps = snap->weaponSwaps](int from, int to) { swaps.emplace_back(from, to); };
+            mergeCtx.weaponModel = [&newWeaps, &disc = discFacts(m_iso)](const std::string &mod, int id) {
+                for (const auto &[name, w] : newWeaps)
+                    if (w.hasModel && w.mod == mod && w.modId == id)
+                        return w.id;
+                for (const auto &d : disc.weaponLines)
+                    if (intOf(d[0]) == id)
+                        return id;
+                for (const auto &[name, w] : newWeaps) // another mod's new weapon by the id it kept
+                    if (w.hasModel && w.id == id)
+                        return id;
+                return -1;
+            };
         }
         if (useNewIds && newCarsOn) // [sa] new vehicles: the id / handling chosen above (refused: no loadable model, or not listed)
         {
@@ -2815,7 +3809,8 @@ namespace gtasa::mods
                 }
                 if (std::find(disc.handlings.begin(), disc.handlings.end(), c.handling) == disc.handlings.end())
                 {
-                    w += std::string(w.empty() ? "" : ", ") + "handling " + f[4] + " -> " + c.donor->handling + " (no handling line of that name on the disc)";
+                    w += std::string(w.empty() ? "" : ", ") + "handling " + f[4] + " -> " + c.donor->handling +
+                         (owncars::handlingOn() ? " in this line (a handling.cfg line of a mod for " + f[4] + " is still its own)" : " (no handling line of that name on the disc)");
                     f[4] = c.donor->handling;
                 }
                 why = w.empty() ? "stand-in " + c.donor->model : w + ", stand-in " + c.donor->model;
@@ -2901,8 +3896,14 @@ namespace gtasa::mods
             {
                 FileReport &fr = reportOf(slots[i]);
                 fr.status = FileStatus::Merged;
-                fr.detail = std::string("merged into ") + key + " (" + merge::kindName(kind) + "): " + std::to_string(r.changed) + " lines changed, " +
-                            std::to_string(r.added) + " added" + (r.misfits ? ", " + std::to_string(r.misfits) + " misfit lines NOT applied (the PS2 game cannot take them; see the guard lines)" : "") + (r.conflicts ? ", " + std::to_string(r.conflicts) + " conflicts (the later mod wins)" : "");
+                // [sa] this mod's own lines (all mods' together until 0.1.3: a mod was blamed for the lines of another that did not fit).
+                // The file the others are merged into has no share: it is used whole
+                const size_t from = wholeBase ? first + 1 : 0;
+                merge::Result::Share own{r.changed, r.added, r.misfits};
+                if (i >= from && i - from < r.shares.size())
+                    own = r.shares[i - from];
+                fr.detail = std::string("merged into ") + key + " (" + merge::kindName(kind) + "): " + (wholeBase && i == first ? "used whole, other mods' lines: " : "") + std::to_string(own.changed) + " lines changed, " +
+                            std::to_string(own.added) + " added" + (own.misfits ? ", " + std::to_string(own.misfits) + " misfit lines NOT applied (the PS2 game cannot take them; see the guard lines)" : "") + (r.conflicts ? ", " + std::to_string(r.conflicts) + " conflicts (the later mod wins)" : "");
             }
             if (r.conflicts > 0)
             {
@@ -2949,6 +3950,20 @@ namespace gtasa::mods
                 for (const Slot &sl : looseSlots[key]) // `mods report`: at the mods' files this one is made from
                     if (FileReport &r = reportOf(sl); r.status != FileStatus::Overridden && r.status != FileStatus::Duplicate)
                         r.detail += "; " + note;
+            }
+        // [sa] `anim` lines whose animation file neither the disc nor a mod has: the object stands still (Remapper::checkAnimFiles)
+        if (mapmods::enabled())
+            for (auto &[key, f] : snap->loose)
+            {
+                if (key.size() <= 4 || key.compare(key.size() - 4, 4, ".IDE") != 0 || !f.data)
+                    continue;
+                std::map<std::string, size_t> missing;
+                auto fixed = mapRm.checkAnimFiles(*f.data, [&](const std::string &t) { return m_imgByName.count(t + ".ifp") || snap->animPacks.count(t); }, missing);
+                if (missing.empty())
+                    continue;
+                f.data = std::make_shared<std::vector<uint8_t>>(std::move(fixed));
+                for (const auto &[t, n] : missing)
+                    snap->merges.push_back("  guard " + key + " (" + f.mod + "): " + std::to_string(n) + " animated object(s) use " + t + ".ifp, which neither the disc nor a mod has: they stand still");
             }
         // [sa] PC map mods: IPL instances of models this game does not have are dropped (guardTextIpl)
         if (sa_env::defaultOn("SA_MODS_IPL_GUARD"))
@@ -3144,9 +4159,189 @@ namespace gtasa::mods
     }
 
 
+    namespace
+    {
+        // [sa] the PS2 loader's tables have no bounds check: why a main.scm would overflow them ("" = it fits). SA_MODS_SCM_LIMITS=0: not looked at
+        std::string scriptTooBig(const std::vector<uint8_t> &d)
+        {
+            if (!sa_env::defaultOn("SA_MODS_SCM_LIMITS"))
+                return {};
+            auto u32at = [&](size_t o) { return o + 4 <= d.size() ? uint32_t(d[o]) | uint32_t(d[o + 1]) << 8 | uint32_t(d[o + 2]) << 16 | uint32_t(d[o + 3]) << 24 : 0xFFFFFFFFu; };
+            size_t o = 0;
+            int jumps = 0;
+            size_t seg[4] = {0, 0, 0, 0};
+            while (jumps < 4 && o + 7 <= d.size() && d[o] == 2 && d[o + 1] == 0 && d[o + 2] == 1)
+            {
+                seg[jumps++] = o;
+                const uint32_t t = u32at(o + 3);
+                if (t <= o || t >= d.size())
+                    break;
+                o = t;
+            }
+            if (jumps < 4)
+                return "not a main.scm of the SA layout (no header jump chain)";
+            if (u32at(seg[1] + 8) > 395)
+                return "more than 395 model names (the PS2 game's table holds 395)";
+            if (u32at(seg[2] + 8) > 200000)
+                return "main script and variables over 200000 bytes (what the PS2 game reads)";
+            if (u32at(seg[2] + 12) > 69000)
+                return "a mission over 69000 bytes (what the PS2 game reads)";
+            if ((u32at(seg[2] + 16) & 0xFFFFu) > 200)
+                return "more than 200 missions (the PS2 game's table holds 200)";
+            return {};
+        }
+
+        // [sa] BOOTSET: a loose file the running game goes on reading by what it learned from it at start: an archive by its directory
+        // (new models, streamed scripts, car recordings), the main script by its mission offsets, the map files by their model ids and
+        // line numbers. (upper-case disc path)
+        bool readByBootTables(const std::string &key)
+        {
+            const std::string ext = key.size() > 4 ? key.substr(key.size() - 4) : std::string();
+            return ext == ".IMG" || ext == ".SCM" || ext == ".IDE" || ext == ".IPL" || key.rfind("DATA/MAPS/", 0) == 0 || key == "DATA/GTA.DAT" || key == "DATA/DEFAULT.DAT";
+        }
+        bool isIplEntry(const std::string &lowerName) { return lowerName.size() > 4 && lowerName.compare(lowerName.size() - 4, 4, ".ipl") == 0; }
+    }
+
+    // [sa] BOOTSET (docs/MODS.md "What a reload can change"): a reload cannot change what the game reads through a table it filled at start. The
+    // new bytes behind the old table were read at the wrong places: a mod with its own MAIN.SCM switched off gave the game the disc's
+    // missions at the mod's offsets, and another set of map mods gave the new objects other ids and other places in MODELS/MODADD.IMG than the
+    // running game knows. Those files stay as they were at start until the next one; `wanted` still tells restartNeeded() about them.
+    // SA_MODS_BOOTSET=0: changed at once, the old behaviour. m_mutex held
+    void ModDisc::keepBootSet(Snapshot &snap, std::map<std::string, std::string> &wanted)
+    {
+        const Snapshot &boot = *m_bootSnap;
+        auto same = [](const File &a, const File &b) { return a.data == b.data || (a.data && b.data && *a.data == *b.data); };
+        std::set<std::string> waits; // targets as the reports name them
+        // weapon.dat is read again while playing (sa_hotreload_kinds.h), but its lines name the new weapons' model ids, which only a start makes
+        auto weaponIds = [](const Snapshot &s) {
+            std::set<std::pair<std::string, int>> ids;
+            for (const newids::NewModel &m : s.newModels)
+                if (m.kind == "weapon")
+                    ids.emplace(m.name, m.ideId);
+            return ids;
+        };
+        const bool keepWeapons = weaponIds(boot) != weaponIds(snap);
+        auto stays = [&](const std::string &key) { return readByBootTables(key) || (keepWeapons && key == "DATA/WEAPON.DAT"); };
+        for (auto it = snap.loose.begin(); it != snap.loose.end();)
+        {
+            if (it->first == "DATA/SCRIPT/MAIN.SCM")
+                if (const std::string why = scriptTooBig(*it->second.data); !why.empty()) // as adopt() refuses it; the one from the start stays
+                {
+                    log("file " + it->first + ": refused, " + why);
+                    for (ModInfo &m : snap.mods)
+                        for (FileReport &f : m.entries)
+                            if (m.name == it->second.mod && f.target == it->first && f.status == FileStatus::Loaded)
+                                f.status = FileStatus::Skipped, f.detail = "not applied: " + why;
+                    it = snap.loose.erase(it);
+                    continue;
+                }
+            wanted[it->first] = it->second.mod + ":" + std::to_string(it->second.data->size());
+            if (!stays(it->first))
+            {
+                ++it;
+                continue;
+            }
+            const auto b = boot.loose.find(it->first);
+            if (b != boot.loose.end() && same(b->second, it->second))
+            {
+                ++it;
+                continue;
+            }
+            waits.insert(it->first);
+            it = snap.loose.erase(it);
+        }
+        for (const auto &[key, f] : boot.loose)
+            if (stays(key) && !snap.loose.count(key))
+            {
+                waits.insert(key);
+                snap.loose[key] = f;
+            }
+        // the map's streamed placements: model ids and line numbers of the map files above
+        size_t streams = 0;
+        for (auto it = snap.img.begin(); it != snap.img.end();)
+        {
+            const auto b = boot.img.find(it->first);
+            if (!isIplEntry(it->first) || (b != boot.img.end() && same(b->second, it->second)))
+            {
+                ++it;
+                continue;
+            }
+            ++streams;
+            waits.insert("gta3.img/" + it->first);
+            it = snap.img.erase(it);
+        }
+        for (const auto &[name, f] : boot.img)
+        {
+            const auto idx = m_imgByName.find(name);
+            const bool added = idx != m_imgByName.end() && static_cast<uint32_t>(idx->second) >= m_origCount; // a name the disc does not have
+            if ((isIplEntry(name) || added) && !snap.img.count(name) && !snap.added.count(name))
+                snap.img[name] = f, waits.insert("gta3.img/" + name);
+        }
+        // the new models: their ids, the console stand-ins in the archive, and the PC files drawn in the stand-ins' place
+        std::set<std::string> bootNew;
+        for (const newids::NewModel &m : boot.newModels)
+            bootNew.insert(m.name);
+        for (const newids::NewModel &m : snap.newModels)
+            if (!bootNew.count(m.name))
+                for (const char *ext : {".dff", ".txd"})
+                    if (!m_imgByName.count(m.name + ext))
+                        snap.pc.erase(m.name + ext);
+        for (const auto &[name, f] : boot.pc)
+        {
+            const bool onDisc = m_imgByName.count(name) || sideOf(name) >= 0;
+            const bool model = name.size() > 4 && bootNew.count(name.substr(0, name.size() - 4));
+            if (!f.loose && !onDisc && (model || !snap.pc.count(name)))
+                snap.pc[name] = f;
+        }
+        for (const auto &kv : boot.txdParents)
+            snap.txdParents.insert(kv);
+        snap.modTxdOf.insert(boot.modTxdOf.begin(), boot.modTxdOf.end());
+        snap.modTxdParents.insert(boot.modTxdParents.begin(), boot.modTxdParents.end());
+        for (const auto &kv : boot.colBounds)
+            snap.colBounds.insert(kv);
+        snap.standIn = boot.standIn;
+        snap.newModels = boot.newModels;
+        snap.carHandling = boot.carHandling;
+        snap.carSounds = boot.carSounds;
+        snap.animPacks = boot.animPacks;
+        snap.newWeapons = boot.newWeapons;
+        if (keepWeapons)
+        {
+            snap.newWeaponTypes = boot.newWeaponTypes;
+            snap.weaponSwaps = boot.weaponSwaps;
+        }
+        snap.placed = boot.placed;
+        mapmods::setMapSum(m_bootMapSum); // (the scan set them for the files it found)
+        mapmods::setSaveOrder(m_bootSaveOrder);
+        if (waits.empty())
+            return;
+        auto waiting = [&](const std::string &target) {
+            if (waits.count(target))
+                return true;
+            const size_t img = target.find(".IMG/"); // an entry of an archive of new models
+            return (img != std::string::npos && waits.count(target.substr(0, img + 4))) || (streams && target.rfind("gta3.img/", 0) == 0 && isIplEntry(target));
+        };
+        size_t files = 0;
+        for (ModInfo &m : snap.mods)
+            for (FileReport &f : m.entries)
+                if ((f.status == FileStatus::Loaded || f.status == FileStatus::Merged) && !f.target.empty() && waiting(f.target))
+                {
+                    f.detail += "; the running game keeps the set it started with, a change takes effect at the next start";
+                    f.restart = true;
+                    ++files;
+                }
+        log("boot set: " + std::to_string(waits.size()) + " files the game reads by its tables from the start stay as they were then (" + *waits.begin() + " ...), " +
+            std::to_string(files) + " mod files wait for the next start (SA_MODS_BOOTSET)");
+    }
+
     void ModDisc::adopt(const std::shared_ptr<Snapshot> &snap, bool initial, std::string &summary)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        static const bool bootSet = sa_env::defaultOn("SA_MODS_BOOTSET");
+        std::map<std::string, std::string> wanted;
+        const bool keepBoot = bootSet && !initial && m_bootSnap;
+        if (keepBoot)
+            keepBootSet(*snap, wanted);
         size_t truncated = 0, relocated = 0;
         // 0. [sa] M4: new archive entries. The directory has room for 12 more records before the first file's sector; they are
         // placed behind the archive like moved entries and appended to the directory the game reads at boot (header count too).
@@ -3360,33 +4555,10 @@ namespace gtasa::mods
         // 2. loose files get a virtual slot (a bigger file than the slot gets a new one)
         for (auto it = snap->loose.begin(); it != snap->loose.end();)
         {
-            if (it->first == "DATA/SCRIPT/MAIN.SCM") // [sa] the PS2 loader's tables have no bounds check: refuse a script set that would overflow them
+            if (it->first == "DATA/SCRIPT/MAIN.SCM")
             {
-                const std::vector<uint8_t> &d = *it->second.data;
-                std::string why;
-                auto u32at = [&](size_t o) { return o + 4 <= d.size() ? uint32_t(d[o]) | uint32_t(d[o + 1]) << 8 | uint32_t(d[o + 2]) << 16 | uint32_t(d[o + 3]) << 24 : 0xFFFFFFFFu; };
-                size_t o = 0;
-                int jumps = 0;
-                size_t seg[4] = {0, 0, 0, 0};
-                while (jumps < 4 && o + 7 <= d.size() && d[o] == 2 && d[o + 1] == 0 && d[o + 2] == 1)
-                {
-                    seg[jumps++] = o;
-                    const uint32_t t = u32at(o + 3);
-                    if (t <= o || t >= d.size())
-                        break;
-                    o = t;
-                }
-                if (jumps < 4)
-                    why = "not a main.scm of the SA layout (no header jump chain)";
-                else if (u32at(seg[1] + 8) > 395)
-                    why = "more than 395 model names (the PS2 game's table holds 395)";
-                else if (u32at(seg[2] + 8) > 200000)
-                    why = "main script and variables over 200000 bytes (what the PS2 game reads)";
-                else if (u32at(seg[2] + 12) > 69000)
-                    why = "a mission over 69000 bytes (what the PS2 game reads)";
-                else if ((u32at(seg[2] + 16) & 0xFFFFu) > 200)
-                    why = "more than 200 missions (the PS2 game's table holds 200)";
-                if (!why.empty() && sa_env::defaultOn("SA_MODS_SCM_LIMITS"))
+                const std::string why = scriptTooBig(*it->second.data);
+                if (!why.empty())
                 {
                     log("file " + it->first + ": refused, " + why);
                     refuse(it->second.mod, it->first, why);
@@ -3421,19 +4593,30 @@ namespace gtasa::mods
             m_touched.insert(kv.first);
         for (const std::string &n : snap->newNotes) // [sa] new IDs
             log("newids: " + n);
-        if (!snap->newModels.empty() || initial)
+        if (!keepBoot && (!snap->newModels.empty() || initial))
+        {
             newids::publish(snap->newModels, snap->newNotes);
+            owncars::setHandling(snap->carHandling); // [sa] their handling and sound rows
+            owncars::setAudio(snap->carSounds);
+        }
+        newweapons::publishTypes(snap->newWeaponTypes, snap->weaponSwaps); // [sa] before the game reads weapon.dat
         if (initial) // the archive's directory is read at start
             newids::setAnimBlocks(snap->animPacks);
         m_snap = snap;
         ++m_gen;
         {
             // [sa] per loose file (not one string) so restartNeeded() can leave out the files the game reads again while playing
-            std::map<std::string, std::string> parts;
-            for (const auto &kv : snap->loose)
-                parts[kv.first] = kv.second.mod + ":" + std::to_string(kv.second.data->size());
+            std::map<std::string, std::string> parts = std::move(wanted); // [sa] BOOTSET: what the mods want, not what is served
+            if (!keepBoot)
+                for (const auto &kv : snap->loose)
+                    parts[kv.first] = kv.second.mod + ":" + std::to_string(kv.second.data->size());
             if (initial)
+            {
                 m_bootParts = parts;
+                m_bootSnap = snap; // [sa] BOOTSET
+                m_bootMapSum = mapmods::mapSum();
+                m_bootSaveOrder = mapmods::saveOrder();
+            }
             m_curParts = std::move(parts);
         }
         m_active = m_virtual || !snap->img.empty() || !snap->loose.empty() || !m_fileSlots.empty() || !snap->side.empty() || m_sideServed;
@@ -3536,6 +4719,60 @@ namespace gtasa::mods
         return m_iso.readBytes((static_cast<uint64_t>(m_arch[0].realLba) + e.off) * kSector, out.size(), out.data());
     }
 
+    std::shared_ptr<const mapmods::Remapper> ModDisc::discIdes() const // [sa]
+    {
+        static std::mutex baseMutex;
+        static std::shared_ptr<const mapmods::Remapper> base;
+        static const IsoImage *baseOf = nullptr;
+        std::lock_guard<std::mutex> lock(baseMutex);
+        if (!base || baseOf != &m_iso)
+        {
+            auto made = std::make_shared<mapmods::Remapper>();
+            std::vector<uint8_t> bytes;
+            for (const auto &[path, e] : m_iso.entries())
+                if (formats::extensionOf(sa_util::lowerAscii(path)) == ".ide" && path != "DATA/VEHICLES.IDE" && path != "DATA/PEDS.IDE" && !e.isDirectory && e.size <= kMaxFileBytes)
+                {
+                    bytes.resize(e.size);
+                    if (m_iso.readBytes(static_cast<uint64_t>(e.lba) * kSector, e.size, bytes.data()))
+                        made->addDiscIde(bytes);
+                }
+            base = std::move(made);
+            baseOf = &m_iso;
+        }
+        return base;
+    }
+
+    std::string ModDisc::discDictionaryOf(const std::string &lowerModel) const { return lower(discIdes()->discTxdOf(lowerModel)); } // [sa]
+
+    std::vector<std::string> ModDisc::dictionariesOf(const std::string &lowerModel, const std::string &mod) const // [sa]
+    {
+        const auto disc = discIdes();
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_snap)
+            return {};
+        const auto find = [](const std::unordered_map<std::string, std::string> &in, const std::string &key) {
+            const auto it = in.find(key);
+            return it == in.end() ? std::string() : it->second;
+        };
+        std::string first = find(m_snap->modTxdOf, lowerModel + "\n" + mod);
+        if (first.empty())
+            first = lower(disc->discTxdOf(lowerModel));
+        if (first.empty())
+            first = find(m_snap->modTxdOf, lowerModel);
+        return mapmods::Remapper::dictionaryChain(std::move(first), [&](const std::string &txd) {
+            std::string p = find(m_snap->txdParents, txd);
+            if (p.empty())
+                p = find(m_snap->modTxdParents, txd);
+            return lower(p.empty() ? disc->discParentOf(txd) : p);
+        });
+    }
+
+    std::vector<std::pair<std::string, std::string>> ModDisc::newWeapons() const // [sa]
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_snap ? m_snap->newWeapons : std::vector<std::pair<std::string, std::string>>{};
+    }
+
     bool ModDisc::isNewModel(const std::string &lowerName) const // [sa]
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -3567,16 +4804,28 @@ namespace gtasa::mods
         return out;
     }
 
-    std::vector<std::string> ModDisc::discInteriorNames(const std::string &lowerExt) const // [sa]
+
+    std::vector<std::string> ModDisc::sideNames(const char *label, const std::string &lowerExt, bool notInGta3) const // [sa]
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         std::vector<std::string> out;
         for (const SideArchive &a : m_side)
-            if (a.label == "gta_int.img")
+            if (a.label == label)
                 for (const ImgEntry &e : a.entries)
-                    if (e.name.size() > lowerExt.size() && e.name.compare(e.name.size() - lowerExt.size(), lowerExt.size(), lowerExt) == 0 && !m_imgByName.count(e.name))
+                    if (e.name.size() > lowerExt.size() && e.name.compare(e.name.size() - lowerExt.size(), lowerExt.size(), lowerExt) == 0 &&
+                        !(notInGta3 && m_imgByName.count(e.name)))
                         out.push_back(e.name);
         return out;
+    }
+
+    std::vector<std::string> ModDisc::discInteriorNames(const std::string &lowerExt) const // [sa]
+    {
+        return sideNames("gta_int.img", lowerExt, true);
+    }
+
+    std::vector<std::string> ModDisc::discCutsceneNames(const std::string &lowerExt) const // [sa] CUTCAR
+    {
+        return sideNames("cutscene.img", lowerExt, false);
     }
 
     std::vector<std::string> ModDisc::discLooseFiles(const std::string &lowerExt) const // [sa]
@@ -3714,6 +4963,7 @@ namespace gtasa::mods
         {
             std::vector<std::pair<std::string, int>> enabled, priority;
             std::vector<std::pair<std::string, std::string>> allow; // [sa] mod -> "perm,perm"
+            std::vector<std::pair<std::string, std::string>> wins;  // [sa] winner -> loser (core/mods/mod_rank.h); kept as it is
             static void put(std::vector<std::pair<std::string, int>> &v, const std::string &name, int value)
             {
                 for (auto &kv : v)
@@ -3739,6 +4989,9 @@ namespace gtasa::mods
             for (const std::string &l : sec["allow"])
                 if (splitKv(l, k, v))
                     st.allow.emplace_back(k, v);
+            for (const std::string &l : sec["wins"])
+                if (splitKv(l, k, v))
+                    st.wins.emplace_back(k, v);
             return st;
         }
         bool writeState(const fs::path &path, const ManagerState &st)
@@ -3746,7 +4999,7 @@ namespace gtasa::mods
             std::ofstream out(path, std::ios::trunc);
             if (!out)
                 return false;
-            out << core::modinstall::managerIniText(st.enabled, st.priority, st.allow);
+            out << core::modinstall::managerIniText(st.enabled, st.priority, st.allow, st.wins);
             return static_cast<bool>(out);
         }
     }
@@ -3867,6 +5120,15 @@ namespace gtasa::mods
             return {};
         const auto f = m_snap->loose.find(key);
         return f == m_snap->loose.end() ? std::string() : f->second.mod;
+    }
+
+    std::vector<uint8_t> ModDisc::looseBytes(const std::string &key) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_snap)
+            return {};
+        const auto f = m_snap->loose.find(key);
+        return f == m_snap->loose.end() || !f->second.data ? std::vector<uint8_t>() : *f->second.data;
     }
 
     std::string ModDisc::looseFingerprint(const std::string &key) const

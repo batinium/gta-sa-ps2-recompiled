@@ -2,6 +2,7 @@
 // src/game/sa_display.cpp and games/bully/widescreen.cpp; each game's arithmetic is kept as it was (Width, the FOV limits).
 #include "core/rw/widescreen.h"
 
+#include "core/guest/whole_call.h"
 #include "ps2_runtime_macros.h"
 
 #include <algorithm>
@@ -74,7 +75,11 @@ namespace core::rw::widescreen
             const float m = std::max(w, 1.0f / w);
             const float wide = 2.0f * std::atan(std::tan(fov * k * 0.5f) * m) / k;
             setGuestFloat(rdram, g_game.fov, g_game.fovMost > 0.0f ? std::min(wide, g_game.fovMost) : wide); // degrees, as the game keeps it
-            g_game.planesOriginal(rdram, ctx, runtime);
+            {
+                // [sa] finished before the FOV goes back: a checkpoint in the middle made the rest of the planes from the narrow one
+                const hook::CheckpointDefer defer(hook::wholeMode().on ? &runtime->eeScheduler() : nullptr);
+                g_game.planesOriginal(rdram, ctx, runtime);
+            }
             setGuestFloat(rdram, g_game.fov, fov);
             g_planeCalls.fetch_add(1, std::memory_order_relaxed);
         }

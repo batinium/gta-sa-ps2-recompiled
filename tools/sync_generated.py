@@ -9,6 +9,7 @@ all ~300 unity batches (~20 min). Syncing by content keeps rebuilds incremental.
 import os
 import shutil
 import sys
+import tempfile
 
 
 def main(src, dst):
@@ -27,8 +28,15 @@ def main(src, dst):
             changed += 1
         else:
             added += 1
-        with open(d, "wb") as f:
-            f.write(data)
+        fd, tmp = tempfile.mkstemp(prefix=".sync_generated.", dir=dst)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            # A recoverable prior output may share the destination's old inode.
+            os.replace(tmp, d)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
     for name in os.listdir(dst):
         if name not in fresh:
             os.remove(os.path.join(dst, name))

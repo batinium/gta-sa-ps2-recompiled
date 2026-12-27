@@ -51,7 +51,8 @@ class Run:
             f.write("played_without_fix = 99\n")  # the stand-in has no build number: Play would first offer a new build
         game = os.path.join(self.home, "sa")
         with open(game, "w") as f:
-            f.write('#!/bin/sh\nif [ "$1" = --ask-firewall ]; then echo asked >> "%s"; sleep ${TEST_ANSWER:-0}; exit 0; fi\n' % self.asked)
+            f.write('#!/bin/sh\nif [ "$1" = --ask-firewall ]; then echo asked >> "%s"; sleep ${TEST_ANSWER:-0}; echo answered >> "%s"; exit 0; fi\n' % (self.asked, self.asked))
+            f.write('echo started >> "%s"\n' % self.asked)
             f.write('env > "%s.part" && mv "%s.part" "%s"\n' % (self.told, self.told, self.told))
         os.chmod(game, 0o755)
 
@@ -108,15 +109,19 @@ class Run:
             elif os.path.exists(path):
                 os.remove(path)
 
-    def game_env(self):
-        """The multiplayer variables and SA_MODS the stand-in got; None when no game was started."""
-        for _ in range(40):
+    def game_env(self, wait=20.0):
+        """The multiplayer variables and SA_MODS the stand-in got; None when no game was started (not_started() asks that)."""
+        end = time.time() + wait  # a busy computer takes seconds to start a shell; the answer ends the wait
+        while time.time() < end:
             if os.path.isfile(self.told):
                 with open(self.told, encoding="utf-8", errors="replace") as f:
                     pairs = [l.rstrip("\n").split("=", 1) for l in f if "=" in l]
                 return {k: v for k, v in pairs if (k.startswith("SA_NET_") and k != "SA_NET_MEET") or k == "SA_MODS"}
             time.sleep(0.05)
         return None
+
+    def not_started(self):
+        return self.game_env(wait=2.0) is None
 
     def ini(self, name):
         lines = (self.read(name) or b"").decode("utf-8").splitlines()
@@ -163,7 +168,11 @@ def check_starts(work):
 
     # Windows' firewall question (a made-up answer of the rules here): the game's program opens the port alone first, then the game starts. Once
     def questions():
-        return len(open(r.asked).readlines()) if os.path.isfile(r.asked) else 0
+        return steps().count("asked")
+
+    def steps():
+        """what the stand-in was started for, in order"""
+        return open(r.asked).read().split() if os.path.isfile(r.asked) else []
 
     r = Run(work, "firewall")
     for state, name in ((1, "open"), (3, "blocked"), (4, "blocked in one network")):
@@ -173,8 +182,9 @@ def check_starts(work):
     r.click("sheet:multiplayer-host", ["Start and host"], SA_ASK_FIREWALL="0", **ask)
     check(questions() == 0 and (r.game_env() or {}).get("SA_NET_HOST") == "7777", "SA_ASK_FIREWALL=0: no question, the game starts")
     r = Run(work, "firewall-wait")
-    r.click("sheet:multiplayer-host", ["Start and host"], TEST_ANSWER="30", **ask)
-    check(questions() == 1 and not os.path.isfile(r.told), "Windows has not asked yet: its question comes first, the game waits for the answer")
+    r.click("sheet:multiplayer-host", ["Start and host"], TEST_ANSWER="1", **ask)
+    r.game_env()  # (waits for the game)
+    check(steps() == ["asked", "answered", "started"], f"Windows has not asked yet: its question comes first, the game waits for the answer {steps()}")
     check(r.ini("launcher.ini").get("asked_firewall"), "and the flag is saved")
     r = Run(work, "firewall-answered")
     r.click("sheet:multiplayer-host", ["Start and host"], **ask)
@@ -209,9 +219,9 @@ def check_joins(work):
     meet = {"SA_NET_MEET": "https://meet.example.com"}
     r = Run(work, "code-alone")
     r.click("sheet:multiplayer-join", ["#mp-invite", "Start and join"], type_text="abcd-2345-efgh", **meet)
-    check(r.game_env() is None and r.ini("sa.ini").get("net.online") is None, "a code of twelve alone: first, once, what the players see of each other")
+    check(r.not_started() and r.ini("sa.ini").get("net.online") is None, "a code of twelve alone: first, once, what the players see of each other")
     hits = r.click("sheet:multiplayer-join", ["#mp-invite", "Start and join", "#mp-back"], type_text="abcd-2345-efgh", **meet)
-    check(r.game_env() is None and lh.find_hit(hits, "Start and join") is not None and lh.find_hit(hits, "Paste") is not None, "the way back from there is the join page, with the code still in it")
+    check(r.not_started() and lh.find_hit(hits, "Start and join") is not None and lh.find_hit(hits, "Paste") is not None, "the way back from there is the join page, with the code still in it")
     r.click("sheet:multiplayer-join", ["#mp-invite", "Start and join", "Start and join"], type_text="abcd-2345-efgh", **meet)
     got = r.game_env() or {}
     check(got.get("SA_NET_JOIN") == "meet" and got.get("SA_NET_CODE") == "ABCD2345EFGH" and "net.address" not in r.ini("sa.ini"), "then the game looks the friend up")
@@ -261,7 +271,7 @@ def check_joins(work):
     check(new != "ABCD2345EFGH" and open(copied).read().replace("-", "") == new, "the launcher stayed open for hours: the code on the page is the new one, the same as in sa.ini")
     r = aged("pressed", 1)
     r.click("sheet:multiplayer", ["Host a game", "Start and host"], SA_LAUNCHER_TEST_LATER="1.45", **meet)
-    check(r.game_env() is None and r.ini("sa.ini").get("net.code") != "ABCD2345EFGH", "Start pressed at the moment it changes: the new code is shown first")
+    check(r.not_started() and r.ini("sa.ini").get("net.code") != "ABCD2345EFGH", "Start pressed at the moment it changes: the new code is shown first")
     r = Run(work, "nothing")
     hits = r.click("sheet:multiplayer-join", ["Paste"], SA_LAUNCHER_TEST_CLIPBOARD="see you at nine")
     start = lh.find_all(hits, "Start and join", enabled=False)
@@ -308,7 +318,7 @@ def check_finds(work):
         check(hosts[0].heard == before, "a picture without SA_NET_FIND_PORT looks for nothing")
         hits = r.click("sheet:multiplayer-join", ["Paste", "#mp-trouble", "Check connection"], SA_LAUNCHER_TEST_CLIPBOARD="127.0.0.1:%d ABCD2345" % FIND)
         check(hosts[0].heard > before and bool(lh.find_hit(hits, "Check connection") or lh.find_hit(hits, "Asking...", enabled=False)), "Check connection asks the invite's address")
-        check(r.game_env() is None, "and starts nothing")
+        check(r.not_started(), "and starts nothing")
     finally:
         for h in hosts:
             h.on = False

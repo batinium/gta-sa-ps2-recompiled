@@ -2,12 +2,21 @@
 // games/bully/pacing.cpp; the order of every step is theirs.
 #include "core/rw/flip_pacing.h"
 
+#include "core/guest/hook.h"
 #include "ps2_runtime.h"
 #include "runtime/ee_scheduler.h"
+#include "runtime/ps2_chain_async.h"
+#include "runtime/ps2_control.h"
+#include "runtime/ps2_held_interrupts.h"
 #include "runtime/ps2_memory.h"
 #include "runtime/ps2_present.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
 
 namespace core::rw::flip
 {
@@ -20,6 +29,7 @@ namespace core::rw::flip
         Game g_game;
         bool g_raised = false; // a handler run for the pending flip is queued (game thread)
         std::atomic<uint64_t> g_raisedCount{0};
+        std::atomic<uint64_t> g_heldRan{0}, g_heldStill{0}; // heldWaits
 
         // the VBlank-start handler: a flip it took ends the game's frame
         PS2_GUEST_CC void vblankHandler(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -57,6 +67,37 @@ namespace core::rw::flip
             raise();
         }
 
+        // `heldflush <n>`: the next n flushes of the game thread are each followed by what RenderWare's raster end does while a packet still
+        // uses the raster (flush, flush, until its count is 0), with the checkpoints held back as a hook's call has them. It waits for the
+        // packet just sent: a game that does not run the handlers itself (beforeFlush) stands still there, for good or until the
+        // scheduler's bound cuts it.
+        std::atomic<int> g_heldAsked{0}, g_heldDone{0}, g_heldCut{0}, g_heldUsed{0}, g_heldLeft{0};
+        PS2_GUEST_CC void packetFlush(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime);
+        void heldFlush(uint8_t *rdram, const R5900Context &game, uint32_t ra, PS2Runtime *runtime)
+        {
+            g_heldAsked.fetch_sub(1, std::memory_order_relaxed);
+            const uint32_t *count = g_game.usedRaster ? g_game.usedRaster(rdram) : nullptr;
+            if (count)
+                g_heldUsed.fetch_add(1, std::memory_order_relaxed);
+            const hook::CheckpointDefer defer(&runtime->eeScheduler());
+            int rounds = 0;
+            do
+                for (int i = 0; i < 2; ++i)
+                {
+                    R5900Context ctx = game;
+                    SET_GPR_U32(&ctx, 31, ra);
+                    ctx.pc = g_game.packetFlush;
+                    packetFlush(rdram, &ctx, runtime);
+                    if (ctx.pc != ra)
+                    {
+                        g_heldCut.fetch_add(1, std::memory_order_relaxed);
+                        return;
+                    }
+                }
+            while (count && *count && ++rounds < 64);
+            (count && *count ? g_heldLeft : g_heldDone).fetch_add(1, std::memory_order_relaxed);
+        }
+
         // the packet buffer flush: it waits until the other buffer is free, which may wait for a pending flip
         PS2_GUEST_CC void packetFlush(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
@@ -66,9 +107,12 @@ namespace core::rw::flip
                 return;
             if (g_game.beforeFlush)
                 g_game.beforeFlush(rdram, runtime);
+            const uint32_t ra = GPR_U32(ctx, 31);
             g_game.packetFlushOriginal(rdram, ctx, runtime);
             if (g_game.afterFlush)
                 g_game.afterFlush(rdram);
+            if (g_heldAsked.load(std::memory_order_relaxed) > 0 && ctx->pc == ra && !ps2CheckpointsHeld(runtime->eeScheduler()))
+                heldFlush(rdram, *ctx, ra, runtime);
         }
     }
 
@@ -90,6 +134,38 @@ namespace core::rw::flip
         raise();
     }
 
+    bool finishChainWalk(uint8_t *rdram, PS2Runtime *runtime)
+    {
+        if (!ps2chain::asyncWalkPending())
+            return false;
+        ps2chain::finishAsyncWalk();
+        runtime->drainCompletedDmacHandlers(rdram);
+        return true;
+    }
+
+    void runHeldHandlers(uint8_t *rdram, PS2Runtime *runtime, const PacketWait &at)
+    {
+        const auto word = [&](uint32_t a) {
+            uint32_t v = 0;
+            std::memcpy(&v, rdram + a, sizeof(v));
+            return v;
+        };
+        const auto waits = [&] { return word(at.next) != word(at.end) || rdram[at.busy] != 0u; };
+        EeScheduler &scheduler = runtime->eeScheduler();
+        if (!ps2CheckpointsHeld(scheduler) || !waits())
+            return;
+        g_heldRan.fetch_add(1, std::memory_order_relaxed);
+        for (int n = 0; n < 4096 && waits() && !runtime->isStopRequested(); ++n)
+            if (!ps2RunQueuedInterrupt(rdram, runtime) && !finishChainWalk(rdram, runtime) &&
+                (!rdram[g_game.flipPending] || !scheduler.dispatchIrqHandler(false, kIntcVBlankStart, g_game.vblankHandler))) // a picture to show: now
+                break;
+        if (waits() && g_heldStill.fetch_add(1, std::memory_order_relaxed) < 20u)
+            std::fprintf(stderr, "[timing] the drawing waits in a hook and nothing comes: queue 0x%x of 0x%x, busy %u, flip %u\n", word(at.next), word(at.end),
+                         rdram[at.busy], rdram[g_game.flipPending]);
+    }
+
+    HeldWaits heldWaits() { return {g_heldRan.load(std::memory_order_relaxed), g_heldStill.load(std::memory_order_relaxed)}; }
+
     uint64_t raisedCount() { return g_raisedCount.load(std::memory_order_relaxed); }
 
     void install(PS2Runtime &runtime, const Game &game)
@@ -100,5 +176,11 @@ namespace core::rw::flip
         runtime.replaceFunction(game.vblankHandler, &vblankHandler);
         runtime.replaceFunction(game.dmaQueue, &dmaQueue);
         runtime.replaceFunction(game.packetFlush, &packetFlush);
+        ps2control::addCommand("heldflush", [](const std::string &args, ps2control::Reply reply) {
+            if (!args.empty())
+                g_heldAsked.store(std::clamp(std::atoi(args.c_str()), 0, 100000), std::memory_order_relaxed);
+            reply("ok asked=" + std::to_string(g_heldAsked.load()) + " done=" + std::to_string(g_heldDone.load()) + " cut=" + std::to_string(g_heldCut.load()) +
+                  " rasters=" + std::to_string(g_heldUsed.load()) + " still_used=" + std::to_string(g_heldLeft.load()));
+        });
     }
 }

@@ -31,6 +31,8 @@ namespace sa_net
         bool vpn = false;          // a tunnel: a question to everybody in it goes nowhere
         uint32_t everybody() const { return ip | ~mask; } // the address that reaches all of it
     };
+    // The other addresses of a home network, one by one: all of a small one, of a large one the 254 around our own.
+    std::vector<uint32_t> neighbours(const Network &n);
     // All of them where somebody else could reach this computer, the one localAddress() gives first, VPNs last. Not: this computer itself, a mobile
     // connection (nobody gets in there), a network for virtual machines, an address the system made up because no router answered.
     std::vector<Network> ownNetworks();

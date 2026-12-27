@@ -11,6 +11,7 @@
 #include "platform/platform.h"
 #include "system.h"
 #include "util/env.h"
+#include "util/playtime_lock.h"
 
 #include <chrono>
 #include <fstream>
@@ -70,10 +71,22 @@ namespace launcher
 
         updatejob::Request request;
         request.root = root;
+        request.playerPaths = {build, paths.home, savesFolder(), modsFolder()};
+        if (const auto home = sa_home::defaultHome(); !home.empty())
+            request.playerPaths.push_back(home / "metadata");
+        for (const auto &title : core::kTitles)
+        {
+            request.playerPaths.push_back(titleBuild(title));
+            if (core::kGame.dataFolder)
+                request.playerPaths.push_back(titleData(title));
+        }
         request.channel = updateChannelValue();
         request.release = updateResult.release;
         request.facts = updateFacts;
         request.method = updateMethod;
+        request.projectId = core::kGame.id;
+        request.projectRepo = core::kGame.updateRepo ? core::kGame.updateRepo
+                                                    : std::string(update::kRepoOwner) + "/" + update::kRepoName;
         request.installedVersion = installedVersionText();
         request.toolchainOk = updateToolchainOk();
         request.allowUnverified = updateUnverifiedOk;
@@ -185,6 +198,7 @@ namespace launcher
         Process::Options options;
         options.cwd = root;
         options.killOnClose = false;
+        options.outputFile = noteFile(*this).parent_path() / "update_handoff.log"; // not a pipe: it breaks when this launcher closes, and an older version's helper (Go back) ends with it
         options.env = {{"PYTHONUTF8", "1"}, {"PYTHONIOENCODING", "utf-8"}};
         for (const auto &kv : homeEnv())
             options.env.push_back(kv);
@@ -205,10 +219,13 @@ namespace launcher
         std::error_code ec;
         // an update cut off half way (the launcher closed, the power went): the journal says "swapping". The program is still the
         // old one, so putting the old source back makes the install whole again
-        if (!root.empty() && update::journalState(update::prevDir(root)) == "swapping")
+        const auto cacheDir = update::updateCacheDir(root);
+        if (!root.empty() && update::journalState(update::prevDir(root)) == "swapping" && update::prepareUpdateCache(cacheDir))
         {
+            const sa_util::playtime::MetadataLock lock(cacheDir);
             std::string error;
-            if (update::rollbackSwap(root, update::prevDir(root), error))
+            const auto prev = update::prevDir(root);
+            if (lock && update::journalState(prev) == "swapping" && update::rollbackSwap(root, prev, error))
             {
                 updateNoteOk = false;
                 updateNote = tr("An update was interrupted. The previous version is back.");
@@ -226,6 +243,8 @@ namespace launcher
         updateNoteOk = j["ok"].boolean(true);
         if (updateNoteOk)
             updateNote = trf("Now on version {0}. Use \"Update the build\" on Home.", {installedVersionText()});
+        else if (j["stage"].str() == "recovery")
+            updateNote = tr("The update failed. Recovery is incomplete. Check the update log before trying again.");
         else if (j["stage"].str() == "wait")
             updateNote = tr("Close the launcher and run start.sh (start-windows.bat on Windows).");
         else
@@ -246,6 +265,15 @@ namespace launcher
         if (busy() || m_updateJob || gameRunning || !updatePrevExists())
             return;
         std::string error;
+        const auto cacheDir = update::updateCacheDir(root);
+        if (!update::prepareUpdateCache(cacheDir))
+            return;
+        const sa_util::playtime::MetadataLock lock(cacheDir);
+        if (!lock)
+        {
+            say(trf("Couldn't go back: {0}", {"another update may be in progress"}));
+            return;
+        }
         if (!update::rollbackSwap(root, update::prevDir(root), error))
         {
             say(trf("Couldn't go back: {0}", {error}));
@@ -265,7 +293,13 @@ namespace launcher
     {
         const fs::path prev = update::prevDir(root);
         std::error_code ec;
-        if (!root.empty() && prev.filename().string().size() > 5 && prev.extension() == ".prev")
+        if (root.empty() || prev.filename().string().size() <= 5 || prev.extension() != ".prev")
+            return;
+        const auto cacheDir = update::updateCacheDir(root);
+        if (!update::prepareUpdateCache(cacheDir))
+            return;
+        const sa_util::playtime::MetadataLock lock(cacheDir);
+        if (lock && update::ownedPreviousSwap(prev))
             fs::remove_all(prev, ec);
     }
 }

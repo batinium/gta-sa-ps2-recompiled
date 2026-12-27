@@ -157,10 +157,10 @@ namespace ui::list
         return *off_ != before;
     }
 
-    bool ListView::dragBar(touchmenu::Gesture &g, float width)
+    bool ListView::dragBar(touchmenu::Gesture &g, float width, float pages, float outside)
     {
-        const touchmenu::Rect edge{view_.x1 - width, view_.y0, view_.x1, view_.y1};
-        if (contentH() < viewH() * 3.0f || !edge.contains(g.downX(), g.downY()))
+        const touchmenu::Rect edge{view_.x1 - width, view_.y0, view_.x1 + outside, view_.y1};
+        if (!scrolls() || contentH() < viewH() * pages || !edge.contains(g.downX(), g.downY()))
             return false;
         if (!g.held())
         {

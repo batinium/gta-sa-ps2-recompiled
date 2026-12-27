@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+class PS2Runtime;
+
 namespace sa::imgmove
 {
     bool liveMoveOn(); // SA_MODS_LIVEMOVE (default on)
@@ -32,5 +34,6 @@ namespace sa::imgmove
     void queueMoves(std::vector<Move> moves);
 
     std::string statusFields(); // " livemove=on livemove_buffer= livemove_queued= livemove_done= livemove_waiting= livemove_infos= livemove_missing=" (`mods list`)
+    void installChains(PS2Runtime &runtime); // [sa] IMGCHAIN: cut "next on the disc" links to entries not right behind (SA_IMG_CHAIN=0: off)
     void install();             // main thread, before runtime.run(): the game-thread frame callback (mods::install)
 }

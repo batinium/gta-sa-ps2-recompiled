@@ -55,7 +55,8 @@
   ],
   "recomplauncher": [
     "packages",
-    "appimage"
+    "appimage",
+    "ticks"
   ],
   "phone": {
     "apk": "Android-arm64.apk",
@@ -132,6 +133,7 @@
     "mods": "launcher/data/mods",
     "header": "launcher/model/mod_packs_data.h",
     "site": "site/catalogue.json",
-    "index": "docs/MOD_INDEX.md"
+    "index": "docs/MOD_INDEX.md",
+    "categories": true
   }
 }

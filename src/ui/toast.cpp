@@ -40,7 +40,7 @@ namespace ui::toast
     }
 
     // right edge, top to bottom; newest at the bottom of the stack
-    void draw(float (*freeTop)(float x0, float x1, float y, float h))
+    void draw(float (*freeTop)(float x0, float x1, float y, float h), bool wholeStack)
     {
         std::lock_guard<std::mutex> lock(g_toastMutex);
         const auto now = std::chrono::steady_clock::now();
@@ -78,7 +78,7 @@ namespace ui::toast
         // below the HUD's money / health block; without room for all the oldest are left out
         float y = m.y0 + (m.y1 - m.y0) * 0.28f;
         if (freeTop)
-            y = freeTop(x1 - wide, x1, y, lines.back().h);
+            y = freeTop(x1 - wide, x1, y, wholeStack ? high : lines.back().h);
         while (lines.size() > 1 && y + high > m.y1)
             high -= lines.front().h + gap, lines.erase(lines.begin());
         g_toastBox[0] = m.x1, g_toastBox[1] = y, g_toastBox[2] = m.x1, g_toastBox[3] = y;

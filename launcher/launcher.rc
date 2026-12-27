@@ -15,8 +15,8 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", SA_GAME_DESCRIPTION
-            VALUE "ProductName", SA_GAME_NAME
+            VALUE "FileDescription", SA_LAUNCHER_NAME
+            VALUE "ProductName", SA_LAUNCHER_NAME
             VALUE "OriginalFilename", SA_LAUNCHER_FILE
             VALUE "FileVersion", SA_VERSION_TEXT
             VALUE "ProductVersion", SA_VERSION_TEXT

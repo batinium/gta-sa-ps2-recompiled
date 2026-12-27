@@ -700,6 +700,14 @@ namespace ps2x::iop::detail
             return host.readHostFile(node->handle, offset, destination, wanted, bytesRead) && bytesRead == wanted;
         }
 
+        // [gta-recomp] a game may ask again without end, or wait for ever: the log names the read, the first times and then now and then
+        void sayFailedRead(uint32_t lsn, uint32_t sectors, uint32_t destination, const char *why)
+        {
+            if (++failedReads <= 20u || failedReads % 300u == 0u)
+                host.log(LogLevel::Warning, "[IOP] sceCdRead failed (" + std::to_string(failedReads) + "): " + std::to_string(sectors) +
+                                                " sectors from " + std::to_string(lsn) + " to " + std::to_string(destination) + ", " + why);
+        }
+
         bool readSectors(uint32_t lsn, uint32_t sectors, uint32_t destination)
         {
             if (sectors == 0u)
@@ -711,6 +719,7 @@ namespace ps2x::iop::detail
             if (byteCount64 > IopMemory::RamSize || !memory.ownsRamRange(destination, static_cast<size_t>(byteCount64)))
             {
                 lastError = kCdvdErrorRead;
+                sayFailedRead(lsn, sectors, destination, "the destination is not all memory");
                 return false;
             }
             const size_t byteCount = static_cast<size_t>(byteCount64);
@@ -750,6 +759,7 @@ namespace ps2x::iop::detail
             if (!read || !memory.writeRam(destination, bytes.data(), bytes.size()))
             {
                 lastError = kCdvdErrorRead;
+                sayFailedRead(lsn, sectors, destination, read ? "the destination cannot be written" : "the disc has not given it");
                 return false;
             }
             lastError = kCdvdErrorNone;
@@ -761,6 +771,7 @@ namespace ps2x::iop::detail
         IopKernel &kernel;
         Callback callback;
         std::optional<CompletionCallback> completionCallback;
+        uint32_t failedReads = 0u;
         bool initialized = false;
         uint32_t mediaMode = 0u;
         uint32_t currentLsn = 0u;

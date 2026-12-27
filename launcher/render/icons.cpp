@@ -501,6 +501,19 @@ namespace render::icons
                 c.line(8.5f, 20.5f, 15.5f, 20.5f);
                 c.line(9.5f, 17.5f, 14.5f, 17.5f);
                 return true;
+            case 0xF392: // Discord mark on a 24-unit grid (discord.com/branding, Simple Icons discord.svg)
+                // Overlapping convex parts share the same coverage. Cut the eyes last.
+                c.polygon({{.1f, 17.9f}, {.1f, 13}, {1.2f, 8.7f}, {3.7f, 4.4f}, {8.4f, 3}, {11, 9}, {8, 15}});
+                c.polygon({{23.9f, 17.9f}, {23.9f, 13}, {22.8f, 8.7f}, {20.3f, 4.4f}, {15.6f, 3}, {13, 9}, {16, 15}});
+                c.polygon({{1, 15}, {5, 5.3f}, {9, 4.2f}, {12, 4}, {15, 4.2f}, {19, 5.3f}, {23, 15},
+                           {18, 17.7f}, {15, 18.7f}, {12, 19}, {9, 18.7f}, {6, 17.7f}});
+                c.polygon({{.1f, 18}, {1, 13}, {6, 17.7f}, {5.4f, 18.1f}, {2, 19.3f}});
+                c.polygon({{.1f, 18}, {2, 16}, {7.5f, 19.1f}, {6.2f, 21.1f}, {3, 20}});
+                c.polygon({{23.9f, 18}, {23, 13}, {18, 17.7f}, {18.6f, 18.1f}, {22, 19.3f}});
+                c.polygon({{23.9f, 18}, {22, 16}, {16.5f, 19.1f}, {17.8f, 21.1f}, {21, 20}});
+                c.disc(8, 12.9f, 2.3f, true);
+                c.disc(16, 12.9f, 2.3f, true);
+                return true;
             case 0xE716: // people: one in front, a second half behind
                 c.circle(9, 8, 3.6f);
                 c.arc(9, 20.5f, 6.5f, 180, 180);

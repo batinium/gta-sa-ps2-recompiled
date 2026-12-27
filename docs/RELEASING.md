@@ -29,8 +29,11 @@ The version is one line in `VERSION` (`0.1.0`). Everything else reads it: the la
 update check compares against it, the Windows exe's version information), the dmg's file name, the Android `versionName`
 (and `versionCode`, derived as `major * 10000 + minor * 100 + patch`), and the bug-capture header of the game.
 
-1. Edit `VERSION`; keep the three-number form (`0.2.0`). A pre-release is a GitHub pre-release, not a suffix here: the
-   update check ignores pre-releases unless the player turned them on.
+1. Edit `VERSION`; keep the three-number form (`0.2.0`). A preview for players to try is a GitHub pre-release, which the update
+   check ignores unless the player turned them on, and has a **suffix**: `VERSION` and `NEWS` say `0.2.0-preview.1`, the tag is
+   `v0.2.0-preview.1`. The launcher compares nothing but these numbers, so a preview that calls itself `0.2.0` is never
+   offered the final 0.2.0 (the preview of 0.1.3 was built that way). With the suffix it is older than the final one, and
+   `preview.10` is newer than `preview.9` (keep the dot).
 2. Look through `README.md`, `docs/MACOS.md`, `docs/ANDROID.md` and `docs/IOS.md` for status sentences ("early test
    build", what was tested on which device) and make them say what is true for this release.
 3. Commit as its own change (`release: 0.2.0`), tag it (`git tag -a v0.2.0`) once the checks below pass. The update check
@@ -52,6 +55,8 @@ update check compares against it, the Windows exe's version information), the dm
    - `APK: X.Y.Z` the version of the APK attached (its `versionName`). **Always write it when an APK is attached**, also when it is
      unchanged (`APK: 0.1.0`): the phone offers an update only when this version is newer than the installed app, and says
      nothing without the line. A release with no APK: leave the line out.
+   - Include the APK's named checksum in the checksum list as `<64 hex>  <exact APK filename>`. Android uses this line to verify
+     the download before offering installation. The `sha256: <64 hex>  <exact APK filename>` form also works.
    - `Pack interface: <id>` the 16 hex characters of `sa_pack_abi.txt` in the runtime build folder of the APK (`tools/phone.py` also reads it from the APK itself) (what the app compares to call a
      pack old; `pack_abi` of a pack's `pack.json`). With it phones with a pack are told whether it has to be made again; without it
      nothing is said. With it the update note says "Your game pack still works with this update" when the installed pack has the
@@ -109,6 +114,7 @@ Run all of these on the machine that makes the release and fix anything red befo
 | `python3 tools/launcher_mods_touch_check.py` | the phone's Mods page driven by a scripted finger: install, switch, remove, with results read from disk |
 | `python3 tools/launcher_mods_mobile_check.py` | the phone's Mods page at 360 dp: the three tabs, one search row, the filter panel, packs as group rows (one switch for all parts), 48 dp targets, the list keeps its place after a mod's page |
 | `python3 tools/playtime_check.py --exe build/sa --iso DISC --data DATA` | one hidden game: the time played is written while it runs and when it ends, never by a test run; the report's own commands answer |
+| `python3 tools/launcher_catalogue_check.py` | Mods > Catalogue: sections that fold and stay folded, search, filters, order, keyboard, 300 made-up entries, phone and tablet sizes, every language |
 | `python3 tools/launcher_mod_profiles_check.py` | the desktop Mods page's profile bar clicked in a real run: New, Switch, Undo, Save, Rename, Delete, Export, Import, with results read from disk |
 | `python3 tools/launcher_rotate_check.py` | turning and resizing: portrait, landscape, tablet, fold open and closed; the frame of a change equals the settled picture, nothing is lost |
 | `python3 tools/launcher_render_check.py` | the renderers: the offscreen picture is deterministic at any size; the Vulkan renderer compiles for Android, the Metal one for the iOS SDKs |
@@ -128,12 +134,12 @@ Run all of these on the machine that makes the release and fix anything red befo
 | `python3 tools/android.py launcher-check` | `libsa_launcher.so` compiles and links for arm64 with the NDK |
 | `python3 tools/android.py device-check` / `mods-check` / `touch-check` | the Android device check's verdicts, the mod installer and the touch layout, on the computer's JVM and compiler |
 | `python3 tools/touch_check.py` | the on-screen touch controls' core: layout, hit test and state machine |
-| `python3 tools/menu_touch_check.py`, `ui_theme_check.py`, `ui_prompts_check.py`, `unified_menu_check.py`, `menu_fit_check.py` | the overlay menus' touch rules, text-size rule, navigation and layout (docs/UX_MENUS.md) |
+| `python3 tools/menu_touch_check.py`, `ui_theme_check.py`, `ui_prompts_check.py`, `unified_menu_check.py`, `menu_fit_check.py`, `stats_bar_check.py` | the overlay menus' touch rules, text-size rule, navigation and layout (docs/UX_MENUS.md); the frame rate strip's text, colours, size and place |
 | `python3 tools/profile_check.py`, `profiles_check.py` | the performance profile pick, and settings profiles (migration, save / load, import / export) |
 | `python3 tools/update_check.py` | the update check on canned release JSON (version order, every kind of answer, the daily schedule) and the updater's rules: SHA-256, the checksum line, URL and archive checks, the protected list, the swap and rollback on temp folders |
 | `python3 tools/update_job_check.py` | the updater's real work (curl, tar, git, the swap) against a loopback server that plays GitHub: good update, wrong or missing checksum, unsafe archives, other hosts, rate limit, Latest main |
 | `python3 tools/movie_check.py` (needs the game) | the boot movies decode and draw |
-| `python3 tools/mapmenu_check.py`, `driveby_check.py`, `sniper_check.py`, `radar_gang_check.py`, `hud_bigtext_check.py`, `idlecam_check.py`, `popwatch_check.py` (need the game) | hidden-run checks of one feature each, named in the file's header |
+| `python3 tools/mapmenu_check.py`, `driveby_check.py`, `sniper_check.py`, `radar_gang_check.py`, `hudtext_check.py`, `idlecam_check.py`, `popwatch_check.py` (need the game) | hidden-run checks of one feature each, named in the file's header |
 | `python3 tools/save_load_check.py --exe build/sa --save "<mc0>/BASLUS-20946GTA50000/<slot>.b"` (needs the game and a PS2 save) | a real PS2 memory-card save loads and runs at the cap: <= 1.3 flips per game frame, >= 85 % of the cap (a misread save re-runs the loading box three times a frame) |
 | `python3 tools/camtrace_check.py FILE.csv` | not a gate: reads a camera trace for a shaking camera |
 
@@ -157,6 +163,7 @@ before every release step; all must pass (without `--set merge` only the fast co
 | unittest | `python3 -m unittest discover -s tests/tools` | the Python tools' unit tests |
 | old_python | `tools/py_compat_check.py` | the tools run on the oldest Python `start.sh` accepts (macOS' own) |
 | env_switches | `tools/env_switch_check.py` | every environment switch is read through `src/util/env.h` with its documented rule |
+| guest_reads | `tools/guest_read_check.py` | no file is read straight into guest RAM, which "Draw on a second core" write protects |
 | new_functions | `tools/new_function_check.py` | a change adds no function, constant or address that already exists elsewhere |
 | shaders | `tools/shaderc.py --check` | every shader compiles to SPIR-V and Metal (skipped without the compilers) |
 
@@ -168,23 +175,27 @@ ones start the game hidden and need a built game and your own disc.
 | Command | What it proves |
 |---|---|
 | `tools/hotreload_check.py` (headless), `tools/hotreload_live.py` (hidden) | data mods (handling, weapon, ped stats) are read again while playing; which file kinds reload live |
-| `tools/quicksave_check.py` (headless), `tools/quicksave_live.py` (hidden) | quick saves and autosaves: files, refusals, loads at many places, ended while saving |
+| `tools/quicksave_check.py`, `stories_saves_check.py` (headless), `tools/quicksave_live.py` (hidden) | quick saves and autosaves: files, refusals, loads at many places, ended while saving |
 | `tools/pad_nav_check.py`, `tools/keymap_check.py`, `tools/modkeys_check.py`, `tools/modkeys_live.py` | the one pad navigation layer, the keyboard map's rules, the keys a mod claims in `mod.ini` |
-| `tools/menu_deadend_check.py`, `tools/overlay_exits_check.py`, `tools/overlay_exits_live.py`, `tools/menu_ux_live.py` | no menu page without a way out by touch or controller; menu layouts at desktop and phone sizes (only `overlay_exits_check.py` runs without a game: the others talk to a running hidden one) |
+| `tools/menu_deadend_check.py`, `tools/overlay_exits_check.py`, `tools/overlay_exits_live.py`, `tools/pages_touch_live.py`, `tools/menu_ux_live.py` | no menu page without a way out by touch or controller; menu layouts at desktop and phone sizes (only `overlay_exits_check.py` runs without a game: the others talk to a running hidden one) |
 | `tools/f2_layout_check.py`, `tools/menu_fit_check.py`, `tools/ui_audit.py` | every setting has a place in the F2 layout; menu rows fit; no clipped text or empty help |
 | `tools/modmgr_meta_check.py`, `modmgr_category_check.py`, `modmgr_detail_check.py`, `modmgr_group_check.py`, `modmgr_verdict_check.py`, `modsettings_check.py`, `modprofiles_check.py`, `mod_meta_check.py` | the mod manager: categories, "what it does" page, pack groups, verdict chips, per-mod settings, profiles (the launcher's C++ model against `tools/mod_profiles.py`) |
 | `tools/mods_phase2_live.py`, `modplaces_live.py`, `modplaces_groups_live.py`, `mods_hotswap_check.py`, `mods_livemove_check.py` | packs, in-game profiles and per-mod settings; the Mod places page; car mods turned on and off while playing |
 | `tools/mods_txdfile_check.py`, `tools/mods_txdfile_live.py` | a map mod's IDE lines that name a texture dictionary the game has no file for do not stop the boot |
 | `tools/mods_iplfiles_live.py` | map mods that add more IPL files than the game's tables hold do not break its memory |
+| `tools/mods_nobones_live.py` | a map mod that calls a still object an animated one does not break the game's memory |
 | `tools/datafiles_check.py`, `tools/datafiles_live.py`, `tools/cleo_memshim_check.py`, `tools/cleo_memshim_live.py`, `tools/cleo_holds_live.py`, `tools/lua_hud_check.py`, `tools/lua_api05_live.py` | PC data files a mod ships, the CLEO memory shim, the Lua HUD and Lua API 0.5 |
 | `tools/roads_check.py`, `tools/race_mod_check.py`, `tools/race_live_check.py`, `tools/net_fight_check.py`, `tools/mode_check.py`, `tools/modes_live_check.py` | the other multiplayer modes without a game, and capture the flag in two hidden games; the road map of the Lua API 0.7; the races and fights without a game (up to eight made-up players); the races in one or two hidden games; the fights in two or four |
 | `tools/framegen_pace_check.py`, `metalfx_framegen_check.py`, `interp_pair_check.py`, `framegen_check.py`, `motion_check.py`, `jitter_check.py` | frame generation pacing and pairing, MetalFX, the temporal upscaler's motion vectors and jitter sign (`docs/UPSCALING.md`) |
+| `tools/feedback_runs_check.py` | draws that read their own render target: sprites that share a copy give the picture a copy each gives |
 | `tools/vk_legacy_check.py` | headless, needs a configured build and a Vulkan device: the Vulkan 1.1 path draws the same pixels as the default one |
-| `tools/guest_bounds_check.py`, `env_override_check.py`, `env_switch_check.py`, `carlogic_check.py`, `mousecap_check.py` | guest memory bounds never wrap, `env.txt` overrides, the environment rules, car logic, mouse capture |
+| `tools/guest_bounds_check.py`, `env_override_check.py`, `env_switch_check.py`, `carlogic_check.py`, `mousecap_check.py`, `still_time_check.py` | guest memory bounds never wrap, `env.txt` overrides, the environment rules, car logic, mouse capture, what counts as a freeze |
 | `tools/launcher_disc_check.py`, `launcher_graphics_check.py`, `launcher_media_check.py`, `launcher_mobile_page_check.py`, `launcher_multiplayer_check.py`, `launcher_offline_check.py`, `launcher_packs_check.py`, `launcher_report_check.py`, `launcher_tasklog_check.py` | the launcher's disc, Graphics, Media, Mobile, Manual setup, Report and task-log pages, headless |
 | `tools/debug_bundle_check.py`, `debug_platform_check.py`, `check_inputs_hash.py`, `android_tools_check.py` | the debug bundle and device report, the game input hash and the doctor's stale answer, the Android tools without a phone |
 | `tools/aimbar_check.py`, `camfeel_check.py`, `dbgoverlay_check.py`, `glyphs_check.py`, `game_rotate_check.py`, `mem_soak.py` | hidden: the aim health bar, the mouse camera's feel, the F3 overlay pages, button prompts, live window rotation, memory plateau |
 | `tools/interior_check.py`, `interior_walls_check.py` | hidden: in and out of the casinos, clubs, bars and the motel, the pedestrian cheats; no wall missing inside at 16:9, 21:9 and 32:9 (our drawing against the PS2's) |
+| `tools/hookcut_live.py` | hidden: a hook that goes on after a game function finds it finished, with a checkpoint forced in every such call; `--old` shows the fault, `--natural` an ordinary run. `tools/hookcut.py` lists such calls from the code |
+| `tools/newids_places_check.py` | hidden: every new model of a mod has its place in the streaming table, also when the look-up of its name is interrupted; `--old` shows the fault |
 | `tools/dress_check.py` | hidden: every haircut, piece of clothing and tattoo put on CJ after casino, bar and cheats, with jumps across the map between; his model keeps its mark "stay in memory" |
 | `tools/hudplace_check.py`, `screen2_layout_check.py`, `overlaymath_check.py`, `pad_assign_check.py`, `toolkeys_check.py`, `wheel_decode_check.py`, `ped_pose_check.py`, `sfxmod_remap_check.py` | headless: HUD block and minimap corners, the F3 target pick, which controller is player 1 / 2, the tool keys and menu input lock, the mouse wheel decode, PC ped posing, PC to console sound numbering |
 | `tools/perf_check.py`, `upscale_check.py`, `framegen_window_check.py`, `heathaze_check.py`, `crt_check.py`, `weaponwheel_check.py`, `rig_gamethread_check.py`, `toolkeys_live.py`, `touch_menus_live.py`, `unified_menu_live.py` | hidden (`framegen_window_check.py` opens a window): render time against this machine's baseline, every upscaler, windowed frame generation, the heat haze, the CRT filter, the weapon wheel, the debug rig on the game thread, the tool keys, touch in the menus, the unified menu |
@@ -194,9 +205,14 @@ ones start the game hidden and need a built game and your own disc.
 | `tools/package_paths_check.py` | no CMake file needs a path that a package leaves out (`tests/`, most of `examples/`): such a package does not build (gate `package_paths`) |
 | `tools/record_ffmpeg_check.py` | headless (needs ffmpeg): the recording's ffmpeg encoder, also when ffmpeg ends early or cannot join |
 | `tools/radar_flight_check.py` | hidden: the minimap in a plane stays in one piece, its runway runs at the PS2's speed |
+| `tools/gym_check.py` | hidden: the gym's bike, treadmill, bench, dumbbells and trainer from sitting down to walking away, at 30, 60, 144 fps and unlimited, by pad, keys or touch |
+| `tools/mission_rates_check.py` | hidden: recorded cars, barriers, the magnet crane, hanging meat and Sweet's fall move as fast at 60, 142 and 500 fps as at 30; so do the bed of the dumper, the blade and the ramp |
+| `tools/side_jobs_check.py` | hidden: taxi, paramedic, vigilante and firefighter by a script at 30 and 142 fps: levels, pay, clock and rewards; how far the fire truck's hose reaches |
 | `tools/engine_tick_check.py` | headless: the engine sounds' 30-a-second step at every frame rate |
 | `tools/net_check.py`, `tools/net_live_check.py` | multiplayer ([MULTIPLAYER.md](MULTIPLAYER.md)): the first headless (packets, sessions on 127.0.0.1, a bad line), the second with two to eight hidden games that must see each other move |
 | `tools/net_fuzz_check.py` | headless: a hostile player who knows the join code, against host and guests, with the address checks on |
+| `tools/net_parts_fuzz_check.py` | headless: the same against races, fights, questions and the lent world (Bully) |
+| `tools/depth_fills_check.py` | clears of the depth buffer that are left out because the one before did the same: the depth ends up the same |
 | `tools/register_split_check.py DIR_A DIR_B` | two trees of generated code register the same functions (after a regeneration) |
 
 Before tagging, also look at the tree itself: `git ls-files` must hold no disc image, executable, generated code, media of
@@ -215,6 +231,8 @@ timeout, `LIVE_CHECKS`) failed, timed out or did not run; `VERSION`, `NEWS` and 
 ```sh
 python3 tools/release_check.py --apk build/android/out/GTA-SA-PS2-Recompiled-<version>-Android-arm64.apk --notes release-notes.md
 ```
+
+Live checks use the configured disc and data folder. Pass `--game`, `--iso` and `--data` to select them explicitly.
 
 It writes `build/release_check.json`: commit, date, machine, every check as passed / failed / NOT RUN with its reason, and
 the things only a person can test: Windows Vulkan, Windows DirectX, a real phone, a Steam Deck, a real achievements account.
@@ -255,6 +273,19 @@ An `-adhoc` dmg is for testing: Gatekeeper stops it on other Macs until the quar
 python3 tools/build.py --launcher --bundle-source --no-docs   # build/launcher-dist/: the exe (or binary) and source/ next to it
                                                              # (--no-docs: the documentation stays in the repository)
 ```
+
+For Bully and Stories, select the game when packaging. The macOS packager builds the matching launcher and carries its
+source inside the app. For a Windows export with a matching prebuilt launcher and stamp, use the existing Windows bundle:
+
+```sh
+python3 tools/package_mac.py --game bully
+python3 tools/package_mac.py --game stories
+python3 tools/package_bundle.py windows --game G --launcher PATH_TO_G_LAUNCHER.exe --launcher-stamp PATH_TO_STAMP
+```
+
+Replace `G` with `sa`, `bully` or `stories`. The launcher and stamp must match the exported source. A player can open
+the included launcher directly. The start scripts also open a current stamped launcher without rebuilding it. The stamp covers the selected
+game adapter, shared sources listed by the launcher’s CMake project, and their local headers.
 
 Zip `build/launcher-dist/`. Run `GTASALauncher --self-test` from the unzipped copy first (it checks the packaging guard
 on the copy of the source too). The Windows exe is not code signed here, so SmartScreen will warn; say so in the release
@@ -313,12 +344,23 @@ The package tools are shared with the other games of this source (Bully, GTA Sto
 icon, the disc, is in the game's description in `tools/games/`; `python3 tools/games.py` prints the file names. A package is made in a
 tree that holds one game, so a command makes the files of that game and no other.
 
+RecompLauncher's file is each game's own: San Andreas' `recomplauncher.json`, Bully's `recomplauncher.json`, Stories'
+`recomplauncher.json`; the public export puts it at the top, so every zip and AppImage carries it. San Andreas and Bully
+run their setup and Play through the same `recomplauncher.cmd` / `.sh` and `tools/recomplauncher.py`, which reads
+`tools/games/<game>.json` (Bully: data folder `{data}`, build folder `{data}/b`). Play opens our launcher unless the player chose "Start the game at once"
+([LAUNCHER.md](LAUNCHER.md) "Started by RecompLauncher"; the `play` file under `config` and the `play-opens` setting, the same in all three
+files). RecompLauncher's guide would rather have no launcher in between; it does not forbid one. The disc may be an `.iso` or a `.chd`: the file's
+check is the disc's serial (`ids`), because RecompLauncher's `iso9660` check can't look inside a `.chd`. Recompa's file: San
+Andreas' `recompa.json` goes with the release, Bully's and Stories' are inside the APK (`android/assets`). After an edit, check both
+against their schemas (`check-jsonschema --schemafile https://recomplauncher.com/schema/recomplauncher.json FILE`, the same with
+`https://recompa.app/schema/recompa.json`).
+
 | File | Made by | Size | What its first setup still downloads |
 |---|---|---|---|
 | `...-macOS.zip` | `tools/package_bundle.py macos` | 39 MB | nothing, apart from Apple's Command Line Tools when they are missing |
 | `...-Linux-source.zip` | `tools/package_bundle.py linux` | 27 MB | the distribution's compiler and development packages |
 | the AppImages (x64 and ARM64) | above | about 170 MB each | nothing |
-| `...-Windows-x64.zip` | `tools/package_recomplauncher.py` (or `tools/package_bundle.py windows`, the same file) | 37 MB | the compiler (llvm-mingw), CMake, Ninja and FFmpeg; NVIDIA's files when DLSS is ticked. No Python and no Git on the PC |
+| `...-Windows-x64.zip` | `tools/package_recomplauncher.py` (or `tools/package_bundle.py windows`, the same file) | varies with the toolchain | NVIDIA's files when DLSS is ticked. Python, llvm-mingw, CMake, Ninja and FFmpeg are included. Git is optional |
 | `...-Linux-x64.tar.gz`, `...-Linux-arm64.tar.gz` | `tools/package_recomplauncher.py` | 12 MB | as a git clone |
 | the APK, with `SA_PHONE_TOOLS=1` | section 5 | about 75 MB | nothing |
 
@@ -333,7 +375,8 @@ The Windows zip also has `python/`: python.org's embeddable 64-bit CPython, unch
 `<file>.spdx.json`, and run `lock`. That Python ignores every `PYTHON...` variable and does not find a script's neighbours by itself, so
 every tool puts its own folder on `sys.path` and is started with `-I -X utf8`. It has the standard library only, without tkinter, venv and pip.
 
-The zip is the source plus a folder `bundled/`: CMake, Ninja (not in the Windows one) and the sources of the libraries, one `.tar.xz` each. The build looks there
+The zip is the source plus a folder `bundled/`: CMake, Ninja and the sources of the libraries. On macOS and Linux these are `.tar.xz` files.
+The Windows package also carries the original pinned CMake, Ninja, llvm-mingw and FFmpeg ZIPs. The build looks there
 first (`tools/bundled.py`) and checks every item against `tools/bundled_lock.json`; what is missing, damaged or of another version
 is downloaded as from a clone; on a computer without Git the libraries come as their projects' archives, checked against the same lock. Deleting the folder is always safe. An update from inside the launcher keeps it and
 fetches only the items whose version changed. The check builds the launcher, the shader compilers, FFmpeg and the recompiler from

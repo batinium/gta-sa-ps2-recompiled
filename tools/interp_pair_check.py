@@ -9,23 +9,9 @@ the reference (the pairing as it was before the speed-up) on the same frames and
 pairing is also compared result for result (pairings, shifts, camera delta, counters) with tests/interp_pair/interp_pair_ref.h, a
 frozen copy of the pairing before the host-side speed-up, in every mode (chained keys, keys from the caller, not chained, fast = false).
 """
-import os
-import subprocess
 import sys
-import tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def main():
-    gs = os.path.join(ROOT, "third_party", "PS2Recomp", "ps2xRuntime", "src", "lib", "gs")
-    out = os.path.join(tempfile.mkdtemp(prefix="interp_pair_"), "check")
-    cxx = os.environ.get("CXX", "clang++")
-    r = subprocess.run([cxx, "-O2", "-std=c++20", "-I", gs, os.path.join(ROOT, "tests", "interp_pair", "check.cpp"), "-o", out])
-    if r.returncode:
-        return r.returncode
-    return subprocess.run([out] + sys.argv[1:]).returncode
-
+from unit_check import run_unit_check
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_unit_check("interp_pair", sys.argv[1:]))

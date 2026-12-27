@@ -7,7 +7,8 @@
 // SA_GLYPHS=0: the PS2 symbols everywhere (active() says PlayStation) and our own menus keep their keyboard hints.
 //
 // What a game adds (core/host.h): the keyboard's name for a button (the key that does what the button does now) and the
-// touch controls' words for Start / Select. San Andreas rewrites its CFont texts with these names (game/sa_glyphs.h); Bully
+// touch controls' words for Start / Select. San Andreas draws a pad's buttons as pictures (game/sa_padicons.h) and
+// writes the keys' names into its CFont texts (game/sa_glyphs.h); Bully
 // swaps its button pictures for key pictures (games/bully/prompts.cpp); both games' own menus (src/ui/prompts.h) use them.
 #pragma once
 
@@ -76,6 +77,9 @@ namespace core::prompts
     bool padPrompts();
     // SA_GLYPHS=0 (any thread): the PS2 symbols, whatever the setting.
     bool symbolsOnly();
+    // "Original PS2 icons" is chosen, or symbolsOnly() (any thread): the disc's button pictures, not ours. Automatic with a PlayStation pad
+    // is PlayStation too, but not this.
+    bool originalIcons();
 
     // What Auto saw last, and a way to tell it (the `glyphs last` / `glyphs sim` commands; hidden runs have no pad). Any thread.
     Device lastDevice();

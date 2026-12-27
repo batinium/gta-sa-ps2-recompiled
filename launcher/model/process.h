@@ -29,6 +29,7 @@ namespace launcher
             std::vector<std::pair<std::string, std::string>> env; // added to / replacing the launcher's own
             std::filesystem::path outputFile;                     // stdout + stderr to this file instead of lines()
             bool killOnClose = true;                              // false: the game outlives the launcher
+            bool ownSession = true;                               // POSIX, with killOnClose false: false leaves it in our process group
             bool newConsole = false;                              // CLI mode passes its console through instead
             bool inheritConsole = false;
         };

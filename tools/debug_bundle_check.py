@@ -106,9 +106,9 @@ def main():
         got = cpp_scrub(exe, "ini", ini)
         check(got == want and "iso" not in got.lower().replace("window", ""), "ini parity: iso= lines dropped")
         net = ("net.code=ABCD2345\nnet.joincode = EFGH6789\n Net.Address=203.0.113.7:7777\nnet.name=pickle16\nnet.codes=ABCD2345\n"
-               "net.playersx=ABCD2345\nnet.players=3\nnet.trainer = 0\nnet.hurt=1\ndisplay.scale=2\n")
+               "net.playersx=ABCD2345\nnet.players=3\nnet.trainer = 0\nnet.hurt=1\nnet.map=0\nnet.streets=1\ndisplay.scale=2\n")
         got = cpp_scrub(exe, "ini", net)
-        check(got == br.scrub_ini(net, **kw) == "net.players=3\nnet.trainer = 0\nnet.hurt=1\ndisplay.scale=2\n",
+        check(got == br.scrub_ini(net, **kw) == "net.players=3\nnet.trainer = 0\nnet.hurt=1\nnet.map=0\nnet.streets=1\ndisplay.scale=2\n",
               "ini parity: multiplayer's codes, addresses and names dropped")
         no_nl = "a=1\niso=/x.iso\nb=/Users/sampleuser/q"
         check(cpp_scrub(exe, "ini", no_nl) == br.scrub_ini(no_nl, **kw), "ini parity: no final newline")

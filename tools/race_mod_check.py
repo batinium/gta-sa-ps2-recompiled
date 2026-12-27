@@ -17,13 +17,14 @@ import headless  # noqa: E402
 import mode_check  # noqa: E402
 
 SCRIPTS = os.path.join(headless.ROOT, "examples", "mods", "multiplayer-race", "scripts")
+RULES = os.path.join(headless.ROOT, "src", "core", "net", "rules")  # race.lua, fight.lua and track.lua: every game's
 
 
 def texts():
     """The number of faults in the translations (what all modes share: modes/lib)."""
     roads = mode_check.read(os.path.join(headless.ROOT, "src", "game", "sa_roads.cpp"))
     # what the game answers and the mod only passes on (map.route)
-    faults = mode_check.word_faults(SCRIPTS, every_language=True, also=re.findall(r'return "([a-z][a-z ]+)";', roads))
+    faults = mode_check.word_faults(SCRIPTS, every_language=True, also=sorted(mode_check.used_texts(RULES)) + re.findall(r'return "([a-z][a-z ]+)";', roads))
     print("\n".join("FAIL " + f for f in faults) or "ok   the texts in all languages")
     return len(faults)
 

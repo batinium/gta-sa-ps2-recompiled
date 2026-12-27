@@ -105,7 +105,9 @@ namespace ui::tabmenu
             float subH = 0.0f; // [sa] what a two-line row (r.sub) adds to rowH
             int fit, shown;
         };
-        PanelGeo panelGeo(const Cursor &lv, int nRows)
+        float rowHt(const Row &r, const PanelGeo &g);
+        ui::touchmenu::Rect panelWindow(const PanelGeo &g) { return {g.x0, g.by, g.x0 + g.w, g.by + g.bodyH - g.pad * 0.5f}; }
+        PanelGeo panelGeo(const Cursor &lv, int nRows, const std::vector<Row> *rows = nullptr)
         {
             namespace tm = ui::touchmenu;
             const ImGuiViewport *vp = ImGui::GetMainViewport();
@@ -126,6 +128,8 @@ namespace ui::tabmenu
             if (touch)
                 g.headH = std::max(g.headH, std::round(tm::targetSize() + 8.0f));
             g.footH = std::round(g.fs * fz.foot);
+            if (touch && ui::menufit::responsiveOn())
+                g.footH = std::round(g.fs * 1.2f);
             // [uipolish2] a help line (two or three lines of text) under the list, as in the settings menu
             g.helpH = descriptionPanelShown() ? 0.0f : std::round(ui::theme::snap(g.fs * 0.84f) * 1.25f * static_cast<float>(fz.helpLines) + g.fs * 0.9f);
             g.x0 = m.x0 + availW * 0.025f;
@@ -136,14 +140,41 @@ namespace ui::tabmenu
             }
             g.y0 = std::max(m.y0 + availH * (touch ? 0.035f : 0.07f), vp->Pos.y + tm::topInset()); // below the touch top row
             const ui::menufit::Box sheet = ui::menufit::placeNow(g.fs); // [sa] an upright phone: a bottom sheet under the picture
-            const bool bottom = sheet.place == ui::menufit::Place::Bottom;
+            const bool bottom = sheet.place != ui::menufit::Place::Left, full = sheet.place == ui::menufit::Place::Full; // Full: the second screen, all of it
             if (bottom)
                 g.y0 = sheet.y0;
             g.chipH = g_m->chipCount() > 0 ? (touch ? std::round(tm::targetSize() + 6.0f) : std::round(g.fs * 2.0f)) : 0.0f;
             const float room = (bottom ? sheet.y1 : m.y1 - availH * 0.035f) - g.y0 - g.headH - g.chipH - g.footH - g.helpH - g.pad * 0.5f;
-            g.fit = std::min((g_m->chipCount() > 0 ? 9 : 12), std::max(1, static_cast<int>(room / g.rowH)));
-            g.shown = bottom ? g.fit : std::min(g.fit, std::max(8, nRows)); // the sheet keeps its height
+            g.fit = std::max(1, static_cast<int>(room / g.rowH));
+            if (!full)
+                g.fit = std::min(g_m->chipCount() > 0 ? 9 : 12, g.fit);
+            g.shown = bottom ? g.fit : std::min(g.fit, std::max(8, nRows));
             g.bodyH = g.rowH * static_cast<float>(g.shown) + g.pad * 0.5f;
+            if (ui::menufit::responsiveOn() && (touch || full) && ui::menufit::rowsFirstOn())
+            {
+                ui::menufit::StackIn in;
+                in.room = (bottom ? sheet.y1 : m.y1 - availH * 0.035f) - g.y0;
+                in.headH = g.headH + g.chipH;
+                in.footH = g.footH;
+                in.rowH = g.rowH;
+                in.pad = g.pad;
+                in.helpWant = g.helpH;
+                in.helpMin = std::min(g.helpH, ui::theme::lineAdvance(ui::theme::snap(g.fs * 0.84f)) + g.fs * 0.8f);
+                in.rows = nRows;
+                in.maxRows = g_m->chipCount() > 0 && !full ? 9 : 12;
+                std::vector<float> heights;
+                if (rows)
+                    for (size_t i = 0; i < rows->size() && i < static_cast<size_t>(in.maxRows); ++i)
+                        heights.push_back(rowHt((*rows)[i], g));
+                const ui::menufit::Stack st = ui::menufit::stackRows(in, heights);
+                g.helpH = st.helpH;
+                g.shown = g.fit = st.shown;
+                g.bodyH = st.h - in.headH - in.footH - st.helpH;
+                if (full)
+                    g.bodyH = std::max(g.bodyH, in.room - in.headH - in.footH - g.helpH);
+            }
+            if (full)
+                g.bodyH = std::max(g.bodyH, room + g.pad * 0.5f);
             g.h = g.headH + g.chipH + g.bodyH + g.helpH + g.footH;
             g.by = g.y0 + g.headH + g.chipH + g.pad * 0.25f;
             return g;
@@ -271,7 +302,7 @@ namespace ui::tabmenu
         {
             ui::menufit::Need &need = ui::menufit::trainerNeed();
             need.begin(g_nav.tab() + g_m->pageKey());
-            PanelGeo g = panelGeo(lv, static_cast<int>(rows.size()));
+            PanelGeo g = panelGeo(lv, static_cast<int>(rows.size()), &rows);
             g.x0 = 0.0f;
             g.w = 100000.0f; // the controls sit at the right: their room is what is left of the label
             ImFont *font = ImGui::GetFont();
@@ -310,7 +341,7 @@ namespace ui::tabmenu
             (void)pageOnly;
             ImDrawList *dl = ImGui::GetForegroundDrawList();
             ImFont *font = ImGui::GetFont();
-            const PanelGeo g = panelGeo(lv, static_cast<int>(rows.size()));
+            const PanelGeo g = panelGeo(lv, static_cast<int>(rows.size()), &rows);
             const float fs = g.fs, rowH = g.rowH, pad = g.pad, w = g.w, headH = g.headH, x0 = g.x0, y0 = g.y0;
             const int shown = g.shown;
             const float bodyH = g.bodyH;
@@ -420,11 +451,11 @@ namespace ui::tabmenu
             // rows
             const float by = g.by;
             float scrollPx = lv.scroll;
-            const ui::list::ListView lview(ui::touchmenu::listWindow(g), rowLayout(g, rows), scrollPx);
+            const ui::list::ListView lview(panelWindow(g), rowLayout(g, rows), scrollPx);
             int vFirst = 0, vLast = -1;
             lview.visible(vFirst, vLast);
             const int top = lview.firstIndex();
-            dl->PushClipRect(ImVec2(x0, by), ImVec2(x0 + w, by + rowH * static_cast<float>(shown)), true); // rows slide under the edges
+            dl->PushClipRect(ImVec2(x0, by), ImVec2(x0 + w, panelWindow(g).y1), true); // rows slide under the edges
             for (int idx = vFirst; idx <= vLast && idx >= 0; ++idx)
             {
                 const Row &r = rows[static_cast<size_t>(idx)];
@@ -523,7 +554,7 @@ namespace ui::tabmenu
             {
                 float tf = 0.0f, ts = 0.0f, tt = 0.0f;
                 lview.thumb(tf, ts, tt);
-                ui::theme::scrollbar(dl, x0 + w - pad * 0.25f, by + pad * 0.1f, by + bodyH - pad * 0.6f, tf, ts, tt);
+                ui::theme::scrollbar(dl, x0 + w - pad * 0.25f, by + pad * 0.1f, by + bodyH - pad * 0.6f, tf, ts, tt, tm::barWidth(pad));
             }
             // [uipolish2] the help line for the highlighted row, in a well of its own (as in the settings menu)
             const float hy = y0 + headH + extraH + bodyH;
@@ -584,10 +615,10 @@ namespace ui::tabmenu
             PanelGeo page;
             std::string info;
         };
-        Shell shellGeo(const Cursor &lv, int n)
+        Shell shellGeo(const Cursor &lv, int n, const std::vector<Row> *rows = nullptr)
         {
             Shell s;
-            s.page = panelGeo(lv, n);
+            s.page = panelGeo(lv, n, rows);
             s.plan = ui::unified::plan(s.page.fs, ui::touchmenu::touchMode(), g_nav.railFocus());
             const std::vector<int> vis = ui::unified::visibleTabs();
             int selVis = 0;
@@ -609,7 +640,7 @@ namespace ui::tabmenu
         void drawShell(const std::vector<Row> &rows, const Cursor &lv, int total)
         {
             noteNeed(rows, lv); // [sa] the fitted width, before the plan uses it
-            const Shell sh = shellGeo(lv, total);
+            const Shell sh = shellGeo(lv, total, &rows);
             const bool railFocus = g_nav.railFocus();
             if (sh.plan.showRail)
                 ui::unified::drawRail(sh.rail, g_nav, railFocus, sh.page.fs, g_panelAlpha);
@@ -642,11 +673,11 @@ namespace ui::tabmenu
             }
         }
         // A tap on the rail (or a tap on the page while the rail has the focus). true: the tap was used.
-        bool railPointer(Cursor *lv, int n)
+        bool railPointer(Cursor *lv, int n, const std::vector<Row> &rows)
         {
             if (!g_gesture.tapped())
                 return false;
-            const Shell sh = shellGeo(*lv, n);
+            const Shell sh = shellGeo(*lv, n, &rows);
             const float tx = g_gesture.downX(), ty = g_gesture.downY();
             if (sh.plan.showRail)
             {
@@ -696,6 +727,29 @@ namespace ui::tabmenu
                 g_m->close(); // [sa] back from the tab list = out of the menu
         }
 
+        // One line in the log per drag of a finger over the page: what it did, and which menu keys count as held (a report of a list
+        // that does not scroll)
+        void noteDrag(const ui::touchmenu::Pointer &p, const ui::list::ListView &view)
+        {
+            static bool dragging = false;
+            static float from = 0.0f;
+            static int lines = 0;
+            const bool now = g_gesture.dragging();
+            if (now && !dragging)
+                from = view.offset();
+            if (!now && dragging && p.touch && lines < 30)
+            {
+                ++lines;
+                std::string held;
+                for (int k = 1; k < 512; ++k)
+                    if (g_keys.now[k])
+                        held += " " + std::to_string(k);
+                std::fprintf(stderr, "[menu] drag in %s from %.0f,%.0f: list %.0f px in %.0f, at %.0f before, %.0f now; keys held:%s\n", g_nav.tab().c_str(),
+                             g_gesture.downX(), g_gesture.downY(), view.contentH(), view.viewH(), from, view.offset(), held.empty() ? " none" : held.c_str());
+            }
+            dragging = now;
+        }
+
         // [sa] A finger or the mouse on the panel (ui/menu_touch.h): a drag scrolls, a tap selects; only a row's arrows / switch
         // change it; an action row runs on a second tap or its Go button, a page opens with one tap. The header has back and
         // close buttons, the chips change the category. The mouse only while it is free (not captured for aiming).
@@ -709,34 +763,37 @@ namespace ui::tabmenu
             // [sa] the page as the finger saw it: a tap on the page while the rail has the focus gives the page the focus (railPointer),
             // and the layout then changes (the rail goes, the page moves left). The tap is judged on the old layout, else a first tap on
             // the page's X or a row lands on nothing.
-            const PanelGeo g = panelGeo(*lv, n);
+            const PanelGeo g = panelGeo(*lv, n, &rows);
             const bool backShown = g_m->depth() > 1 || narrowToRail();
-            if (railPointer(lv, n)) // [sa] a tap on the rail changes the tab
+            if (railPointer(lv, n, rows)) // [sa] a tap on the rail changes the tab
                 return;
             auto inPanel = [&](float x, float y) { return x >= g.x0 && x < g.x0 + g.w && y >= g.y0 && y < g.y0 + g.h; };
             auto rowAt = [&](float x, float y) {
-                if (!inPanel(x, y) || y < g.by || y >= g.by + g.rowH * static_cast<float>(g.shown))
+                if (!inPanel(x, y) || y < g.by || y >= panelWindow(g).y1)
                     return -1;
-                const int i = ui::list::ListView(ui::touchmenu::listWindow(g), rowLayout(g, rows), lv->scroll).itemAt(x, y);
+                const int i = ui::list::ListView(panelWindow(g), rowLayout(g, rows), lv->scroll).itemAt(x, y);
                 return i < n ? i : -1;
             };
             {
                 // every scrollable area follows a drag that began on it, by pixels: the rail, the category chips, the list
                 {
-                    const Shell sh = shellGeo(*lv, n);
+                    const Shell sh = shellGeo(*lv, n, &rows);
                     if (sh.plan.showRail)
                         ui::unified::railView(sh.rail, g_railOff).drag(g_gesture, sh.rail.list);
                 }
                 ui::list::dragX(g_gesture, g_chipRegion, g_chipContentW, g_chipViewW, g_chipOff);
-                ui::list::ListView lview(ui::touchmenu::listWindow(g), rowLayout(g, rows), lv->scroll);
+                ui::list::ListView lview(panelWindow(g), rowLayout(g, rows), lv->scroll);
                 if (g_helpCard.open) // [sa] the help card: a drag / the wheel scrolls its text, the rows under it stay
                 {
                     const bool has = lv->sel >= 0 && lv->sel < n;
                     ui::helpcard::scrollCard(helpCardOf(g, has ? g_m->help(rows[static_cast<size_t>(lv->sel)]) : std::string()), g_helpCard, g_gesture,
                                              inPanel(p.x, p.y) ? p.wheel : 0.0f, ui::theme::snap(g.fs * 0.84f));
                 }
+                else if (tm::touchMode() && lview.dragBar(g_gesture, g.pad, 1.0f, tm::barGrip(g.pad))) // a finger pulls the bar
+                    g_follow = g_follow && !g_gesture.dragging();
                 else if (lview.drag(g_gesture, tm::Rect{g.x0, g.by, g.x0 + g.w, g.y0 + g.h}))
                     g_follow = false;
+                noteDrag(p, lview);
                 g_gesture.discardScroll();
                 lv->top = lview.firstIndex();
             }
@@ -783,7 +840,7 @@ namespace ui::tabmenu
             const Row r = rows[static_cast<size_t>(h)]; // a copy: running it may rebuild the rows
             const bool wasSel = h == lv->sel;
             const tm::Kind kind = rowKind(r);
-            const tm::Do d = tm::decide(kind, tm::hit(rowRects(r, ui::list::ListView(ui::touchmenu::listWindow(g), rowLayout(g, rows), lv->scroll).itemTop(h), g, wasSel), kind, tx, ty), wasSel);
+            const tm::Do d = tm::decide(kind, tm::hit(rowRects(r, ui::list::ListView(panelWindow(g), rowLayout(g, rows), lv->scroll).itemTop(h), g, wasSel), kind, tx, ty), wasSel);
             lv->sel = h;
             switch (d)
             {
@@ -887,25 +944,26 @@ namespace ui::tabmenu
         auto clampSel = [&] {
             lv->sel = n ? std::clamp(lv->sel, 0, n - 1) : 0;
             lv->sel = landOn(rows, lv->sel, +1);
-            const PanelGeo pg = panelGeo(*lv, n);
+            const PanelGeo pg = panelGeo(*lv, n, &rows);
             if (pg.fs != g_pageFs) // Menu size changed (live): the pixel position means something else now
             {
                 g_pageFs = pg.fs;
                 g_follow = true;
             }
-            ui::list::ListView lview(ui::touchmenu::listWindow(pg), rowLayout(pg, rows), lv->scroll);
+            ui::list::ListView lview(panelWindow(pg), rowLayout(pg, rows), lv->scroll);
             if (g_follow)
                 lview.ensureVisible(lv->sel);
             lview.clamp();
             lv->top = lview.firstIndex();
         };
         {
-            // any navigation key brings the selection back into view
+            // any navigation key brings the selection back into view: as it goes down, not while it is held. (A trigger or a stick that
+            // a phone reports as held for good would pull the list back in every frame, and no finger could scroll it.)
             static const int kNav[] = {platform::KEY_DOWN, platform::KEY_UP, platform::KEY_WHEEL_DOWN, platform::KEY_WHEEL_UP, platform::KEY_PAGE_DOWN,
                                        platform::KEY_PAGE_UP, platform::KEY_LEFT, platform::KEY_RIGHT, platform::KEY_TAB, platform::KEY_ENTER,
                                        platform::KEY_BACKSPACE, kPadUp, kPadDown, kPadLeft, kPadRight, kPadSouth, kPadEast, kPadL1, kPadR1, kPadL2, kPadR2, kPadSelect};
             for (int k : kNav)
-                if (g_keys.now[k])
+                if (g_keys.edge(k))
                     g_follow = true;
         }
         clampSel();
@@ -967,10 +1025,12 @@ namespace ui::tabmenu
             // [sa] the help card (ui/help_card.h): Tab / Triangle, where the page does not use them for its categories
             const bool chipped = m.chipCount() > 0;
             const bool kHelp = (!chipped && g_keys.edge(platform::KEY_TAB)) || (!(chipped && m.chipsLeaveArrows()) && g_keys.edge(kPadNorth));
-            ui::helpcard::onKey(g_helpCard, selHelpBlock(*lv, rows, panelGeo(*lv, n)), kHelp);
+            ui::helpcard::onKey(g_helpCard, selHelpBlock(*lv, rows, panelGeo(*lv, n, &rows)), kHelp);
         }
         const bool helpWasOpen = g_helpCard.open; // Back closes the card first
         const bool dnKey = g_keys.repeat2(platform::KEY_DOWN, kPadDown), upKey = g_keys.repeat2(platform::KEY_UP, kPadUp);
+        if (dnKey || upKey) // held: each repeated step takes the list along, also after a finger scrolled it away
+            g_follow = true;
         if (helpWasOpen)
         {
             // [sa] the open help card scrolls on every input: Up / Down / D-pad, PgUp / PgDn, the right stick (the wheel and a drag: pointerFrame)
@@ -991,7 +1051,7 @@ namespace ui::tabmenu
             lv->sel = landOn(rows, std::min(n - 1, lv->sel + 1), +1);
         if (g_keys.edge(platform::KEY_WHEEL_UP) && n && !helpWasOpen)
             lv->sel = landOn(rows, std::max(0, lv->sel - 1), -1);
-        const int vr = panelGeo(*lv, n).fit;
+        const int vr = panelGeo(*lv, n, &rows).fit;
         const bool padPages = ui::padnav::navOn() && m.chipCount() == 0; // [sa] L2 / R2 page the list where the page has no category chips
         if ((g_keys.edge(platform::KEY_PAGE_DOWN) || (padPages && g_keys.edge(kPadR2))) && n && !helpWasOpen)
             lv->sel = landOn(rows, std::min(n - 1, lv->sel + vr), +1);

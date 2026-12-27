@@ -3,19 +3,22 @@
 // Frames: the runtime's frame hook (ps2control::setFrameHook) runs after the window's picture is drawn. While idle, each
 // new game frame is drawn into one of `before` GPU targets in turn (present::keep: one small off-screen pass, no
 // readback), so the frames just before a press are still there. A press starts the `after` frames into further targets;
-// when the last one is drawn, all of them are read back at once (one wait for the GPU) and handed to a writer thread
-// with the state text. Nothing is read back while playing.
+// when the last one is drawn, their copies are queued together and a writer thread collects them with the state text.
+// Nothing is read back until a capture is requested.
 //
 // state.txt: the game's text (core::host::problem*); the log tail is the game's too (debug/report_parts.h helps).
 #include "core/capture/problem_capture.h"
+#include "core/capture/problem_frames.h"
 #include "core/host.h"
 #include "core/input/tool_keys.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 
 #include "debug/device_info.h"
+#include "platform/memory.h"
 #include "platform/platform.h"
 #include "render/presenter.h"
 #include "runtime/ps2_control.h"
+#include "runtime/gs/gs_draw_snapshot.h"
 #include "settings/settings.h"
 #include "ui/toast.h"
 #include "util/settings_rows.h"
@@ -50,22 +53,21 @@ namespace core::capture
         using sa_util::u8; // path as UTF-8 text (util/u8path.h)
 
         // ---- one capture --------------------------------------------------------------------------------------------
-        struct Frame
-        {
-            std::vector<uint8_t> rgb;
-            int width = 0, height = 0;
-            double ms = 0.0; // from the press (negative: before it)
-        };
+        using Frame = ProblemFrame;
 
         struct Capture
         {
             fs::path dir;
             std::chrono::steady_clock::time_point pressed;
             std::vector<Frame> frames;
+            std::string failedSlots;
+            int dropFrom = 0; // the first after-press target (the ring is retained)
             int before = 0; // frames[0, before) are from before the press
             std::string head; // state known at the press (main thread)
             std::string reason; // "" = a bug capture; else a crash / freeze bundle (the game's own toast): no toast
             std::string tail; // what the game's files add to the end of state.txt (core::host::problemFiles)
+            bool drawRequested = false; // Distinguish an allocation failure from the switch being off.
+            uint64_t drawToken = 0; // optional renderer snapshot requested at the press
             std::shared_ptr<const void> snapshot; // the game's copy taken when the frames were read back (core::host::problemSnapshot)
             // control-command answers, filled in from any thread
             std::mutex mutex;
@@ -96,7 +98,6 @@ namespace core::capture
         std::vector<std::chrono::steady_clock::time_point> g_ringTime;
         std::vector<std::chrono::steady_clock::time_point> g_afterTime;
         int g_afterCount = 0, g_ringUsed = 0, g_ringStart = 0;
-        int g_keptW = 0, g_keptH = 0;  // the last kept frame's size
         double g_keepUsSum = 0.0; // CPU time of keep() (status)
         uint64_t g_keepN = 0;
         std::vector<ps2control::Reply> g_pendingCommands; // `bugshot` presses for the next frame
@@ -106,6 +107,9 @@ namespace core::capture
                 unsigned long long g_lastGameFrame = 0; // main thread: the game frame of the last kept picture
         std::chrono::steady_clock::time_point g_lastKeep;
         std::atomic<bool> g_writing{false};
+        // The writer asks the main thread to release after-press targets once copies are collected or timed out.
+        // Metal command buffers retain in-flight resources; unfinished staging buffers are never pooled.
+        std::atomic<int> g_dropFrom{-1};
         std::mutex g_doneMutex;
         std::vector<std::string> g_doneToasts; // writer -> main thread
         std::string g_lastDir;
@@ -151,12 +155,63 @@ namespace core::capture
             }
             text += core::host::problemLog();
             text += c->tail;
+            if (!c->failedSlots.empty())
+                text += "\nBug capture: failed readbacks\n" + c->failedSlots;
             std::ofstream(c->dir / "state.txt", std::ios::binary) << text;
+        }
+
+        // Writer thread only. The renderer publishes scalar candidates from one frame, never GPU or guest objects.
+        void writeDrawSnapshot(const std::shared_ptr<Capture> &c)
+        {
+            if (!c->drawRequested)
+                return;
+            const auto frame = gsdrawsnapshot::wait(c->drawToken, 500);
+            std::ofstream out(c->dir / "draw_ids.csv", std::ios::binary);
+            if (!out)
+            {
+                c->tail += "\nDraw IDs: could not write draw_ids.csv\n";
+                return;
+            }
+            if (!frame || frame->token != c->drawToken)
+            {
+                out << "# unavailable: no matching complete frame within the capture window\n";
+                c->tail += "\nDraw IDs: unavailable (no matching frame)\n";
+                return;
+            }
+            out << "# executor candidates before final diagnostic skips; upstream culling is not recorded\n"
+                << "# RHI raster cull=none; native p0..p2=constant row 12..14; GS position unavailable\n"
+                << "# flags: 1=textured 2=world 4=transient 8=indexed 16=one-pass 32=solid; kind=4294967295 is GS\n"
+                << "# token=" << frame->token << " requested_ns=" << frame->requestedNs << " host_start_ns=" << frame->hostStartNs
+                << " game_stamp_ns=" << frame->gameStampNs << " executed_ns=" << frame->executedNs
+                << " candidates=" << frame->candidates << " dropped=" << frame->dropped << "\n"
+                << "command,kind,mesh,texture,count,flags,fbp,zbp,tex_w,tex_h,zte,ztst,zmsk,ate,atst,aref,afail,abe,ba,bb,bc,bd,fix,p0,p1,p2,p3\n";
+            for (const auto &d : frame->draws)
+            {
+                out << d.command << ',' << d.kind << ',' << std::hex << d.mesh << ',' << d.texture << std::dec
+                    << ',' << d.count << ',' << d.flags << ',' << d.fbp << ',' << d.zbp << ',' << d.textureWidth << ',' << d.textureHeight
+                    << ',' << unsigned(d.zte) << ',' << unsigned(d.ztst) << ',' << unsigned(d.zmsk)
+                    << ',' << unsigned(d.ate) << ',' << unsigned(d.atst) << ',' << unsigned(d.aref) << ',' << unsigned(d.afail)
+                    << ',' << unsigned(d.abe) << ',' << unsigned(d.ba) << ',' << unsigned(d.bb) << ',' << unsigned(d.bc)
+                    << ',' << unsigned(d.bd) << ',' << unsigned(d.fix);
+                for (float v : d.position)
+                    out << ',' << v;
+                out << '\n';
+            }
+            out.close();
+            c->tail += out ? "\nDraw IDs: draw_ids.csv (one post-press executor frame; see timestamps)\n"
+                           : "\nDraw IDs: could not finish draw_ids.csv\n";
         }
 
         void writer(std::shared_ptr<Capture> c)
         {
             const auto t0 = std::chrono::steady_clock::now();
+            // The main thread must reach present() to submit these copies. Waiting here leaves it free to do so.
+            const auto deadline = t0 + std::chrono::seconds(10);
+            collectFrames(c->frames, c->before, deadline, [&](const Frame &f, const char *why) {
+                c->failedSlots += fmt("  slot %d (%+.1f ms): %s\n", f.slot, f.ms, why);
+                std::fprintf(stderr, "[bugshot] slot %d: %s\n", f.slot, why);
+            });
+            g_dropFrom.store(c->dropFrom, std::memory_order_release);
             std::string list = "# frame  when        size\n";
             std::atomic<size_t> next{0}, written{0}, bytes{0};
             // a frame identical to the one before it (the game showed the same picture again) gets no file of its own
@@ -200,6 +255,7 @@ namespace core::capture
                 const long long pressNs = std::chrono::duration_cast<std::chrono::nanoseconds>(c->pressed.time_since_epoch()).count();
                 c->tail = core::host::problemFiles(c->snapshot, u8(c->dir), pressNs);
             }
+            writeDrawSnapshot(c);
             sa_debug::device::writeJson(u8(c->dir / "device.json")); // docs/DEBUGGING.md
             writeState(c);
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -211,8 +267,9 @@ namespace core::capture
                 waiting.swap(c->waiting);
             }
             for (ps2control::Reply &r : waiting)
-                r(fmt("ok %s frames=%zu files=%zu before=%d mb=%.1f write_ms=%.0f", u8(c->dir).c_str(), c->frames.size(), written.load(), c->before,
-                      bytes.load() / 1048576.0, ms));
+                r(fmt("%s %s frames=%zu files=%zu before=%d mb=%.1f write_ms=%.0f failed_readbacks=%s",
+                      c->frames.empty() ? "error" : "ok", u8(c->dir).c_str(), c->frames.size(), written.load(), c->before,
+                      bytes.load() / 1048576.0, ms, c->failedSlots.empty() ? "0" : "see state.txt"));
             if (c->reason.empty())
             {
                 std::lock_guard<std::mutex> lock(g_doneMutex);
@@ -246,7 +303,15 @@ namespace core::capture
             c->dir = dir;
             c->waiting = std::move(replies);
             c->reason = reason;
+            if (reason.empty() && sa_env::is1("PS2X_F9_DRAW_IDS"))
+            {
+                c->drawRequested = true;
+                c->drawToken = gsdrawsnapshot::request();
+            }
             c->head = core::host::problemState(reason);
+            const uint64_t processBytes = platform::memoryInfo().processBytes;
+            c->head += processBytes ? fmt("\nprocess memory: %llu bytes (%.1f MiB)\n", (unsigned long long)processBytes, processBytes / 1048576.0)
+                                    : "\nprocess memory: unavailable\n";
             core::host::problemFolderMade(u8(dir));
             for (const std::string &cmd : core::host::problemCommands())
             {
@@ -276,7 +341,7 @@ namespace core::capture
                          u8(g_capture->dir).c_str());
         }
 
-        // main thread: every frame kept: read back (one wait for the GPU) and hand over to the writer
+        // main thread: queue all copies, then hand the results to the writer without waiting for the GPU.
         // dup-ok: ends this module's own capture / decode step; a different job from the launcher and installer finish() functions
         void finish()
         {
@@ -301,31 +366,37 @@ namespace core::capture
             size_t first = 0; // frames over the memory cap: the oldest are left out
             for (size_t i = slots.size(); i-- > 0;)
             {
-                raw += static_cast<size_t>(std::max(1, g_keptW)) * std::max(1, g_keptH) * 3;
-                if (raw > kMaxRawBytes)
+                uint32_t width = 0, height = 0;
+                if (!present::keptTextureSize(slots[i], width, height) || !height)
+                    continue; // the writer will report a missing target
+                if (width > (kMaxRawBytes - raw) / 3 / height)
                 {
                     first = i + 1;
                     break;
                 }
+                raw += static_cast<size_t>(width) * height * 3;
             }
             for (size_t i = first; i < slots.size(); ++i)
             {
                 Frame f;
-                if (!present::readKept(slots[i], f.rgb, f.width, f.height))
-                    continue;
+                f.slot = slots[i];
+                f.readback = present::readKeptAsync(f.slot);
                 f.ms = std::chrono::duration<double, std::milli>(times[i] - c->pressed).count();
                 c->frames.push_back(std::move(f));
             }
             c->before = std::max(0, c->before - static_cast<int>(first));
-            present::dropKept(g_before); // the after-press targets
+            c->dropFrom = g_before;
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-            std::fprintf(stderr, "[bugshot] read back %zu frames in %.1f ms\n", c->frames.size(), ms);
+            std::fprintf(stderr, "[bugshot] queued %zu frame readbacks in %.1f ms\n", c->frames.size(), ms);
             std::thread(writer, std::move(c)).detach();
         }
 
         // dup-ok: the per-frame hook of this module, registered once with the frame loop; trainer and recorder hooks do different things
         void frameHook(const ps2control::FrameAccess &frame)
         {
+            const int dropFrom = g_dropFrom.exchange(-1, std::memory_order_acquire);
+            if (dropFrom >= 0)
+                present::dropKept(dropFrom);
             if (g_phase == Phase::Idle && !g_requested)
             {
                 BundleRequest b;
@@ -376,7 +447,6 @@ namespace core::capture
             captureSize(frame.windowWidth, frame.windowHeight, w, h);
             const auto now = std::chrono::steady_clock::now();
             const auto t0 = now;
-            g_keptW = w, g_keptH = h;
             if (g_phase == Phase::After)
             {
                 if (frame.keep(g_before + g_afterCount, w, h))

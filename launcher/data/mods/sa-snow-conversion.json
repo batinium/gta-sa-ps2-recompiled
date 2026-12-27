@@ -3,6 +3,7 @@
   "id": "sa-snow-conversion",
   "needs_launcher": "0.1.3",
   "name": "SA Snow Conversion",
+  "category": "maps",
   "version": null,
   "authors": [
     "Junior_Djjr and others (MixMods)"
@@ -24,11 +25,11 @@
     ]
   },
   "platforms": {
-    "windows": "untested",
+    "windows": "works",
     "macos": "works",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works",
+    "android": "works",
+    "ios": "works"
   },
   "parts": [
     {
@@ -54,14 +55,13 @@
       "main": false,
       "status": "not_yet",
       "leave_off": true,
-      "note": "Does not run here, so it is switched off at first."
+      "note": "A Windows plug-in: it never runs here. Switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead."
     },
     {
       "match": "Cold Water",
       "main": false,
-      "status": "not_yet",
-      "leave_off": true,
-      "note": "Does not run here, so it is switched off at first."
+      "status": "works",
+      "note": null
     },
     {
       "match": null,
@@ -72,8 +72,7 @@
   ],
   "never_installed": [],
   "known_issues": [
-    "Snow falls only while the part \"SA Snow Conversion - Effects\" is switched on.",
-    "No breath steam and no icy water (Cold Steam, Cold Water).",
+    "No breath steam from Cold Steam (a Windows plug-in): switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.",
     "On a computer the launcher asks for the password. A phone cannot open a copy with one."
   ],
   "source": "docs/MOD_INDEX.md#map-mods"

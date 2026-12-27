@@ -41,6 +41,17 @@ int main()
         const std::string t(ipl.begin(), ipl.end());
         CHECK(t.find(key) != std::string::npos && t.find("12345678") == std::string::npos, "ipl: hash_<name key> finds the model, an unknown key is left out");
     }
+    {
+        // whose pictures a model gets: its line's dictionary and that one's parents, the nearest first; each mod's own line for its own model
+        gtasa::mapmods::Remapper m;
+        m.addModIde("fix", bytes("objs\n10, House, Bridge, 100, 0\nend\ntxdp\nbridge, Bridge_More\nbridge_more, all\nend\n"));
+        m.addModIde("other", bytes("objs\n77, house, elsewhere, 100, 0\nend\ntxdp\nall, bridge\nend\n"));
+        std::unordered_map<std::string, std::string> of, parent;
+        m.modDictionaries(of, parent);
+        CHECK(of["house\nfix"] == "bridge" && of["house\nother"] == "elsewhere" && of["house"] == "elsewhere", "dictionaries: the line of the model's own mod, else the last one");
+        const auto chain = gtasa::mapmods::Remapper::dictionaryChain(of["house\nfix"], [&](const std::string &t) { return parent.count(t) ? parent[t] : std::string(); });
+        CHECK((chain == std::vector<std::string>{"bridge", "bridge_more", "all"}), "dictionaries: the parents follow, a ring of them ends");
+    }
     std::printf(g_fail ? "%d failed\n" : "all ok\n", g_fail);
     return g_fail != 0;
 }

@@ -26,7 +26,7 @@ OLD_INI = "defaults.version=2\niso=/x.iso\ndisplay.scale=30\n"
 LOOK_VALUES = {"graphics.motion_blur": (0, 1), "graphics.heat_haze": (0, 1), "graphics.glow": (0, 1), "graphics.film_grain": (0, 1),
                "display.aniso": (0, 2, 8), "display.msaa": (1, 4), "graphics.lod_distance": (100, 125),
                "graphics.view_distance": (100, 125), "graphics.foliage_distance": (100,), "graphics.light_distance": (100, 300),
-               "graphics.distant_lights": (0,)}
+               "graphics.distant_lights": (0,), "graphics.dither": (1,)}
 
 
 def headless_tests():
@@ -61,9 +61,8 @@ def game(exe):
             bad.append("%s: default / env / old default %s differ from the table" % (key, (s["default"], s["env"], s["legacyDefault"])))
         offered = [c["value"] for c in s["choices"]] or [0, 1]
         bad += ["%s: a look sets %d, the row offers %s" % (key, v, offered) for v in LOOK_VALUES.get(key, ()) if v not in offered]
-    graphics = [s for s in rows.values() if s["f2Category"] == "Graphics" and not s["hidden"]]
-    if "graphics.look" not in rows or rows["graphics.look"]["f2Sub"] != "Look" or [s["key"] for s in graphics if s["f2Sub"] == "Look"] != ["graphics.look"]:
-        bad.append("Graphics > Look is not the one row of its section")
+    if "graphics.look" not in rows or rows["graphics.look"]["hidden"] or (rows["graphics.look"]["f2Category"], rows["graphics.look"]["f2Sub"]) != ("Graphics", "Quality and speed"):
+        bad.append("the Look row is not in Graphics > Quality and speed")
     for k in ("presets.authentic", "presets.balanced"):
         if not rows.get(k, {}).get("hidden"):
             bad.append(k + " must be registered and hidden")

@@ -47,6 +47,7 @@ namespace ui::gametext
     const std::vector<Language> &languages(); // English first, the others by their own name
     const std::string &codeInUse();             // the code in use ("en" when the file is missing)
     std::string codeNow();                     // the same for another thread than the one that draws
+    std::string codeWanted();                  // the code asked for, also one these menus have no file for ("it"; the system's may be "it-IT")
     bool english();                            // nothing to look up
     unsigned generation();                     // changes with the language: caches of measured text start again
 

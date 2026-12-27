@@ -21,6 +21,7 @@
 // Nothing changes at a step of 50/30 or more (cap 30, or a game slower than 30 fps).
 // SA_TIMING_IDLECAM=0: as is. `timing idlecam [0|1|reset]`: switch live / the measured numbers.
 #include "game/sa_ramview.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_timing.h"
 #include "game/sa_addr.h" // game addresses (SLUS_209.46)
 #include "game/sa_controls.h" // [sa] STEADYCAM
@@ -76,10 +77,12 @@ namespace gtasa::timing
         double g_idleAcc = 0.0;
         uint32_t g_idleWritten = 0;
 
+        core::hook::WholeSite g_framesSite{"idle camera frames"};
         PS2_GUEST_CC void idleFrames(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint32_t before = rd32(addr::kIdleCamObj + kObjIdleFrames);
-            g_origFrames(rdram, ctx, runtime);
+            if (!core::hook::callWhole(g_framesSite, g_origFrames, rdram, ctx, runtime))
+                return;
             const uint32_t after = rd32(addr::kIdleCamObj + kObjIdleFrames);
             ++g_frameCalls;
             if (gtasa::controls::steadyCameraOn()) // [sa] STEADYCAM: no idle time builds up, the idle camera never starts
@@ -111,10 +114,11 @@ namespace gtasa::timing
         // counts for its fraction of a frame
         double g_sightAcc = 0.0;
 
+        core::hook::WholeSite g_sightSite{"idle camera line of sight", core::hook::WholeSite::Kind::Watch};
         PS2_GUEST_CC void lineOfSight(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint32_t before = rd32(addr::kIdleCamObj + kObjFailCount);
-            g_origSight(rdram, ctx, runtime);
+            core::hook::callWhole(g_sightSite, g_origSight, rdram, ctx, runtime);
             const uint32_t after = rd32(addr::kIdleCamObj + kObjFailCount);
             if (after == before + 1u)
             {

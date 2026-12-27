@@ -92,4 +92,22 @@ namespace sa::carlogic
     // matrix, the absolute matrices (ltm) below are recomputed; returns how many frames it changed.
     int okSibling(const core::rw::pc::Clump &c, int frame);
     int damagedAtOk(core::rw::pc::Clump &c);
+
+    // [sa] CARPARTS: the PC atomic the PC game would draw for a console vehicle part when the PC file has no frame of the same
+    // name. The PC game does not match parts by atomic name: it walks the clump's frames by the vehicle's node names (chassis_dummy,
+    // door_lf_dummy, wheel_rf_dummy ...), draws every atomic on its frame, shows `_ok` or `_dam` by the part's damage and hides
+    // `_vlo` near. So a mod's body can be an atomic named chassis_ok (Audi R8) and its wheel any name below wheel_rf_dummy (wh).
+    // Rules, in order, for console name n:
+    //   n without a state: the PC atomic named n_ok or n_hi_ok (chassis -> chassis_ok);
+    //   "chassis": the biggest atomic named chassis* / body* (not _dam / _vlo), else the biggest one directly below chassis_dummy
+    //   that is no other known part (doors, bonnet, boot, bumpers, windscreen, wheels, extras, exhaust, misc, _dam, _vlo);
+    //   "wheel": when no PC atomic's frame name starts with "wheel" (outside the dummies), the atomic directly below
+    //   wheel_rf_dummy, else below any other wheel dummy.
+    // -1: none. Pure (unit test: tools/tests/carlogic_test.cpp).
+    int pcPartAlias(const core::rw::pc::Clump &pc, const std::string &consoleName);
+
+    // [sa] HINGEKIND: what kind of vehicle part a frame name is, by its start (door_lf_ok, bonnet_hi_dam, bonet_ok, bump_front,
+    // windscreen, exhaust_ok, wing_lf, wheel ...); Other: a name of none of them
+    enum class PartKind { Other, Door, Bonnet, Boot, Bumper, Windscreen, Exhaust, Wing, Wheel, Misc };
+    PartKind partKind(const std::string &frameName);
 }

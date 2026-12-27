@@ -285,6 +285,7 @@ namespace theme
         constexpr char32_t kFolder = 0xED25;   // an open folder
         constexpr char32_t kOpenFile = 0xE8E5; // a page with an arrow: choosing a file
         constexpr char32_t kDisc = 0xE958;
+        constexpr char32_t kDiscord = 0xF392;
         constexpr char32_t kDownload = 0xE896;
         constexpr char32_t kRefresh = 0xE72C;
         constexpr char32_t kMinimize = 0xE921;

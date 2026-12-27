@@ -8,6 +8,7 @@ class PS2Runtime;
 namespace gtasa::physguard
 {
     // Main thread, after the ELF is loaded and after the trainer (it uses its game-thread frame callback and job queue).
+    // SA_PHYS_BOUNDS=0: bounding rectangles as the game takes them;
     // SA_PHYS_GUARD=0: off (the game's own behaviour); SA_PHYS_LOOP_GUARD=0: no sector list check. `physguard` command.
     void install(PS2Runtime &runtime);
 }

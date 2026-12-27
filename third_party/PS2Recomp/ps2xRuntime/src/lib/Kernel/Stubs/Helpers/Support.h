@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "runtime/ps2_guest_read.h" // [sa]
 #include "runtime/ps2_side_executor.h" // [sa]
 #include "runtime/ps2_disc_image.h"
 #include <cctype>
@@ -455,7 +456,7 @@ namespace
             return false;
         }
 
-        file.read(reinterpret_cast<char *>(dst), static_cast<std::streamsize>(byteCount));
+        ps2_guest_read::stream(dst, byteCount, file); // [sa]
         g_lastCdError = 0;
         return true;
     }

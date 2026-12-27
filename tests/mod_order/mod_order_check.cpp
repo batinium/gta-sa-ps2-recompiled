@@ -1,5 +1,6 @@
 // Plain C++ check of the Mods page's load order changes (launcher/model/mod_order.h): who wins, what else moves, rings, a dragged block.
 #include "model/mod_order.h"
+#include "core/mods/mod_rank.h"
 
 #include <cstdio>
 #include <random>
@@ -35,8 +36,40 @@ static Shared pairs(const std::string &s) // "ab bc": a with b, b with c
 }
 static long rankIn(const Names &o, const std::string &n) { return std::find(o.begin(), o.end(), n) - o.begin(); }
 
+// a single file against one in a whole game archive (src/core/mods/mod_rank.h)
+static void checkRank()
+{
+    using namespace core::modrank;
+    CHECK(inGameArchive("_unpacked_gta3/cheetah.dff"));
+    CHECK(inGameArchive("models/_unpacked_GTA_INT/x.txd"));
+    CHECK(!inGameArchive("cheetah.dff"));
+    CHECK(!inGameArchive("/cheetah.dff"));
+    CHECK(!inGameArchive("gta3.img/cheetah.dff"));         // a folder of that name holds single files
+    CHECK(!inGameArchive("_unpacked_rosa_a/cheetah.txd")); // a mod's own archive
+    CHECK(!inGameArchive("_unpacked_gta3/more/cheetah.dff"));
+    std::vector<std::pair<std::string, std::string>> lines;
+    CHECK(looseWins("R8", "Proper Fixes", choicesOf(lines)));
+    setWinner(lines, "Proper Fixes", "R8");
+    setWinner(lines, "Proper Fixes", "405");
+    CHECK(!looseWins("r8", "PROPER FIXES", choicesOf(lines)));
+    CHECK(looseWins("R9", "Proper Fixes", choicesOf(lines)));
+    setWinner(lines, "r8", "proper fixes");
+    CHECK(lines.size() == 2 && looseWins("R8", "Proper Fixes", choicesOf(lines)) && !looseWins("405", "Proper Fixes", choicesOf(lines)));
+    CHECK(choicesOf({{"a", "b"}, {"b", "a"}, {"c", "c"}, {"", "d"}}) == Choices({{"b", "a"}})); // written by hand: the later line counts
+    dropMod(lines, "R8");
+    CHECK(lines.size() == 1);
+    // who is next in line: a single file before an archive's, of one kind the later mod, the player's pair before both
+    CHECK(firstInLine({{"A", false}, {"Fixes", true}}, {}) == 0);
+    CHECK(firstInLine({{"Fixes", true}, {"A", false}}, {}) == 1);
+    CHECK(firstInLine({{"A", false}, {"B", false}, {"Fixes", true}, {"Other", true}}, {}) == 1);
+    CHECK(firstInLine({{"Fixes", true}, {"Other", true}}, {}) == 1);
+    CHECK(firstInLine({{"A", false}, {"Fixes", true}}, choicesOf({{"fixes", "a"}})) == 1);
+    CHECK(firstInLine({{"A", false}}, {}) == 0);
+}
+
 int main()
 {
+    checkRank();
     Names also;
     CHECK(withWinner(namesIn("a b c d"), pairs("ad"), "a", "d") == namesIn("b c d a"));        // the others keep their order
     CHECK(withWinner(namesIn("a b c d"), pairs("ad"), "d", "a") == namesIn("a b c d"));        // it wins already

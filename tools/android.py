@@ -74,7 +74,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import progress  # noqa: E402  the launcher's @sa progress lines (event / stage / die)
 import games  # noqa: E402
-GAME = games.of_script()  # --game / RECOMP_GAME: its description, its own tools and folders
+GAME = games.of_script(city_pack="pack" in sys.argv[1:])  # --game / RECOMP_GAME: its description, its own tools and folders
 import sa_paths  # noqa: E402  the data home's android/ (tools/sa_paths.py); build/android in a source folder set up before it
 import android_env  # noqa: E402  the JDK / SDK found or installed locally (tools/android_env.py)
 
@@ -240,6 +240,7 @@ def launcher_library(t, abi, tree=None, content="", layout=""):
         "Python3_EXECUTABLE": sys.executable,
     }
     os.makedirs(tree, exist_ok=True)
+    tc.drop_foreign_cache(tree, os.path.join(ROOT, "launcher"))  # the source folder was renamed
     cmd = [t["cmake"], "-S", os.path.join(ROOT, "launcher"), "-B", tree, "-G", "Ninja"] + \
           ["-D%s=%s" % (k, v.replace(os.sep, "/")) for k, v in defines.items()]
     run(cmd)
@@ -321,6 +322,8 @@ def cmake_defines(t, generated, extra=None, tree="", tables=None, layout=MOVED_T
 def configure(t, tree, defines, log=None):
     import source_times
     source_times.date_files()  # an updated source: only what changed is compiled
+    import toolchain as tc
+    tc.drop_foreign_cache(tree, ROOT)  # the source folder was renamed; `defines` holds every setting
     cmd = [t["cmake"], "-S", ROOT, "-B", tree, "-G", "Ninja"] + ["-D%s=%s" % (k, v.replace(os.sep, "/")) for k, v in defines.items()]
     if log is None:
         run(cmd)
@@ -455,18 +458,14 @@ def keygen(path):
 
 
 def apk(t, release=False, aab=False):
-    if release:
-        os.environ["SA_NEUTRAL_ICON"] = "1"  # tools/make_icon.py: a release carries nothing from the disc
-    art = app_ids.PHONE.get("icon_art")  # the script that draws the game's icon; without one the launcher's, or the picture on the player's own disc
-    if not art:
-        subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(ROOT, "tools", "make_icon.py")], check=False)  # the player's own disc's picture, when there is a disc
+    art = app_ids.PHONE.get("icon_art")  # explicit port artwork or the DiscTailor mark
     art = ["--art", os.path.join(ROOT, *art.split("/"))] if art else []
     run([sys.executable, "-I", "-X", "utf8", os.path.join(ROOT, "launcher", "make_icon.py"), "--android", os.path.join(OUT, "res")] + art)
     run([sys.executable, "-I", "-X", "utf8", os.path.join(ROOT, "tools", "android_icon.py"), os.path.join(OUT, "res")] + art)
     key_env = {}
     if release:
         try:
-            key_env = android_keys.credentials()
+            key_env = android_keys.gradle_credentials()
         except android_keys.KeyError_ as e:
             if not ALLOW_DEBUG_KEY:
                 die(str(e), "no_release_key")
@@ -477,7 +476,7 @@ def apk(t, release=False, aab=False):
     prefetched = android_deps.gradle_home_dist()  # a prefetched Gradle (tools/deps.py fetch --platform android): no wrapper download
     if prefetched:
         gradlew = prefetched
-    env = {k: v for k, v in os.environ.items() if k not in ("SA_KEYSTORE", "SA_KEYSTORE_PASS", "SA_KEY_ALIAS", "SA_KEY_PASS")}
+    env = {k: v for k, v in os.environ.items() if k not in (*app_ids.KEY_ENV, "SA_KEYSTORE", "SA_KEYSTORE_PASS", "SA_KEY_ALIAS", "SA_KEY_PASS")}
     env["ANDROID_HOME"] = t["sdk"]
     env.update(key_env)  # the release key goes to Gradle's environment only
     info = {}
@@ -502,7 +501,8 @@ def apk(t, release=False, aab=False):
     dst = os.path.join(dst_dir, APK_RELEASE if release else APK_NAME)
     shutil.copyfile(src, dst)
     import freshness  # what the app was built from (tools/release_check.py compares it with the tree)
-    freshness.record_stamp(dst + ".build_info.json", "apk", ROOT, freshness.apk_inputs(GAME), {"release": bool(release), "version": GAME.version()})
+    freshness.record_stamp(dst + ".build_info.json", "apk", ROOT, extra={"game": GAME["id"], "release": bool(release), "version": GAME.version()},
+                           inputs_hash=freshness.apk_hash(ROOT, GAME))
     print("APK: %s (%.1f MB)" % (dst, os.path.getsize(dst) / 1e6))
     if release:
         import android_phonebuild
@@ -552,24 +552,21 @@ def pack(t, generated_arg, recompile_iso, iso, out, allow_stale=False):
     game = app_ids.PACK_GAME
     own = GAME["tools"] != "tools" and not app_ids.TITLES  # its recompile.py has one place for the code, and no options about it
     root = os.path.abspath(generated_arg) if own and generated_arg else recompile.generated_root(game, generated_arg)
-    if iso:
-        iso = tc.find_iso(iso)
-    if recompile_iso is not None:
-        iso = iso or tc.find_iso(recompile_iso or None)
-        why = recompile.why_recompile(game, root)
-        if why:
-            stage("recompile", "Recompiling the game from your disc (%s)" % why)
-            recompile.recompile(iso, tc.build_env(), False, **({} if own else {"game": game, "out_dir": root}))
-    else:
-        why = recompile.why_recompile(game, root)
-        if why == "no generated code yet":
-            die("no recompiled code yet: recompile from your disc first (%s, or the launcher's build)"
-                % games.android_command("pack --recompile-if-needed <your iso>"), "no_generated_code")
-        if why and not allow_stale:
-            die("the recompiled code is out of date (%s): a pack made from it would not match this source. Recompile first: "
-                "%s (--allow-stale packs it anyway, for tests)" % (why, games.android_command("pack --recompile-if-needed <your iso>")), "stale_generated")
-        if why:
-            print("[android] WARNING: packing out-of-date recompiled code (%s), as asked (--allow-stale)" % why)
+    iso = tc.requested_iso(iso or recompile_iso)
+    why = recompile.why_recompile(game, root, disc=iso)
+    if why and recompile_iso is not None:
+        iso = iso or tc.find_iso()
+        stage("recompile", "Recompiling the game from your disc (%s)" % why)
+        recompile.recompile(iso, tc.build_env(), False, **({} if own else {"game": game, "out_dir": root}))
+        why = recompile.why_recompile(game, root, disc=iso)
+    if why == "no generated code yet":
+        die("no recompiled code yet: recompile from your disc first (%s, or the launcher's build)"
+            % games.android_command("pack --recompile-if-needed <your iso>"), "no_generated_code")
+    if why and (iso or not allow_stale):
+        die("the recompiled code cannot be used for this pack (%s). Recompile first: %s"
+            % (why, games.android_command("pack --recompile-if-needed <your iso>")), "stale_generated")
+    if why:
+        print("[android] WARNING: packing out-of-date recompiled code (%s), as asked (--allow-stale)" % why)
     generated = generated_dir(os.path.join(root, "ee"))
     wrong = MOVED_TABLES and table_layout.differences(table_layout.generated_layout(root), layout_or_die(table_layout.standard_layout))
     if wrong:  # SA_RELOCATE_IDS=0, SA_ID_EXTRA=... or another source: no app could run this pack
@@ -584,19 +581,20 @@ def pack(t, generated_arg, recompile_iso, iso, out, allow_stale=False):
     stage("configure", "Setting up the Android build of the pack")
     tree = os.path.join(OUT, "cxx-pack" + ("-" + app_ids.TITLE if app_ids.TITLE else "") + os.environ.get("SA_ANDROID_TREE", ""))  # SA_ANDROID_TREE: a variant's own tree
     os.makedirs(tree, exist_ok=True)
+    work = tree if app_ids.TITLE else OUT  # each city owns its logs and stripped-library scratch
     if MOVED_TABLES:
         import fast_functions
         fast_functions.make_fast(os.path.dirname(generated))
     configure(t, tree, cmake_defines(t, generated, {"SA_ANDROID_PERSONAL": "OFF", "SA_PACK_ELF_SHA1": sha1,
                                                     "SA_PACK_SOURCE": source}, tree),
-              log=os.path.join(OUT, "pack_configure.log"))
+              log=os.path.join(work, "pack_configure.log"))
     if MOVED_TABLES:
         layout_or_die(table_layout.require_tree, tree)
     stage("compile", "Compiling the game for Android (arm64)")
-    ninja(t, tree, ["ps2GameLibrary"], log=os.path.join(OUT, "pack_build.log"))
+    ninja(t, tree, ["ps2GameLibrary"], log=os.path.join(work, "pack_build.log"))
 
     stage("package", "Packing it into one file")
-    lib = os.path.join(OUT, "pack", PACK_LIBRARY)
+    lib = os.path.join(work, "pack", PACK_LIBRARY)
     os.makedirs(os.path.dirname(lib), exist_ok=True)
     run([t["strip"], "--strip-unneeded", "-o", lib, os.path.join(tree, "third_party", "PS2Recomp", "ps2xRuntime", PACK_LIBRARY)])
     stamp = recompile.read_stamp(root) or {}
@@ -784,7 +782,7 @@ def main():
                                  "another disk to be the card")
     ap.add_argument("--with-password", action="store_true", help="key-backup: also write the password (a private file next to the copy)")
     ap.add_argument("--allow-debug-key", action="store_true", help="build / apk --release: with no release key, sign with the debug key (try-out)")
-    ap.add_argument("--allow-stale", action="store_true", help="pack: pack recompiled code that is out of date anyway")
+    ap.add_argument("--allow-stale", action="store_true", help="pack: allow out-of-date code when no disc is selected (for tests)")
     ap.add_argument("--serial", help="install / push-pack / log: the phone (adb serial; default: the chosen one, or the only one)")
     ap.add_argument("--remove", action="store_true", help="push-pack: delete the pack's copy from the phone's storage (the app keeps its own)")
     ap.add_argument("--offline", action="store_true", help="never touch the network: use SA_DEPS_DIR (tools/deps.py fetch --platform android)")

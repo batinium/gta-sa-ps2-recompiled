@@ -25,6 +25,7 @@ namespace launcher
                 options.env = launch.env;
                 options.outputFile = launch.outputFile;
                 options.killOnClose = false; // the game plays on when the launcher closes
+                options.ownSession = !launch.inOurGroup;
 #if defined(__linux__)
                 if (const char *overlay = sa_env::nonEmpty("SA_ORIG_LD_PRELOAD")) // Steam's: the AppImage's AppRun kept it for the game
                     options.env.push_back({"LD_PRELOAD", overlay});
@@ -122,4 +123,5 @@ namespace launcher
 
     void setHandoverHooks(HandoverHooks hooks) { g_hooks = std::move(hooks); }
     bool hasHandoverHooks() { return bool(g_hooks.enter); }
+    bool handoverGameAlive() { return g_hooks.alive && g_hooks.alive(); }
 }

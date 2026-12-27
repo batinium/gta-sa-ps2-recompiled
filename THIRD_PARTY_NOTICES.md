@@ -13,6 +13,7 @@ package (the APK: `assets/licenses/`; the desktop launchers: next to the program
 | gta-vcs-recomp by gothamor: SDL3 host, GS hardware renderer, disc / build tools, runtime patches (this repository was forked from it) | `src/`, `tools/`, parts of `third_party/PS2Recomp` | GPL-3.0 |
 | The native launcher of gta-vcs-recomp (gothamor and contributors; its design by uppies), as extended in GTA Stories Recompiled: window, Metal / Direct3D 11 / Vulkan renderers, UI and the Setup / Home / Task flow. Modified here for San Andreas (flow, tools, sheets, packaging guard, palette, Home's scene, icon); `tools/backup.py` and `tools/report.py` follow the same projects' scripts | `launcher/`, `tools/backup.py`, `tools/report.py` | GPL-3.0 |
 | Lua 5.4 | `third_party/lua` (`LICENSE`) | MIT, Copyright 1994-2024 Lua.org, PUC-Rio |
+| stb_image v2.30 by Sean Barrett (https://github.com/nothings/stb, unmodified): reads the PNG, JPEG and GIF pictures of a release's notes in the launcher | `third_party/stb` (`LICENSE`) | MIT or public domain (Unlicense), the licensee's choice; Copyright (c) 2017 Sean Barrett |
 | Lua 5.0.2 (compiler and string library: Bully's script mods) | `third_party/lua50` (`COPYRIGHT`) | MIT, Copyright 2003-2004 Tecgraf, PUC-Rio |
 | dr_wav, dr_mp3, dr_flac by David Reid | `third_party/audio_decoders` | public domain or MIT-0 (choice stated in each header) |
 | stb_vorbis by Sean Barrett | `third_party/audio_decoders/stb_vorbis.c` | public domain |
@@ -24,7 +25,6 @@ package (the APK: `assets/licenses/`; the desktop launchers: next to the program
 | Ideas of crt-guest-advanced-ntsc by guest(r) and of the Retro Crisis GDV-NTSC presets made with it: the beam that widens with the light, more light in dark places, the soft colour of a composite cable. No code or values taken | `src/render/shaders/crt.hlsl` | theirs: GPL-2.0-or-later and GPL-3.0 |
 | paraLLEl-GS by Arntzen Software (optional Vulkan GS renderer, used on Windows only; a git submodule, empty unless you initialise it) | `third_party/parallel-gs` | MIT |
 | Inter 4.001 by The Inter Project Authors (Rasmus Andersson; https://github.com/rsms/inter): the font of the in-game menus, compiled into the game (`src/platform/ui_font.cpp`), and into the launcher's SDL3 / phone build (`launcher/core/bundled_font.cpp`; the desktop launcher uses the system's fonts) | `launcher/fonts/Inter-Regular.ttf` (`launcher/fonts/OFL.txt`) | SIL Open Font License 1.1 (text below) |
-| Touch button icons by Lorc, Delapouite, John Colburn, Skoll, Sbed, DarkZaitzev and Guard13007 from https://game-icons.net, recoloured and resized; compiled into the game | `src/platform/touch/icons/` (`CREDITS.md`: which icon is whose) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
 The symbol table of Sony's SDK libraries that older revisions of `ps2xAnalyzer` embedded is no longer part of the
 repository (CMake option `PS2X_WITH_SCE_SYMBOLS`, `docs/ANALYZER_SYMBOLS.md`). Likewise the proprietary Vita graphics
@@ -579,6 +579,48 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### stb_image (the launcher)
+
+```
+This software is available under 2 licenses -- choose whichever you prefer.
+------------------------------------------------------------------------------
+ALTERNATIVE A - MIT License
+Copyright (c) 2017 Sean Barrett
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+------------------------------------------------------------------------------
+ALTERNATIVE B - Public Domain (www.unlicense.org)
+This is free and unencumbered software released into the public domain.
+Anyone is free to copy, modify, publish, use, compile, sell, or distribute this
+software, either in source code form or as a compiled binary, for any purpose,
+commercial or non-commercial, and by any means.
+In jurisdictions that recognize copyright laws, the author or authors of this
+software dedicate any and all copyright interest in the software to the public
+domain. We make this dedication for the benefit of the public at large and to
+the detriment of our heirs and successors. We intend this dedication to be an
+overt act of relinquishment in perpetuity of all present and future rights to
+this software under copyright law.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### Lua 5.0.2

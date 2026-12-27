@@ -2,9 +2,11 @@
 @code tr
 @name Türkçe
 
+ and {0} more	 and {0} more
 (default)	(varsayılan)
 (in use)	(kullanımda)
 A .cue file only describes the disc. Choose the .bin image it names (a plain one can be renamed to .iso), or make an .iso.	.cue dosyası diski yalnızca tarif eder. Adını verdiği .bin kalıbını seç (düz bir kalıp .iso olarak yeniden adlandırılabilir) ya da bir .iso oluştur.
+A Windows plug-in: it never runs here. Switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.	Bir Windows eklentisi: burada hiç çalışmaz. Bunun yerine oyunun Grafik, Gelişmiş, Modlar ayarlarında Soğukta nefes'i açın.
 A download failed	Bir indirme başarısız oldu
 A file is locked	Bir dosya kilitli
 A newer build is ready.	Daha yeni bir derleme hazır.
@@ -16,18 +18,18 @@ ABOUT	HAKKINDA
 ANDROID	ANDROID
 APK (built here)	APK (burada derlendi)
 APK (prebuilt)	APK (hazır)
-APPEARANCE	GÖRÜNÜM
+APPEARANCE	TEMA
 Accept and download ({0} MB)	Kabul et ve indir ({0} MB)
 Achievements are off until you close the game.	Oyunu kapatana kadar başarımlar kapalıdır.
 Add the Clang tools	Clang araçlarını ekle
 Add the game pack first	Önce oyun paketini ekle
 Address {0}, but no code. That works only if your friend plays without one.	Adres {0}, ama kod yok. Bu yalnızca arkadaşın kodsuz oynuyorsa çalışır.
+Aircraft primary fire	Uçak birincil ateş
+Aircraft secondary fire	Uçak ikincil ateş
 All	Tümü
 All files	Tüm dosyalar
 All mods	Tüm modlar
 Already building there	Burada zaten derleniyor
-Always dark.	Hep koyu.
-Always light.	Hep açık.
 Android app (*.apk)	Android uygulaması (*.apk)
 Anims	Anim.
 App	Uygulama
@@ -81,6 +83,10 @@ CHOSEN	SEÇİLDİ
 CLEO scripts	CLEO betikleri
 CMake wasn't found and couldn't be downloaded	CMake bulunamadı ve indirilemedi
 CONNECT YOUR PHONE	TELEFONUNU BAĞLA
+Camera down (on foot)	Kamera aşağı (yaya)
+Camera left (on foot)	Kamera sol (yaya)
+Camera right (on foot)	Kamera sağ (yaya)
+Camera up (on foot)	Kamera yukarı (yaya)
 Can't build there	Burada derlenemez
 Can't copy: {0}	Kopyalanamıyor: {0}
 Cancel	Vazgeç
@@ -107,11 +113,19 @@ Choose a disc image	Bir disk imajı seç
 Choose another	Başka seç
 Change folder	Klasörü değiştir
 Choose another folder for the build.	Derleme için başka bir klasör seç.
+Folders in the selected file: {0}	Folders in the selected file: {0}
+Lean back / nose up	Arkaya eğil / burun yukarı
+Lean forward / nose down	Öne eğil / burun aşağı
+No breath steam from Cold Steam (a Windows plug-in): switch on Breath in the cold in the game's Graphics, Advanced, Mods settings instead.	Cold Steam'den nefes buharı yok (bir Windows eklentisi): bunun yerine oyunun Grafik, Gelişmiş, Modlar ayarlarında Soğukta nefes'i açın.
+Not installed: {0}. {1}	Not installed: {0}. {1}
+Off at first	Off at first
+Uses the full game archive for {0} when available.	Uses the full game archive for {0} when available.
+Uses the mod's full game archive when available.	Uses the mod's full game archive when available.
 With 5 or more, host on a computer with a fast line: your game sends everything to everybody.	5 veya daha fazla kişiyle oyunu hızlı bağlantılı bir bilgisayarda kur: oyunun her şeyi herkese gönderir.
 Choose the APK file	APK dosyasını seç
 Choose the Android app (APK)	Android uygulamasını (APK) seç
 Choose where to build the game	Oyunun nerede derleneceğini seç
-Choose your .iso	.iso dosyanı seç
+Choose your .iso or .chd	.iso / .chd dosyanı seç
 Choose your {0} disc (PS2, USA, {1})	{0} diskini seç (PS2, USA, {1})
 Choose your disc	Diskini seç
 Choose your disc image first	Önce disk imajını seç
@@ -120,7 +134,6 @@ Clear	Temizle
 Close	Kapat
 Close (Esc)	Kapat (Esc)
 Close a panel or dialog	Panel ya da pencereyi kapat
-Close the launcher	Başlatıcıyı kapat
 Compiler	Derleyici
 Computer ready	Bilgisayar hazır
 Configure log	Yapılandırma günlüğü
@@ -213,8 +226,6 @@ Fingerprint {0}	Parmak izi {0}
 Finish the setup first	Önce kurulumu bitir
 Folder	Klasör
 Folder above	Üst klasör
-Follows your system (now dark).	Sistemi izler (şu an koyu).
-Follows your system (now light).	Sistemi izler (şu an açık).
 Free some space (a build needs about 3 GB), then build again.	Biraz yer aç (derleme yaklaşık 3 GB ister), sonra tekrar derle.
 Free space	Boş yer
 GPU not checked	GPU kontrol edilmedi
@@ -303,7 +314,6 @@ Java, the Android SDK and NDK are installed	Java, Android SDK ve NDK kurulu
 KEYS	TUŞLAR
 Keep going	Devam et
 Keep it running	Çalışmaya devam etsin
-Keep the launcher open	Başlatıcıyı açık tut
 LOGS	GÜNLÜKLER
 Language	Dil
 Last check	Son kontrol
@@ -328,7 +338,6 @@ Making a report zip	Rapor zip'i hazırlanıyor
 Making the report...	Rapor hazırlanıyor...
 Measuring...	Ölçülüyor...
 Memory	Bellek
-Minimize the launcher	Başlatıcıyı küçült
 Missing	Eksik
 Missing: {0}	Eksik: {0}
 Mobile	Mobil
@@ -401,7 +410,6 @@ Opening the game on the device	Oyun cihazda açılıyor
 Or click to choose it, or copy it from a DVD.	Ya da tıklayıp seç, ya da DVD'den kopyala.
 Or click to choose it.	Ya da tıklayıp seç.
 PC memory	PC belleği
-PROFILES	PROFİLLER
 Pack	Paket
 Packages the build needs are missing	Derlemenin ihtiyaç duyduğu paketler eksik
 Path copied	Yol kopyalandı
@@ -519,7 +527,6 @@ System	Sistem
 TASK LOGS	GÖREV GÜNLÜKLERİ
 THE APP	UYGULAMA
 THE GAME PACK	OYUN PAKETİ
-THE GAME'S SETTINGS	OYUNUN AYARLARI
 THE PHONE	TELEFON
 Text (*.log)	Metin (*.log)
 That backup is gone	O yedek artık yok
@@ -624,7 +631,6 @@ VERIFIED	DOĞRULANDI
 Version	Sürüm
 Visual Studio has no C++ tools	Visual Studio'da C++ araçları yok
 Visual Studio's C++ tools aren't installed	Visual Studio'nun C++ araçları kurulu değil
-WHEN THE GAME STARTS	OYUN BAŞLARKEN
 WHICH PHONE?	HANGİ TELEFON?
 Wait for "{0}" to finish, then drop the mods again.	"{0}" bitsin, sonra modları tekrar bırak.
 Where the game goes	Oyunun gideceği yer
@@ -632,7 +638,6 @@ Worth fixing	Düzeltmeye değer
 Xcode couldn't create the profile	Xcode profili oluşturamadı
 Xcode has no iOS platform	Xcode'da iOS platformu yok
 Xcode isn't installed	Xcode kurulu değil
-YOUR DATA	VERİLERİN
 Yes (team {0})	Evet (ekip {0})
 Yes, create the profile	Evet, profili oluştur
 Yes, install on {0}	Evet, {0} cihazına kur
@@ -723,7 +728,7 @@ Couldn't store the pack	Paket kaydedilemedi
 Game pack	Oyun paketi
 Game pack (*{0})	Oyun paketi (*{0})
 Game pack imported	Oyun paketi içe aktarıldı
-Made for another version	Başka bir sürüm için yapılmış
+Made for another version: make it again	Başka sürüm için yapılmış: yeniden hazırla
 Made for another version of the app. Prepare it again.	Uygulamanın başka bir sürümü için yapılmış. Yeniden hazırla.
 Made from another disc	Başka bir diskten yapılmış
 NOT USABLE	KULLANILAMAZ
@@ -739,13 +744,11 @@ The game's code is out of date	Oyunun kodu güncel değil
 The pack can't be used	Paket kullanılamıyor
 The pack is damaged	Paket hasarlı
 This device can't start the game from here yet.	Bu cihaz oyunu henüz buradan başlatamıyor.
-DEVICE	CİHAZ
 Device check	Cihaz denetimi
 Direct3D 11 (recommended)	Direct3D 11 (önerilen)
 GPU driver	GPU sürücüsü
 Last problem	Son sorun
 Show the check	Denetimi göster
-AT START-UP	BAŞLANGIÇTA
 Skip the intro movies	Giriş videolarını atla
   ·  tap Trust on it	  ·  ona Güven'e dokun
 A source library couldn't be fetched	Bir kaynak kitaplık indirilemedi
@@ -806,6 +809,7 @@ Nothing has run in the launcher yet.	Başlatıcıda henüz bir şey çalışmad�
 Nothing leaves this device unless you send it	Sen göndermedikçe hiçbir şey bu cihazdan çıkmaz
 Nothing to share: the file is gone.	Paylaşılacak bir şey yok: dosya yerinde değil.
 Open the issue page	Sorun sayfasını aç
+Open the launcher	Launcher'ı aç
 Put it in the report	Rapora koy
 RECORDINGS	KAYITLAR
 RENDERER	OLUŞTURUCU
@@ -890,7 +894,6 @@ Checking the download	İndirme denetleniyor
 Checking this copy	Bu kopya denetleniyor
 Checking this copy...	Bu kopya denetleniyor...
 Close the game first.	Önce oyunu kapat.
-Commit	Commit
 Couldn't go back: {0}	Geri dönülemedi: {0}
 Delete the old copy	Eski kopyayı sil
 Downloading the new source	Yeni kaynak indiriliyor
@@ -966,7 +969,6 @@ Checked.	Kontrol edildi.
 Copy address	Adresi kopyala
 Copy folder path	Klasör yolunu kopyala
 DEBUG	HATA AYIKLAMA
-DOWNLOADS	İNDİRMELER
 DOWNLOADS BLOCKED	İNDİRMELER ENGELLENDİ
 Debug overlay	Hata ayıklama katmanı
 Delete	Sil
@@ -1090,7 +1092,6 @@ Videos {0}	Videolar {0}
 VulkanHeaders vulkan-sdk-1.4.350.1	VulkanHeaders vulkan-sdk-1.4.350.1
 VulkanMemoryAllocator v3.3.0	VulkanMemoryAllocator v3.3.0
 Weapons	Silahlar
-THE GAME	OYUN
 THE LAUNCHER	BAŞLATICI
 Chat and find people to play with (opens your browser)	Sohbet et ve birlikte oynayacak kişiler bul (tarayıcını açar)
 Your category	Kategorin
@@ -1223,8 +1224,8 @@ The Android compiler and build tools, about 800 MB.	Android derleyicisi ve araç
 SDL source for the iPhone and iPad app.	iPhone ve iPad uygulaması için SDL kaynağı.
 Get the newest release by hand if GitHub is blocked.	GitHub engelliyse yeni sürümü elle indir.
 The game pack is ready. Press Play.	Oyun paketi hazır. Oyna'ya bas.
-Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Paketi bilgisayarda hazırla (Mobil > Paketi hazırla), {0} dosyasını buraya kopyala ve seç.
-This pack is from another version. Prepare it again with a matching launcher.	Paket başka sürümden. Aynı sürümdeki başlatıcıyla yeniden hazırla.
+Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Paketi bilgisayarda hazırla (Mobil > Oyun paketini hazırla), {0} dosyasını buraya kopyala ve seç.
+This pack was made for another version of the app.	Bu paket uygulamanın başka bir sürümü için yapılmış.
 Add your Apple ID in Xcode > Settings > Accounts, then check again.	Apple Kimliğini Xcode > Settings > Accounts'a ekle, sonra yeniden denetle.
 Check your internet connection and try again.	İnternet bağlantını denetle ve tekrar dene.
 The game will be built in the new folder. You can then delete {0}	Oyun yeni klasörde derlenecek. Sonra {0} klasörünü silebilirsin
@@ -1346,14 +1347,13 @@ No phone found. Connect it by USB with USB debugging on.	Telefon yok. USB hata a
 Android needs the app and a game pack made from your disc on this computer.	Android için uygulama ve burada diskinden hazırlanan oyun paketi gerekir.
 To share your build, sign it with your own key. Back the key up and never share it.	Derlemeni paylaşmak için kendi anahtarınla imzala. Anahtarı yedekle, asla paylaşma.
 Graphics, sound and controls are in the game's pause menu.	Grafik, ses ve kontroller duraklatma menüsünde.
-Graphics, sound and controls are in the game: press {0}.	Grafik, ses ve kontroller oyunda: {0}'ye bas.
+Graphics, sound and controls are in the game: press {0}.	Grafik, ses ve kontroller oyunda: {0} tuşuna bas.
 The USA disc is English only. For other languages, add your own text file.	USA diski yalnızca İngilizce. Başka dil için kendi metin dosyanı ekle.
 Graphics, sound and controls are in the game: press F2.	Grafik, ses ve kontroller oyunda: F2'ye bas.
 The USA disc only has English. You can add another language below.	USA diskinde sadece İngilizce var. Aşağıdan başka bir dil ekleyebilirsin.
 Languages folder (you can also copy FRENCH.GXT, GERMAN.GXT and so on here):	Dil klasörü (FRENCH.GXT, GERMAN.GXT gibi dosyaları buraya da kopyalayabilirsin):
 For testers: the newest code, which may be unfinished.	Test edenler için: en yeni kod, tamamlanmamış olabilir.
 You can change most of these in the game (F2 > Controls).	Çoğunu oyunda değiştirebilirsin (F2 > Kontroller).
-Turns off animations.	Animasyonları kapatır.
 Your game and settings are inside the source folder. Copy them to the data folder? Nothing is deleted.	Oyunun ve ayarların kaynak klasöründe. Veri klasörüne kopyalansın mı? Hiçbir şey silinmez.
 Back up this key and never share it. Without it you can't update your app, and users would lose their saves reinstalling.	Anahtarı yedekle, asla paylaşma. O olmadan güncelleyemezsin ve yeniden kurulum kayıtları siler.
 Unofficial, GPL-3.0. {0} belongs to Rockstar Games / Take-Two. No game code or data is included.	Resmi değil, GPL-3.0. {0}, Rockstar Games / Take-Two'ya aittir. Oyun kodu veya verisi içermez.
@@ -1491,6 +1491,7 @@ Make the pack	Paketi hazırla
 Downloading the programs that build the game.	Oyunu derleyen programlar indiriliyor.
 Unpacking those programs.	Bu programlar açılıyor.
 Rewriting the game's PS2 code so this phone can build it.	Oyunun PS2 kodu bu telefonun derleyebileceği hale getiriliyor.
+This step takes about two minutes.	Bu adım yaklaşık iki dakika sürer.
 Getting the compiler ready.	Derleyici hazırlanıyor.
 Building the game piece by piece. This is the long part.	Oyun parça parça derleniyor. En uzun kısım bu.
 Joining the pieces into your game pack.	Parçalar oyun paketinde birleştiriliyor.
@@ -1520,6 +1521,29 @@ Exporting your saves as a memory card image	Kayıtların bellek kartı görünt�
 Import a PS2 or PC save	PS2 veya PC kaydını içe aktar
 Choose a save, a .psu file, a zip or a memory card image	Bir kayıt, .psu dosyası, zip veya bellek kartı görüntüsü seç
 Export as a memory card image (.ps2)	Bellek kartı görüntüsü olarak dışa aktar (.ps2)
+If the game has trouble	Oyun sorun çıkarırsa
+Only for a phone the game does not run well on. Try one at a time.	Yalnızca oyunun iyi çalışmadığı telefonlar için. Birer birer dene.
+Some switches are on. If they do not help, turn them off again.	Bazı seçenekler açık. İşe yaramazsa yeniden kapat.
+Show the switches	Seçenekleri göster
+Hide the switches	Seçenekleri gizle
+Careful drawing	Dikkatli çizim
+For flicker, wrong colours, or a game that closes by itself. Slower.	Titreme, yanlış renkler ya da kendiliğinden kapanan oyun için. Daha yavaş.
+One shader for everything	Her şey için tek shader
+For things that are missing or black. Slower.	Eksik ya da siyah görünen şeyler için. Daha yavaş.
+Make the shaders new at each start	Shader'ları her açılışta yeniden oluştur
+For a game that stopped working after an update of the phone or its GPU driver. The first minutes can stutter.	Telefon ya da GPU sürücüsü güncellendikten sonra çalışmayan oyun için. İlk dakikalarda takılabilir.
+One drawing thread	Tek çizim iş parçacığı
+For a picture that freezes now and then. Slower.	Ara sıra donan görüntü için. Daha yavaş.
+No drawing threads	Çizim iş parçacığı yok
+If one drawing thread did not help. Much slower.	Tek çizim iş parçacığı işe yaramadıysa. Çok daha yavaş.
+Both games in one .zip file, to keep somewhere safe or to take to another device. Backup files of the old Android app work too.	İki oyun tek bir .zip dosyasında: güvenli bir yerde saklamak ya da başka bir cihaza taşımak için. Eski Android uygulamasının yedekleri de olur.
+Back up both games	İki oyunu da yedekle
+Restore both games	İki oyunu da geri yükle
+Choose the backup file	Yedek dosyasını seç
+Restore both games?	İki oyun da geri yüklensin mi?
+The saves in {0} take the place of the ones you have now. Those are backed up first.	{0} içindeki kayıtlar şimdikilerin yerini alır. Önce şimdikiler yedeklenir.
+Backing up both games	İki oyun yedekleniyor
+Restoring both games	İki oyun geri yükleniyor
 Export	Dışa aktar
 As a zip (the save folder)	Zip olarak (kayıt klasörü)
 As a .psu file	.psu dosyası olarak
@@ -1531,11 +1555,18 @@ Revoking script access for {0}	{0} için betik erişimi geri alınıyor
 NVIDIA Reflex	NVIDIA Reflex
 On + Boost	Açık + Boost
 The game may be very slow on this phone	Oyun bu telefonda çok yavaş çalışabilir
+This phone's chip is not tested	Bu telefonun yongası test edilmedi
+The game is tested on Snapdragon phones only. With another chip it may be very slow, show wrong graphics or not start, and we can't help with it. You can still go on.	Oyun yalnızca Snapdragon telefonlarda test edildi. Başka bir yongada çok yavaş olabilir, görüntü hatalı olabilir veya oyun açılmayabilir; bu konuda yardımcı olamayız. Yine de devam edebilirsin.
+The game is tested on Snapdragon phones only. With another chip it may be very slow, show wrong graphics or not start, and we can't help with it.	Oyun yalnızca Snapdragon telefonlarda test edildi. Başka bir yongada çok yavaş olabilir, görüntü hatalı olabilir veya oyun açılmayabilir; bu konuda yardımcı olamayız.
+Don't show this again	Bir daha gösterme
+Warn before playing	Oynamadan önce uyar
 One low-end phone ran it at about 5 frames per second. You can still go on.	Düşük seviyeli tek bir telefon oyunu saniyede yaklaşık 5 kareyle çalıştırdı. Yine de devam edebilirsin.
 Android's time limit for background work was reached. Open the app and press Continue: it goes on from where it was.	Android'in arka plan işi için süre sınırına ulaşıldı. Uygulamayı aç ve Devam'a bas: kaldığı yerden sürer.
 Android's time limit for background work was reached. Open the app and press Continue.	Android'in arka plan işi için süre sınırına ulaşıldı. Uygulamayı aç ve Devam'a bas.
 Made for newer phones	Daha yeni telefonlar için yapılmış
-This pack was made for phones with a newer processor than this one, and would crash it. Make it again with this version of the app, then choose it.	Bu paket bundan daha yeni bir işlemciye sahip telefonlar için yapılmış ve bu telefonu çökertirdi. Uygulamanın bu sürümüyle yeniden yap, sonra seç.
+This pack was made for phones with a newer processor than this one, and would crash it.	Bu paket bundan daha yeni bir işlemciye sahip telefonlar için yapılmış ve bu telefonu çökertirdi.
+Make it again on a computer, with the launcher of this version of the app ({0} > {1}). Then copy the {2} file here and choose it.	Paketi bilgisayarda, uygulamanın bu sürümünün başlatıcısıyla yeniden hazırla ({0} > {1}). Sonra {2} dosyasını buraya kopyala ve seç.
+Or press "{0}".	Ya da "{0}" düğmesine bas.
 A program used an instruction this phone's processor doesn't have	Bir program, bu telefonun işlemcisinde olmayan bir komut kullandı
 Update the app to the newest version and try again: older versions were built for newer phones only. If it stops the same way, make a report from the Logs page.	Uygulamayı en yeni sürüme güncelle ve yeniden dene: eski sürümler yalnızca daha yeni telefonlar için derlenmişti. Aynı şekilde durursa Günlükler sayfasından bir rapor oluştur.
 The game stopped on an instruction this phone's processor doesn't have. Update the app and try again. If it stops the same way, make a report from the Logs page.	Oyun, bu telefonun işlemcisinde olmayan bir komutta durdu. Uygulamayı güncelle ve yeniden dene. Aynı şekilde durursa Günlükler sayfasından bir rapor oluştur.
@@ -1583,7 +1614,7 @@ Type {0}	{0} yaz
 Reset	Sıfırla
 Works; a newer pack is available	Çalışıyor; daha yeni bir paket var
 This pack works with this version of the app: press Play. A newer pack has the latest changes to the game's recompiled code. Making it takes hours on a phone, so do it when it suits you; nothing asks again.	Bu paket uygulamanın bu sürümüyle çalışır: Oyna'ya bas. Daha yeni bir paket, oyunun yeniden derlenmiş kodundaki son değişiklikleri taşır. Telefonda hazırlamak saatler sürer, sana uygun olduğunda yap; bir daha sorulmaz.
-This version of the app needs a newer pack. Make it again with this version, then choose it.	Uygulamanın bu sürümü daha yeni bir paket ister. Bu sürümle yeniden hazırla, sonra seç.
+This version of the app needs a newer pack.	Uygulamanın bu sürümü daha yeni bir paket ister.
 Only {0} GB is free here and the build needs about 2.5 GB, so it will probably stop. Free some space first.	Burada yalnızca {0} GB boş yer var, derleme yaklaşık 2,5 GB istiyor; büyük olasılıkla duracak. Önce yer aç.
 Only {0} MB of memory is free. The biggest compile of the build needed 640 MB on a phone, so Android will probably stop it. Close other apps first.	Yalnızca {0} MB bellek boş. Derlemenin en büyük adımı bir telefonda 640 MB gerektirdi; Android büyük olasılıkla onu durduracak. Önce diğer uygulamaları kapat.
 Only {0} MB of memory is free, so the build will run one compile at a time and take much longer. Closing other apps helps.	Yalnızca {0} MB bellek boş; derleme tek tek ilerleyecek ve çok daha uzun sürecek. Diğer uygulamaları kapatmak yardımcı olur.
@@ -1593,6 +1624,7 @@ Achievements	Başarımlar
 Achievements: sign in again	Başarımlar: yeniden giriş yap
 Achievements: signed in as {0}	Başarımlar: {0} olarak giriş yapıldı
 Can't reach RetroAchievements. Check your connection.	RetroAchievements'a ulaşılamıyor. Bağlantını kontrol et.
+Can't write {0}	{0} yazılamıyor
 Last updated {0}.	Son güncelleme: {0}.
 Locked	Kilitli
 No account?	Hesabın yok mu?
@@ -1681,7 +1713,8 @@ This mod is switched off.	Bu mod kapalı.
 Status	Durum
 A .zip, .7z, .rar or folder with mods, or a PC game folder	Modlu bir .zip, .7z, .rar veya klasör ya da PC oyun klasörü
 A copy of your settings to keep or share. No saves or personal details in it.	Saklamak veya paylaşmak için ayarlarının bir kopyası. Kayıt veya kişisel bilgi içermez.
-A save file, .psu, .max, .zip, memory card image or save folder. Your saves are backed up first.	Kayıt dosyası, .psu, .max, .zip, hafıza kartı görüntüsü veya kayıt klasörü. Önce kayıtların yedeklenir.
+A save file, .psu, .max, .cbs, .psv, .zip, memory card image or save folder. Your saves are backed up first.	Kayıt dosyası, .psu, .max, .cbs, .psv, .zip, hafıza kartı görüntüsü veya kayıt klasörü. Önce kayıtların yedeklenir.
+A save file, .psu, .max, .cbs, .zip, memory card image or save folder. Your saves are backed up first.	Kayıt dosyası, .psu, .max, .cbs, .zip, hafıza kartı görüntüsü veya kayıt klasörü. Önce kayıtların yedeklenir.
 Already installed: {0}. Switch this on to replace it.	Zaten kurulu: {0}. Değiştirmek için bunu aç.
 Already installed: {0}. This replaces it.	Zaten kurulu: {0}. Bu onun yerine geçer.
 Another pack	Başka bir paket
@@ -1689,7 +1722,6 @@ Archives and folders put here are installed when the game starts, or press "{0}"
 Built from your disc with Xcode. Don't share it.	Xcode ile diskinden derlenir. Paylaşma.
 Built from your own disc	Kendi diskinden derlendi
 Cars, characters, weapons, menus, sounds and map fixes.	Arabalar, karakterler, silahlar, menüler, sesler ve harita düzeltmeleri.
-Checks GitHub once a day. Nothing about you is sent.	GitHub'ı günde bir kez denetler. Hakkında hiçbir şey gönderilmez.
 Choose a file...	Dosya seç...
 Direct3D 11: works on every PC.	Direct3D 11: her PC'de çalışır.
 Does not work	Çalışmıyor
@@ -1754,7 +1786,6 @@ your choice	senin seçimin
 {0} file the game cannot use	oyunun kullanamadığı {0} dosya
 {0} files the game cannot use	oyunun kullanamadığı {0} dosya
 {0} · {1} files	{0} · {1} dosya
-Save a copy	Kopyasını kaydet
 Saving the copy...	Kopya kaydediliyor...
 Saved in Downloads: {0}	İndirilenler klasörüne kaydedildi: {0}
 Couldn't save the copy. Free some space and try again.	Kopya kaydedilemedi. Biraz yer aç ve tekrar dene.
@@ -1765,10 +1796,11 @@ Stop frees the memory too and keeps what is done.	Durdur belleği de boşaltır 
 Keep going when warm	Isınsa da devam et
 Faster, but the phone gets hotter. Android still slows it down by itself. Out of its case it stays cooler.	Daha hızlı, ama telefon daha çok ısınır. Android yine de kendisi yavaşlatır. Kılıfsız daha serin kalır.
 You can leave the app or turn the screen off. Stop keeps what is done.	Uygulamadan çıkabilir veya ekranı kapatabilirsin. Durdur bitenleri saklar.
-About 300 objects are missing.	Yaklaşık 300 nesne eksik.
+Placements the mod keeps in binary map files are not used yet.	Modun ikili harita dosyalarında tuttuğu yerleştirmeler henüz kullanılmıyor.
 Streets and buildings show in HD.	Sokaklar ve binalar HD görünüyor.
-No extra lights at night.	Geceleri ek ışık yok.
-The Interaction Menu works (backslash key or D-pad down). RadarZoom, Reload Mod, Amazing Screenshot and the tram scripts do not.	Interaction Menu çalışıyor (ters eğik çizgi tuşu veya yön tuşu aşağı). RadarZoom, Reload Mod, Amazing Screenshot ve tramvay betikleri çalışmıyor.
+The Interaction Menu opens with the backslash key or D-pad down.	Interaction Menu ters eğik çizgi tuşuyla veya yön tuşu aşağı ile açılır.
+Faster Clothes Change runs. RadarZoom, Reload Mod, Amazing Screenshot and Dynamic Tram Signs need the PC game.	Faster Clothes Change çalışıyor. RadarZoom, Reload Mod, Amazing Screenshot ve Dynamic Tram Signs PC oyununa ihtiyaç duyar.
+The Sidewalk Weeds part does nothing here: this game cannot add its new weeds to the pavements.	Sidewalk Weeds parçası burada hiçbir şey yapmaz: bu oyun yeni otlarını kaldırımlara ekleyemez.
 Streets and buildings only (2021 version).	Yalnızca sokaklar ve binalar (2021 sürümü).
 About 25 to 40% fewer fps.	Yaklaşık %25-40 daha az fps.
 RoSA Project Evolved is by Jéssica Natália (Firefly).	RoSA Project Evolved: Jéssica Natália (Firefly).
@@ -1900,6 +1932,7 @@ Play only with friends you trust	Yalnız güvendiğin arkadaşlarla oyna
 The address can show your town, but not your name or street.	Adres şehrini belli edebilir, ama adını ya da sokağını göstermez.
 The game starts and waits for your friends.	Oyun başlar ve arkadaşlarını bekler.
 When you close your game, it ends for everybody.	Sen oyununu kapatınca herkes için biter.
+When you press Play in RecompLauncher	RecompLauncher'da Oyna'ya bastığında
 Online play is ready	İnternetten oyun hazır
 The server does not answer. Same network and Tailscale still work.	Sunucu yanıt vermiyor. Aynı ağ ve Tailscale hala çalışır.
 The server does not answer	Sunucu yanıt vermiyor
@@ -1909,8 +1942,20 @@ Catalogue	Katalog
 Remove the mod	Modu kaldır
 Update the mod	Modu güncelle
 It does not look like this mod. It will be installed like any other mod.	Bu moda benzemiyor. Diğer modlar gibi kurulacak.
-No mod with that name here yet.	Burada henüz bu adda bir mod yok.
-Batman total conversion: the suit, the Tumbler and the Batpod. The cars and the script load. Missions have not been played here.	Batman total conversion: kostüm, Tumbler ve Batpod. Arabalar ve betik yükleniyor. Görevler burada oynanmadı.
+Works on this device	Bu cihazda çalışır
+Not installed	Kurulu değil
+Update available	Güncelleme var
+{0} hidden by filters	Filtrelerin gizlediği: {0}
+Nothing left with these filters: {0}	Bu filtrelerle hiçbir şey kalmadı: {0}
+Sort by	Sıralama
+Name	Ad
+Download size	İndirme boyutu
+size not known	boyut bilinmiyor
+Fold all categories	Tüm kategorileri kapat
+Open all categories	Tüm kategorileri aç
+Missions	Görevler
+Whole game	Tüm oyun
+Batman total conversion: the suit, the Tumbler and the Batpod. The cars, the script, the weapons in the Batcave and the mod's lettering load. The mod has no missions.	Batman toplam dönüşümü: kostüm, Tumbler ve Batpod. Arabalar, betik, Batcave'deki silahlar ve modun yazıları yükleniyor. Modda görev yok.
 The cars, models and scripts are by the people named in the mod's read me.	Arabalar, modeller ve betikler modun beni-oku dosyasında adı geçen kişilerin.
 cleo.asi, gta_sa.exe and the DLL files	cleo.asi, gta_sa.exe ve DLL dosyaları
 Search	Ara
@@ -1918,28 +1963,31 @@ Recognised from the catalogue: {0}.	Katalogdan tanındı: {0}.
 Known problems	Bilinen sorunlar
 Movies do not change.	Videolar değişmiyor.
 In the Batcave the feet sink a little into the floor.	Batcave'de ayaklar zemine biraz gömülüyor.
-Missions, weapons and suits are not tried.	Görevler, silahlar ve kostümler denenmedi.
+The car menu (Cross with L3) opens empty: press right on the D-pad for the Tumbler, further for the Batpod, then L1.	Araba menüsü (Çarpı ile L3) boş açılıyor: Tumbler için yön tuşlarında sağa basın, Batpod için devam edin, sonra L1.
+In a new game Cesar may phone: answer yes or no with the keys shown, or the text stays, as on the PC.	Yeni oyunda Cesar arayabilir: gösterilen tuşlarla evet ya da hayır de, yoksa yazı ekranda kalır; PC'de de böyle.
+Suits are not tried.	Kostümler denenmedi.
+Switching it on or off takes effect at the next start of the game.	Açıp kapatmak oyunun bir sonraki başlatmasında geçerli olur.
 From the mod catalogue. The game has not run with it yet.	Mod kataloğundan. Oyun henüz bununla çalıştırılmadı.
-The mod's own lettering is left out: it broke the game's text.	Modun kendi yazı tipi kurulmaz: oyunun yazılarını bozuyordu.
 Refresh catalogue	Kataloğu yenile
 Catalogue updated: {0} new	Katalog güncellendi: {0} yeni
 Catalogue updated	Katalog güncellendi
 The catalogue is up to date	Katalog güncel
 Couldn't refresh the catalogue	Katalog yenilenemedi
+Nothing here yet. Look again later.	Burada henüz bir şey yok. Daha sonra tekrar bak.
+There is no newer list online. This one stays.	İnternette daha yeni bir liste yok. Bu liste kalıyor.
 Get	Al
 Needs launcher {0}	Başlatıcı {0} gerekli
-Update the launcher to use it.	Kullanmak için başlatıcıyı güncelleyin.
+Update the launcher to use it.	Kullanmak için başlatıcıyı güncelle.
 My mods	Modlarım
 Add mod	Mod ekle
 More	Daha fazla
-No mods yet. Press Add mod and choose a .zip.	Henüz mod yok. Mod ekle'ye basın ve bir .zip seçin.
-No mods yet. Drop a .zip / .7z / .rar here or press Add mod.	Henüz mod yok. Bir .zip / .7z / .rar dosyasını buraya bırakın ya da Mod ekle'ye basın.
+No mods yet. Press Add mod and choose a .zip.	Henüz mod yok. Mod ekle'ye bas ve bir .zip seç.
+No mods yet. Drop a .zip / .7z / .rar here or press Add mod.	Henüz mod yok. Bir .zip / .7z / .rar dosyasını buraya bırak ya da Mod ekle'ye bas.
 Keys	Tuşlar
 Thousands of extra props on the map: trees, signs, rubbish, street furniture and small scenes.	Haritada binlerce ek nesne: ağaçlar, tabelalar, çöpler, sokak eşyaları ve küçük sahneler.
 More life in the streets: people who sit, talk, work and queue at hundreds of places, and 16,000 extra props.	Sokaklar daha canlı: yüzlerce yerde oturan, konuşan, çalışan ve sırada bekleyen insanlar, ayrıca 16.000 ek nesne.
 Junior_Djjr also thanks Ezekiel, Mixamo, GTA IV, Keri and Crazed.	Junior_Djjr ayrıca Ezekiel, Mixamo, GTA IV, Keri ve Crazed'e teşekkür ediyor.
-Things people hold, such as phones, cigarettes and umbrellas, do not show.	İnsanların elindeki telefon, sigara ve şemsiye gibi şeyler görünmüyor.
-A few scenes do not appear: gas stations and broken-down cars.	Birkaç sahne çıkmıyor: benzin istasyonları ve yolda kalan arabalar.
+Phones, cigarettes, boxes and bottles show in people's hands, and so do things from the mod's own files, such as watering cans.	Telefonlar, sigaralar, kutular ve şişeler insanların elinde görünüyor; modun kendi dosyalarındaki sulama kabı gibi şeyler de.
 For fewer or more people, copy Urbanize.ini from a folder in (settings) into CLEO/Urbanize of the installed mod.	Daha az ya da daha çok insan için (settings) içindeki bir klasörden Urbanize.ini dosyasını kurulu modun CLEO/Urbanize klasörüne kopyala.
 Not tried with the rest of this pack yet, so it is switched off.	Bu paketin geri kalanıyla henüz denenmedi, bu yüzden kapalı.
 The file is under Releases, on the right of the page or below the files.	Dosya Releases bölümünde: sayfanın sağında ya da dosyaların altında.
@@ -1983,13 +2031,13 @@ Trainer menu	Trainer menüsü
 Untested	Denenmedi
 Untested add-ons	Denenmemiş eklentiler
 Use these buttons	Bu düğmeleri kullan
-Vehicle mission	Araç görevi
+Vehicle mission / landing gear	Araç görevi / iniş takımı
 Which one wins?	Hangisi kazanır?
 {0} is taken: {1}	{0} dolu: {1}
 {0} now also wins over {1}	{0} artık {1} modunu da geçiyor
 A mission editor inside the game: make your own missions, save them and play missions made by others. It takes the place of the story script.	Oyunun içinde bir görev editörü: kendi görevlerini yap, kaydet ve başkalarınınkini oyna. Hikaye betiğinin yerini alır.
 Made by PatrickW and Dutchy3010.	PatrickW ve Dutchy3010 tarafından yapıldı.
-The story is replaced while the mod is on. Your story saves are kept apart.	Mod açıkken hikaye devre dışıdır. Hikaye kayıtların ayrı tutulur.
+The story is replaced while the mod is on. Your story saves are kept apart.	Mod açıkken hikayenin yerini o alır. Hikaye kayıtların ayrı tutulur.
 Saved missions (DYOM files) install as a mod of their own.	Kayıtlı görevler (DYOM dosyaları) ayrı bir mod olarak kurulur.
 Objects that only the PC game has are left out of a mission.	Yalnızca PC oyununda olan nesneler görevden çıkarılır.
 A set of eight missions for DYOM, with their own voices and characters. Install DYOM too.	DYOM için sekiz görevlik bir set; kendi sesleri ve karakterleri var. DYOM'u da kur.
@@ -2005,14 +2053,9 @@ ProperFixes.asi	ProperFixes.asi
 Christmas in Los Santos: trees and lights, parties on Grove Street and at OG Loc's, Santa's island and a gift truck mission.	Los Santos'ta yılbaşı: ağaçlar ve ışıklar, Grove Street'te ve OG Loc'un evinde partiler, Noel Baba'nın adası ve bir hediye kamyonu görevi.
 A collection by frank06n. The authors of each part are named in the mod's read me.	frank06n tarafından derlendi. Her parçanın yapımcısı modun benioku dosyasında yazılı.
 No snow: that is a separate mod.	Kar yok: o ayrı bir mod.
-The Santa hat may not show.	Noel Baba şapkası görünmeyebilir.
-Lights with moving pictures stand still.	Hareketli resimli ışıklar hareketsiz durur.
-The gift truck mission has not been played here.	Hediye kamyonu görevi burada oynanmadı.
+The Santa hat shows as a red and white cap: the shapes of PC clothes are not used yet.	Noel Baba şapkası kırmızı beyaz bir kasket olarak görünür: PC kıyafetlerinin şekilleri henüz kullanılmıyor.
 Winter for the whole map: snow on roads, roofs and trees, and people in warm clothes.	Bütün haritada kış: yollarda, çatılarda ve ağaçlarda kar, kalın giysili insanlar.
 Put together by MixMods. The authors of each part are named in the mod's files.	MixMods tarafından derlendi. Her parçanın yapımcısı modun dosyalarında yazılı.
-Does not run here, so it is switched off at first.	Burada çalışmaz, bu yüzden başta kapalıdır.
-Snow falls only while the part "SA Snow Conversion - Effects" is switched on.	Kar yalnızca "SA Snow Conversion - Effects" parçası açıkken yağar.
-No breath steam and no icy water (Cold Steam, Cold Water).	Nefeste buhar ve buzlu su yok (Cold Steam, Cold Water).
 On a computer the launcher asks for the password. A phone cannot open a copy with one.	Bilgisayarda başlatıcı parolayı sorar. Telefon parolalı bir kopyayı açamaz.
 {0} has a password. Type it to install it.	{0} parolalı. Kurmak için parolayı yaz.
 The password does not fit {0}. Try again.	Parola {0} için uygun değil. Tekrar dene.
@@ -2020,7 +2063,6 @@ The archive's comment names one; it is filled in. Check it.	Arşivin yorumu bir 
 GAME ORIENTATION	OYUNUN YÖNÜ
 Portrait	Dikey
 Landscape	Yatay
-Auto turns with the phone.	Otomatik, telefonla birlikte döner.
 Auto	Otomatik
 Building {0}	{0} derleniyor
 Couldn't start {0}: {1}	{0} başlatılamadı: {1}
@@ -2048,6 +2090,7 @@ Reset {0} to defaults	{0}: varsayılana dön
 Reset {0}: sure?	{0} sıfırlansın mı?
 Slot {0}	Yuva {0}
 Start the game and load this save	Oyunu başlat ve bu kaydı yükle
+Start the game at once	Oyunu hemen başlat
 The game has no setting {0}	Oyunda {0} ayarı yok
 The game is running: change its settings there with {0}. Quit it to change them here.	Oyun açık: ayarlarını orada {0} ile değiştir. Burada değiştirmek için oyunu kapat.
 This is the {0} disc, so {0} is open now.	Bu {0} diski, bu yüzden şimdi {0} açık.
@@ -2143,7 +2186,6 @@ Checking both cities	İki şehir denetleniyor
 This PC's processor is too old	Bu bilgisayarın işlemcisi çok eski
 The game needs a processor with AVX2.	Oyun, AVX2 olan bir işlemci ister.
 Choose the {0} disc	{0} diskini seç
-You need both discs. You can also drop an .iso on this window.	İki disk de gerekli. Bu pencereye bir .iso da bırakabilirsin.
 Two games run at once, so a strong computer helps.	Aynı anda iki oyun çalışır, güçlü bir bilgisayar iyi olur.
 Build and play	Derle ve oyna
 Build only	Sadece derle
@@ -2156,11 +2198,9 @@ Normal	Normal
 The right one for almost everyone.	Neredeyse herkes için doğrusu.
 Quick to build	Çabuk derlenir
 Builds faster, but the game runs a little slower.	Daha çabuk derlenir ama oyun biraz daha yavaş çalışır.
-Fastest game	En hızlı oyun
-Takes about 30 minutes more: Vice City Stories is played once in the background to tune it.	Yaklaşık 30 dakika daha sürer: ayar için Vice City Stories arka planda bir kez oynanır.
 The next build uses it.	Sonraki derlemede geçerli olur.
 The packs couldn't be checked, so the game plays without them: {0}	Paketlere bakılamadı, oyun onlarsız çalışır: {0}
-The game plays without {0}: {1}	Oyun şunsuz çalışır: {0}. {1}
+The game plays without {0}: {1}	Oyun {0} olmadan çalışır: {1}
 Made from your disc: {0}	Diskinden yapıldı: {0}
 Making the swim animations	Yüzme animasyonları yapılıyor
 Choose the {0} disc first	Önce {0} diskini seç
@@ -2206,13 +2246,11 @@ Couldn't write {0}. Is the drive full or read-only?	{0} yazılamadı. Sürücü 
 Drop your .iso or .chd here	.iso veya .chd dosyanı buraya bırak
 libchdr (compressed disc images)	libchdr (sıkıştırılmış disk imajları)
 libchdr (compressed disc images, Android source)	libchdr (sıkıştırılmış disk imajları, Android kaynağı)
-Make the disc image smaller	Disk imajını küçült
 Make the smaller copy	Küçük kopyayı oluştur
 Makes a smaller copy (.chd) next to your .iso, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.	.iso dosyanın yanına daha küçük bir kopya (.chd) yapar, {1} yerine yaklaşık {0}, ve onu denetler. Oyun sonra kopyayı kullanır ve aynı çalışır. .iso dosyan kalır.
 Making the disc image smaller	Disk imajı küçültülüyor
 Not a disc image	Bir disk imajı değil
 NOT A DISC IMAGE	DİSK İMAJI DEĞİL
-Not enough free space: this needs {0}, and {1} is free.	Yeterli boş alan yok: {0} gerekiyor, {1} boş.
 PS2 disc image (*.iso, *.chd)	PS2 disk imajı (*.iso, *.chd)
 The game now uses the smaller copy. Your .iso is still there: delete it yourself if you want the space.	Oyun artık küçük kopyayı kullanıyor. .iso dosyan hala duruyor: yer açmak istersen kendin sil.
 The image is incomplete. Copy the whole file again.	İmaj eksik. Dosyanın tamamını yeniden kopyala.
@@ -2226,19 +2264,19 @@ This isn't a readable disc image ({0}).	Bu okunabilir bir disk imajı değil ({0
 Writing the smaller copy	Küçük kopya yazılıyor
 {0} can't be read. The copy may be damaged.	{0} okunamıyor. Kopya bozuk olabilir.
 {0} is already there. Nothing was changed.	{0} zaten var. Hiçbir şey değişmedi.
-Make the disc image smaller?	Disk imajı küçültülsün mü?
 It takes a few minutes. You get the space once you delete the .iso yourself. You can also do this later in Settings > Your data.	Birkaç dakika sürer. Yer ancak .iso dosyasını kendin silince açılır. Bunu daha sonra Ayarlar > Verilerin bölümünden de yapabilirsin.
 Make it smaller	Küçült
 Skip	Atla
 Another program chose this folder, so it can't be changed here.	Bu klasörü başka bir program seçti, bu yüzden buradan değiştirilemez.
 You can keep your saves somewhere else. They are copied there and nothing is deleted.	Kayıtlarını başka bir yerde tutabilirsin. Oraya kopyalanırlar ve hiçbir şey silinmez.
-A .psu, .max, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	Bir .psu, .max veya .zip dosyası, hafıza kartı görüntüsü veya kayıt klasörü. Şimdiki kayıtlarının yerine geçer; önce onlar yedeklenir.
+A .psu, .max, .cbs, .psv, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	Bir .psu, .max, .cbs, .psv veya .zip dosyası, hafıza kartı görüntüsü veya kayıt klasörü. Şimdiki kayıtlarının yerine geçer; önce onlar yedeklenir.
+A .psu, .max, .cbs, .zip, memory card image or save folder. It replaces the saves you have now, which are backed up first.	Bir .psu, .max, .cbs veya .zip dosyası, hafıza kartı görüntüsü veya kayıt klasörü. Şimdiki kayıtlarının yerine geçer; önce onlar yedeklenir.
 Import a PS2 save	PS2 kaydını içe aktar
 The song is added.	Şarkı eklendi.
 Add a song	Şarkı ekle
 Copying the song	Şarkı kopyalanıyor
 Add .mp3, .ogg, .flac or .wav files to hear them on a radio station. In the game, Settings > Audio > User tracks picks the station.	Bir radyo istasyonunda duymak için .mp3, .ogg, .flac ya da .wav dosyası ekle. İstasyonu oyunda Ayarlar > Ses > User tracks satırından seçersin.
-This update needs a new game pack. Your saves, settings and disc are still here. Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Bu güncelleme yeni bir oyun paketi istiyor. Kayıtların, ayarların ve diskin hala burada. Paketi bilgisayarda hazırla (Mobil > Paketi hazırla), {0} dosyasını buraya kopyala ve seç.
+This update needs a new game pack. Your saves, settings and disc are still here. Make the pack on a computer (Mobile > Prepare game pack), copy the {0} file here and choose it.	Bu güncelleme yeni bir oyun paketi istiyor. Kayıtların, ayarların ve diskin hala burada. Paketi bilgisayarda hazırla (Mobil > Oyun paketini hazırla), {0} dosyasını buraya kopyala ve seç.
 A mod that changes missions wants a new game. Your old saves stay as they are.	Görevleri değiştiren bir mod yeni oyun ister. Eski kayıtların olduğu gibi kalır.
 They turn off until you start the game again when you use the trainer, or play with a mod that changes missions or data.	Trainer'ı kullanırsan ya da görevleri veya verileri değiştiren bir modla oynarsan, oyunu yeniden başlatana kadar kapanırlar.
 Sharper pictures and the PC version's new trees, buildings and ground, for the PS2 game. Most of the town and the school get them.	PS2 oyunu için daha keskin resimler ve PC sürümünün yeni ağaçları, binaları ve zemini. Kasabanın ve okulun çoğu bunları alır.
@@ -2251,7 +2289,7 @@ It takes about 4 GB on the disk once installed.	Kurulunca diskte yaklaşık 4 GB
 Big texture packs use a lot of memory. On a phone with little memory the game may close.	Büyük doku paketleri çok bellek kullanır. Belleği az olan bir telefonda oyun kapanabilir.
 Its models of people, clothes and bikes are not used yet.	İnsan, kıyafet ve bisiklet modelleri henüz kullanılmıyor.
 Missions with new parts and restored lines, new things to collect, and changes to the free roam, for the PS2 game. A new game starts and the first mission runs here. It has not been played through.	Yeni bölümleri ve geri getirilmiş replikleri olan görevler, toplanacak yeni şeyler ve serbest oyunda değişiklikler, PS2 oyunu için. Burada yeni oyun başlıyor ve ilk görev çalışıyor. Sonuna kadar oynanmadı.
-Take the PS2 file of version 1.12. Its own steps say to rebuild the disc image: you do not need to, drop the .rar here.	1.12 sürümünün PS2 dosyasını al. Kendi adımları disk kalıbını yeniden yapmanı söyler: gerek yok, .rar'ı buraya bırak.
+Take the PS2 file of version 1.12. Its own steps say to rebuild the disc image: you do not need to, drop the .rar here.	1.12 sürümünün PS2 dosyasını al. Kendi adımları disk imajını yeniden yapmanı söyler: gerek yok, .rar'ı buraya bırak.
 By tupakka1.	tupakka1 tarafından.
 Start a new game for it: an old save keeps the missions as they were.	Bunun için yeni oyun başlat: eski bir kayıt görevleri eski halleriyle tutar.
 Only the start and the first mission have been played here.	Burada yalnızca başlangıç ve ilk görev oynandı.
@@ -2274,3 +2312,389 @@ Keep only one speed on at a time.	Aynı anda yalnızca bir hızı açık tut.
 The radar's map is drawn mirrored on the left of the screen.	Radarın haritası ekranın solunda aynalanmış olarak çizilir.
 The clock stands still in the opening; the slower clock has not been seen yet.	Açılışta saat durur; yavaşlayan saat henüz görülmedi.
 Only the start has been tried: a whole round of the game was not played.	Yalnızca başlangıç denendi: oyunun tam bir turu oynanmadı.
+Installed: {0}	Kuruldu: {0}
+and {0} more	ve {0} tane daha
+Nothing new was installed.	Yeni bir şey kurulmadı.
+Checking the file	Dosya kontrol ediliyor
+Checking the free space	Boş alan kontrol ediliyor
+Putting the mods in place	Modlar yerleştiriliyor
+Finishing	Bitiriliyor
+File {0} of {1}	Dosya {0} / {1}
+SCHOLARSHIP EDITION	SCHOLARSHIP EDITION
+Own Bully: Scholarship Edition on PC? Its extra missions can play here. Pick its folder once; after that you can uninstall it.	PC'de Bully: Scholarship Edition var mı? Ek görevleri burada da oynanır. Klasörünü bir kez seç; sonra onu kaldırabilirsin.
+This version needs the content added again. Pick the same folder.	Bu sürüm içeriği yeniden eklemeli. Aynı klasörü seç.
+Added on {0}: {1} extra missions. Turn it off in the game: F2 > Gameplay.	{0} tarihinde eklendi: {1} ek görev. Oyunda kapatılır: F2 > Oynanış.
+Add it again	Yeniden ekle
+Add Scholarship Edition content	Scholarship Edition içeriğini ekle
+The Scholarship Edition folder (with Bully.exe)	Scholarship Edition klasörü (Bully.exe olan)
+Adding Scholarship Edition content	Scholarship Edition içeriği ekleniyor
+Not enough free space: this needs {0} and {1} is free. Free up {2} more.	Yeterli boş alan yok: {0} gerekiyor, {1} boş. {2} daha yer aç.
+Paused while the app is in the background. It goes on when you come back.	Uygulama arka plandayken bekliyor. Geri döndüğünde devam eder.
+Make the disc image smaller (CHD)?	Disk imajı küçültülsün mü (CHD)?
+Delete the .iso?	.iso silinsin mi?
+The game uses the smaller copy now. Deleting {0} frees {1}. You can't undo it.	Oyun artık küçük kopyayı kullanıyor. {0} dosyasını silmek {1} yer açar. Geri alınamaz.
+Delete the .iso	.iso dosyasını sil
+Keep it	Kalsın
+Makes a smaller copy (.chd) in the app's storage, about {0} instead of {1}, and checks it. The game then uses the copy and plays the same. Your .iso stays.	Uygulamanın kendi alanına daha küçük bir kopya (.chd) yapar, {1} yerine yaklaşık {0}, ve onu denetler. Oyun sonra kopyayı kullanır ve aynı çalışır. .iso dosyan kalır.
+The battery is at {0}%. Plug the phone in first: this takes several minutes.	Pil %{0}. Önce telefonu şarja tak: bu birkaç dakika sürer.
+Playing	Oyun
+When the game starts	Oyun başlayınca
+Minimize	Küçült
+Stay open	Açık kalsın
+Launcher	Başlatıcı
+Graphics	Grafik
+Your data	Verilerin
+It takes a few minutes. Keep the app open: it waits while the app is in the background.	Birkaç dakika sürer. Uygulamayı açık tut: arka plandayken bekler.
+Make the disc image smaller (CHD)	Disk imajını küçült (CHD)
+No disc chosen yet.	Henüz disk seçilmedi.
+Updates	Güncellemeler
+Once a day, from GitHub. Nothing about you is sent.	Günde bir kez, GitHub'dan. Senin hakkında hiçbir şey gönderilmez.
+More update options	Diğer güncelleme seçenekleri
+Fewer update options	Daha az güncelleme seçeneği
+Advanced	Gelişmiş
+Settings profiles	Ayar profilleri
+Help and about	Yardım ve hakkında
+Auto turns with the phone.	Otomatik, telefonla birlikte döner.
+The file cannot be opened.	Dosya açılamıyor.
+The pack is too big for one file.	Paket tek bir dosya için çok büyük.
+There is no Scholarship Edition pack in this file.	Bu dosyada Scholarship Edition paketi yok.
+The file is damaged. Export it again.	Dosya bozuk. Yeniden dışa aktar.
+This pack was made by another version of Bully PS2 Recompiled. Export it again with the same version you have here.	Bu paket Bully PS2 Recompiled'ın başka bir sürümüyle yapılmış. Buradaki sürümün aynısıyla yeniden dışa aktar.
+The game's settings file cannot be changed.	Oyunun ayar dosyası değiştirilemiyor.
+There is no Scholarship Edition content to export.	Dışa aktarılacak Scholarship Edition içeriği yok.
+The file cannot be written. Is the disk full?	Dosya yazılamıyor. Disk dolu mu?
+A file of the pack cannot be read.	Paketin bir dosyası okunamıyor.
+The file holds more than the pack. Export it again.	Dosyada paketten fazlası var. Yeniden dışa aktar.
+There is not enough free space for the pack.	Paket için yeterli boş alan yok.
+That folder has no Bully.exe. Pick the folder the game is installed in.	Bu klasörde Bully.exe yok. Oyunun kurulu olduğu klasörü seç.
+Exporting the Scholarship Edition content	Scholarship Edition içeriği dışa aktarılıyor
+Scholarship Edition content	Scholarship Edition içeriği
+Scholarship Edition pack (*.zip)	Scholarship Edition paketi (*.zip)
+Adding the Scholarship Edition pack	Scholarship Edition paketi ekleniyor
+Import a pack file...	Paket dosyası içe aktar...
+That file is not a Scholarship Edition pack. Export one with the launcher on the computer that has the game.	Bu dosya bir Scholarship Edition paketi değil. Oyunun olduğu bilgisayarda launcher ile bir tane dışa aktar.
+{0} files, {1}	{0} dosya, {1}
+Version: {0}	Sürüm: {0}
+An update is ready ({0}). Import again from your copy of the game.	Bir güncelleme hazır ({0}). Oyunun kopyandan yeniden içe aktar.
+Not added	Eklenmedi
+Update ready	Güncelleme hazır
+The PC Scholarship Edition's extra missions, classes, people, music and cutscenes, in the PS2 game.	PC Scholarship Edition'ın ek görevleri, dersleri, karakterleri, müzikleri ve ara sahneleri, PS2 oyununda.
+Needs your own PC copy of Bully: Scholarship Edition or Anniversary Edition. Nothing of it comes with this launcher: the content is made from your files, once.	Kendi Bully: Scholarship Edition ya da Anniversary Edition PC kopyan gerekir. Hiçbir parçası bu launcher ile gelmez: içerik bir kez senin dosyalarından yapılır.
+Off: switch it on in My mods.	Kapalı: Modlarım'dan aç.
+Your copy: {0}	Kopyan: {0}
+Steam: Library > Bully: Scholarship Edition > Install. Or pick the folder that holds Bully.exe.	Steam: Kütüphane > Bully: Scholarship Edition > Yükle. Ya da Bully.exe'nin olduğu klasörü seç.
+Make the pack on a computer with your copy of the game, export it there, and import the file here.	Paketi oyun kopyanın olduğu bir bilgisayarda yap, orada dışa aktar ve dosyayı burada içe aktar.
+Choose your Bully disc image first: the import needs it.	Önce Bully disk görüntünü seç: içe aktarma için gerekli.
+Import	İçe aktar
+Import again	Yeniden içe aktar
+Import from its folder...	Kendi klasöründen içe aktar...
+Another folder...	Başka bir klasör...
+For your own devices. The files come from your copy of the game.	Kendi cihazların için. Dosyalar oyunun senin kopyasından gelir.
+From your copy of the game. Changes apply the next time the game starts.	Oyunun senin kopyasından. Değişiklikler oyun bir sonraki açılışında geçerli olur.
+Mods > Catalogue has it too, with Export for your other devices.	Modlar > Katalog'da da var, diğer cihazların için Dışa aktar ile.
+Wait until the launcher is done, then add the pack again.	Launcher işini bitirene kadar bekle, sonra paketi yeniden ekle.
+Scholarship Edition pack found: adding it. Mods > Catalogue shows how far it is.	Scholarship Edition paketi bulundu: ekleniyor. Ne kadar kaldığını Modlar > Katalog gösterir.
+Stopped. Nothing was changed.	Durduruldu. Hiçbir şey değişmedi.
+Exported. Copy the file to your other device and import it there: Mods > Catalogue > Import a pack file.	Dışa aktarıldı. Dosyayı diğer cihazına kopyala ve orada içe aktar: Modlar > Katalog > Paket dosyası içe aktar.
+Added. It is on the next time the game starts.	Eklendi. Oyun bir sonraki açılışında açık olur.
+It did not work. The launcher's log has the details.	Olmadı. Ayrıntılar launcher'ın günlüğünde.
+It did not work: {0}	Olmadı: {0}
+It took too long and was stopped.	Çok uzun sürdü ve durduruldu.
+Add-ons for another mod	Başka bir mod için eklentiler
+Works, only with {0}	Çalışıyor, yalnızca {0} ile
+Only with {0}	Yalnızca {0} ile
+Licences	Lisanslar
+This app	Bu uygulama
+Parts by others	Başkalarının parçaları
+The licence files are missing. They come with every download.	Lisans dosyaları eksik. Her indirmeyle birlikte gelirler.
+No mods are listed here yet. Only mods somebody has tried in this game get in. You can add any mod under My mods.	Burada henüz mod yok. Yalnızca birinin bu oyunda denediği modlar listeye girer. Modlarım bölümünden istediğin modu ekleyebilirsin.
+No Liberty City Stories disc image found yet.	Henüz bir Liberty City Stories disk görüntüsü bulunmadı.
+No Vice City Stories disc image found yet.	Henüz bir Vice City Stories disk görüntüsü bulunmadı.
+Play with up to {0} friends	En fazla {0} arkadaşınla oyna
+Up to {0} players, each on their own device with their own copy. Everybody needs the same version of the game.	En çok {0} oyuncu, herkes kendi cihazında ve kendi kopyasıyla. Herkese oyunun aynı sürümü gerekir.
+That is an invite for {0}. You are in {1}, and the two cannot meet.	Bu, {0} için bir davet. Sen {1} içindesin ve ikisi buluşamaz.
+There is no multiplayer in {0}. Open one of the other tabs.	{0} içinde çok oyunculu mod yok. Diğer sekmelerden birini aç.
+They turn off until you start the game again when you use the trainer or a cheat code, let Toni swim, show both cities, or play with a mod that changes handling, weapons or game data.	Trainer'ı ya da bir hile kodunu kullanırsan, Toni'yi yüzdürürsen, iki şehri birden gösterirsen ya da yol tutuşunu, silahları veya oyun verilerini değiştiren bir modla oynarsan, oyunu yeniden başlatana kadar kapanırlar.
+The load order does not decide this. A single file wins over another mod's whole game archive, unless you choose otherwise here.	Bunu yükleme sırası belirlemez. Burada başka bir seçim yapmazsan tek bir dosya, başka bir modun tam oyun arşivine karşı kazanır.
+Files that both have on their own go by the load order.	İkisinde de tek başına bulunan dosyalarda yükleme sırası geçerlidir.
+The game starts right after.	Oyun hemen ardından başlar.
+It was in your mods folder. You can play in a moment.	Mod klasöründeydi. Birazdan oynayabilirsin.
+The Scholarship Edition pack in the mods inbox is not newer than yours. It was left there.	Mod gelen kutusundaki Scholarship Edition paketi seninkinden yeni değil. Orada bırakıldı.
+The content you had is unchanged.	Elindeki içerik değişmedi.
+Walk slowly	Yavaş yürü
+Gang: join me / follow	Çete: katıl / takip et
+Gang: wait here	Çete: burada bekle
+A sign in a folder's name stops the build	Klasör adındaki bir işaret derlemeyi durduruyor
+Use a folder without the signs & ^ and ; in its path.	Yolunda & ^ ve ; işaretleri olmayan bir klasör kullan.
+This page plays both cities together, so it needs both discs. With one disc, play that city on its own.	Bu sayfa iki şehri birlikte oynatır, bu yüzden iki disk de gerekir. Tek diskin varsa o şehri tek başına oyna.
+Only {0}	Yalnızca {0}
+For computers and phones.	Bilgisayarlar ve telefonlar için.
+Liberty City and Vice City.	Liberty City ve Vice City.
+This isn't a whole backup of the compiled game	Bu, derlenmiş oyunun tam bir yedeği değil
+Choose the file that "Back up" made. Nothing was changed.	"Yedekle" ile oluşan dosyayı seç. Hiçbir şey değişmedi.
+This backup is of another game	Bu yedek başka bir oyunun
+Choose this game's own backup. Nothing was changed.	Bu oyunun kendi yedeğini seç. Hiçbir şey değişmedi.
+This backup is for another kind of computer	Bu yedek başka tür bir bilgisayar için
+It only works on the same system and processor. Build the game here instead. Nothing was changed.	Yalnızca aynı sistem ve işlemcide çalışır. Oyunu burada derle. Hiçbir şey değişmedi.
+This backup is from another version	Bu yedek başka bir sürümden
+This version needs a new build: build the game in Setup. Nothing was changed.	Bu sürüm yeniden derlenmeli: oyunu Kurulum'da derle. Hiçbir şey değişmedi.
+The game isn't built for this version yet	Oyun bu sürüm için henüz derlenmedi
+Build it in Setup first, then back it up.	Önce Kurulum'da derle, sonra yedekle.
+The backup can't be saved there	Yedek oraya kaydedilemiyor
+Choose another folder.	Başka bir klasör seç.
+The game is back in its place. You can play.	Oyun yerine geri döndü. Oynayabilirsin.
+Saved: {0}	Kaydedildi: {0}
+Backing up the game	Oyun yedekleniyor
+Restoring the game	Oyun geri yükleniyor
+Save the backup in	Yedeğin kaydedileceği yer
+Choose the backup of {0}	{0} yedeğini seç
+Choose your backup	Yedeğini seç
+Ready to play	Oynamaya hazır
+Not set up yet	Henüz kurulmadı
+Keep a copy of the game pack for a reinstall or a new phone, so that you don't have to make it again.	Yeniden kurulum ya da yeni telefon için oyun paketinin bir kopyasını sakla, böylece yeniden yapman gerekmez.
+Keep a copy of the game that was built, for a reinstall or another computer of the same kind, so that you don't have to build it again.	Yeniden kurulum ya da aynı tür başka bir bilgisayar için derlenmiş oyunun bir kopyasını sakla, böylece yeniden derlemen gerekmez.
+Your saves and settings are not in it. It's made from your disc: keep it for yourself and don't share it.	Kayıtların ve ayarların içinde değildir. Senin diskinden yapıldı: kendine sakla, paylaşma.
+Back up	Yedekle
+{0}: {1} of {2} MB	{0}: {1} / {2} MB
+I have a backup	Yedeğim var
+Not set up yet. Add it with its own disc.	Henüz kurulmadı. Kendi diskiyle ekle.
+Open it	Aç
+Go to its page	Sayfasına git
+Coming soon	Yakında
+Restore the compiled game?	Derlenmiş oyun geri yüklensin mi?
+{0} takes the place of the game that is here now. Your saves and settings stay as they are.	{0}, şu anda burada olan oyunun yerini alır. Kayıtların ve ayarların olduğu gibi kalır.
+It holds a program. Only restore a backup you made yourself.	İçinde bir program var. Yalnızca kendi yaptığın yedeği geri yükle.
+Both	İkisi de
+WHAT DO YOU WANT TO SET UP?	NEYİ KURMAK İSTİYORSUN?
+First {0}, then {1}. Each needs its own disc.	Önce {0}, sonra {1}. Her biri kendi diskini ister.
+One disc is enough to play. You can add the other game later.	Oynamak için bir disk yeter. Diğer oyunu sonra ekleyebilirsin.
+Compiled game	Derlenmiş oyun
+Other games	Diğer oyunlar
+The release has no verified APK for this app.	Bu uygulama için doğrulanmış bir APK yok.
+Downloading the update	Güncelleme indiriliyor
+This APK cannot update the installed app. Your data was left unchanged.	Bu APK yüklü uygulamayı güncelleyemiyor. Verileriniz değiştirilmedi.
+Allow this app to install updates in Android settings, then return and press Install again.	Android ayarlarında bu uygulamanın güncelleme yüklemesine izin verin, sonra geri dönüp yeniden Yükle’ye dokunun.
+Game source	Oyun kaynağı
+Choose code pack	Kod paketi seç
+Choose your own disc or code packs made from your disc. Nothing is uploaded.	Kendi diskinizi veya diskten oluşturulan kod paketlerini seçin. Hiçbir şey yüklenmez.
+Code packs	Kod paketleri
+Add code pack	Kod paketi ekle
+Use a disc	Disk kullan
+Choose a disc or code pack first.	Önce bir disk veya kod paketi seçin.
+Choose game source	Oyun kaynağını seç
+Choose the file you copied from your PS2 disc. An ISO is the full disc. A CHD is a compressed copy.	PS2 diskinizden kopyaladığınız dosyayı seçin. ISO tüm diski içerir. CHD sıkıştırılmış bir kopyadır.
+Create a desktop shortcut	Masaüstü kısayolu oluştur
+Desktop shortcut created.	Masaüstü kısayolu oluşturuldu.
+Strict local eligibility	Katı yerel koşullar
+Restart the game to apply this choice.	Bu seçimi uygulamak için oyunu yeniden başlatın.
+Couldn't save the choice.	Seçim kaydedilemedi.
+Strict eligibility pauses achievements after gameplay changes. Casual eligibility allows them. Changes apply after restarting the game.	Katı koşullar oyun değişikliklerinden sonra başarımları duraklatır. Gündelik mod bunlara izin verir. Değişiklikler yeniden başlatınca uygulanır.
+Reset local progress	Yerel ilerlemeyi sıfırla
+Close the game first. This backs up and clears the local progress cache and any unsent unlocks. Your account stays unchanged.	Önce oyunu kapatın. Yerel önbellek ve gönderilmemiş başarımlar yedeklenip silinir. Hesabınız değişmez.
+Back up and clear	Yedekle ve temizle
+Local progress backed up to {0}. Restart the launcher to refresh.	Yerel ilerleme {0} konumuna yedeklendi. Başlatıcıyı yeniden açın.
+Open RetroAchievements game page	RetroAchievements oyun sayfasını aç
+Account unlocks can be reset on the RetroAchievements website. Local clearing does not change your account.	Hesap başarımlarını RetroAchievements sitesinde sıfırlayabilirsiniz. Yerel temizleme hesabınızı değiştirmez.
+Horn / hydraulics switch	Korna / hidrolik düğmesi
+Right stick up	Sağ çubuk yukarı
+Right stick left	Sağ çubuk sol
+Right stick down	Sağ çubuk aşağı
+Right stick right	Sağ çubuk sağ
+Apple's Command Line Tools are needed	Apple’ın Komut Satırı Araçları gerekiyor
+Apple's installer did not open. If it is already running, finish it and check again.	Apple yükleyicisi açılmadı. Zaten çalışıyorsa bitirin ve tekrar kontrol edin.
+Finish Apple's installation, then check again.	Apple kurulumunu bitirin, ardından tekrar kontrol edin.
+Install Apple's tools to build the game, then check again.	Oyunu derlemek için Apple araçlarını yükleyin, ardından tekrar kontrol edin.
+Included tools are unpacked first. Any missing tools are downloaded for the build.	Önce birlikte gelen araçlar açılır. Eksik araçlar derleme için indirilir.
+Open Software Update	Yazılım Güncelleme’yi aç
+Update Apple's build tools	Apple derleme araçlarını güncelle
+Update Xcode in the App Store or Command Line Tools in Software Update, then check again.	Xcode’u App Store’dan veya Komut Satırı Araçları’nı Yazılım Güncelleme’den güncelleyin, ardından tekrar kontrol edin.
+App installed	Uygulama yüklü
+Available	Mevcut
+Available in this launcher	Bu başlatıcıda mevcut
+Browse games and releases	Oyunlara ve sürümlere göz at
+Catalogue source	Katalog kaynağı
+Check launcher releases	Başlatıcı sürümlerini denetle
+Check releases	Sürümleri denetle
+Checking releases...	Sürümler denetleniyor...
+Choose launcher file	Başlatıcı dosyasını seç
+Choose the folder containing the launcher	Başlatıcının bulunduğu klasörü seç
+Choose the launcher	Başlatıcıyı seç
+Copy request draft	İstek taslağını kopyala
+Discovery only. A supported launcher and game adapter are required before Play is available.	Yalnızca tanıtım. Oynamak için desteklenen bir başlatıcı ve oyun bağdaştırıcısı gerekli.
+Experimental	Deneysel
+Full package downloads: {0}	Tam paket indirme sayısı: {0}
+Game details	Oyun ayrıntıları
+Game library	Oyun kitaplığı
+Game title	Oyunun adı
+HTTPS catalogue address	Kataloğun HTTPS adresi
+Inspect package manifest	Paket bildirimini incele
+Installed version: {0}	Yüklü sürüm: {0}
+Latest launcher release: {0}	En yeni başlatıcı sürümü: {0}
+Latest release: {0}	En yeni sürüm: {0}
+Launcher linked	Başlatıcı bağlandı
+Launcher releases	Başlatıcı sürümleri
+Locate launcher folder	Başlatıcı klasörünü bul
+No release information available. Try again later.	Sürüm bilgisi alınamadı. Daha sonra yeniden dene.
+Off. No usage data is collected or sent.	Kapalı. Kullanım verisi toplanmaz veya gönderilmez.
+Open game	Oyunu aç
+Open game library	Oyun kitaplığını aç
+Open project discussions	Proje tartışmalarını aç
+Open the project's releases for installation instructions.	Kurulum yönergeleri için projenin sürümlerini aç.
+Optional HTTPS address for a curated catalogue. Refreshing contacts only the address you enter.	İsteğe bağlı katalog HTTPS adresi. Yenileme yalnızca girdiğin adrese bağlanır.
+Package version {0} · minimum launcher API {1} · minimum runtime API {2}.	Paket sürümü {0} · en düşük başlatıcı API sürümü {1} · en düşük çalışma zamanı API sürümü {2}
+Patch downloads: {0}	Yama indirme sayısı: {0}
+Platform and disc version	Platform ve disk sürümü
+Project page	Proje sayfası
+Release checks contact GitHub. Asset download counts include repeat downloads and do not count people.	Sürüm denetimi GitHub'a bağlanır. İndirme sayısına tekrarlanan indirmeler de dahildir. Bu sayı kişi sayısını göstermez.
+Releases and installation	Sürümler ve kurulum
+Request a game	Oyun iste
+Request draft copied.	İstek taslağı kopyalandı.
+Requests help prioritize research. Support and release dates aren’t guaranteed.	İstekler araştırma önceliklerini belirlemeye yardımcı olur. Destek ve çıkış tarihleri garanti edilmez.
+Set up this game	Bu oyunu kur
+Setup needed	Kurulum gerekli
+The title app could not be opened.	Oyunun uygulaması açılamadı.
+Time played: {0}	Oynama süresi: {0}
+Unsupported platform	Desteklenmeyen platform
+Usage reporting	Kullanım raporları
+Why would you like this game?	Bu oyunu neden istiyorsun?
+Most downloaded	En çok indirilenler
+Default order	Varsayılan sıralama
+Refresh downloads	İndirme sayılarını güncelle
+{0} downloads	İndirme: {0}
+{0} downloads · shared	İndirme: {0} · iki oyun toplamı
+Ranked by full-package downloads across GitHub releases. Stories totals cover both games.	Sıralama, GitHub'daki tüm sürümlerin tam paket indirmelerine göre yapılır. Stories toplamı iki oyunu da kapsar.
+Showing saved counts.	Kayıtlı sayılar gösteriliyor.
+Download counts unavailable.	İndirme sayıları kullanılamıyor.
+Checking downloads...	İndirme sayıları denetleniyor...
+The launcher will close, rebuild and reopen automatically. This may take a few minutes.	Başlatıcı kapanacak, yeniden derlenecek ve otomatik olarak açılacak. Bu işlem birkaç dakika sürebilir.
+The update failed. Recovery is incomplete. Check the update log before trying again.	Güncelleme başarısız oldu. Kurtarma tamamlanmadı. Yeniden denemeden önce güncelleme günlüğünü kontrol et.
+Library options	Kitaplık seçenekleri
+Choose cover	Kapak seç
+Remove cover	Kapağı kaldır
+Choose a PNG or JPEG image under 8 MB.	8 MB’tan küçük bir PNG veya JPEG görseli seç.
+Cover saved on this device.	Kapak bu cihaza kaydedildi.
+Could not remove the cover.	Kapak kaldırılamadı.
+All games	Tüm oyunlar
+Download ranking	İndirme sıralaması
+Game features	Oyun özellikleri
+Grid view	Izgara görünümü
+List view	Liste görünümü
+No games found	Oyun bulunamadı
+Game updates	Oyun güncellemeleri
+Launcher updates	Başlatıcı güncellemeleri
+This build has no official launcher feed. Game updates still come from each game’s project.	Bu derlemenin resmî bir başlatıcı güncelleme kanalı yok. Oyun güncellemeleri hâlâ her oyunun kendi projesinden geliyor.
+Widescreen and higher resolutions	Geniş ekran ve yüksek çözünürlükler
+Keyboard, mouse, gamepad and touch controls	Klavye, fare, oyun kumandası ve dokunmatik kontroller
+Adjustable frame rate, including unlimited	Sınırsız seçenek de sunan ayarlanabilir kare hızı
+Frame rates up to 240 fps	Saniyede 240 kareye kadar
+Up to four players online (experimental). Missions and saving are unavailable during shared play.	Dört kişiye kadar çevrimiçi oyun (deneysel). Birlikte oynarken görevler ve kayıtlar kullanılamaz.
+Quick saves and autosaves	Hızlı ve otomatik kayıtlar
+PC models and textures, CLEO and Lua mods (.dff, .txd, .cs, .lua). PC .asi and .dll plug-ins do not run.	PC modelleri ve dokuları, CLEO ve Lua modları (.dff, .txd, .cs, .lua). PC .asi ve .dll eklentileri çalışmaz.
+Fixes pulsing rain at high frame rates	Yüksek kare hızlarında titreşen yağmuru düzeltir
+Swim in Vice City. The experimental two-city mode needs both games and a Windows desktop.	Vice City’de yüzün. Deneysel iki şehir modu iki oyunu ve bir Windows bilgisayarı gerektirir.
+In-game settings and trainer (F2 and F5)	Oyun içi ayarlar ve eğitmen (F2 ve F5)
+Launcher settings	Başlatıcı ayarları
+Library	Kitaplık
+Background	Arka plan
+Falling symbols	Düşen simgeler
+Waves	Dalgalar
+Still	Durağan
+Ocean	Okyanus
+Violet	Mor
+Emerald	Zümrüt
+Import covers	Kapakları içe aktar
+Choose a folder with PNG or JPEG covers named by disc serial or game ID. Existing covers stay.	Disk seri numarası veya oyun kimliğiyle adlandırılmış PNG ya da JPEG kapakların bulunduğu klasörü seçin. Mevcut kapaklar korunur.
+Covers imported: {0}	İçe aktarılan kapaklar: {0}
+After setup, choose Play or Manage game.	Kurulumdan sonra “Oyna” veya “Oyunu yönet” seçeneğini seçin.
+Manage game	Oyunu yönet
+GTA III, Vice City and San Andreas PC mods	GTA III, Vice City ve San Andreas PC modları
+Timers and rhythm fixed at high fps	Yüksek FPS’de sayaç ve ritim düzeltmeleri
+Free roam: up to 8 online (experimental)	Serbest oyun: çevrimiçi 8 kişi (deneysel)
+Local co-op with a second controller	İkinci kontrolcüyle yerel ortak oyun
+Fixes bike braking at high frame rates	Yüksek kare hızında bisiklet frenlerini düzeltir
+Fixes mission object movement at high fps	Yüksek FPS’de görev nesnelerini düzeltir
+Cars, boats and helicopters on three islands	Üç adada arabalar, tekneler ve helikopterler
+PC models and textures (.dff, .txd)	PC modelleri ve dokuları (.dff, .txd)
+Download cover	Kapağı indir
+Could not download the cover.	Kapak indirilemedi.
+Use the built-in catalogue	Yerleşik kataloğu kullan
+Custom catalogue	Özel katalog
+The included games work offline. Paste a trusted HTTPS address below to add a catalogue.	Dahil edilen oyun kartları çevrimdışı kullanılabilir. Katalog eklemek için aşağıya güvenilir bir HTTPS adresi yapıştırın.
+Report game interest	Oyun ilgisini bildir
+Once per month per public game card you open. Sends the game ID and month to Cloudflare. No account or device ID.	Açtığınız herkese açık her oyun kartı için ayda bir kez. Oyun kimliği ve ay Cloudflare’a gönderilir. Hesap veya cihaz kimliği gönderilmez.
+The service sees your IP address. Only monthly totals are stored for up to 90 days. Turn this off at any time.	Hizmet IP adresinizi görür. Yalnızca aylık toplamlar en çok 90 gün saklanır. Bu seçeneği istediğiniz zaman kapatabilirsiniz.
+Reporting is unavailable in this build.	Bu derlemede raporlama kullanılamıyor.
+Rose	Gül
+Amber	Kehribar
+Slate	Arduvaz
+Midnight	Gece yarısı
+The built-in catalogue is ready offline.	Yerleşik katalog çevrimdışı kullanıma hazır.
+Use default catalogue	Varsayılan kataloğu kullan
+Refresh the official catalogue automatically	Resmî kataloğu otomatik yenile
+Cover files	Kapak dosyaları
+Keep all files in one folder. Other names are skipped.	Tüm dosyaları tek bir klasörde tutun. Diğer adlar atlanır.
+Before you start	Başlamadan önce
+This device is unsupported.	Bu cihaz desteklenmiyor.
+Mali, Exynos, Kirin and other non-Snapdragon devices are unsupported. The game may not run at all.	Mali, Exynos veya Kirin kullanan cihazlar ve Snapdragon kullanmayan diğer cihazlar desteklenmiyor. Oyun hiç çalışmayabilir.
+Couldn't verify this device. The game may not run at all.	Bu cihaz doğrulanamadı. Oyun hiç çalışmayabilir.
+The device check failed. The game may not run at all.	Cihaz denetimi başarısız oldu. Oyun hiç çalışmayabilir.
+Device check passed	Cihaz denetimi başarılı
+This device needs a workaround.	Bu cihaz için geçici bir çözüm gerekiyor.
+Use this sign-in across DiscTailor games	Bu oturumu DiscTailor oyunlarında kullan
+Enabled games will use this account automatically, including games with achievements on by default. Existing accounts stay separate.	Başarımları açık oyunlar bu hesabı otomatik olarak kullanır. Başarımları varsayılan olarak açık oyunlar da buna dahildir. Mevcut hesaplar ayrı kalır.
+Signing out here signs out all games using this DiscTailor account.	Buradan çıkarsan bu DiscTailor hesabını kullanan tüm oyunlarda oturumun kapanır.
+Open launcher update	Başlatıcı güncellemesini aç
+Download the launcher for your platform, close DiscTailor, then open the new launcher.	Platformuna uygun başlatıcıyı indir. DiscTailor’ı kapat ve yeni başlatıcıyı aç.
+Automatically download missing covers	Eksik kapakları otomatik indir
+Uses xlenore covers on GitHub. GitHub receives the disc serial and your IP address.	Kapaklar GitHub’daki xlenore deposundan alınır. GitHub disk seri numarasını ve IP adresinizi alır.
+Could not save cover preference.	Kapak tercihi kaydedilemedi.
+New	Yeni
+Total downloads: {0}	Toplam indirme: {0}
+Update and restart	Güncelle ve yeniden başlat
+Sign in for all games	Tüm oyunlar için giriş yap
+Open a game's achievements to enable tracking or view its unlocks.	Takibi etkinleştirmek veya açtığın başarımları görmek için oyunun başarımlarını aç.
+Shared sign-in is unavailable on this device.	Bu cihazda ortak oturum açılamıyor.
+RetroAchievements account	RetroAchievements hesabı
+Appearance	Görünüm
+Theme, background and size	Tema, arka plan ve boyut
+Import saves	Kayıtları içe aktar
+From an older launcher	Eski bir başlatıcıdan
+Catalogue and updates	Katalog ve güncellemeler
+Sources and release checks	Kaynaklar ve güncelleme denetimi
+Download missing covers	Eksik kapakları indir
+Check daily	Her gün denetle
+Checks the DiscTailor release and game notes on GitHub.	GitHub üzerinden DiscTailor sürümünü ve oyun notlarını denetler.
+Update to {0}	{0} sürümüne güncelle
+In your old launcher	Eski başlatıcıda
+Open Saves and choose Export my saves (zip). For both Stories games, choose Back up both games. Keep the ZIP intact.	“Kayıtlar” bölümünü aç ve “Kayıtlarımı dışa aktar (zip)” seçeneğini seç. Her iki Stories oyunu için “İki oyunu da yedekle” seçeneğini seç. ZIP dosyasını değiştirme.
+Only empty memory cards can receive saves. Settings and mods stay as they are. Keep the old app until you load a known save.	Kayıtları yalnızca boş hafıza kartlarına aktarabilirsin. Ayarlar ve modlar değişmez. Tanıdığın bir kaydı yükleyene kadar eski uygulamayı silme.
+Verified saves	Doğrulanan kayıtlar
+Imported saves	İçe aktarılan kayıtlar
+A memory card already contains data. No saves were imported.	Bir hafıza kartında zaten veri var. Hiçbir kayıt içe aktarılmadı.
+The file picker is unavailable.	Dosya seçici kullanılamıyor.
+Cannot verify this backup. Choose the original saves ZIP.	Bu yedek doğrulanamıyor. Kayıtların bulunduğu özgün ZIP dosyasını seç.
+Check old saves ZIP	Eski kayıt ZIP dosyasını denetle
+Import saves only	Yalnızca kayıtları içe aktar
+Full transfer backups	Tam aktarım yedekleri
+About	Hakkında
+Already installed? Open Launcher settings > Linked launchers.	Zaten kurulu mu? Başlatıcı ayarları > Bağlı başlatıcılar bölümünü aç.
+Bring classes and missions from your own PC copy of Scholarship Edition.	Kendi Scholarship Edition PC kopyandaki dersleri ve görevleri aktar.
+Bullworth Academy	Bullworth Academy
+Community contributions are welcome. Help test a game, improve a translation or contribute code.	Katkılarını bekliyoruz. Bir oyunu test et, bir çeviriyi iyileştir veya kod yaz.
+DiscTailor runs supported games from your own discs. For general PS2 emulation, keep using ARMSX2 or PCSX2. We may add other consoles later.	DiscTailor, desteklenen oyunları kendi disklerinden çalıştırır. Genel PS2 emülasyonu için ARMSX2 veya PCSX2 kullanmaya devam et. İleride başka konsolları da destekleyebiliriz.
+Explore a modded Bullworth or team up for missions and races in experimental co-op.	Modlarla değişen Bullworth’u keşfet veya deneysel ortak oyun modunda görevler ve yarışlar için ekip kur.
+Find an existing installation	Mevcut kurulumu bul
+Get involved	Katkıda bulun
+Give Bullworth a new look with HD textures and map mods that replace buildings, trees and terrain.	Binaları, ağaçları ve araziyi değiştiren harita modları ve HD dokularla Bullworth’a yeni bir görünüm kazandır.
+Handpicked games	Özenle seçilmiş oyunlar
+If DiscTailor can't find a game you've installed, choose its launcher folder or executable.	DiscTailor kurulu bir oyunu bulamazsa oyunun başlatıcı klasörünü veya çalıştırılabilir dosyasını seç.
+Linked launchers	Bağlı başlatıcılar
+Mod support	Mod desteği
+Play missions and race with up to four players in experimental co-op.	Deneysel ortak oyun modunda dört kişiye kadar birlikte görev yapabilir ve yarışabilirsiniz.
+Run compatible Lua collections made for Derpy's Script Loader without the PC plug-in.	Derpy's Script Loader için hazırlanmış uyumlu Lua koleksiyonlarını PC eklentisi olmadan çalıştır.
+School gate · HD Texture Overhaul	Okul kapısı · HD Texture Overhaul
+School gate · Original	Okul kapısı · Orijinal
+This game still opens in its own launcher.	Bu oyun hâlâ kendi başlatıcısında açılıyor.
+This is the first release of our shared launcher. We're bringing the games together in stages, so some still open in a separate app.	Bu, ortak başlatıcımızın ilk sürümü. Oyunları aşama aşama bir araya getiriyoruz. Bu yüzden bazıları hâlâ ayrı bir uygulamada açılıyor.
+We pick PS2 games that benefit from modern controls, widescreen, higher frame rates or mods. Each game gets its own native port.	Modern kontrollerden, geniş ekrandan, daha yüksek kare hızlarından veya modlardan yararlanabilecek PS2 oyunlarını seçiyoruz. Her oyunu ayrı ayrı yerel olarak çalışacak şekilde uyarlıyoruz.
+Widescreen up to 32:9 and an unlocked frame rate	32:9’a kadar geniş ekran ve sınırsız kare hızı

@@ -119,6 +119,29 @@ bool memoryAccess(Script &s, uint32_t at, uint32_t size, uint32_t &v, bool write
     }
     const memshim::Guest g{ram(), kRamSize};
     std::string what;
+    if (uint32_t off = 0; g_memshim) // [sa] main.scm's global variables at the PC's ScriptSpace: the console's variable of the same meaning
+    {
+        bool pcNumbers = false;
+        for (const auto &o : g_scripts)
+            pcNumbers = pcNumbers || (o->gameThread && !o->done);
+        const memshim::Res sv = memshim::scriptVariable(at, size, pcNumbers, off, what);
+        if (sv == memshim::Res::Refused)
+            return err = fmt<512>("refused: %s 0x%X: %s", write ? "write to" : "read of", at, what.c_str()), false;
+        if (sv == memshim::Res::Ok)
+        {
+            if (off + size > kGlobalLimit)
+                return err = fmt<512>("refused: 0x%X: %s is past the variables", at, what.c_str()), false;
+            if (write && !s.access)
+                return err = std::string("writes a game script variable: ") + kAccessOff, false;
+            const uint32_t to = addr::kScriptSpace + off;
+            if (!write)
+                v = 0;
+            std::memcpy(write ? static_cast<void *>(ram() + to) : &v, write ? static_cast<const void *>(&v) : ram() + to, size);
+            if (s.shimLogged.size() < 64 && s.shimLogged.insert((write ? "w" : "r") + what).second)
+                logLine(s.who(), fmt<512>("memshim: %s 0x%X (%u bytes) = %s", write ? "write" : "read", at, size, what.c_str()));
+            return true;
+        }
+    }
     const memshim::Res r = write ? memshim::write(g, at, size, v, what) : memshim::read(g, s.shim, at, size, v, what);
     if (r != memshim::Res::Ok)
     {
@@ -210,6 +233,15 @@ int pointerCommand(Script &s, uint16_t id, const std::vector<Opd> &a, bool notFl
         setCond(s, have, notFlag);
         return put(a[2], f);
     }
+    case 0x0AA6: // [sa] CALL_METHOD address struct count pop values ...: only a PC method the console has (sa_cleo_ext.cpp pcMethod)
+    {
+        uint32_t want = 0;
+        if (!eval(s, a[0], x, err))
+            return -1;
+        if (plus::pcMethod(x, want))
+            return 0;
+        return err = fmt<512>("refused: 0x%X %s", x, denyWhy(id)), -1;
+    }
     case 0x0AA5: case 0x0AA7: // CALL_FUNCTION(_RETURN) function count pop values ... -> result
     {
         uint32_t n = 0;
@@ -233,6 +265,8 @@ int pointerCommand(Script &s, uint16_t id, const std::vector<Opd> &a, bool notFl
             plus::gangStrengths({ram(), kRamSize}, p, scriptMemory(s, box, addr::byfile::cleoext::kZoneInfoBytes));
             return put(a[3 + n], box);
         }
+        if (uint32_t want = 0; plus::pcFunction(x, want)) // [sa] a PC function the console game has too: sa_cleo_ext.cpp runs it
+            return 0;
         if (x < kAtFunctions || x - kAtFunctions >= g_functions.size())
             return err = fmt<512>("refused: 0x%X %s", x, denyWhy(id)), -1;
         if (n > 16 || a.size() < 3 + n + (id == 0x0AA7))

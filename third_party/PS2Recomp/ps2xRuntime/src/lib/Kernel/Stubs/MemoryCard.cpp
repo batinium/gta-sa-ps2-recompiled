@@ -2,9 +2,11 @@
 #include "Common.h"
 #include "MemoryCard.h"
 
+#include <cerrno>
 #include <chrono>
 #include <fstream>
 #include <iterator>
+#include "runtime/ps2_guest_read.h" // [sa]
 #include "runtime/ps2_host_std.h"
 
 #if defined(_WIN32) // [gta-recomp] file creation times (card directory order)
@@ -101,6 +103,8 @@ namespace ps2_stubs
         {
             std::string currentDir = "/";
             bool formatted = true;
+            std::string searchPath;
+            size_t searchOffset = 0;
         };
 
         std::mutex g_mcStateMutex;
@@ -1465,6 +1469,7 @@ namespace ps2_stubs
             g_mcCommandPending = false;
             for (McPortState &state : g_mcPorts)
             {
+                state.searchPath.clear();
                 state.currentDir = "/";
             }
         }
@@ -1509,6 +1514,7 @@ namespace ps2_stubs
                 if (!ec)
                 {
                     McPortState &state = g_mcPorts[static_cast<size_t>(port)];
+                    state.searchPath.clear();
                     state.currentDir = "/";
                     state.formatted = true;
                     result = kMcResultSucceed;
@@ -1545,6 +1551,18 @@ namespace ps2_stubs
                     ensureMcRootExists(port);
                     const std::string guestQuery =
                         normalizeGuestMcPathLocked(port, rawPath.empty() ? "." : rawPath);
+                    // [piglet] The USA client enumerates one entry at a time with mode 1
+                    // after the first page. Chdir between requests is normal: 0x3e3f0c
+                    // returns to the root after inspecting each save. Compare absolute queries.
+                    static const bool paging = [] {
+                        const char *value = std::getenv("PS2X_MC_DIRECTORY_PAGING");
+                        return value && value[0] == '1' && value[1] == 0;
+                    }();
+                    if (paging && (getRegU32(ctx, 7) != 1u || state.searchPath != guestQuery))
+                    {
+                        state.searchPath = guestQuery;
+                        state.searchOffset = 0;
+                    }
                     const bool hasWildcard =
                         guestQuery.find('*') != std::string::npos || guestQuery.find('?') != std::string::npos;
 
@@ -1617,21 +1635,24 @@ namespace ps2_stubs
                             entries.push_back(tableEntry);
                         }
 
+                        const size_t first = paging ? std::min(state.searchOffset, entries.size()) : 0u;
                         const size_t entryCount =
-                            std::min(entries.size(), maxEntries > 0 ? static_cast<size_t>(maxEntries) : 0u);
+                            std::min(entries.size() - first, maxEntries > 0 ? static_cast<size_t>(maxEntries) : 0u);
                         if (entryCount == 0u || tableAddr == 0u)
                         {
                             result = static_cast<int32_t>(entryCount);
                         }
                         else if (uint8_t *dst = getMemPtr(rdram, tableAddr))
                         {
-                            std::memcpy(dst, entries.data(), entryCount * sizeof(SceMcTblGetDir));
+                            std::memcpy(dst, entries.data() + first, entryCount * sizeof(SceMcTblGetDir));
                             result = static_cast<int32_t>(entryCount);
                         }
                         else
                         {
                             result = kMcResultDeniedPermit;
                         }
+                        if (paging && result > 0)
+                            state.searchOffset = first + entryCount;
                     }
                 }
             }
@@ -1723,6 +1744,7 @@ namespace ps2_stubs
             g_mcCommandPending = false;
             for (McPortState &state : g_mcPorts)
             {
+                state.searchPath.clear();
                 state.currentDir = "/";
                 state.formatted = true;
             }
@@ -1763,7 +1785,16 @@ namespace ps2_stubs
                     std::error_code ec;
                     if (std::filesystem::exists(hostPath, ec) && !ec)
                     {
-                        result = std::filesystem::is_directory(hostPath, ec) ? kMcResultSucceed : kMcResultDeniedPermit;
+                        // [piglet] The USA save allocator retries the next suffix
+                        // only on -4. Success here would overwrite the first slot.
+                        static const bool exclusive = [] {
+                            const char *value = std::getenv("PS2X_MC_EXCLUSIVE_MKDIR");
+                            return value && value[0] == '1' && value[1] == 0;
+                        }();
+                        if (!std::filesystem::is_directory(hostPath, ec))
+                            result = kMcResultDeniedPermit;
+                        else
+                            result = exclusive ? kMcResultNoEntry : kMcResultSucceed;
                     }
                     else if (std::filesystem::exists(hostPath.parent_path(), ec) && !ec &&
                              (reserveMcOrderSlot(hostPath), std::filesystem::create_directory(hostPath, ec)) && !ec)
@@ -1890,10 +1921,17 @@ namespace ps2_stubs
             }
             else
             {
-                const size_t bytesRead = std::fread(dst, 1u, static_cast<size_t>(size), it->second.file);
+                errno = 0;
+                const size_t bytesRead = ps2_guest_read::file(dst, static_cast<size_t>(size), it->second.file); // [sa] a protected page there was "Load Failed!"
                 result = std::ferror(it->second.file) ? kMcResultDeniedPermit : static_cast<int32_t>(bytesRead);
                 if (std::ferror(it->second.file))
                 {
+                    // [sa] why: the system's own number (14 or, on Windows, 998: it may not write to that memory)
+                    int why = errno;
+#if defined(_WIN32)
+                    why = static_cast<int>(_doserrno);
+#endif
+                    std::cerr << "[MC] a read failed: system error " << why << ", " << size << " bytes to 0x" << std::hex << dstAddr << std::dec << ", got " << bytesRead << std::endl;
                     std::clearerr(it->second.file);
                 }
             }
@@ -2096,6 +2134,7 @@ namespace ps2_stubs
                 if (!ec)
                 {
                     McPortState &state = g_mcPorts[static_cast<size_t>(port)];
+                    state.searchPath.clear();
                     state.currentDir = "/";
                     state.formatted = false;
                     result = kMcResultSucceed;

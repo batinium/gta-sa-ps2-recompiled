@@ -21,6 +21,10 @@ namespace launcher
     struct DiscResult;
     struct GameLaunch;
     struct Task;
+    namespace netplay
+    {
+        struct Start;
+    }
 
     struct GamePart
     {
@@ -41,8 +45,9 @@ namespace launcher
         // a chosen disc that is good but not the open title's: true when it was taken (else the launcher opens that title)
         virtual bool takeDisc(App &, const std::filesystem::path &, const DiscResult &) { return false; }
         virtual void buildArgs(App &, const core::Title &, std::vector<std::string> &) {} // more arguments of the title's build
-        // Play pressed: true when something has to run first (the part starts the game when it is done)
-        virtual bool beforePlay(App &, int /*slot*/) { return false; }
+        // Play pressed, or the Multiplayer page's start (`net`, null for Play): true when something has to run first (the part starts
+        // the game in the same way when it is done)
+        virtual bool beforePlay(App &, int /*slot*/, const netplay::Start * /*net*/) { return false; }
         // while that runs: its line in the place of Play, and the one under it. false: Play as always
         virtual bool drawPlay(App &, core::Rect, std::string & /*below*/) { return false; }
         // Play on the part's own tab: false and the reason when something is missing (a title's tab: its disc and its program)
@@ -54,6 +59,13 @@ namespace launcher
         // the Mods page: true when the part drew its own
         virtual bool drawMods(App &, core::Rect) { return false; }
         virtual bool installMods(App &, const std::vector<std::filesystem::path> &) { return false; } // chosen or dropped on it; true: taken
+        // [stories] its mods are put in by a tool of its own (tools/mods.py of its folder, modsTool below), which opens every archive
+        // itself: none goes to the shared installer, and Mods > Catalogue has no card for a pack it does not know
+        virtual bool ownModsTool() const { return false; }
+        // [bully] content of the game's own that is managed like a mod: a card at the top of Mods > Catalogue (under the search box, `search`
+        // the player's words in lower case) and a row at the top of My mods (`r.h` 0: from r.y, r.w wide); the height they took
+        virtual float drawCatalogue(App &, core::Rect, const std::string & /*search*/) { return 0; }
+        virtual float drawModsList(App &, core::Rect) { return 0; }
         // where no tool runs (a phone): its own mods commands, off the UI thread, in place of the shared ones; empty: the shared ones
         virtual std::function<modsnative::Outcome(const std::vector<std::string> &)> modsTool(App &) { return {}; }
         // the picture behind everything (`hero` 0..1: how much of Home's scene shows; `alive`: it may move): true when the part

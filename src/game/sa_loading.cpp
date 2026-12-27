@@ -188,6 +188,29 @@ namespace gtasa::loading
             maybeReport();
         }
 
+        // [sa] The game says "Error reading the disc" and reads the same place until it works: which files these are, for the reports.
+        PS2_GUEST_CC void retryLoad(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            using namespace ::gtasa::addr::byfile::rwcheck;
+            const uint32_t channel = GPR_U32(ctx, 4);
+            static std::atomic<uint32_t> times{0};
+            if (ctx->pc == kFnRetryLoadFile && channel < 2u && times.fetch_add(1) < 8u)
+            {
+                auto word = [&](uint32_t off) {
+                    uint32_t v = 0;
+                    std::memcpy(&v, rdram + ((kStreamChannels + channel * kStreamChannelStride + off) & 0x1FFFFFFFu), 4);
+                    return v;
+                };
+                std::string ids;
+                for (uint32_t i = 0; i < 16u; ++i)
+                    if (const int32_t id = static_cast<int32_t>(word(4u * i)); id >= 0)
+                        ids += " " + std::to_string(id);
+                std::fprintf(stderr, "[sa-stream] \"Error reading the disc\": channel %u, sector %u, %u sectors, state %u, polls %d, error %u, streaming ids%s\n",
+                             channel, word(0x88u), word(0x8Cu), word(kStreamChannelState), static_cast<int32_t>(word(0x84u)), word(0x94u), ids.c_str());
+            }
+            ps2GameFunction<kFnRetryLoadFile>(rdram, ctx, runtime);
+        }
+
         PS2_GUEST_CC void streamPoll(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint64_t t = nowNs();
@@ -291,6 +314,7 @@ namespace gtasa::loading
         g_screenRam.store(runtime.memory().getRDRAM()); // [sa] screenUp()
         runtime.replaceFunction(kFnLoadingScreenStart, &start);
         runtime.replaceFunction(kFnLoadingScreenFinish, &finish);
+        runtime.replaceFunction(kFnRetryLoadFile, &retryLoad);
         if (g_log)
         {
             runtime.replaceFunction(kFnStreamRead, &streamRead);

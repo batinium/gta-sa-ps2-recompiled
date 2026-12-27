@@ -199,11 +199,17 @@ namespace core::padchoice
         // pads -> ok n=<devices> count=<pads read> choices=<text> | <i> <p1|p2|-> <rule> <id> ...
         // pads set <i> p1|p2|ignore|auto | pads forget | pads choices <text>   (applied at the next frame; saved unless a
         // hidden run keeps the settings file)
+        // pads test <hex buttons> | off: a stand-in controller holding these buttons (hidden runs see no real one; bits of platform::GamepadButton)
         ps2control::addCommand("pads", [](const std::string &args, ps2control::Reply reply) {
             std::string verb, rest;
             sa_util::splitVerb(args, verb, rest);
             if (verb.empty() || verb == "list")
                 return reply(padListText());
+            if (verb == "test")
+            {
+                platform::setTestGamepad(rest != "off", "Test controller", static_cast<uint32_t>(std::strtoul(rest.c_str(), nullptr, 16)), nullptr);
+                return reply("ok");
+            }
             if (verb == "forget")
             {
                 std::lock_guard<std::mutex> lock(g_mutex);
@@ -232,7 +238,7 @@ namespace core::padchoice
                     return reply("error role is p1, p2, ignore or auto");
                 return reply(applyRole(list[static_cast<size_t>(i)].id, r) ? "ok" : "error");
             }
-            reply("error usage: pads [list | set <n> p1|p2|ignore|auto | forget | choices <text>]");
+            reply("error usage: pads [list | set <n> p1|p2|ignore|auto | forget | choices <text> | test <hex buttons>|off]");
         });
     }
 }

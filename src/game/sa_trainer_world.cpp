@@ -596,6 +596,7 @@ namespace gtasa::trainer::world
                     cmds->push_back({0x038B, {}});                        // LOAD_ALL_MODELS_NOW
                     cmds->push_back({0x01B2, {I(h), I(w.type), I(500)}}); // GIVE_WEAPON_TO_CHAR
                     cmds->push_back({0x01B9, {I(h), I(w.type)}});         // SET_CURRENT_CHAR_WEAPON
+                    cmds->push_back({0x0249, {I(w.model)}});              // MARK_MODEL_AS_NO_LONGER_NEEDED: else it stays in memory for good
                     break;
                 }
                 case PA_Friendly:

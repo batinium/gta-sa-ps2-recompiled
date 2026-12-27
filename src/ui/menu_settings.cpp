@@ -35,7 +35,7 @@ namespace ui::menusettings
         s = keys.spec("controls.trainer_key", "Trainer menu", "Opens and closes the trainer menu. Insert always does too.",
                       settings::Type::Key, platform::KEY_F5);
         s.group = "keys";
-        s.helpExtra = [] { return prompts::trainerMenuOn() ? std::string() : std::string(TR_NOOP("The trainer menu is switched off (Interface > Menus), so this key does nothing.")); };
+        s.helpExtra = [] { return prompts::trainerMenuOn() ? std::string() : std::string(TR_NOOP("The trainer menu is switched off (General > Interface), so this key does nothing.")); };
         settings::add(s);
     }
 }

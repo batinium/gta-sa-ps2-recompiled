@@ -13,8 +13,13 @@ often don't work yet. PC plugins and programs (`.asi`, `.dll`, `.exe`) never run
 ## Add a mod
 
 1. Download it as a `.zip`, `.7z` or `.rar` and leave it packed.
-2. Add it on the launcher's **Mods** page, or copy it into the mods folder.
+2. On the launcher's **Mods** page press **Add mod**, or copy it into the mods folder. An archive with a password asks for it
+   (the launcher on a computer).
 3. Restart the game if it asks you to.
+
+The Mods page has two parts: **My mods**, what you have installed, and the **Catalogue**, mods we have tried, how much of each
+works and where to download it. Install a catalogue mod from its card, or with Add mod: the launcher knows it either way. Each mod
+has a **Settings** button with its keys.
 
 A mod may be as big as your disk allows. Its scripts run without asking and stay inside the game; if you don't trust them, open the mod
 and press **Revoke script access**.

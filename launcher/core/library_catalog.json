@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "projects": {
+    "sa": {
+      "published": true,
+      "repository": "batinium/gta-sa-ps2-recompiled",
+      "assets": "GTA-SA-PS2-Recompiled",
+      "launcher": "GTASALauncher",
+      "version_file": "VERSION",
+      "android_id": "io.github.batinium.sarecomp"
+    },
+    "bully": {
+      "published": false,
+      "repository": "batinium/bully-ps2-recompiled",
+      "assets": "Bully-PS2-Recompiled",
+      "launcher": "BullyLauncher",
+      "version_file": "games/bully/VERSION.txt",
+      "android_id": "io.github.batinium.bullyrecomp"
+    },
+    "stories": {
+      "published": true,
+      "repository": "batinium/gta-stories-recompiled",
+      "assets": "GTA-Stories-Recompiled",
+      "launcher": "GTAStoriesLauncher",
+      "version_file": "games/stories/VERSION",
+      "android_id": "com.batinium.gtastories"
+    }
+  },
+  "titles": [
+    {"id": "sa", "project": "sa", "name": "San Andreas", "group": "Grand Theft Auto", "color": 14128721, "art": 0},
+    {"id": "bully", "project": "bully", "name": "Bully PS2 Recompiled", "group": "Bully", "color": 6788552, "art": 1},
+    {"id": "lcs", "project": "stories", "name": "Liberty City Stories", "group": "Grand Theft Auto", "color": 7389845, "art": 2},
+    {"id": "vcs", "project": "stories", "name": "Vice City Stories", "group": "Grand Theft Auto", "color": 10715848, "art": 3}
+  ]
+}

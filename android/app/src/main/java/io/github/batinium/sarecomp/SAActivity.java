@@ -21,6 +21,7 @@ import android.util.Log;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.content.Context;
 import android.content.Intent;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
@@ -31,11 +32,17 @@ import io.github.batinium.recomp.ScreenOrientation;
 import io.github.batinium.recomp.ScreenShape;
 import io.github.batinium.recomp.ShareHelper;
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import java.io.File;
 import java.io.IOException;
 
 public class SAActivity extends SDLActivity {
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(ProjectApplication.scoped(base));
+    }
+
     static final String EXTRA_SMOKE_TEST = "smokeTest";
     // [android] the custom GPU driver the launcher chose (GpuDrivers; none: the system's), for src/android/gpu_driver.h
     static final String EXTRA_DRIVER_DIR = "gpuDriverDir", EXTRA_DRIVER_LIB = "gpuDriverLib", EXTRA_DRIVER_NAME = "gpuDriverName";
@@ -61,22 +68,11 @@ public class SAActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        Log.i("sa", "[android] " + BuildConfig.GAME_LABEL + " " + BuildConfig.VERSION_NAME + " (" + BuildConfig.SA_BUILD_TAG + ")");
+        Log.i("sa", "[android] " + ProjectRuntime.LABEL + " " + BuildConfig.VERSION_NAME + " (" + BuildConfig.SA_BUILD_TAG + ")");
         // Where main.cpp keeps sa.ini (SA_APP_DIR: "next to the exe" on the desktop) and the memory card / caches
         // (SA_DATA_DIR): the app's private folder. Set before SDL starts the native main.
         try {
-            File data = GameFiles.dataDir(this);
-            data.mkdirs();
-            Os.setenv("SA_APP_DIR", getFilesDir().getAbsolutePath(), true);
-            Os.setenv("SA_DATA_DIR", data.getAbsolutePath(), true);
-            Os.setenv(BuildConfig.GAME_ENV + "_DATA_DIR", data.getAbsolutePath(), true); // the game's own name for it (BULLY_DATA_DIR)
-            // the game pack the launcher imported (files/pack): libmain.so opens it at start (src/android/pack_loader.cpp)
-            Os.setenv("SA_PACK_PATH", new File(getFilesDir(), "pack/lib" + BuildConfig.GAME_ID + "_game.so").getAbsolutePath(), true);
-            // the launcher's switches (Settings: native drawing...); only its own names (GameStart.envAllowed)
-            String[] env = getIntent().getStringArrayExtra(EXTRA_ENV);
-            for (int k = 0; env != null && k + 1 < env.length; k += 2)
-                if (GameStart.envAllowed(env[k], BuildConfig.GAME_ENV))
-                    Os.setenv(env[k], env[k + 1], true);
+            ProjectRuntime.prepareGame(this);
             // [android] a custom GPU driver (Adreno, libadrenotools: src/android/gpu_driver.h); a fresh process each Play
             String driverDir = getIntent().getStringExtra(EXTRA_DRIVER_DIR), driverLib = getIntent().getStringExtra(EXTRA_DRIVER_LIB);
             if (driverDir != null && driverLib != null) {
@@ -90,7 +86,8 @@ public class SAActivity extends SDLActivity {
                 Os.setenv("SA_GPU_TMP_DIR", tmp.getAbsolutePath(), true);
                 Log.i("sa", "[android] custom GPU driver: " + driverDir + "/" + driverLib);
             }
-            GamePart.prepareGame(this);
+            if (!BuildConfig.UNIFIED || ProjectRuntime.STORIES)
+                GamePart.prepareGame(this);
             Os.setenv("SA_TOUCH_EDIT", getIntent().getBooleanExtra(EXTRA_TOUCH_EDIT, false) ? "1" : "0", true);
         } catch (ErrnoException e) {
             Log.e("sa", "setenv: " + e);
@@ -99,17 +96,24 @@ public class SAActivity extends SDLActivity {
         if (BuildConfig.HAS_ACHIEVEMENTS)
             AchievementsHttp.init(); // the achievements' HTTPS and token sealing (src/android/https_android.cpp); nothing is sent by this
         // a Stop game that found no game: nothing to show; or the recent apps list while the mods are being moved: the launcher first
-        boolean moving = BuildConfig.HAS_MODS && StorageMove.marker(GameFiles.dataDir(this)).exists();
-        if (moving || getIntent().getBooleanExtra(EXTRA_QUIT, false)) {
-            if (moving)
-                startActivity(new Intent(this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        boolean moving = ProjectRuntime.MODS && StorageMove.marker(GameFiles.dataDir(this)).exists();
+        // [android] started without the launcher's Play (the system bringing the game back after an app update, or the recent
+        // apps list after the process ended): no disc, GPU driver or switches came with it, and the game would fail with "The
+        // disc image could not be read" on a disc that is fine. The launcher first: its Play opens the disc and starts the game
+        // as chosen. A disc pushed with adb (development) still starts directly.
+        boolean noPlay = !smokeTest() && !getIntent().getBooleanExtra(EXTRA_QUIT, false) && getIntent().getStringExtra(EXTRA_DISC) == null && GameFiles.pushedDisc(this) == null;
+        if (noPlay)
+            Log.i("sa", "[android] the game was started without the launcher's Play: back to the launcher");
+        if (moving || noPlay || getIntent().getBooleanExtra(EXTRA_QUIT, false)) {
+            if (moving || noPlay)
+                startActivity(ProjectRuntime.launcher(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             finish();
             return;
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // never a secure window: a screen-capture app the player runs (frame generation / scaling) must be able to read it
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        orientation = new ScreenOrientation(this, ScreenOrientation.read(new File(getFilesDir(), BuildConfig.GAME_SETTINGS), ScreenOrientation.AUTO),
+        orientation = new ScreenOrientation(this, ScreenOrientation.read(new File(getFilesDir(), ProjectRuntime.SETTINGS), ScreenOrientation.LANDSCAPE), // every game's default (registerOrientation)
                 ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
         orientation.apply();
         hideBars();
@@ -121,7 +125,7 @@ public class SAActivity extends SDLActivity {
             if (!smokeTest())
                 second = new SecondScreen(this);
             shape = new ScreenShape(this);
-            if (BuildConfig.HAS_PHONE_FEEL)
+            if (ProjectRuntime.FEEL)
                 feel = smokeTest() ? null : new PhoneFeel(this);
             else if (TouchControls.prefs(this).getBoolean("rumble", true))
                 handler.post(rumble);
@@ -225,12 +229,12 @@ public class SAActivity extends SDLActivity {
 
     @Override
     protected boolean onUnhandledMessage(int command, Object param) {
-        if (command == MSG_CHOOSE_MODS_FOLDER && BuildConfig.HAS_MODS) {
+        if (command == MSG_CHOOSE_MODS_FOLDER && ProjectRuntime.MODS) {
             ModsFolder.choose(this);
             return true;
         }
         if (command == MSG_EXIT_TO_LAUNCHER) {
-            startActivity(new Intent(this, LauncherActivity.class)
+            startActivity(ProjectRuntime.launcher(this)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
             finish();
             return true;
@@ -245,14 +249,14 @@ public class SAActivity extends SDLActivity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (BuildConfig.HAS_MODS)
+        if (ProjectRuntime.MODS)
             ModsFolder.onResult(this, request, result, data);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (BuildConfig.HAS_MODS)
+        if (ProjectRuntime.MODS)
             ModsFolder.sync(this);
         hideBars();
         if (controls != null)
@@ -273,12 +277,18 @@ public class SAActivity extends SDLActivity {
             shape.changed();
     }
 
+    // [shared] KBMPHONE: SDL's surface, with a held mouse pointer's moves and buttons passed on (CapturedMouseSurface)
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return new io.github.batinium.recomp.CapturedMouseSurface(context);
+    }
+
     // Back reaches the game as Escape (platform_sdl3.cpp): the pause menu (Start), as on a PC; it leaves the graphics test
 
     // One library per run, SDL3 linked into each: libmain.so the game, libsmoke.so the graphics test
     @Override
     protected String[] getLibraries() {
-        return new String[] { smokeTest() ? "smoke" : "main" };
+        return new String[] { smokeTest() ? (ProjectRuntime.STORIES ? "stories_smoke" : "smoke") : ProjectRuntime.GAME };
     }
 
     // The game's main.cpp takes the disc as argv[1]: the launcher's choice (a picked document's address, opened here and

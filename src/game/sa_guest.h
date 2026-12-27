@@ -188,4 +188,21 @@ namespace sa_guest
         if (ram && ok)
             std::memcpy(ram + a, &v, sizeof v);
     }
+
+    // The bones of a person as the game last drew them: the HAnim hierarchy of the first atomic of its clump (sa_addr.h kHAnimInSkin):
+    // `matrices` the world matrices (0x40 bytes each, rows right / up / at / position), `ids` the node ids (0x10 bytes each, the id first),
+    // `count` the nodes. False for a person with no skeleton yet.
+    inline bool pedBones(uint32_t ped, uint32_t &matrices, uint32_t &ids, uint32_t &count)
+    {
+        namespace a = gtasa::addr;
+        const uint32_t clump = rd32(ped + a::kEntRwObject), link = inRam(clump, 0x10) ? rd32(clump + a::kClumpAtomics) : 0;
+        if (!inRam(link, 0x10) || link == clump + a::kClumpAtomics)
+            return false;
+        const uint32_t skin = link - a::kAtomicLink + rd32(a::kHAnimInSkin), h = inRam(skin, 4) ? rd32(skin) : 0;
+        if (!inRam(h, 0x14))
+            return false;
+        count = rd32(h + 4u) < 64u ? rd32(h + 4u) : 64u;
+        matrices = rd32(h + 8u), ids = rd32(h + 0x10u);
+        return count && inRam(matrices, 0x40u * count) && inRam(ids, 0x10u * count);
+    }
 }

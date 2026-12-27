@@ -23,6 +23,7 @@
 
 #include "game/sa_controls.h"
 #include "game/sa_coop.h" // [sa] Two players page
+#include "game/sa_net_create.h" // [sa] free roam: the camera of "Create your CJ"
 #include "game/sa_net_watch.h" // [sa] multiplayer: the camera of who watches
 #include "core/input/prompt_device.h"
 #include "game/sa_script.h"
@@ -31,6 +32,7 @@
 #include "game/sa_cleo.h"
 #include "game/sa_mods.h"
 #include "game/sa_newids.h"
+#include "game/sa_newweapons.h"
 #include "game/sa_modmgr.h"
 #include "game/sa_diag.h"      // [sa] unified menu: the Tools tab opens the report page
 #include "game/sa_padchord.h"  // [sa] a menu opened by the pad owns the whole pad
@@ -53,7 +55,7 @@
 #include "settings/settings.h"
 #include "util/settings_rows.h"
 #include "core/achievements/page.h" // [sa] F5 > Achievements opens the page
-#include "game/sa_multiplayer_page.h" // [sa] F5 > Multiplayer opens the page
+#include "core/net/multiplayer_page.h" // [sa] F5 > Multiplayer opens the page
 #include "ui/saves_page.h" // [sa] F5 > Saves opens the page
 #include "ui/help_card.h"  // [sa] the help line's "more" and the help card (shared with F2)
 #include "ui/toast.h"
@@ -66,7 +68,7 @@
 #include "ui/menu_touch.h" // [sa] touch in the panel: arrows, switches, Go, drag scroll
 #include "ui/theme.h"      // [uipolish] the shared look and text sizes
 #include "ui/settings_menu.h"
-#include "game/sa_ask_card.h" // [sa] F5 > Settings > Quit the game asks first
+#include "ui/ask_card.h" // [sa] F5 > Settings > Quit the game asks first
 #include "ui/unified_menu.h" // [sa] unified menu: rail, description panel
 #include "ui/menu_fit.h"     // [sa] fitted width, bottom sheet,  (docs/UX_MENUS.md)
 #include "ui/gametext.h"    // [sa] the menus' language: the English text is looked up where it is drawn
@@ -191,8 +193,11 @@ namespace gtasa::trainer
             std::string msg = "ok";
             uint32_t addr = 0, a[4] = {};
             bool hasF = false; // [sa] f12 / f13 are set for the call (float arguments of the o32 / EE ABI)
-            float f12 = 0, f13 = 0;
+            float f12 = 0, f13 = 0, f14 = 0;
             int wait = 0; // [sa] not done and no call: the job rests this many game frames, then its next step runs (no v0 change)
+            uint32_t t[4] = {}; // [sa] arguments five to eight, then the stack's (GuestStep)
+            uint64_t stack[4] = {};
+            uint32_t sp = 0;
         };
         Step done(std::string m = "ok") { return Step{true, std::move(m), 0, {}, false, 0, 0, 0}; }
         Step waitFrames(int n)
@@ -434,8 +439,17 @@ namespace gtasa::trainer
                 {
                     ctx->f[12] = s.f12;
                     ctx->f[13] = s.f13;
+                    ctx->f[14] = s.f14;
                 }
+                for (int i = 0; i < 4; ++i)
+                    set(8 + i, s.t[i]);
                 set(29, g_run.scratch - 0x10u);
+                if (s.sp && s.sp + 0x20u <= PS2_RAM_SIZE) // [sa] the stack's arguments, 8 bytes each (GuestStep)
+                {
+                    for (uint32_t i = 0; i < 4; ++i)
+                        std::memcpy(g_ram + s.sp + 8u * i, &s.stack[i], 8);
+                    set(29, s.sp);
+                }
                 set(31, addr::kTrainerReturnPad);
                 ctx->pc = s.addr;
                 fn(g_ram, ctx, g_rt);
@@ -530,7 +544,7 @@ namespace gtasa::trainer
             {
                 g_fc.have = false;
                 if (float src[3], front[3], up[3]; !g_checkpointUnwind && cam == addr::kTheCamera + kCamArray + kCamStride * rd8(addr::kTheCamera + 0x59u) &&
-                                                   gtasa::net::watch::camera(src, front, up)) // [sa] multiplayer: another player is watched
+                                                   (gtasa::net::watch::camera(src, front, up) || gtasa::net::create::createCamera(src, front, up))) // [sa] multiplayer: another player is watched, CJ is dressed
                     for (int i = 0; i < 3; ++i)
                     {
                         wrf(cam + kCamSource + 4u * i, src[i]);
@@ -1135,28 +1149,67 @@ namespace gtasa::trainer
                                            372, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 371};
             return type > 0 && type < 47 ? kModel[type] : 0;
         }
+        // A model asked for the way the game's cheats do it, flag 8: it stays in memory for good until the flag is taken back, which the cheats do
+        // when the thing is made. Whatever was made holds it from then on. SA_TRAINER_MODEL_FREE=0: it stays, as before
+        struct HeldModel
+        {
+            uint32_t model = 0;
+            int left = 0; // calls still to make
+            static bool frees()
+            {
+                static const bool on = sa_env::defaultOn("SA_TRAINER_MODEL_FREE");
+                return on;
+            }
+            static bool heldNow(uint32_t id) { return rd8(kStreamingInfo + 12u * id + 6u) & 8u; } // the game itself wants it always
+            Step request(int id)
+            {
+                model = static_cast<uint32_t>(id);
+                left = frees() && !heldNow(model) ? 2 : 0;
+                return call(addr::kFnRequestModel, model, 8u);
+            }
+            bool giveBack(Step &s) // false: nothing left to call
+            {
+                if (left <= 0)
+                    return false;
+                s = call(left-- == 2 ? addr::kFnSetModelIsDeletable : addr::kFnSetModelTxdIsDeletable, model);
+                return true;
+            }
+        };
         void giveWeapon(int type, int ammo, ps2control::Reply reply = nullptr)
         {
             static const bool noLoad = sa_env::is1("SA_TRAINER_WEAPON_NOLOAD");
             static const bool noEquip = sa_env::is1("SA_TRAINER_WEAPON_NOEQUIP");
-            const int model = noLoad ? 0 : weaponModel(type);
-            postSteps([type, ammo, model](Game &, uint32_t, int stage) {
+            int model = newweapons::heldModelOf(type); // [sa] weapon.dat's: a mod can give a disc weapon another model
+            if (noLoad || !model)
+                model = noLoad ? 0 : weaponModel(type);
+            const int item = type, variant = type - newweapons::kFirstTrainerId; // [sa] a mod's new weapon: its disc type, with its own model
+            if (variant >= 0 && !newweapons::typeAt(variant, type, model))
+            {
+                if (reply)
+                    reply("error no such weapon");
+                return;
+            }
+            postSteps([type, ammo, model, item, variant, held = std::make_shared<HeldModel>()](Game &, uint32_t, int stage) {
                 const uint32_t ped = playerPed();
                 if (!ped)
                     return done(kNoPed);
                 if (model)
                 {
                     if (stage == 0)
-                        return call(addr::kFnRequestModel, static_cast<uint32_t>(model), 8u);
+                        return held->request(model);
                     if (stage == 1)
                         return call(addr::kFnLoadAllRequestedModels, 0u);
                     stage -= 2;
                 }
+                if (stage == 0 && variant >= 0)
+                    newweapons::giveNext(variant);
                 if (stage == 0)
                     return call(addr::kFnGiveWeapon, ped, static_cast<uint32_t>(type), static_cast<uint32_t>(std::clamp(ammo, 1, 99999)), 1u);
                 if (stage == 1 && !noEquip)
                     return call(addr::kFnSetCurrentWeapon, ped, static_cast<uint32_t>(type));
-                const char *wn = itemName(lists::weapons(), type);
+                if (Step s; held->giveBack(s)) // the weapon he carries keeps its model by itself
+                    return s;
+                const char *wn = itemName(lists::weapons(), item);
                 toast(gt::tagged("Weapon given: {0}", {std::string(wn ? wn : "?")}));
                 return done();
             }, std::move(reply));
@@ -1193,6 +1246,13 @@ namespace gtasa::trainer
                 toast(gt::tagged("Vehicle {0} does not exist", {fmt<48>("%d", model)}));
                 if (reply)
                     reply(fmt<256>("error model %d is not a vehicle model (400-611, or a mod's new vehicle: newids cars)", model));
+                return;
+            }
+            if (!rdu(kModelInfoPtrs + 4u * static_cast<uint32_t>(model))) // its vehicles.ide line did not reach the game: the same end
+            {
+                toast(gt::tagged("Vehicle {0} does not exist", {fmt<48>("%d", model)}));
+                if (reply)
+                    reply(fmt<256>("error vehicle %d has no model info (mods report: its vehicles.ide line)", model));
                 return;
             }
             // [sa] Whatever CJ is doing (getting in or out, a jump from a moving car, a fall) is cleared before he is seated: the
@@ -1308,7 +1368,11 @@ namespace gtasa::trainer
                 // seated at once, as before (type byte +0x5D0, eVehicleType: 3 heli, 4 plane, 5 boat, 7 / 8 the fixed-wing / rotor stand-ins FHELI / FPLANE)
                 const uint8_t vtype = rd8(v0 + 0x5D0u);
                 const bool afloatOrAir = vtype == 3 || vtype == 4 || vtype == 5 || vtype == 7 || vtype == 8;
-                if (drive && kSettle > 0 && !afloatOrAir && !flow->placed)
+                // Out of another vehicle every kind waits: the old one's sound code notices only in its own next frame that the driver is gone, and
+                // clears the one "who drives" ($gp+0x18C0) of all vehicles. Seated before that, the new engine never heard the gas and brake (#56).
+                uint32_t left = g_prevVeh;
+                const bool swaps = left || inVehicle(playerPed(), left);
+                if (drive && kSettle > 0 && (!afloatOrAir || swaps) && !flow->placed)
                 {
                     flow->placed = true;
                     flow->fin = 3; // the seat is the next stage's call, the finish the one after
@@ -1486,10 +1550,14 @@ namespace gtasa::trainer
                             plan->calls.push_back(call(addr::kFnRemoveModel, id));
                         if (evictTxd)
                             plan->calls.push_back(call(addr::kFnRemoveModel, txdId));
+                        const bool free = HeldModel::frees() && !HeldModel::heldNow(id);
                         plan->calls.push_back(call(addr::kFnRequestModel, id, 8u));
                         plan->calls.push_back(call(addr::kFnLoadAllRequestedModels, 0u));
                         if (t.weapon && plan->owned)
                             plan->calls.push_back(call(addr::kFnSetCurrentWeapon, playerPed(), static_cast<uint32_t>(t.weapon)));
+                        for (const uint32_t fn : {addr::kFnSetModelIsDeletable, addr::kFnSetModelTxdIsDeletable})
+                            if (free)
+                                plan->calls.push_back(call(fn, id));
                         plan->phase = 2;
                         plan->pos = 0;
                     }
@@ -1630,7 +1698,7 @@ namespace gtasa::trainer
             static const bool allowSpecial = sa_env::isSet("SA_TRAINER_PED_SPECIAL");
             // [sa] an id without a ped model (raw id box, `trainer ped N`) has no CModelInfo: RequestModel/AddPed then call through a NULL
             // vtable (JALR 0x0 at 0x2C16A4, main thread dormant = frozen game). Only the ids of the ped list are accepted.
-            if (!allowSpecial && !(model >= 290 && model <= 299) && !itemName(lists::peds(), model))
+            if (!allowSpecial && !(model >= 290 && model <= 299) && !itemName(lists::peds(), model) && gtasa::newids::idePedName(model).empty())
             {
                 toast(gt::tagged("Ped {0} does not exist", {fmt<48>("%d", model)}));
                 if (reply)
@@ -1644,19 +1712,27 @@ namespace gtasa::trainer
                     reply(fmt<256>("error model %d is a special-character slot, not spawnable by id", model));
                 return;
             }
-            postSteps([model](Game &g, uint32_t v0, int stage) {
+            postSteps([model, held = std::make_shared<HeldModel>(), said = std::make_shared<std::string>()](Game &g, uint32_t v0, int stage) {
+                const auto finish = [&](std::string m) {
+                    if (said->empty())
+                        *said = std::move(m);
+                    Step s;
+                    return held->giveBack(s) ? s : done(*said);
+                };
+                if (!said->empty())
+                    return finish({});
                 const uint32_t ped = playerPed();
                 if (!ped)
-                    return done(kNoPed);
+                    return finish(kNoPed);
                 switch (stage)
                 {
-                case 0: return call(addr::kFnRequestModel, static_cast<uint32_t>(model), 8u); // as the game's own cheats do
+                case 0: return held->request(model); // as the game's own cheats do
                 case 1: return call(addr::kFnLoadAllRequestedModels, 0u);                              // streams it in (may take a while)
                 case 2:
                 {
                     const uint32_t m = rdu(ped + 0x14);
                     if (!inRam(m, 0x40))
-                        return done("error player has no matrix");
+                        return finish("error player has no matrix");
                     // three metres ahead of the player, same height
                     wrf(g.scratch + 0, rdf(m + 0x30) + 3.0f * rdf(m + 0x10));
                     wrf(g.scratch + 4, rdf(m + 0x34) + 3.0f * rdf(m + 0x14));
@@ -1675,7 +1751,7 @@ namespace gtasa::trainer
                     if (!v0)
                     {
                         toast(gt::tagged("Ped {0} did not spawn", {fmt<48>("%d", model)}));
-                        return done(fmt<256>("error model %d did not spawn", model));
+                        return finish(fmt<256>("error model %d did not spawn", model));
                     }
                     {
                         const char *pn = itemName(lists::peds(), model);
@@ -1691,7 +1767,7 @@ namespace gtasa::trainer
                         wrf(v0 + kPedHeading, h);
                         wrf(v0 + kPedHeading + 4u, h);
                     }
-                    return done(fmt<256>("ok ped %08x", v0));
+                    return finish(fmt<256>("ok ped %08x", v0));
                 }
                 }
             }, std::move(reply));
@@ -1761,7 +1837,7 @@ namespace gtasa::trainer
                 if (special.empty() || special.size() > 8)
                     return fail(fmt<256>("Ped %d does not exist (or its name is over 8 letters)", model));
             }
-            else if (model != 0 && (model >= 290 && model <= 299 ? true : !itemName(lists::peds(), model)))
+            else if (model != 0 && (model >= 290 && model <= 299 ? true : !itemName(lists::peds(), model) && gtasa::newids::idePedName(model).empty()))
                 return fail(fmt<256>("Model %d is not a ped skin", model));
             if (g_skinBusy.exchange(true))
                 return fail("A skin change is still running");
@@ -1792,7 +1868,7 @@ namespace gtasa::trainer
                 {
                     g_skinBusy = false;
                     const char *pn = model == 0 ? "CJ" : itemName(lists::peds(), model);
-                    toast(gt::tagged("Skin: {0}", {std::string(pn ? pn : gtasa::newids::virtualPedName(model).c_str())}));
+                    toast(gt::tagged("Skin: {0}", {pn ? std::string(pn) : model >= gtasa::newids::kFirstVirtualPed ? gtasa::newids::virtualPedName(model) : gtasa::newids::idePedName(model)}));
                     if (reply)
                         reply(fmt<256>("ok skin %d (model now %d)", model, playerSkinNow()));
                     return;
@@ -2021,6 +2097,8 @@ namespace gtasa::trainer
         }
         g_installed = true;
         plInit();
+        if (g_plStars)
+            core::hook::replace(runtime, addr::kFnWantedStatics, &wantedStaticsHook, g_origWantedStatics, "trainer");
         g_driveIn = settings::state("trainer.drive_in") != "0"; // a missing key means on
         questInstall(runtime); // [sa] Experimental > Missions
         if (!core::hook::tryReplace(runtime, addr::kFnFrontendAudioEvent, &frontendHook, g_origFrontend))
@@ -2239,6 +2317,14 @@ namespace gtasa::trainer
                 return reply(fmt<256>("ok currArea %u ped %u", rdu(addr::kCurrArea), playerPed() ? rd8(playerPed() + kEntityArea) : 0u));
             if (is("weapon") && std::sscanf(r, "%d %d", &i1, &i2) == 2)
                 return giveWeapon(i1, i2, reply);
+            if (char name[32]; is("weapon") && std::sscanf(r, "%31s %d", name, &(i2 = 100)) >= 1) // [sa] a mod's new weapon by its name in weapon.dat
+            {
+                const std::vector<newweapons::Type> types = newweapons::types();
+                for (size_t i = 0; i < types.size(); ++i)
+                    if (lower(types[i].name) == lower(name))
+                        return giveWeapon(newweapons::kFirstTrainerId + static_cast<int>(i), i2, reply);
+                return reply("error no weapon of that name (newids weapons lists them)");
+            }
             if (is("cheat") && std::sscanf(r, "%d", &i1) == 1)
                 return applyCheat(i1, reply);
             if (is("veh") && std::sscanf(r, "%d", &i1) == 1)
@@ -2262,6 +2348,9 @@ namespace gtasa::trainer
                 std::string n = trimmedRest();
                 if (n.empty() || n.size() > 23)
                     return reply("error usage: trainer newped NAME");
+                for (const gtasa::newids::NewModel &m : gtasa::newids::models()) // [sa] one with a model id of its own is a ped as the game's
+                    if (m.kind == "ped" && m.ideId >= 0 && m.name == lower(n))
+                        return spawnPed(m.ideId, reply);
                 return spawnNewPed(n, reply);
             }
             if (is("ped") && std::sscanf(r, "%d", &i1) == 1)
@@ -2488,6 +2577,8 @@ namespace gtasa::trainer
             setFreecam(false);
         plForbidden();
     }
+    void starsBeforeSave() { plHideStars(); }
+    void starsAfterLoad() { plForgetStars(); }
     uint8_t *guestRam() { return t_ramView ? t_ramView : g_installed ? g_ram : nullptr; } // t_ramView: game/sa_ramview.h
     bool postGuest(GuestStepFn step, bool changesGame)
     {
@@ -2505,6 +2596,11 @@ namespace gtasa::trainer
             s.msg = gs.msg;
             s.addr = gs.addr;
             std::copy(gs.a, gs.a + 4, s.a);
+            s.wait = gs.wait;
+            std::copy(gs.t, gs.t + 4, s.t);
+            std::copy(gs.stack, gs.stack + 4, s.stack);
+            s.sp = gs.sp;
+            s.hasF = gs.hasF, s.f12 = gs.f[0], s.f13 = gs.f[1], s.f14 = gs.f[2];
             return s;
         }, nullptr, changesGame);
         return true;
@@ -2559,8 +2655,8 @@ namespace gtasa::trainer
         // the mod scripts and the job queue stay (SA_TRAINER=0 removes those too). Switching it off closes an open menu.
         settings::Rows{"Keyboard & mouse", "Menus"}.toggle(
             "ui.trainer_menu", "Trainer menu (F5)",
-            "Lets you open the trainer menu (F5, Insert, pad chord, touch button). Off: the menu and its Mods, CLEO and Tools pages "
-            "are closed, so manage mods and CLEO scripts from the launcher. F2, scripts and toasts keep working. Ends no-clip and free camera; other cheats stay on.",
+            "Lets you open the trainer menu. Off: the menu and its Mods, CLEO and Tools pages "
+            "are closed, so manage mods and CLEO scripts from the launcher. The settings, scripts and toasts keep working. Ends no-clip and free camera; other cheats stay on.",
             1, "SA_TRAINER_MENU", [](int on) {
                 ui::prompts::setTrainerMenuOn(on != 0);
                 if (!on && g_installed && g_open) // closes cleanly: the next menuFrame() releases the game's input

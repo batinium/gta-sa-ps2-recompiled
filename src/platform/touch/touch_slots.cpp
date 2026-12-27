@@ -92,14 +92,36 @@ namespace touch
         return "";
     }
 
+    static uint32_t remapBit(int index) { return index == 14 ? BIT_L2 : index == 15 ? BIT_R2 : 1u << index; }
+
+    json::Value writeRemap(uint64_t map)
+    {
+        json::Value v = json::Value::makeObject();
+        for (int from : kRemapButtons)
+            if (const int to = remapped(map, from); to != from)
+                v.set(padBitName(remapBit(from)), json::Value::makeString(padBitName(remapBit(to))));
+        return v;
+    }
+
+    uint64_t readRemap(const json::Value &v)
+    {
+        uint64_t map = kRemapNone;
+        for (int from : kRemapButtons)
+            for (int to : kRemapButtons)
+                if (v.isArray() ? from < static_cast<int>(v.arr.size()) && v.arr[from].num == to : v.string(padBitName(remapBit(from))) == padBitName(remapBit(to)))
+                    map = withRemap(map, from, to);
+        return map;
+    }
+
     Edits readEdits(const json::Value &v, const Schema &schema)
     {
         Edits e;
         e.fit(schema);
         auto read = [](const json::Value &a, Adjust &out) {
-            if (!a.isArray() || a.arr.size() < 3 || a.arr.size() > 4) // the fourth, when there: 1 = switched off
+            if (!a.isArray() || a.arr.size() < 3 || a.arr.size() > 5) // the fourth, when there: 1 = switched off; the fifth: the opacity
                 return;
-            out.off = a.arr.size() == 4 && a.arr[3].num != 0.0;
+            out.off = a.arr.size() > 3 && a.arr[3].num != 0.0;
+            out.opacity = a.arr.size() > 4 ? std::clamp(static_cast<float>(a.arr[4].num), kOpacityMin, kOpacityMax) : 1.0f;
             out.dx = static_cast<float>(a.arr[0].num);
             out.dy = static_cast<float>(a.arr[1].num);
             out.size = std::clamp(static_cast<float>(a.arr[2].num), 0.5f, 2.0f);
@@ -132,8 +154,10 @@ namespace touch
             v.arr.push_back(json::Value::makeNumber(std::round(a.dx * 100.0f) / 100.0f));
             v.arr.push_back(json::Value::makeNumber(std::round(a.dy * 100.0f) / 100.0f));
             v.arr.push_back(json::Value::makeNumber(std::round(a.size * 100.0f) / 100.0f));
-            if (a.off)
-                v.arr.push_back(json::Value::makeNumber(1));
+            if (a.off || a.opacity != 1.0f)
+                v.arr.push_back(json::Value::makeNumber(a.off ? 1 : 0));
+            if (a.opacity != 1.0f)
+                v.arr.push_back(json::Value::makeNumber(std::round(a.opacity * 100.0f) / 100.0f));
             return v;
         };
         json::Value groups = json::Value::makeObject(), controls = json::Value::makeObject(), tops = json::Value::makeObject();

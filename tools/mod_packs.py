@@ -6,11 +6,14 @@
     python3 tools/mod_packs.py match PATH [--json]   which recipe a .zip / .7z / .rar / folder is (by the names inside, never by a hash alone)
     python3 tools/mod_packs.py args ID               the `tools/mods.py install` flags a recipe adds (pack id, name, parts left off)
     python3 tools/mod_packs.py header [--check]      launcher/model/mod_packs_data.h from the recipes (the launcher's copy of them)
-    python3 tools/mod_packs.py publish               site/catalogue.json (the list "Refresh catalogue" fetches) and the header
+    python3 tools/mod_packs.py publish               the list "Refresh catalogue" fetches (San Andreas: site/catalogue.json) and the header
         --game NAME                                  whose catalogue (tools/games/<game>.json "catalogue"); without it San Andreas'
 
-Each game has its own catalogue: its folders of recipes, its generated header and, when it has a website, its published list. They are
-named in tools/games/<game>.json under "catalogue" (packs, mods, header, site, index: null when the game has none).
+Each game has its own catalogue: its folders of recipes, its generated header and its published list. They are
+named in tools/games/<game>.json under "catalogue" (packs, mods, header, site, index: null when the game has none; site is the published
+list, a file of its public repository, read from there or from its website; may_be_empty: a list without an entry is right; titles: the ids of
+its games when there are several, GTA Stories' two cities: an entry's own "titles" says which of them it is for, without it all;
+categories: true when every entry needs its "category", the section of the page it stands in).
 
 A recipe is DATA: one JSON file, no code, no commands, no paths. Links are https only. We never host, repack, mirror or download a
 pack: the player gets the file from the author's page (opened in the browser on a press) and installs the file they got.
@@ -30,28 +33,32 @@ import games  # noqa: E402  where each game's catalogue lives
 
 def catalogue_paths(game=None):
     """(packs, mods, header, site, index) of a game's catalogue, absolute; None for what it does not have. packs: its mod pack
-    recipes; mods: one recipe per mod (Mods > Catalogue); header: the launcher's copy; site: the list "Refresh catalogue" fetches,
-    published with the game's website; index: the page that names every entry with its version."""
+    recipes; mods: one recipe per mod (Mods > Catalogue); header: the launcher's copy; site: the list "Refresh catalogue" fetches; index: the page that names every entry with its version."""
     cat = games.load(game).get("catalogue") or {}
     return tuple(os.path.join(ROOT, *cat[k].split("/")) if cat.get(k) else None for k in ("packs", "mods", "header", "site", "index"))
 
 
 def select_game(game):
     """From now on every command works on `game`'s catalogue."""
-    global DATA, CATALOGUE, HEADER, SITE, INDEX, GAME
+    global DATA, CATALOGUE, HEADER, SITE, INDEX, GAME, TITLES, CATEGORY_NEEDED, MAY_BE_EMPTY, GAME_ID
     DATA, CATALOGUE, HEADER, SITE, INDEX = catalogue_paths(game)
     GAME = game
+    GAME_ID = games.load(game)["id"]
+    TITLES = (games.load(game).get("catalogue") or {}).get("titles") or []
+    CATEGORY_NEEDED = bool((games.load(game).get("catalogue") or {}).get("categories"))
+    MAY_BE_EMPTY = bool((games.load(game).get("catalogue") or {}).get("may_be_empty"))
 
 
 select_game(None)
 FORMAT = 1
 STATUS = ("works", "partly", "not_yet", "untested")      # a part: plain words in the launcher
 PLATFORM = ("works", "works_in_part", "not_yet", "untested", "limited")
-TOP = {"tag", "needs_launcher", "format", "id", "name", "version", "authors", "page", "page_is", "page_note", "replaces", "summary", "download_mb", "unpacked_mb", "min_memory_mb",
-       "recognise", "platforms", "parts", "never_installed", "performance_note", "credits", "source", "known_issues", "steps"}
+CATEGORIES = ("vehicles", "weapons", "peds", "maps", "audio", "scripts", "ui", "missions", "whole_game", "other")  # core::modmeta::Category, its order
+TOP = {"category", "tag", "needs_launcher", "format", "id", "name", "version", "authors", "page", "page_is", "page_note", "replaces", "summary", "download_mb", "unpacked_mb", "min_memory_mb",
+       "recognise", "platforms", "parts", "never_installed", "performance_note", "credits", "source", "known_issues", "steps", "titles"}
 LAYOUTS = ("game_folder", "any", "single")  # single: nothing but this pack's mods in it
 RECOGNISE = {"layout", "folder_names", "min_names", "file_names", "size_mb_min", "size_mb_max", "inside"}
-PART = {"match", "main", "status", "leave_off", "priority", "note", "choice", "unpacked_mb", "memory_mb", "alternative"}
+PART = {"match", "main", "status", "leave_off", "priority", "note", "choice", "unpacked_mb", "memory_mb", "alternative", "only_with"}
 NEVER = {"what", "note"}
 PLATFORMS = ("windows", "macos", "linux", "android", "ios")
 ARCHIVES = (".zip", ".7z", ".rar")
@@ -100,6 +107,8 @@ def step_ok(s):
     """One of the fixed things an entry can have the launcher do. Nothing here runs or edits a file of the mod."""
     if not isinstance(s, dict):
         return False
+    if s.get("do") == "whole_archive":  # [sa] the part's own PC gta3.img / gta_int.img is used (mod.ini img_full=1)
+        return set(s) == {"do"} or (set(s) == {"do", "part"} and _text_problem(s["part"], "part", 80) is None)  # "part": only the parts whose name holds this
     f = s.get("file")
     return set(s) == {"do", "file"} and s["do"] == "leave_out" and isinstance(f, str) and bool(f.strip()) and f == f.lower() and not any(c in f for c in "/\\:*?\"<>|") and f not in (".", "..")
 
@@ -141,8 +150,12 @@ def validate_recipe(r, filename=None):
         bad.append("page is null: page_note must say why and what to search for")
     if r.get("page_is", "author") not in ("author", "mod"):
         bad.append("page_is: author (the author's own page) or mod (a page about the mod)")
+    if r.get("category", None if CATEGORY_NEEDED else "other") not in CATEGORIES:
+        bad.append("category: one of " + ", ".join(CATEGORIES))
     if "tag" in r and (_text_problem(r["tag"], "tag", 16)):
         bad.append("tag: a short name shown in a chip on the card")
+    if "titles" in r and not (isinstance(r["titles"], list) and r["titles"] and all(t in TITLES for t in r["titles"]) and len(set(r["titles"])) == len(r["titles"])):
+        bad.append("titles: " + ("a list of " + ", ".join(TITLES) if TITLES else "only for a launcher of several games"))
     if not isinstance(r.get("replaces", []), list) or any(_text_problem(x, "replaces", 80) for x in r.get("replaces", [])):
         bad.append("replaces: a list of names")
     if r.get("page_note") is not None:
@@ -206,8 +219,10 @@ def validate_recipe(r, filename=None):
                 bad.append(where + ".choice: true, on a named part with its unpacked_mb (the page says what it takes before it asks)")
             if p.get("alternative") not in (None, True) or (p.get("alternative") and not (m and p.get("leave_off") and not p.get("main"))):
                 bad.append(where + ".alternative: true, on a named part that is left off (another version of the mod: one at a time)")
-            if p.get("leave_off") and p.get("status") == "works" and not p.get("alternative"):
-                bad.append(where + ": a part that works is not left off (unless it is an alternative)")
+            if "only_with" in p and (_text_problem(p["only_with"], where + ".only_with", 80) or not (m and p.get("leave_off") and not p.get("main") and p.get("status") in ("works", "untested"))):
+                bad.append(where + ".only_with: the name of the other mod, on a named add-on that is left off and works or is untested")
+            if p.get("leave_off") and p.get("status") == "works" and not p.get("alternative") and not p.get("only_with"):
+                bad.append(where + ": a part that works is not left off (unless it is an alternative or only_with another mod)")
             if p.get("status") == "not_yet" and p.get("match") and not p.get("leave_off"):
                 bad.append(where + ": a part that does not work yet must be left off at first (leave_off)")
         if sum(1 for p in parts if p.get("match") is None) > 1:
@@ -227,7 +242,7 @@ def validate_recipe(r, filename=None):
         bad.append("known_issues: a list of short plain texts")
     steps = r.get("steps", [])
     if not isinstance(steps, list) or not all(step_ok(s) for s in steps):
-        bad.append('steps: a list of {"do": "leave_out", "file": "a lower-case file name"}')
+        bad.append('steps: a list of {"do": "leave_out", "file": "a lower-case file name"} or {"do": "whole_archive"}, with "part" for one part of a pack')
     inside = rec.get("inside", []) if isinstance(rec, dict) else []
     if not isinstance(inside, list) or not all(isinstance(x, str) and x == x.lower() and x.strip() and not x.startswith("/") and ".." not in x and "\\" not in x for x in inside):
         bad.append("recognise.inside: lower-case paths of files inside the archive ('/' between folders)")
@@ -400,6 +415,8 @@ def install_args(recipe):
     for s in recipe.get("steps", []):
         if s["do"] == "leave_out":
             a += ["--leave-out", s["file"]]
+        elif s["do"] == "whole_archive":
+            a += ["--archive-of", s["part"]] if "part" in s else ["--whole-archive"]
     return a
 
 
@@ -409,7 +426,7 @@ def recipe_docs():
 
 
 def published():
-    """site/catalogue.json as it is, {} when there is none (or the game has no website)."""
+    """The published list as it is, {} when there is none."""
     if not SITE:
         return {}
     try:
@@ -421,12 +438,14 @@ def published():
 def site_text():
     """The published list. Its serial changes only when the recipes do: a launcher uses a fetched list only when its serial is
     higher than the one it has. The serial is the time of publishing, so two people's changes never get the same one: the line
-    conflicts in git, and publishing again settles it."""
+    conflicts in git, and publishing again settles it. "game" says whose list it is: a launcher takes no other game's. A list from before
+    that key (San Andreas') gets it with its next change."""
     old, docs = published(), recipe_docs()
-    serial = int(old.get("serial", 0))
-    if old.get("recipes") != docs:
-        serial = max(serial + 1, int(time.time()))
-    return json.dumps({"format": FORMAT, "serial": serial, "recipes": docs}, ensure_ascii=True, indent=1) + "\n"
+    if old.get("recipes") == docs and old.get("game", GAME_ID) == GAME_ID:
+        new = old
+    else:
+        new = {"format": FORMAT, "game": GAME_ID, "serial": max(int(old.get("serial", 0)) + 1, int(time.time())), "recipes": docs}
+    return json.dumps(new, ensure_ascii=True, indent=1) + "\n"
 
 
 def recipes_header_text():
@@ -439,7 +458,7 @@ def recipes_header_text():
     made = " and ".join(rel(p) for p in (DATA, CATALOGUE) if p)
     lines = ["// GENERATED by tools/mod_packs.py header%s from %s: do not edit by hand." % ("" if GAME in (None, "sa") else " --game " + GAME, made),
              "#pragma once", "", "namespace launcher::modpacks", "{",
-             "    inline constexpr long kBundledSerial = %d; // %s" % (int(published().get("serial", 0)), rel(SITE)[:-1] if SITE else "no website: the list is built in"),
+             "    inline constexpr long kBundledSerial = %d; // %s" % (int(published().get("serial", 0)), rel(SITE)[:-1] if SITE else "no published list: it is built in"),
              "    inline const char *const kRecipePieces[] = {"]
     lines += ['        R"SAJSON(%s)SAJSON",' % p for p in pieces]
     lines += ["        nullptr};", "}", ""]
@@ -488,6 +507,8 @@ def main(argv):
         return 1
     if cmd == "publish":
         problems = [p for n, r in load_all() for p in validate_recipe(r, n)]
+        if not load_all() and not MAY_BE_EMPTY:
+            problems.append("no entry at all: launchers would lose the whole list (tools/games/<game>.json may_be_empty)")
         if problems:
             print("\n".join(problems))
             return 1

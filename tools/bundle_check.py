@@ -9,6 +9,7 @@
 """
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -19,6 +20,7 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bundled  # noqa: E402
@@ -45,6 +47,29 @@ def put_bytes(path, data):
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+
+
+def windows_package(work):
+    """The Windows package streams its originals, without changing the cached input."""
+    os.makedirs(work)
+    raw = os.path.join(work, "original.zip")
+    put_bytes(raw, b"original archive")
+    with open(bundled.LOCK, "rb") as f:
+        lock = f.read()
+    game = pb.games.Game(id="fixture", assets="Fixture", never=[], release_json=False,
+                        packages={"bundle": {"windows": "Windows.zip"}})
+    item = {"file": "original.zip", "url": "https://example.invalid/original.zip", "sha256": "0" * 64}
+    with contextlib.ExitStack() as stack:
+        for obj, attr, value in ((pb.games, "only_game", lambda *a: game),
+                                 (pb, "lock_problems", lambda: []), (pb, "system_ids", lambda s: ["original"]),
+                                 (pb.package_recomplauncher, "flat_tree", lambda *a: [("tools/bundled_lock.json", 0o644, lock)]),
+                                 (pb.package_source, "version_of", lambda f: "1"), (pb, "python_files", lambda c: []),
+                                 (bundled, "items", lambda: {"original": item}), (pb, "cached", lambda *a: raw)):
+            stack.enter_context(mock.patch.object(obj, attr, value))
+        path, _ = quiet(pb.package_for, "windows", "HEAD", work, work, game=game)
+    with zipfile.ZipFile(path) as z:
+        check(z.read("bundled/original.zip") == b"original archive" and pathlib.Path(raw).read_bytes() == b"original archive",
+              "the Windows ZIP contains the original archive and leaves its cache intact")
 
 
 def rules(work):
@@ -97,9 +122,52 @@ def rules(work):
     check(os.path.isfile(path) and "bundled/ninja-test.tar.xz" in text, "a build tool is unpacked from bundled/, without a request")
     check(os.path.isfile(os.path.join(bundled.DIR, "ninja-test.tar.xz")), "... and stays there for the next build folder")
 
+    # Windows tools and FFmpeg travel as their original, pinned ZIPs. Exercise the local path without Windows binaries.
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as z:
+        z.writestr("ninja" + (".exe" if tc.IS_WINDOWS else ""), b"fixture")
+    data = raw.getvalue()
+    sha = hashlib.sha256(data).hexdigest()
+    name = "ninja-win.zip"
+    local = os.path.join(bundled.DIR, name)
+    put_bytes(local, data)
+    lock["items"].append({"id": "ninja-windows", "file": name, "sha256": sha})
+    save()
+    download = tc._download_archive
+    tc._download_archive = lambda *a: (_ for _ in ()).throw(AssertionError("unexpected network request"))
+    try:
+        path, _ = quiet(tc._download_tool, "Ninja", {"test": ("https://example.invalid/" + name, sha, "raw-ninja")},
+                        lambda p: (1, 13), (1, 10), ["ninja"])
+        check(os.path.isfile(path) and os.path.isfile(local), "a pinned original tool ZIP is unpacked and retained")
+        check(bundled.file_item(name, "0" * 64) is None, "a stale tool pin is refused")
+        put_bytes(local, data + b"corrupt")
+        check(bundled.file_item(name, sha) is None, "a damaged original ZIP is refused")
+        ff = {"file": name}
+        put_bytes(local, data)
+        lock["items"][-1]["id"] = "ffmpeg-windows"
+        save()
+        declared = deps.declared
+        deps.declared = lambda *a, **kw: ([], ff)
+        deps.HASHES[name] = sha
+        try:
+            defs = bundled.library_defines(None, libs, none)
+            check("-DFFMPEG_PREBUILT_URL=" + local.replace(os.sep, "/") in defs,
+                  "CMake receives the checked local FFmpeg ZIP")
+        finally:
+            deps.declared = declared
+            del deps.HASHES[name]
+    finally:
+        tc._download_archive = download
+        lock["items"].pop()
+        save()
+
     put_bytes(os.path.join(tree, "CMakeCache.txt"), ("FETCHCONTENT_SOURCE_DIR_A:PATH=%s\nFETCHCONTENT_SOURCE_DIR_B:PATH=%s\n" % tuple(
         d.split("=", 1)[1] for d in got[:2])).encode())
     check(not bundled.outdated(tree, libs), "a tree set up from bundled/ is current")
+    put_bytes(os.path.join(tree, "CMakeCache.txt"), ("FETCHCONTENT_SOURCE_DIR_A:PATH=%s\nFETCHCONTENT_FULLY_DISCONNECTED:BOOL=ON\n" % got[0].split("=", 1)[1]).encode())
+    check(bundled.outdated(tree, libs), "an update that needs one more library than the package had: the tree is set up again, or CMake may not fetch it")
+    put_bytes(os.path.join(tree, "CMakeCache.txt"), ("FETCHCONTENT_SOURCE_DIR_A:PATH=%s\nFETCHCONTENT_SOURCE_DIR_B:PATH=%s\n" % tuple(
+        d.split("=", 1)[1] for d in got[:2])).encode())
     pins["B"], lock["items"][1]["tag"], lock["items"][1]["tree"] = "2", "2", pb.entries_hash(new)
     save()
     check(bundled.outdated(tree, libs), "an update with a newer library: the tree is set up again")
@@ -123,12 +191,25 @@ def rules(work):
         ok, _ = quiet(bundled.unpack_checked, item, os.path.join(work, "evil"), lambda: tarfile.open(fileobj=io.BytesIO(raw.getvalue())))
         check(not ok and not os.path.exists(os.path.join(work, "out")), "a path that leaves the folder is refused: " + evil)
     git(True)
+    half = os.path.join(work, "half")  # with git, a tree CMake cloned into itself: a download that was cut off, then a whole one
+    put_bytes(os.path.join(half, "_deps", "b-src", "CMakeLists.txt"), b"half")
+    check(any(d.startswith("-DFETCHCONTENT_SOURCE_DIR_B=" + libs) for d in quiet(bundled.library_defines, half, libs, none)[0]), "half a clone does not keep the checked copy out")
+    put_bytes(os.path.join(half, "_deps", "b-subbuild", "b-populate-prefix", "src", "b-populate-stamp", "b-populate-gitclone-lastrun.txt"), b"")
+    check(not any("_B=" in d for d in quiet(bundled.library_defines, half, libs, none)[0]), "a finished clone stays: another path would build everything again")
     shutil.rmtree(bundled.DIR)
     shutil.rmtree(libs, ignore_errors=True)
     check(defines() == [], "bundled/ deleted by hand: as if it never was")
     git(False)
     shutil.rmtree(tree)
     check(any(d.startswith("-DFETCHCONTENT_SOURCE_DIR_B=" + libs) for d in defines()), "a clone on a computer without git: the project's archive, no bundled/ needed")
+    refilled = os.path.join(work, "refilled")  # an old Windows bundle's deps/, stale after an update, on a computer without git
+    got = None
+    try:
+        quiet(deps.fetch_library, {"name": "B", "repo": "r", "tag": "2"}, refilled)
+        got = open(os.path.join(refilled, "CMakeLists.txt")).read()
+    except (Exception, SystemExit) as e:
+        got = repr(e)
+    check(got == "new", "deps.py fetch without git: the project's archive, checked against the lock (%s)" % got)
     shutil.which = which
 
 
@@ -166,9 +247,15 @@ def build_package(path, work):
     closed = "http://127.0.0.1:9"
     env.update({k: closed for k in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy")})
     env.update(PATH=os.pathsep.join([stubs, "/usr/bin", "/bin", "/usr/sbin", "/sbin"]), SA_HOME=home, SA_NO_SLOT="1", SA_CCACHE="0", no_proxy="", NO_PROXY="")
-    # a computer without CMake and Ninja: the places toolchain.py looks in are not there
-    hide = "import sys, os; sys.argv = sys.argv[1:]; sys.path.insert(0, 'tools'); import toolchain as tc; real = tc._tool_dirs; " \
-           "tc._tool_dirs = lambda env: [d for d in real(env) if d.startswith(tc.TOOLS_DIR)]; "
+    # a computer without CMake and Ninja: a cmake or ninja outside the package and its home is not found. Done in shutil.which, which
+    # every copy of toolchain.py asks (a game with a toolchain.py of its own loads the shared one once more: tools/games.py load_toolchain).
+    # The package's game builds with its own toolchain.py (tools/games/<game>.json "tools"), as its scripts do.
+    hide = "import sys, os, shutil; sys.argv = sys.argv[1:]; sys.path.insert(0, 'tools'); import games; own = games.only_game().get('tools'); " \
+           "sys.path.insert(0, own) if own and os.path.isfile(os.path.join(own, 'toolchain.py')) else None; " \
+           "mine = (os.path.realpath(os.getcwd()), os.path.realpath(os.environ['SA_HOME'])); real = shutil.which; " \
+           "shutil.which = lambda cmd, mode=os.F_OK | os.X_OK, path=None: (lambda p: None if p and os.path.basename(p).split('.')[0] in " \
+           "('cmake', 'ninja') and not os.path.realpath(p).startswith(mine) else p)(real(cmd, mode, path)); " \
+           "import toolchain as tc; "
 
     def run(name, code, *args):
         r = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", hide + code, "x"] + list(args), cwd=source, env=env, capture_output=True, text=True)
@@ -177,7 +264,9 @@ def build_package(path, work):
         check(r.returncode == 0, "%s%s" % (name, "" if r.returncode == 0 else ":\n" + text[-3000:]))
         return text
 
-    text = run("launcher", "import runpy; sys.argv = ['tools/build.py', '--launcher']; runpy.run_path('tools/build.py', run_name='__main__')")
+    # in this process, where the hiding holds: build.py --launcher starts another game's launcher_command as a child
+    text = run("launcher", "import runpy; sys.argv = games.only_game().get('launcher_command') or ['tools/build.py', '--launcher']; "
+                           "runpy.run_path(sys.argv[0], run_name='__main__')")
     check("bundled/cmake" in text and "bundled/ninja" in text, "CMake and Ninja came from bundled/")
     text += run("recompiler", "exec(os.environ['CODE'])") if env.update(CODE=BUILD) is None else ""
     check("downloading" not in text.lower(), "nothing said it downloads")
@@ -198,6 +287,7 @@ def main():
     try:
         if a.package:
             build_package(os.path.abspath(a.package), os.path.join(work, "p"))
+        windows_package(os.path.join(work, "windows"))
         rules(os.path.join(work, "rules"))
     finally:
         if not a.keep:

@@ -152,23 +152,13 @@ list(FILTER SA_SOURCES EXCLUDE REGEX "/src/ios/")
 # (desktop, libmain.so, the iOS app); the mod manager's and RetroAchievements' files of src/core stay in this list.
 include(src/core/core.cmake)
 list(REMOVE_ITEM SA_SOURCES ${RECOMP_CORE_SOURCES})
+list(FILTER SA_SOURCES EXCLUDE REGEX "/src/core/net/match\\.cpp$") # San Andreas' mods run the same rules themselves (src/core/net/rules)
 list(FILTER SA_SOURCES EXCLUDE REGEX "/src/core/scripts/") # the script mods' module: games with Lua 5.0 scripts (core.cmake)
+list(FILTER SA_SOURCES EXCLUDE REGEX "/src/core/mods/menu/") # the in-game Mods tab module (Bully; SA keeps its own sa_modmgr_ui)
 # [sa] The in-game menus' languages (src/ui/lang/*.lang, ui/gametext.h) are built into the game as text: every platform (desktop, the
 # .app, Android, iOS) has them with no file to find; a file in <data folder>/lang/ with the same code replaces one. A new file here is
 # one more language (the configure step runs again by itself).
-file(GLOB SA_GAMETEXT_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/ui/lang/*.lang")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SA_GAMETEXT_FILES})
-set(SA_GAMETEXT_BODY "#include \"ui/gametext.h\"\nnamespace ui::gametext\n{\nconst EmbeddedLang kEmbedded[] = {\n")
-set(SA_GAMETEXT_COUNT 0)
-foreach(f ${SA_GAMETEXT_FILES})
-    file(READ "${f}" SA_GAMETEXT_TEXT)
-    string(APPEND SA_GAMETEXT_BODY "{R\"LANGDATA(${SA_GAMETEXT_TEXT})LANGDATA\"},\n")
-    math(EXPR SA_GAMETEXT_COUNT "${SA_GAMETEXT_COUNT} + 1")
-endforeach()
-string(APPEND SA_GAMETEXT_BODY "{\"\"}};\nconst int kEmbeddedCount = ${SA_GAMETEXT_COUNT};\n}\n")
-file(WRITE "${CMAKE_BINARY_DIR}/gametext_data.cpp.tmp" "${SA_GAMETEXT_BODY}")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_BINARY_DIR}/gametext_data.cpp.tmp" "${CMAKE_BINARY_DIR}/gametext_data.cpp")
-list(APPEND SA_SOURCES "${CMAKE_BINARY_DIR}/gametext_data.cpp")
+recomp_core_languages(SA_SOURCES)
 # [sa] The races of multiplayer: the example mod examples/mods/multiplayer-race is built into the game as text, like the languages, so every
 # platform has it with nothing to install (game/sa_lua.cpp runs it while this game is connected).
 file(GLOB SA_RACE_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/examples/mods/multiplayer-race/scripts/*.lua")
@@ -210,6 +200,12 @@ foreach(f ${SA_MODE_FILES})
         string(APPEND SA_MODE_BODY "{\"${SA_MODE_FOLDER}\", \"${SA_MODE_NAME}\", R\"MODEDATA(${SA_MODE_TEXT})MODEDATA\"},\n")
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modes/${f}")
+endforeach()
+# the rules every game with multiplayer shares (src/core/net/rules): lib/race, lib/fight, lib/track, lib/way, lib/calm
+foreach(f race fight track way calm)
+    file(READ "${CMAKE_SOURCE_DIR}/src/core/net/rules/${f}.lua" SA_MODE_TEXT)
+    string(APPEND SA_LIB_BODY "{\"lib/${f}.lua\", R\"MODEDATA(${SA_MODE_TEXT})MODEDATA\"},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/core/net/rules/${f}.lua")
 endforeach()
 file(WRITE "${CMAKE_BINARY_DIR}/modes_data.cpp.tmp" "#include \"game/sa_lua_modes.h\"\nnamespace gtasa::lua\n{\nconst ModeFile kModeFiles[] = {\n${SA_MODE_BODY}{nullptr, nullptr, nullptr}};\nconst BuiltinFile kLibFiles[] = {\n${SA_LIB_BODY}{nullptr, nullptr}};\n}\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_BINARY_DIR}/modes_data.cpp.tmp" "${CMAKE_BINARY_DIR}/modes_data.cpp")
@@ -505,6 +501,8 @@ if(SA_BUILD_GAME_RUNNER)
                      APPEND PROPERTY COMPILE_DEFINITIONS "SA_HAVE_SA_OVERLAYS=1")
     endif()
     # [sa] the build the bug capture's state.txt and the run log name (src/game/sa_bugshot.cpp, sa_diag.cpp; the capture itself is src/core/capture/problem_capture.cpp): VERSION and the commit at configure time
+    # read again when it changes: multiplayer lets only equal versions play together, and a tree that kept the old number was refused by the others
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
     file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" _sa_version LIMIT_COUNT 1)
     # a git checkout: git describe. A tree made by the launcher's update or a GitHub tarball has no .git (and may sit inside
     # somebody else's repository, which must not name it): the commit the update wrote to .sa-source-commit, else the one in the
@@ -722,7 +720,7 @@ if(SA_PARDRAW_BUILD AND SA_BUILD_GAME_RUNNER AND NOT ANDROID AND NOT IOS)
         if(MSVC)
             target_compile_options(${t} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/FI${_sa_spr}>")
         else()
-            target_compile_options(${t} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${_sa_spr}>")
+            target_compile_options(${t} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include \"${_sa_spr}\">") # quoted: the folder may have a space
         endif()
     endforeach()
 endif()

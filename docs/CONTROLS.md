@@ -7,41 +7,62 @@ host reads the player's state from game memory (on foot / car / bike / boat / ai
 maps the keys to the right buttons. `SA_KEYMAP=legacy` (or Settings > Controls > Movement keys > Key layout) brings back the
 old fixed mapping (see the end).
 
+On a **phone or tablet** a USB or Bluetooth keyboard and mouse use the same layout; the on-screen controls hide while you use
+them and a touch brings them back (Settings > Controls > On-screen buttons > Keyboard and mouse: Auto / On / Off; docs/ANDROID.md "Keyboard and mouse").
+While you play with them the mouse aims freely, as on a computer, even with Auto lock-on On (the phone's default); a finger or a pad
+brings the lock-on back.
+
 ## Modern PC layout (default)
 
 | Key / mouse | On foot | In a vehicle (car, bike, boat, aircraft) | Menus (pause menu etc.) |
 |---|---|---|---|
 | W / S | move forward / back (left stick) | accelerate / brake, then reverse (Cross / Square; bike: pedal; heli: ascend / descend) | up / down |
 | A / D | move left / right | steer (left stick X) | left / right |
-| Shift | sprint (Cross); also skips cutscenes | nothing | select (Cross) |
+| Shift | sprint (Cross), held or tapped ([Sprinting](#sprinting)); also skips [scenes](#skipping-scenes), as Enter and Space do | nothing | select (Cross) |
+| Left Alt | walk slowly with the movement keys, while held ([Walking slowly](#walking-slowly)) | - | - |
 | Space | jump / climb (Square) | handbrake (R1) | select (Cross) |
 | F | enter a vehicle, use (Triangle) | get out (Triangle) | back (Triangle) |
-| Mouse | camera (direct yaw / pitch) | camera: third-person view turns with the mouse (yaw and pitch), holds 2 s, then re-centres behind the vehicle; other views / turret: right stick | - |
-| Left mouse | punch / fire (Circle) | vehicle weapon (Circle) | - |
-| Right mouse | aim while held (R1; free aim with firearms; Settings: hold / toggle) | driving a car / bike with a pistol or SMG: free drive-by, aimed with the mouse (see below); otherwise L1 | - |
+| Mouse | camera (direct yaw / pitch) | camera: third-person view turns with the mouse (yaw and pitch), holds 2 s, then re-centres behind the vehicle; other views / turret: right stick | point at a row or a tab: the highlight follows (the cursor is shown) |
+| Left mouse | punch / fire (Circle) | vehicle weapon (Circle) | select the row or tab under the pointer (Cross) |
+| Right mouse | aim while held (R1; free aim with firearms; Settings: hold / toggle) | driving a car / bike with a pistol or SMG: free drive-by, aimed with the mouse (see below); otherwise L1 | back (Triangle); on the map screen the blip menu |
 | Left Ctrl | same as left mouse | same as left mouse | - |
 | Q / E | previous / next weapon (L2 / R2) | look left / right (L2 / R2) | - |
-| Mouse wheel | previous / next weapon (L2 / R2) | radio station: up next, down previous (D-pad up / down) | - |
+| Mouse wheel | previous / next weapon (L2 / R2) | radio station: up next, down previous (D-pad up / down) | up / down; on a row with a value (switches, volumes) and on the tabs: left / right |
 | C | crouch (L3) | - | - |
 | B, middle mouse | look behind (R3) | look behind (L2 + R2) | - |
-| H | - | horn (L3) | - |
-| 2 | - | vehicle mission (R3): start / stop taxi, vigilante (police car), paramedic, firefighter and the other vehicle missions | - |
+| G | your gang: join me / follow (D-pad up; see [Your gang](#your-gang)) | - | - |
+| H | your gang: wait here (D-pad down) | horn (L3) | - |
+| 2 | - | vehicle mission / landing gear (R3): start / stop taxi, vigilante, paramedic, firefighter and other vehicle missions; toggle plane gear | - |
 | X | L1 ("fire when targeting"; also needed for cheat codes) | next drive-by weapon (car, bike; `controls.k_veh_weapon_next`) | - |
 | Z | - | previous drive-by weapon (car, bike; `controls.k_veh_weapon_prev`) | - |
 | V | camera mode (Select) | camera mode (Select) | Select |
-| Arrow keys | D-pad (gang commands, yes / no) | cars: D-pad (radio up / down), in a jump the left stick Y; aircraft and bikes: left stick Y (pitch, wheelie / stoppie), as keypad 8 / 2 in every vehicle; the radio is on the wheel too | up / down / left / right |
+| Y / N | the game's yes / no questions: yes / no; without one, the answer to people who talk to CJ (see below) | - | the Yes / No (Save / Cancel) rows of a question page |
+| Arrow keys | D-pad (gang commands, yes / no) | cars: D-pad radio up / down; in a jump, aircraft and bikes: lean forward / back (nose down / up, stoppie / wheelie). Keypad 8 / 2 also tilt in any vehicle | up / down / left / right |
 | Enter | - | - | select (Cross); on the map screen: legend |
 | M | map: opens the pause menu on the zoomed map | the same | on the map screen: closes the pause menu |
+| the letters of a cheat word | the cheat (TRAINER.md "Typed cheat codes") | the same | - |
 | Esc | Start (pause) | Start | Start (close the pause menu) |
 | Backspace | - | - | back (Triangle) |
-| I J K L | camera as a stick (keyboard only) | same | - |
+| I J K L | camera up / left / down / right | right stick: vehicle equipment, including hydraulics and the Hydra's nozzles | - |
+| , / . / / | - | left signal / right signal / hazards in a car | - |
 | Alt + Enter | full screen | | |
+
+The letters of a cheat word keep their usual jobs while you type: an H or G on the way tells your gang to wait or to follow, and the seven words with
+an M as first or second letter (MUNASEF, for one) open the map; close it with M and type on.
 
 **Flying.** Plane: W thrust, S brake, Arrow down (or keypad 2) pulls the nose up, Arrow up (keypad 8) pushes it down, A / D roll, Q / E rudder. Helicopter: W up, S
 down, the arrows tilt forward and back, A / D tilt to the sides, Q / E turn. Pad: Cross, Square, the left stick, L2 / R2. The same keys and the
 aircraft touch buttons steer a **remote-controlled** vehicle (Zero's missions, such as Supply Lines), although CJ himself stands beside it;
 `SA_REMOTE_KEYS=0` goes back to the on-foot keys there. The toy plane's guns are L1: right mouse as the game says, and left mouse too while it moves. At rest left
 mouse is Circle, the game's self-destruct.
+In **Modern PC**, press **X** for primary fire or **Shift** for secondary fire on aircraft with both weapons.
+Set either key under **F2 > Controls > Aircraft keys**. **Default** keeps the existing Fire / attack or Aim binding alongside
+the keyboard shortcut. Ctrl still works for primary fire. X and Shift yield to other aircraft bindings. **Fly with mouse** is off by default under the same group. Captured mouse movement
+moves the aircraft's virtual stick. Hold **Look behind** (B by default, or middle mouse) to move the camera instead.
+Keyboard, gamepad and touch controls remain available. Move the mouse back toward its starting position to center the stick.
+For the flying school's barrel roll, keep accelerating and hold steer left after the first ring. The lesson still judges
+the maneuver and the next ring.
+
 The throttle help of "Supply Lines" also says how to climb; other toy planes, and your first planes and helicopters, show it as a message at the right.
 **Tilting a bike or a car.** Arrow down (keypad 2) leans back for a wheelie, Arrow up (keypad 8) leans forward for a stoppie; in a jump the same keys tip a
 car's nose. On the ground a car's Arrow up / down stay the radio. The flying, driving and bike schools name these keys in their lessons ("hold (Arrow
@@ -49,19 +70,80 @@ down)" instead of "pull back on the left analog stick").
 A gun that CJ is fixed to (the minigun on the roof in "Air Raid") is aimed with the mouse or a drag on the touch screen (`SA_FPAIM_ATTACHED=0`: only
 with the sticks).
 
+After the dance, aim at the DJ and use the positive reply, **Y** by default. If Y is bound to another action, free it
+under Controls first. The negative reply is N.
+
+**Yes / no questions.** **Y** answers yes and **N** no to the game's own questions: the save, load, delete and new game
+questions of the menus (Y picks Yes or Save Game, N picks No or Cancel), and help texts that name a button for each answer
+("~>~ YES or ~<~ NO" in missions, "Buy / Back" in the clothes, food, tattoo and car shops, "Press ... to buy this property", where
+N does nothing). On the keyboard those help texts say (Y) and (N) instead of the pad buttons; the pad buttons and the arrow keys
+still work. Y and N are taken only while such a question shows, so a game key bound to them works the rest of the time.
+On foot without such a question Y and N are the D-pad's right and left: the friendly and the unfriendly answer to people who talk to CJ. A key
+you gave to something else keeps that job alone (`SA_TALK_KEYS=0`: arrow keys only). `SA_YESNO_KEYS=0` turns all of it off; not with the old key
+layout.
+
+### Changing the Modern keys
+
+Open **F2 > Controls** and select a key row. The row shows the current binding. Press a new key to change it, or right-click the key box
+to clear it. The **Keyboard map** under Menu and tool keys shows what uses a key now. The same controls are available from
+F5 > Settings > Controls. Changes are saved in `sa.ini`.
+
+- **Movement keys** contains forward, back, left, right, sprint, jump, crouch and walk. **Action keys** contains enter / exit,
+  fire, aim, fire when targeting, look behind, weapon left / right and the two gang commands.
+- **Vehicle keys** contains handbrake, horn / hydraulics switch, vehicle mission / landing gear, camera mode, previous / next
+  drive-by weapon and the turn signals. **Vehicle stick keys** contains the four right-stick directions and lean forward / back.
+- **Camera keys** contains the four on-foot camera directions. The mouse still turns the camera. The same default I/J/K/L keys
+  can serve the separate vehicle right-stick actions. Lean defaults to Arrow up / down and is useful on keyboards without a number pad.
+  Keypad 8 / 2 remain alternate tilt keys. In a car on the ground, the arrows still operate the radio.
+- Menu arrows, Enter, Backspace and Esc have fixed navigation roles. The mouse wheel also changes weapons or radio stations in context.
+  Dancing accepts arrows, movement keys or the D-pad, and the lowrider contest accepts arrows. Y/N answer game questions and
+  on-foot conversation when available. Tool and map keys have their own rows. Some fixed aliases remain active after rebinding.
+- **PS2 layout** locks the Modern action rows and uses the fixed layout below. Switch back to Modern PC to restore your saved bindings.
+  `SA_BINDABLE_GAMEPLAY_KEYS=0` restores the previous fixed on-foot camera and vehicle tilt keys.
+
+### Your gang
+
+| | Keyboard | Pad, touch |
+|---|---|---|
+| Recruit | aim at a gang member (right mouse), press **G** | aim, D-pad up |
+| Follow me | **G** without aiming | D-pad up |
+| Wait here | **H** | D-pad down |
+| Send them away | hold G or H for a second | hold D-pad up or down |
+
+To change the keyboard keys, open **F2 > Controls > Action keys**. In **Modern PC**, bind **Gang: join me / follow** and **Gang: wait here** there.
+The gang recruitment hint uses those bindings on the keyboard. Gamepads keep their D-pad prompts.
+Tap the first while aiming to recruit, or without aiming to call your group. Tap the second to tell them to wait. Hold either key to send them away.
+The arrow keys up and down do the same, in the PS2 key layout too. That layout shows fixed keys on the binding rows. Switch **Key layout** to
+*Modern PC* to change them.
+
+On a gamepad, *Classic* and *Modern* both use D-pad up and down. With **Key layout** set to *Modern PC*, open **F2 > Controls > Advanced > Remap buttons** and
+set **Remap D-pad up** or **Remap D-pad down** to the pad button you want. These rows remap the PS2 buttons for the whole game, including other
+uses such as radio and menu navigation. The touch controls keep their own buttons. There is no separate dismiss binding: hold the same direction.
+
+Only members of your own gang join, and how many depends on CJ's respect. With free
+aim (no lock-on) it is the Grove member under the crosshair with a firearm or empty hands (`SA_GANG_AIM=0`: only a locked target; `SA_GANG_RECRUIT=0`: firearm-only targeting). The second counts the same at every
+frame rate (`SA_GANG_HOLD=0`: 30 frames, however short they are).
+
+### Dancing and the lowrider contests
+
+Dancing asks for the four PlayStation buttons. With a keyboard, an Xbox or a Nintendo pad the game shows arrows instead: up is Triangle, down Cross, left
+Square, right Circle. The **arrow keys**, **W A S D** and the **D-pad** press them; the old keys and the pad's four buttons work as before. With a
+PlayStation pad and on the touch screen you see the PlayStation buttons. The lowrider contest always showed arrows: it takes the arrow keys, I J K L, a flick
+of the mouse, or the right stick. `SA_DANCE_ARROWS=0`: PlayStation pictures for everybody in the dance.
+
 Every key in the first three groups is rebindable: Settings (F2) > Controls, or `controls.k_<action>=<key code>`
 in `sa.ini` (`forward`, `back`, `left`, `right`, `sprint`, `jump`, `crouch`, `use`, `fire`, `aim`, `l1`, `behind`,
-`look_left`, `look_right`, `handbrake`, `horn`, `submission`, `camera`, `veh_weapon_prev`, `veh_weapon_next`; 0 = unbound; mouse buttons are codes 400 left, 401 right, 402
+`look_left`, `look_right`, `handbrake`, `horn`, `submission`, `camera`, `veh_weapon_prev`, `veh_weapon_next`, `walk`, `group_forward`, `group_back`; 0 = unbound; mouse buttons are codes 400 left, 401 right, 402
 middle). The game's own
 controller page (pause menu > Controller) shows the same diagrams.
 
-*Vehicle mission* (`controls.k_submission`, default 2 as in the PC game) is not the on-foot *Look behind* key, although both
-press R3. An `sa.ini` without the line that already uses 2 for another key setting (the on-foot-only actions do not count)
-keeps it there, and *Vehicle mission* starts unbound: give it a key on Settings (F2) > Controls > Vehicle keys.
+*Vehicle mission / landing gear* (`controls.k_submission`, default 2 in Modern PC, V in Legacy) starts or stops vehicle missions
+and toggles a plane’s landing gear. The on-foot *Look behind* key also presses R3. If an existing `sa.ini` already uses 2
+for a vehicle key, this action starts unbound. Set it in Settings (F2) > Controls > Vehicle keys.
 
 ### Keyboard map
 
-Settings (F2) > Controls > Menu keys > **Keyboard map** (Show) draws the keyboard with every key tinted by what uses it: game
+Settings (F2) > Controls > Menu and tool keys > **Keyboard map** (Show) draws the keyboard with every key tinted by what uses it: game
 controls (blue), the port's menu keys F2 / F5 / Insert / M / Esc (orange), the port's tool keys (teal: screenshot, bug capture,
 recording, report page, F3 / F4), the keys the enabled mods' scripts react to (purple) and free keys. With **Tool keys** set to
 *Chord* the tools sit on Ctrl+Shift + F8 (screenshot), + F9 (bug capture), + F12 (recording) and the plain F-keys show as free for
@@ -72,6 +154,12 @@ press Menu opens the menu"; the buttons follow the pad in use). Mod keys come fr
 `keys =` line in the mod's `mod.ini` (docs/MODS.md "Mod keys"); each shows the mod that owns it, and a clash with a key of the port is
 flagged. The pad moves from key to key with the D-pad or the left stick, L1 / R1 / L2 / R2 page the list and Square switches
 picture and list. Details: docs/UX_MENUS.md section 3. `SA_KEYMAP_PAGE=0` removes it.
+
+**Key names follow your keyboard layout.** Keys work by their place on the keyboard, but the menus, prompts and this map name the
+letter, digit and punctuation keys as your layout types them: on a French AZERTY keyboard the key next to Tab reads A, on a German
+one the key between T and U reads Z. The extra ISO key next to left Shift and the Japanese keys can be bound too. Switch the layout
+while playing and the names follow. The question cards' Y and N are the keys that type Y and N. Saved keys and the key names mods
+use stay the same on every keyboard. `SA_KEY_LAYOUT_NAMES=0` shows the US names everywhere.
 
 ### Controls page (F5 > Settings > Controls)
 
@@ -103,11 +191,11 @@ On foot the mouse turns the camera directly (yaw and pitch of the game's camera,
 where you leave it instead of swinging back behind CJ). Holding the aim button (right mouse) with a firearm is free aim:
 the game's auto lock-on is switched off for pistols, SMGs, shotguns, assault rifles, flamethrower and minigun (rifles and
 launchers never locked), so the mouse aims; the lock-on search itself finds nothing, so no target marker shows, not even
-for a frame (`SA_LOCK_SEARCH=1`: the older clear-after-the-fact). Fists and thrown weapons keep their lock-on.
+for a frame (`SA_LOCK_SEARCH=1`: the older clear-after-the-fact). With free aim on, empty hands also keep the camera free of lock-on.
 
-**Health bar on the aimed ped** (Settings > Gameplay > Aiming > Health bar on aimed ped, `controls.aim_health_bar`, env `SA_AIM_HEALTHBAR=0|1`, On for a new install, Off for an existing sa.ini until chosen): the game only marks a lock-on target, so with free aim there was no feedback on who is hit. While the aim button is held on foot with a firearm and the game holds no lock, the ped nearest to the line through the crosshair (a thin cone that widens with distance, the nearest one in front, alive, within the weapon's range) gets a small arrow over its head, green to red with its health, or with `Aimed ped's health` on Bar a bar in the look of the HUD's own health bar (armour above it when it has some). Mod peds work the same: the health comes from the ped itself. In multiplayer the bar over another player shows what that player's own game says, relative to their full health; the colour of the game's lock-on marker over them follows it too. The hidden-run command `aimbar` reports the target (model, name, source, health, armour, distance), the displayed fraction and whether the bar is visible. Line of sight through walls is not tested.
+**Health bar on the aimed ped** (Settings > Gameplay > Aiming and camera > Health bar on aimed ped, `controls.aim_health_bar`, env `SA_AIM_HEALTHBAR=0|1`, On for a new install, Off for an existing sa.ini until chosen): the game only marks a lock-on target, so with free aim there was no feedback on who is hit. While the aim button is held on foot in free aim and the game holds no lock, the ped nearest to the line through the crosshair (a thin cone that widens with distance, the nearest one in front, alive, within the weapon's range or 15 metres with empty hands) gets a small arrow over its head, green to red with its health, or with `Aimed ped's health` on PS2 arrows three rotating health-coloured wedges around the target, or on Bar a bar in the look of the HUD's own health bar (armour above it when it has some). Mod peds work the same: the health comes from the ped itself. In multiplayer the bar over another player shows what that player's own game says, relative to their full health; the colour of the game's lock-on marker over them follows it too. The hidden-run command `aimbar` reports the target (model, name, source, health, armour, distance), the displayed fraction and whether the bar is visible. The host indicator waits for the native target marker to expire before appearing. Line of sight through walls is not tested.
 
-**Auto lock-on** (Settings > Gameplay > Aiming > Auto lock-on, `controls.auto_lock`, env `SA_AUTO_LOCK=0|1|2`) chooses
+**Auto lock-on** (Settings > Gameplay > Aiming and camera > Auto lock-on, `controls.auto_lock`, env `SA_AUTO_LOCK=0|1|2`) chooses
 between that free aim and the game's lock-on. **Off**: the free aim above, the mouse aims. **On**: the game's own PS2 lock-on
 for every weapon it normally locks with (pistols, SMGs, shotguns, assault rifles, flamethrower, minigun), exactly as with a
 pad: the aim button picks the nearest target, the marker shows, the camera stays on the target. **Auto** (what an existing sa.ini keeps; a new install starts with Off on a computer, On on a phone or tablet): On while
@@ -142,7 +230,7 @@ vehicles; `SA_VEHICLE_PITCH=0`: yaw only, as before. Settings: `controls.mouse_s
 off: the wheel does nothing in vehicles; default on: wheel up = next station, down = previous, in cars, bikes, boats and
 aircraft; at most one station per 180 ms, so a smooth-scrolling mouse or trackpad does not race through the stations,
 `SA_RADIO_WHEEL_MS` sets that interval; with the aim button held in a car or on a bike the wheel changes the weapon in hand instead (pistol / SMG slots, `SA_CAR_WEAPON_WHEEL=0` off), and so does Shift + wheel without aiming, or the keys Previous / Next weapon (vehicle) (`controls.k_veh_weapon_prev` / `controls.k_veh_weapon_next`, default Z / X; Settings > Controls > Mouse > Change weapon in vehicles, `controls.vehicle_weapon_keys`, `SA_VEH_WEAPON_KEYS=0` = only aim + wheel; the `driveby` command's `wsteps=` counts the steps; a pad has no free button for it in a vehicle, so it is keyboard / mouse only); the game shows the name at once and tunes in about 1.3 s after the last step), `controls.mouse_look` (off: the mouse only shoots and aims; the sniper scope, the rocket launchers' first person views (also the heat-seeking one), the photo camera's viewfinder and the first-person camera turn with the mouse too, `SA_FPAIM_MOUSE=0` for the stick only (`SA_FPAIM_CAMERA=0`: only the photo camera and the heat-seeker), and a zoomed scope turns less per count),
-`controls.aim_mode` (Settings > Gameplay > Aiming > Aim mode: **Hold** (default) aims while the button is held and stops the
+`controls.aim_mode` (Settings > Gameplay > Aiming and camera > Aim mode: **Hold** (default) aims while the button is held and stops the
 moment it is let go, for every weapon: free aim, sniper / rocket launcher first person, lock-on with fists, melee and
 thrown weapons; **Toggle** (env `SA_AIM_TOGGLE=1`): on foot one press starts aiming and the next stops it, for mice and
 trackpads that cannot hold the right button while the left one is pressed; the toggle is forgotten when the pause menu
@@ -153,6 +241,29 @@ stick emulation with auto lock-on everywhere; `SA_FREEAIM=0` only the auto lock-
 While the game has taken the controls away (cutscenes, and scripted scenes such as the drop-off in the alley at the start
 of a new game, which use the ordinary follow camera) the mouse does not move the camera, as the right stick does not on the
 console. `SA_MOUSELOOK_SCRIPTED=1`: the mouse turns the camera then too (the old behaviour).
+
+## Menus with the mouse
+
+The game's own menus take the mouse: the start menu, the pause menu and its pages (Game, Brief, Map, Stats, Controller, Audio,
+Gallery, Display), the lists of save files and the yes / no cards. The cursor is free in a menu and the mouse buttons never
+reach the game. Settings > Controls > Mouse > **Mouse in the game's menus** (`controls.menu_mouse`, env `SA_MENU_MOUSE=0|1`,
+default On); Off leaves the keyboard and the pad as the only way through the menus.
+
+| What | Mouse |
+|---|---|
+| Choose a row | point at it: the highlight goes there (in a page that is not entered yet, the first click enters it and chooses that row) |
+| Open the row, change a switch, press Yes / No | left click (Cross) |
+| Go back | right click (Triangle), one step as with the pad |
+| Move up and down a list or a page (Stats, Brief) | wheel |
+| Change a value (switches, the Audio volumes), go from tab to tab | wheel over the row, wheel over the tabs (left / right) |
+| Go to a tab of the pause menu | left click on its name at the bottom: the game steps there with the D-pad, leaving an entered page first |
+
+The keyboard and the pad work as before and win: the highlight follows the pointer again once the mouse moves. A touch is a
+mouse (a tap is a click). The map screen keeps its own mouse (below); clicking a page's body that has no rows (Stats, Brief,
+Map) presses Cross. Not done: dragging a volume bar (use the wheel or the arrows). When the menu closes, Settings > Controls >
+Mouse > Take the mouse back after menus brings the camera mouse back as before. Control channel: `menumouse` (state: the
+screen, the row, the tab; `menumouse rows` lists the rows and tabs with their boxes in the game's 640 x 448 picture); hidden
+runs put the pointer there with `mapmouse X Y [buttons]`.
 
 ## Gyro aiming
 
@@ -171,7 +282,7 @@ are not checked yet.
 
 ## Steady camera
 
-Settings > Gameplay > Camera > **Steady camera** (`controls.steady_camera`, env `SA_STEADY_CAMERA=1`; default off), for
+Settings > Gameplay > Aiming and camera > **Steady camera** (`controls.steady_camera`, env `SA_STEADY_CAMERA=1`; default off), for
 players the camera's own movement makes sick. It works with keyboard / mouse, gamepad and touch. The third-person camera
 (on foot, cars, bikes, boats, aircraft) then turns only when you turn it: it does not swing behind CJ or the vehicle, tilt
 on slopes, roll, shake or widen its field of view at speed, and the idle camera never starts. It still follows your
@@ -187,7 +298,7 @@ and up / down, and the fire button (left mouse) shoots where the crosshair point
 goes on from there. Steering, throttle and the radio stay on their keys. Shotguns, rifles, heavy weapons and
 throwables have no drive-by.
 
-Settings > Gameplay > Aiming > Free drive-by aiming (`controls.mouse_driveby`, env `SA_MOUSE_DRIVEBY=0`, live command
+Settings > Gameplay > Aiming and camera > Free drive-by aiming (`controls.mouse_driveby`, env `SA_MOUSE_DRIVEBY=0`, live command
 `driveby on|off`): on is the default. Off is the original PlayStation 2 drive-by: look left / right with L2 / R2 (Q / E)
 and fire sideways, no aiming, and the aim button is the pad's L1 in vehicles. `SA_DRIVEBY_MOUSE=0` keeps the free
 drive-by but turns its camera with the stick emulation.
@@ -222,7 +333,7 @@ closes it again. The game does the work; every device reaches its own buttons:
 
 | What | Keyboard | Mouse | Gamepad | Touch |
 |---|---|---|---|---|
-| Move the crosshair / scroll | arrow keys or WASD | drag the map with the left button | D-pad or left stick | drag the map |
+| Move the crosshair / scroll | arrow keys or WASD | drag with the left button to move the crosshair under the pointer | D-pad or left stick | drag to move the crosshair |
 | Zoom in / out | Q / E (or Page Up / Down) | wheel up / down | L2 / R2 | ZOOM IN / ZOOM OUT buttons |
 | Marker on / off at the crosshair | Ctrl or C | a click puts the crosshair under the pointer and sets the marker there; with a marker already set, a click elsewhere moves it, a click on the marker removes it | Circle | tap the map; the Circle button |
 | Legend on / off | Enter | middle button | Cross | the Cross button |
@@ -231,7 +342,8 @@ closes it again. The game does the work; every device reaches its own buttons:
 
 The marker is the game's own waypoint (a coordinate blip, the red diamond): the radar points to it while you drive, and
 F5 > Teleport > *Teleport to the map marker* takes CJ there (docs/TRAINER.md). A click is a press and release that
-moved less than 5 picture pixels; a longer move is a drag and sets nothing. The wheel steps the zoom a little at a time
+moved less than 5 picture pixels; a longer move is a drag and sets nothing. Set `SA_MAPMENU_DRAG_PAN=1` to drag the map
+under the crosshair as before. The wheel steps the zoom a little at a time
 (each notch holds L2 / R2 for five frames). `SA_MAPMENU=0`: none of this (the pad passes through as before; the
 gamepad and the game's own buttons still work). Control channel: `map` (counters: clicks, drags, the last world position
 a click set), `mapmouse X Y [buttons]` (a pointer in the game's 640 x 448 picture for hidden runs: left 1, right 2,
@@ -258,7 +370,7 @@ The current mode is shown in the title bar of the Controls category and on the t
 players page. When a gamepad is plugged in, a message says once what it plays and how to start two players; standing in
 a marker, a message says which controller to press.
 
-**Start co-op now** (F2 > Controls > Local 2 players, or F5 > Local 2 players) creates player 2 two metres to CJ's right with the game's own
+**Start co-op now** (F2 > Controls > Players, or F5 > Local 2 players) creates player 2 two metres to CJ's right with the game's own
 script command (CREATE_PLAYER), without going to a marker; **End co-op** removes player 2 the way the game does when the
 second player leaves. Start needs a gamepad, refuses during a mission and inside interiors. Ending a marker's
 two-player game this way shows the game's "mission failed" text (the marker's script ends). Player 2 made by Start is
@@ -303,20 +415,33 @@ without a game by `python3 tools/pad_assign_check.py`.
 
 ## Button prompts
 
+In Automatic mode, tapping outside the touch controls keeps the current prompts. A real mouse click switches to keyboard prompts.
+
+Tutorials follow the physical buttons assigned in **Remap buttons** on both Classic and Modern layouts.
+For example, if R1 answers the phone, the hint shows R1 on a PlayStation pad and RB on an Xbox pad.
+**Original PS2 icons** uses the artwork from the disc. On a touch screen the hint still follows the
+on-screen button, even when you changed the layout of a separate controller.
+
 The game's help texts, tutorials and menu prompts name DualShock 2 buttons with symbols. They follow the device in use:
 Settings (F2) > Controls > Gamepad > Button prompts, environment `SA_PROMPTS` (0-5).
 
 | Setting | Game text shows |
 |---|---|
-| Auto (default) | the device used last: a key / mouse button (or the mouse moving) switches to the keyboard, a gamepad button, stick or trigger to the gamepad, a press on the on-screen touch controls to Touch; plugging a controller in switches to the gamepad at once (unplugging it back to the keyboard / touch), and a phone or tablet starts on Touch; the gamepad's maker (SDL's gamepad type) picks PlayStation, Xbox or Nintendo names, other gamepads get Xbox names |
-| PlayStation | the PS2 symbols, as on the console |
-| Xbox | `(A)` `(B)` `(X)` `(Y)` for Cross / Circle / Square / Triangle, `(LB)` `(RB)` `(LT)` `(RT)` for L1 / R1 / L2 / R2, `(LS)` `(RS)` for L3 / R3 |
-| Nintendo | by position, as SDL maps a Nintendo pad: `(B)` Cross, `(A)` Circle, `(Y)` Square, `(X)` Triangle, `(L)` `(R)` `(ZL)` `(ZR)`, `(LS)` `(RS)` |
+| Automatic (default) | the device used last: a key / mouse button (or the mouse moving) switches to the keyboard, a gamepad button, stick or trigger to the gamepad, a press on the on-screen touch controls to Touch; plugging a controller in switches to the gamepad at once (unplugging it back to the keyboard / touch), and a phone or tablet starts on Touch; the gamepad's maker (SDL's gamepad type) picks PlayStation, Xbox or Nintendo buttons, other gamepads get Xbox'. A gamepad's buttons are our own icons (below) |
+| Original PS2 icons | the PS2 symbols from your disc, as on the console, whatever you play with (a keyboard has no such buttons) |
+| Xbox | our icons: A B X Y for Cross / Circle / Square / Triangle, LB RB LT RT for L1 / R1 / L2 / R2, LS RS for L3 / R3 |
+| Nintendo | our icons, by position, as SDL maps a Nintendo pad: B Cross, A Circle, Y Square, X Triangle, L R ZL ZR, LS RS |
 | Touch controls | the PS2 symbols, unchanged: the on-screen buttons are drawn as those symbols (coloured face rings, L1 / R1 tabs), so a prompt names what the player sees. Our own menus call Start / Select `Pause` / `Camera` |
 | Keyboard & mouse | the key that presses that button right now: your own bindings (this page), for what CJ is doing (on foot, in a vehicle, in a menu), e.g. `(Shift)` for Cross on foot, `(W)` in a car, `(Enter)` in the pause menu; "left analog stick" reads as your movement keys and "right analog stick" as "mouse". A button with no key in that context keeps its PS2 symbol |
 
-The D-pad arrows stay as they are (the arrow keys are the D-pad on the keyboard). In the pause menu, whose prompts sit
-at fixed places, Triangle is named by the short *Enter / exit vehicle* key (F) rather than Backspace. The game measures, wraps and boxes the text as rewritten, so a longer
+**Our icons**: letters and shapes on round buttons and pills, drawn by the program for any picture size. They stand in the text where the
+disc's own icon stands, as large as that, so boxes and line breaks are the game's own. They are in all of the game's texts (help boxes,
+the pause menu, shops, the schools) and in the dancing and lowrider games. A mod that brings its own button pictures (the dictionary
+`ps2btns`, or the arrows of a PC mod's `pcbtns`) wins over ours. *Original PS2 icons* brings the disc's back at once.
+`SA_PAD_ICONS=0`: no icons of ours; a PlayStation pad shows the disc's and an Xbox or Nintendo pad's buttons are written as `(A)`, `(LB)`.
+
+On a keyboard the D-pad arrows stay as they are (the arrow keys are the D-pad). In the pause menu, whose prompts sit
+at fixed places, Triangle is named by the short *Enter / exit vehicle* key (F) rather than Backspace. The game measures, wraps and boxes the text with the keys' names in it, so a longer
 key name makes the help box wider or taller instead of overflowing it. Our own menus (F2 settings, F5 trainer, the report page, the layout editor)
 show their button hints in the same style: on a PlayStation pad the circled Cross / Circle / Square / Triangle in the
 game's colours, on an Xbox or Nintendo pad coloured A / B / X / Y circles, on a keyboard key caps, and on a touch screen no
@@ -324,12 +449,76 @@ key or button prompts at all (tap and drag wording only). The look is one shared
 in `src/ui/prompts_menus.cpp`; the Mod Bay and the trainer's CLEO tab use it too, so a pad sees Cross / A, Start and the D-pad, a phone no key names, and only a keyboard sees key names in labels and chips); `python3 tools/ui_prompts_check.py` fails when a touch screen or a pad is told about a PC
 key, and the control channel's `ui prompts [device]` prints every menu's hints for a device. `SA_GLYPHS=0` turns all of this off (PS2
 symbols everywhere, keyboard hints in our menus). Control channel: `glyphs` (state), `glyphs on|off`, `glyphs last
-keyboard|playstation|xbox|nintendo|touch` (what Auto saw last), `glyphs text <device> TEXT` (a text rewritten), `glyphs sim mouse|pad` (one frame of mouse / gamepad use, for tests: `tools/glyphs_check.py`).
+keyboard|playstation|xbox|nintendo|touch` (what Auto saw last), `glyphs text <device> TEXT` (a text with that device's names written into it), `glyphs icons [on|off]` (our icons, and which are drawn), `glyphs sim mouse|pad` (one frame of mouse / gamepad use, for tests: `tools/glyphs_check.py`).
 
 The setting, Auto and the pads' names are shared with Bully (`src/core/input/prompt_device.h`): the same row, the same Auto and the same
 PlayStation / Xbox / Nintendo names in Bully's menu footers. What only San Andreas has is the text rewrite above (`src/game/sa_glyphs.cpp`,
-the CFont hooks, the keys for what CJ is doing). Bully shows its keys as pictures in place of the game's button pictures while the prompts name the
-keyboard (`games/bully/prompts.cpp`; `BULLY_BUTTON_PICTURES=auto|keyboard|ps2` is another name of this setting, and an older settings.json's `button_pictures` is moved to it).
+the CFont hooks, the keys for what CJ is doing) and where our icons go (`src/game/sa_padicons.cpp`; the drawing is shared, `src/core/input/button_art.h`). Bully shows its keys as pictures in place of the game's button pictures while the prompts name the
+keyboard (`prompts.cpp`; `BULLY_BUTTON_PICTURES=auto|keyboard|ps2` is another name of this setting, and an older settings.json's `button_pictures` is moved to it).
+
+## Sprinting
+
+On the PS2 a held Cross sprints, but tapping it fast is faster: every tap adds to a count that falls again, and a full count makes CJ up to 1.3
+times as fast. On foot the held button also tires him twice as quickly as fast tapping does. With a gamepad that takes the right thumb off
+the camera. **F2 > Controls > Gamepad > Sprint button** (`controls.sprint_hold`, `SA_SPRINT_HOLD=0|1|2`), for every device and both players:
+
+| Setting | On foot, swimming, diving | On a bicycle |
+|---|---|---|
+| Tap (PS2) (0) | tap fast for full speed; a held button is slower | tap fast to sprint; a held button cruises and costs no stamina |
+| **Hold** (1, default) | full speed while you hold it, with the stamina that fast tapping costs | as with Tap |
+| Hold, also on bicycles (2) | as with Hold | full speed while you hold it; when he is tired he cruises on until you press again |
+
+Tapping works with Hold as well. CJ still gets tired, and stamina and lung capacity still grow by using them. The game and its scripts see the
+same buttons as before: only the count of taps is filled up.
+
+**F2 > Gameplay > Vehicles > Easier bicycles** (`controls.bike_stick`, `SA_BIKE_STICK=0|1`, on by default): CJ stops pedalling when he leans far
+forward, so on the PS2 a bicycle hardly moves with the stick pushed fully forward. On: while you pedal (Cross) with all wheels on the ground, the stick
+counts as half forward at most. Leaning back, braking (the stoppie), hopping, the air and motorbikes stay as they are. Off: exactly the PS2.
+
+**F2 > Controls > Gamepad > Left stick click on foot** (`controls.pad_l3`, `SA_PAD_L3=0|1`): *Crouch* (default) or *Sprint*. With Sprint a click
+while CJ moves sprints at full speed until you let the stick go, click again or aim (R1). The click keeps its other jobs: standing still
+it crouches, in a vehicle it is the horn, with the menu button (Select + L3) it saves, and together with another button that is already
+down it goes to the game, so a mod's Cross + L3 works. The touch controls' crouch button always crouches.
+
+## Skipping scenes
+
+Cross (keyboard: Enter, Space or Shift; touch: the button that shows) gets you over every scene, also when you see it for the first time:
+
+- **Cutscenes** and most long scenes in missions: the game skips them, as on the PS2.
+- **The other scenes in missions** have no skip on the PS2. One press makes them run faster, up to 8 times, until they end; then everything has
+  its normal speed again. The mission goes through all its steps, so nothing is missing afterwards. The sound is off meanwhile. How much faster depends on your device.
+
+A small sign at the bottom right says which of the two a press does (5 seconds from the start of a scene). It never runs faster while you have the controls,
+in schools, shops, dances and lowrider contests, or while other players are in the game. **F2 > Gameplay > Missions and saves > Fast forward in scenes**
+(`game.scene_skip`, `SA_SCENE_SKIP=0`, on by default) switches it off, the sign and the extra keys too.
+
+## Walking slowly
+
+**Gamepad and touch stick.** The game reads how far the stick is pushed, as on the PS2: up to about a third nothing happens (the game's own dead
+zone), up to about two thirds CJ walks (1.6 metres a second), further out he runs, faster the further you push (5.7 at the end). The port passes the
+stick on as it is, in both gamepad layouts and at every frame rate. The D-pad does not move CJ, on the PS2 either.
+
+**Keyboard.** Keys push the stick all the way. In **Modern PC**, hold **Left Alt** and the movement keys push it halfway: CJ walks. Change the binding
+at **F2 > Controls > Movement keys > Walk slowly** (`controls.k_walk`). On the same page, **Walk key** (`controls.walk_mode`, `SA_WALK_TOGGLE=0|1`)
+offers *Hold* (default) or *Toggle*, one press to walk
+and the next to run again. The sprint key wins while it is down, and jumping works as always. While you aim, in vehicles, with the jetpack and while a script holds the
+controls the key does nothing. A player whose own settings already use Alt for something else starts with the walk key unbound. The PS2 key layout
+has no walk key. Switch **Key layout** to *Modern PC* to bind one. On a gamepad or touch screen, use a partial push of the left stick to walk.
+On Linux some desktops move a window when you click it with Alt held; full screen, or another key here, avoids that.
+
+**Stick response on foot** (F2 > Controls > Gamepad, on a phone also Touch gestures and vibration; `controls.foot_stick`, `SA_FOOT_STICK=0|1`) is for a gamepad and the touch stick:
+
+| Share of the stick's way | PS2 (default): walks / runs / full speed | Easier walking: walks / runs / full speed |
+|---|---|---|
+| Straight | 34 % / 65 % / 100 % | 12 % / 70 % / 94 % |
+| Diagonal | 48 % / 79 % / 100 % | 12 % / 70 % / 94 % |
+| Worn stick, at its end after 70 % of the way | 24 % / 46 % / 70 % | 8 % / 49 % / 66 % |
+| Touch stick | 39 % / 68 % / 100 % | 19 % / 72 % / 94 % |
+
+With Easier walking a thumb that lands off the touch stick's middle walks until it moves, for 0.3 seconds at
+most. Swimming, aiming, crouching, vehicles and menus read the
+stick as before. After connecting a Nintendo
+pad, push its stick once all the way round: until then it runs too early, with either setting.
 
 ## Gamepad: aim in a vehicle, button remap, menu chord
 
@@ -337,12 +526,9 @@ keyboard (`games/bully/prompts.cpp`; `BULLY_BUTTON_PICTURES=auto|keyboard|ps2` i
   the free drive-by, the right stick (touch: the camera drag) turns the aim and the game's own L1 is held back, so it only aims;
   Circle fires. With the aim held, **D-pad left / right change the weapon** (the PC's aim + wheel); up / down stay the radio.
   `SA_PAD_DRIVEBY=0` / `controls.mouse_driveby` Off: L1 is the game's own again.
-- **Gamepad layout** (F2 > Controls > Gamepad; `controls.pad_layout`, `SA_PAD_LAYOUT=1`): *Classic* (default) is the PS2's. *Modern* puts gas on
-  **RT / R2** and brake / reverse on **LT / L2** while you drive a car or a motorbike, as in newer GTA games. A / Cross then looks right, X / Square looks left, both
-  together look behind; the handbrake stays RB / R1. On foot, on bicycles (A / Cross pedals), in boats and aircraft, in the menus and in the garages every button stays as
-  it was, and the game's button prompts follow. A trigger is on or off, not gradual. Player 1's gamepad only, and not with the PS2 key
-  layout. It comes after the button remap: with both triggers already remapped to Cross and Square, set those rows back to Default.
-- **Button remap** (F2 > Controls > Pad buttons, Pad shoulders and D-pad > Remap ...; `controls.padmap_<button>`, `SA_PADMAP=0` off): one row per PS2 button
+- **Gamepad layout** (F2 > Controls > Gamepad; `controls.pad_layout`, `SA_PAD_LAYOUT=1`): *Classic* is the PS2's, *Modern* the one of
+  newer GTA games: [the table](#gamepad-layout-modern). New installs use Modern. Existing settings retain their chosen or previous Classic layout.
+- **Button remap** (F2 > Controls > Advanced > Remap buttons, one row per button; `controls.padmap_<button>`, `SA_PADMAP=0` off): one row per PS2 button
   (Cross ... R2) saying which button of your pad presses it (Default = the same one, *Nothing* = none). It applies to the real gamepad
   in the game and in the menus that read the PS2 report (F5 menu, pause menu); the on-screen touch controls keep their own meaning.
 - **Opening the F5 menu (trainer) with the pad**: hold one button, press another (default hold Select / View, press Start / Menu;
@@ -351,6 +537,37 @@ keyboard (`games/bully/prompts.cpp`; `BULLY_BUTTON_PICTURES=auto|keyboard|ps2` i
 - **Races** (while connected, [MULTIPLAYER.md](MULTIPLAYER.md#races)): the same held button and the D-pad: up opens the race menu, right is yes (held: back to the
   last checkpoint), left is no. The game does not get the D-pad then: no radio, no gang commands, no camera change.
   Finished before the others: a left click, Cross or a tap shows the next player who still races, the key that gets in and out of cars (F, Triangle) changes between them and your car. While the others are asked, up changes the car for everybody.
+
+## Gamepad layout: Modern
+
+What each button of the pad does with F2 > Controls > Gamepad > Gamepad layout on *Modern* (in brackets the PS2 button that the game gets).
+Buttons that are not listed stay as they are: sprint, jump, get in and out, crouch, look behind, the camera, the D-pad and both sticks.
+
+| | On foot, swimming | Car, motorbike, boat | Plane, helicopter, jetpack |
+|---|---|---|---|
+| LT / L2 | aim (R1) | brake, reverse (Square) | brake, down (Square) |
+| RT / R2 | fire, hit, dive (Circle); B / Circle does too | gas (Cross) | thrust, up (Cross) |
+| LB / L1 | weapon before; with a target locked the target before, with a scope zoom in (L2). Hold it: L1 | aim out of the window (L1), as with Classic | turn left, jetpack sidestep (L2) |
+| RB / R1 | next weapon or target, zoom out (R2) | handbrake (R1), as with Classic | turn right, jetpack sidestep (R2) |
+| A / Cross | sprint | look right (R2) | lock on, a plane's brakes on the ground, aim with the jetpack (R1) |
+| X / Square | jump | look left (L2); with A look behind | the second weapon: machine guns, homing missiles (L1) |
+| B / Circle | fire | fire, nitro, water cannon | fire (rockets) |
+
+- **L1 on foot** fires while you aim: RT does that now. Its other jobs (your stats, the camera behind CJ) are a held LB, a quarter of a second. While
+  a text on screen names L1 ("press ... to answer your phone", "to pick up this weapon", "to buy this property"), LB is L1 at once.
+  Because of this a tap of LB changes the weapon when you let go.
+- **Getting in**: RT and LT are gas and brake from the moment CJ goes for the door, so holding RT does not stop him; he drives off as soon as he sits.
+  Any other button held while the situation changes keeps its job until you let it go: getting out with the gas held does not shoot.
+- **Bicycles** keep the PS2's buttons (A / Cross pedals), and so do the menus and everything where the game takes the controls over: garages, shops,
+  most minigames, cutscenes. Special vehicles need nothing else: the forklift's fork, the dozer's blade, the tow hook, the tank's gun, the water cannon and the
+  hydraulics are on the right stick, the hydraulics' switch and the siren on L3, and the landing gear on R3. Toy cars and toy planes count as cars and planes.
+- **Button prompts** name the button of the pad to press, and change with the situation. The pause menu's picture of the controls names them too, for driving and flying in turn.
+- **Remap buttons** comes first: a row moves a button of your pad, then the layout gives it its job, and the prompts name the button you moved it to.
+  With the triggers already remapped to Cross and Square, set those rows back to Default.
+- A trigger is on or off, from about a third of its way: pads with digital triggers work the same. Player 1's gamepad only: player 2, the keyboard, the mouse
+  and the on-screen controls stay as they are, and so does the old PS2 key layout.
+- **Mods**: a CLEO script asks the game and gets the PS2 button, so "R1 is held" still means that CJ aims. A Lua mod's `pad.down("r2")` is the button of the
+  pad itself, with both layouts, and `pad.label` its name.
 
 ## Touch controls
 
@@ -361,7 +578,7 @@ game as a virtual PS2 pad and camera drags through the same input path as a game
 the button prompts and every menu work unchanged, and a real gamepad works at the same time.
 
 The buttons follow what CJ is doing (the controls context: on foot, car, bike, boat, aircraft, the pause menu). Each one
-shows the PS2 button it presses, never a word (the job is listed here, in the button prompts and in the layout editor):
+shows the PS2 button it presses (the job is listed here, in the button prompts and in the layout editor); the optional vehicle stunt helpers show action icons:
 
 | | On foot | In a vehicle |
 |---|---|---|
@@ -374,8 +591,18 @@ shows the PS2 button it presses, never a word (the job is listed here, in the bu
 | Under the stick | D-pad: gang commands, yes / no | D-pad: the radio |
 | At the bottom, on both sides of the middle | Select (the camera) beside the D-pad, Start (the pause menu) beside the corner buttons | the same |
 
+**Vehicle stunt buttons** (Settings > Controls > On-screen controls, on by default) adds three compact action icons beside the accelerator and brake cluster (mirrored with left-handed controls):
+**BURNOUT** holds gas and brake together in a car or on a motorcycle; **WHEELIE** holds gas and leans back on a motorcycle or bicycle;
+**STOPPIE** holds brake and leans forward on a motorcycle or bicycle, without adding gas. Hold a helper with one thumb and steer with the other.
+Let go to release its inputs; balance, speed and timing remain yours, including in school tests. These send the game's normal
+buttons and left-stick movement, without changing vehicle physics or automatically balancing. The helpers keep their named inputs
+when individual touch buttons are remapped. A menu, focus loss, leaving the relevant vehicle or switching the helpers off releases them.
+Burnout is unavailable on bicycles. Native PS2 control types 1–3 read gas and brake independently; type 4 uses opposite right-stick directions, so it cannot hold both together. These helpers do not change that native setting.
+They are hidden on foot, in boats and aircraft. Move, resize or hide them in the layout editor's *Vehicle stunts* group;
+turn *Vehicle stunt buttons* off to keep the previous layout. Stock saved layouts receive these positions automatically; saved group and individual adjustments are retained.
+
 There are no pedals (layout version 3): a vehicle is driven with the PS2's buttons as on the console. Every control is
-drawn as its PS2 button in a neon style, as vector shapes (no pictures): the face buttons as a ring in their symbol's
+drawn as its PS2 button in a neon style, as vector shapes (no pictures), apart from the stunt action icons: the face buttons as a ring in their symbol's
 colour with the symbol inside (a green triangle, a red circle, a blue cross, a pink square), the shoulder buttons as
 rounded tabs marked L1 / L2 / R1 / R2 (a trigger, L2 / R2, has a second line along its top; L2 + R2 for look behind),
 L3 / R3 as discs with their mark, the D-pad as a cross with four arrows, Start (pause, a right-pointing triangle) and
@@ -393,10 +620,10 @@ door to get in, a speedometer to accelerate. The attack button shows the weapon 
 there only when it has a use: a vehicle within about 10 m, a help box on screen, aiming, or while the game has taken
 over the controls. The buttons also sit where phone games usually put them (attack or accelerate big at the bottom
 right, the others around it). The pictures are white; the ring keeps a faded tint of the PS2 button's colour. Menus keep
-the PS2 symbols. *Settings > Controls > Touch layout > Button icons > PS2 buttons* brings back the symbols and their old places.
+the PS2 symbols. *Settings > Customize screen > Button look > Button icons > PS2 buttons* brings back the symbols and their old places.
 Only picture and place change: each button sends the same pad button either way. You can use your own pictures:
-[ICON_PACKS.md](ICON_PACKS.md). The built-in icons are from [game-icons.net](https://game-icons.net) (CC BY 3.0) or drawn
-for this project: [icons/CREDITS.md](../src/platform/touch/icons/CREDITS.md).
+[ICON_PACKS.md](ICON_PACKS.md). Select *Our icons* to use the built-in [DiscTailor artwork](../src/platform/touch/icons/CREDITS.md).
+An update keeps your selected pack, button positions and sizes.
 
 **How they look.** Every control is drawn as anti-aliased vector shapes at the screen's own pixel density, in a scalable
 font (a system sans where there is one), with the PlayStation symbols as drawn paths; a control is the same physical
@@ -413,7 +640,8 @@ the travel ring and a small dead-zone ring (a resting thumb sends nothing); the 
 window), **Upright** (taller than wide: the picture at the top, the shoulder buttons under it, scaled to the screen's width -
 a small phone held upright too) and **Small screen** (sideways, a short side under 2.2 inches: scaled to its height). Controls sit in the black bars beside the game's picture where there is
 room and over the picture where the screen is too square. A fold (a foldable's hinge, opened past 30 degrees) is kept
-clear: a group on it moves to the side it is mostly on, the top row splits around a fold down the middle. When the
+clear: a group on it moves to the side it is mostly on, the top row splits around a fold down the middle while
+the device is half open, and stays together when it lies flat (from 165 degrees). When the
 screen changes while playing - folding or unfolding, split screen, turning the device - the layout re-flows at once (no
 restart) and uses that screen class's own changes, so a foldable keeps one layout folded and another unfolded.
 
@@ -425,8 +653,8 @@ otherwise the picture is centred as on a desktop. Landscape screens are drawn ex
 are part of the picture, so they move with it; the menus and the touch controls keep out of the safe area (notch, rounded
 corners, the home indicator) and re-read it, and the display scale, on every change. Each screen class has its own layout
 and its own editor changes (the upright class puts the shoulder buttons under the picture, the face buttons and the stick
-at the bottom), saved per class: turning back finds the landscape layout as it was. The editor (Settings > Controls > Edit
-layout) works in every class.
+at the bottom), saved per class: turning back finds the landscape layout as it was. The editor (Settings > Customize
+screen > Move and resize buttons) works in every class.
 
 Tests: `touch viewport <w> <h>` (control channel, `tools/gamectl.py`) or `SA_TEST_VIEWPORT_SCRIPT="390x844@5;844x390@10"`
 resizes the window of a hidden run on a timetable (`[viewport]` lines in the log); `tools/game_rotate_check.py` runs
@@ -455,26 +683,56 @@ command `mlook` reports `held=` (the touch / mouse look held the camera in the l
 the touch controls, a gamepad and the keyboard / mouse were last used (`touch_ms=`, `pad_ms=`, `kbm_ms=`). A finger resting
 on the stick or a button counts as touch use once it presses the button or tilts the stick.
 
-**Settings** (F2) > Touch controls: *On-screen controls* Auto (on a phone or tablet unless a gamepad is connected; on a
-computer once its touchscreen is touched) / Always on / Off, *Layout* right- or left-handed (mirrored), *Size* 70-140 %,
-*Opacity* 30-100 %, *Style*, *Vibrate on press*, *Drag to look around* (Off: a drag on a free part of the screen does
+**Hydraulics and the lowrider contests** (Cesar Vialpando, the challenge at Unity Station). In a lowrider fitted with hydraulics, press **H**
+(**Horn / hydraulics switch**) and move the right stick to hop. On the Modern PC layout the right-stick keys are I (up), J (left), K (down), L (right),
+two of them together for a diagonal. Change them in **Settings > Keyboard & mouse > Vehicles** under **Right stick**. The PS2 keyboard layout uses
+C for the switch and keeps I/J/K/L fixed. While a contest runs, the arrow keys also move the right stick. A flick of the mouse, or of a finger anywhere on the
+touch screen, does the same: flick in the arrow's direction and rest for a moment before the next one. *Drag to look around* and the other camera
+settings of the touch controls do not matter for it. `SA_HOP_DRAG=0`: mouse and finger move the stick as they move a camera (the old behaviour, up and down swapped).
+
+**The touch buttons in a contest and while dancing.** Only what works there is shown, clear of the arrows: in a contest a pause button (top right)
+and **GIVE UP** (top left; it ends the contest with no points), while dancing the PS2's four buttons as a diamond, as the arrows show them, and the
+pause button (Triangle held for a second asks whether to quit, as on the PS2: Cross quits, Triangle goes on). They come and go by themselves. The layout you made in the editor is for the other
+buttons and stays as it is; size, opacity and the left-handed layout count here too. `SA_TOUCH_GAMES=0`: the buttons for driving and walking stay.
+
+**Skip in cutscenes.** While a cutscene, a scene in a mission or a movie at the start can be skipped, the touch screen shows one large button,
+**Skip** (Cross, as on the PS2), at the bottom right (left-handed: bottom left; upright: under the picture) and the small buttons at the top.
+The buttons for walking or driving come back when the scene ends. Where the game itself allows no skip, the button says **Fast forward** ([Scenes](#skipping-scenes)). It also shows
+when you have hidden the on-screen controls or switched them off on a phone or tablet. With a gamepad or a keyboard in use it stays away until
+you touch the screen during the scene. A touch beside it does nothing. The layout you made in the editor stays as it is; size, opacity and the
+left-handed layout count here too. `SA_TOUCH_SKIP=0`: the buttons for walking and driving stay, as before. Check: `tools/touch_skip_check.py`.
+
+**Settings** (F2) > Customize screen has the look and the places of the buttons, Controls > On-screen buttons, Touch camera and Touch gestures and vibration what they do: *On-screen controls* Auto (on a phone or tablet unless a gamepad is connected; on a
+computer once its touchscreen is touched) / Always on / Off, *Left- or right-handed* (Right-handed puts the stick on the left), *Button size* 70-140 %,
+*Button opacity* 30-100 %, *Button style*, *Vibrate on press*, *Drag to look around* (Off: a drag on a free part of the screen does
 nothing; the camera and look-behind buttons still work), *Camera sensitivity*, *Camera smoothing*, *Invert up / down*,
-*Fling*, *Camera follows the player* (above), *Touch-friendly menus* (below), *Edit layout*, *Reset layout* and *Load layout*. They are kept with the layout
+*Fling*, *Camera follows the player* (above), *Touch-friendly menus* (below), *Move and resize buttons*, *Reset the button layout* and *Load a button layout*. They are kept with the layout
 in `touch_controls.json` in the data folder (version 3: the editor's changes per hand and per screen class, your saved
 layouts (up to eight, with names; the old three Custom slots are read as Custom 1-3); a version 1 file's moves are read into every screen class; a version 2 file's changes to the pedals and the vehicle buttons (GAS, BRAKE, FIRE_CAR, EXIT) go to the vehicle diamond's buttons (CROSS_CAR, SQUARE_CAR, CIRCLE_CAR, TRIANGLE_CAR), and the file is written as version 3 at the next save; a file of a newer version is not read and not overwritten; *Touch-friendly menus* in `sa.ini`); test
 runs never write it.
 
-**Edges and corners.** On a phone or tablet every control keeps at least `edge_margin` (20 units, about 3.8 mm) from the safe area's edge (clear of the system's back gesture and the rounded corners' bevel), and a control's round end never sits under a rounded corner (`corner_radius`, 30 units unless the platform reports the display's own: `touch::Host::cornerRadius`, which Android 12+ fills from `Display.getRoundedCorner`; iOS uses the 30 units); a moved group or control is kept to the same rules. The top row ends with a pencil: one tap opens the layout editor (the same as Settings > Edit layout; `touch::openEditor()`). Profiles carry the layout file, so each profile has its own layouts.
+**Extras a game may offer.** A layout file can name an `"extras"` object, `{"<name>": <on at first>}`; a game whose file has none (San Andreas, Bully)
+has no rows for them, saves nothing of them, and its buttons work as described above. The names (`touch_layout.h` `Extra`): `sprint_toggle` (a control with
+`"extra": "sprint_toggle"` stays held after a tap on foot), `accelerator_lock` (its control is there only while the row is on; with `"latch": true`),
+`look_latch` (a tap under a quarter of a second holds its control), `double_tap_fire`, `two_finger_aim`, `weapon_swipe` (`touch_gestures.h`; the game says
+where its HUD shows the weapon and when a scene has the controls, `touch::GameState`), `remap`, `quick_buttons` and `fast_button` (buttons of the top row
+with `"extra"` in the file: quick save, quick load, fast forward, which the game does itself, `input::Request`), `pedals` (a control's `"pedals": {"shape", "x", "y",
+"size"}` is where and what it is while the row is on), `look_stick` (a finger on the camera's side is a stick that appears under it and pushes the right stick, no drag)
+and `button_opacity` (no row: the layout editor's tools get a button for the opacity of the picked button, 100, 75, 50 or 25 %, saved behind its size). `"until": ["SQUARE"]` on a control: a press of
+a button that holds one of these lets go of what a tap holds there. They are kept in `touch_controls.json` as `"extras"` and `"remap"`. The game in the
+repository that uses them: GTA Stories. Tests: `touch extra <name> on|off`, `touch remap <BUTTON> <BUTTON>|off`.
 
-**The layout editor** (*Edit layout*, by touch alone; a mouse works too) works on the buttons themselves: tap one to pick it (an
+**Edges and corners.** On a phone or tablet every control keeps at least `edge_margin` (20 units, about 3.8 mm) from the safe area's edge (clear of the system's back gesture and the rounded corners' bevel), and a control's round end never sits under a rounded corner (`corner_radius`, 30 units unless the platform reports the display's own: `touch::Host::cornerRadius`, which Android 12+ fills from `Display.getRoundedCorner`; iOS uses the 30 units); a moved group or control is kept to the same rules. A layout file may put a button of the top row on `"edit_layout"`, which opens the layout editor (`touch::openEditor()`); none of the three games does. Profiles carry the layout file, so each profile has its own layouts.
+
+**The layout editor** (*Customize screen > Move and resize buttons*, by touch alone; a mouse works too) works on the buttons themselves: tap one to pick it (an
 orange frame), drag it to move it, pinch with two fingers to resize it. Around that there are only three things
 (`src/platform/touch/touch_editor.h`; every button a full touch target; a tap acts when let go on the button it went down on):
 
 - **The bar**, one slim line at the bottom or the top, where it covers none of the controls: the buttons shown (On foot, Car, Bike,
-  Boat, Aircraft, Menus), *undo*, *more* (the sliders) and *Done*. Drag it anywhere else by its dots or any part of it.
+  Boat, Aircraft, Menus, then whatever else the layout has buttons of its own for: San Andreas' lowrider contest and dancing, Bully's small games and classes), *undo*, *more* (the sliders) and *Done*. Drag it anywhere else by its dots or any part of it.
 - **The tools** of the picked button, beside it and never over it; gone while a finger moves something: - / + for its size
   (50-200 %), *group* (the four dots: lit, a drag and a resize change the button's whole group; else the one button), *off / on* (the eye: the
-  button is not drawn and takes no touch; the editor keeps it, faint) and *back home* (the round arrow: its place and size as they were laid out).
+  button is not drawn and takes no touch; the editor keeps it, faint), where the game's layout offers it *see-through* (this button's own opacity) and *back home* (the round arrow: its place and size as they were laid out).
 - **The sheet** behind *more*, closed by a tap outside it: every button's *Size* and *Opacity*, *Snap to grid* (moves in steps of 8
   units, about 1.5 mm, sizes in 5 % steps; the grid shows while dragging), *Undo all changes* (everything as it was when the editor
   was opened), *Reset all* (this screen class; asks for a second tap) and *Saved layouts*: a tap on one loads it. The presets **Default**,
@@ -486,30 +744,35 @@ orange frame), drag it to move it, pinch with two fingers to resize it. Around t
 deleted from your saved layouts stays so. Nothing can be dragged off the screen or onto a fold: a group or a control
 pushed past an edge stays at the edge. Changes are saved at once, for the screen class in use. The small buttons at the top
 (hide, settings, trainer, multiplayer) are picked, moved, resized and switched off the same way. Moved away from the top they are not drawn
-over the settings and trainer menus. Start and settings cannot both be switched off: one of them has to open a menu.
+over the settings and trainer menus. Start and settings cannot both be switched off: one of them has to open a menu. On a phone or tablet the settings button always stays (it can be moved): there is no key that could open the settings instead.
 
 ### Menu keys
 
 | Key | Opens | Notes |
 |---|---|---|
-| F2 | the settings menu | rebindable: F2 > Controls > Menu keys (`controls.menu_key`); also the Settings tab's *All settings* |
-| F5 / Insert (F5 rebindable: F2 > Controls > Menu keys, `controls.trainer_key`) | the trainer menu with the tab list (rail) focused, the cursor on the tab used last; nothing is entered yet. The one menu key: Mods, CLEO, the tuning garage, teleports, Tools and Settings are its tabs | the touch controls' trainer button does the same; a pad: hold Select, press Start (below) |
-| M | the map ([Map screen](#map-screen)); again closes it | rebindable, or cleared to give the key to a mod: F2 > Controls > Menu keys (`controls.map_key`); a game action bound to the same key keeps it |
-| F6 | quick save ([SAVES.md](SAVES.md#quick-saves-and-autosaves)) | rebindable, or cleared to give the key to a mod: F2 > Controls > Menu keys (`controls.quicksave_key`); a pad: hold Select, press L3; touch: the gear > Saves > Quick save now |
+| F2 | the settings menu | rebindable: F2 > Controls > Menu and tool keys (`controls.menu_key`); also the Settings tab's *All settings* |
+| F5 / Insert (F5 rebindable: F2 > Controls > Menu and tool keys, `controls.trainer_key`) | the trainer menu with the tab list (rail) focused, the cursor on the tab used last; nothing is entered yet. The one menu key: Mods, CLEO, the tuning garage, teleports, Tools and Settings are its tabs | the touch controls' trainer button does the same; a pad: hold Select, press Start (below) |
+| M | the map ([Map screen](#map-screen)); again closes it | rebindable, or cleared to give the key to a mod: F2 > Controls > Menu and tool keys (`controls.map_key`); a game action bound to the same key keeps it |
+| F6 | quick save ([SAVES.md](SAVES.md#quick-saves-and-autosaves)) | rebindable, or cleared to give the key to a mod: F2 > Controls > Menu and tool keys (`controls.quicksave_key`); a pad: hold Select, press L3; touch: the gear > Saves > Quick save now |
 | F7 | quick load: press it twice within 4 seconds | `controls.quickload_key`, the same page; a pad or a finger: F2 > Saves |
-| Ctrl+Shift+F3 | the debug overlay: each press shows the next page (off, performance, target, info, boxes, off) | a new install; plain F3 in the old Plain F-keys mode; phones and pads: F2 > System > Advanced > Debug > Debug overlay (`SA_DBG_PAGE`); see "Debug overlay (Ctrl+Shift+F3)" |
-| F10 | *Report a problem* (the report page) | no key on a new install (F5 > Tools); an sa.ini from before `defaults.version` 5 keeps F10. Bind one: F2 > Controls > Tool keys > Report a problem page (`controls.report_key`; Delete or a right click on the key box clears it) |
+| Ctrl+Shift+F3 | the debug overlay: each press shows the next page (off, performance, target, info, boxes, off) | a new install; plain F3 in the old Plain F-keys mode; phones and pads: F2 > Support > Reports and debug > Debug overlay (`SA_DBG_PAGE`); see "Debug overlay (Ctrl+Shift+F3)" |
+| F10 | *Report a problem* (the report page) | no key on a new install (F5 > Tools); an sa.ini from before `defaults.version` 5 keeps F10. Bind one: F2 > Controls > Menu and tool keys > Report a problem page (`controls.report_key`; Delete or a right click on the key box clears it) |
 | Numpad | the menus' arrow keys: **8 / 2 / 4 / 6** move, **5** (and Enter) selects, **0** back, **+ / -** the next / previous page or tab | F2 and the F5 menu; `ui/key_repeat.h` |
 
 #### Tool keys
 
-The tools' keys are read in ONE place (`src/core/input/tool_keys.*`) in one of three modes (F2 > Controls > Tool keys,
+The tools' keys are read in ONE place (`src/core/input/tool_keys.*`) in one of three modes (F2 > Controls > Advanced > Tool keys,
 `controls.tool_keys`, `SA_TOOL_KEYS`): **Chord** (a new install): **Ctrl+Shift** plus the key - **F8** screenshot, **F9** bug capture,
 **F12** video, **F3** debug overlay, **F4** performance log; the plain F-keys are free for mods (CLEO / Lua scripts do not see a
 tool key while its chord is held). **Plain F-keys** (what an sa.ini from before `defaults.version` 5 keeps): the key alone, as before,
 and a mod on the same key reacts too. **Off**: no direct tool keys; F5 is the way. *Tool keys chord* picks Ctrl+Shift, Alt+Shift or
 Ctrl+Alt. Each tool's key is its own setting (Menus: Screenshot, Bug capture, Record video, Debug overlay, Performance log, Report a
 problem page); clear one to turn the key off. Esc, the settings and trainer menu keys (F2, F5) and Insert are never handed to a mod script, in any mode.
+
+**Screenshots** (F8 / Ctrl+Shift+F8) save the game's picture alone, with its HUD: no black bars, whatever the window's size or
+shape, at the game's render size shown at its aspect (640x480 for 4:3 at Render scale 1x, 1280x960 at 2x; a 16:9 picture
+is as tall and wider). What the port draws over the picture is in it too; menus beside it are not. `PS2X_SHOT_WINDOW=1`
+saves the whole window as shown instead, bars included, at the window's size.
 
 Every tool is also a row of the **Tools** tab (F5 > Tools), so a pad or a phone reaches it without a chord: *Report a problem*, *Capture
 now*, *Screenshot* (the menu closes first, so the picture shows the game), *Record video* / *Stop recording* (with the time while it
@@ -534,7 +797,7 @@ is down. A short press with nothing else (under 0.25 s) is handed to the game wh
 work as before, one tap later); a longer press, or a press with another button, is the layer. Start alone is the game's pause. A menu the
 pad opened owns the whole pad (the game sees a neutral pad, CJ does not run while you browse), and Start that closes it does not
 pause the game behind it. F2 (all settings) is the Tools / Settings tab's *All settings* row. Off: F2 > Controls > Gamepad > *Open the menus
-with the pad* (`controls.pad_menu_chord`, `SA_PAD_CHORD=0`) or F5 > Tools > *Pad menu chord*. With *Trainer menu (F5)* switched off (F2 > Interface > Menus, `ui.trainer_menu`) the chord opens F2 instead, so a pad can still reach the settings and switch the trainer back on; F5, Insert and the touch spark do nothing then. Code: `src/game/sa_padchord*`; hidden
+with the pad* (`controls.pad_menu_chord`, `SA_PAD_CHORD=0`) or F5 > Tools > *Pad menu chord*. With *Trainer menu (F5)* switched off (F2 > General > Interface, `ui.trainer_menu`) the chord opens F2 instead, so a pad can still reach the settings and switch the trainer back on; F5, Insert and the touch spark do nothing then. Code: `src/game/sa_padchord*`; hidden
 runs: `padchord hold <report bits>` (`tools/menu_deadend_check.py --only chord`). The feel on real hardware (the Select tap's one-tap
 delay, the button names per pad) is judged by playing, not by the checks.
 
@@ -588,7 +851,7 @@ the Mods tab and the CLEO tab; the separate Mod Bay card page when you open Mod 
 | Mod Bay | a tap selects a card, only the card's switch turns the mod on / off; a tap on a category chip filters, a sideways drag scrolls the chips; drag scrolls the cards or the details |
 
 With touch the rows are at least 44 points high (never under about 6 mm on the screen), every value row shows its
-arrows and the panel shows as many rows as fit on the screen. The text size follows the screen and Interface > Menus > Menu size
+arrows and the panel shows as many rows as fit on the screen. The text size follows the screen and General > Interface > Menu size
 (docs/SETTINGS.md "Menu size": also A- / A+ in a menu's header, or L3 / R3 on a pad); a long label ends in an ellipsis before the row's controls (mod names wrap instead). *Touch-friendly menus*: Auto (on a phone or tablet, and on
 a computer while a finger is used), Always, Off. The mouse follows the same rules (hovering selects, so one click runs a
 selected row; the arrows show on the hovered row; a click on a value's text changes nothing); the keyboard and the
@@ -600,9 +863,10 @@ kind of row does, touch target sizes); in a hidden run `touch down|move|up` driv
 `python3 tools/touch_menus_live.py --port PORT [--game] [--shots DIR]` runs the whole check on a running game: label taps
 change nothing, an arrow steps once, the switch toggles, a drag scrolls without selecting, changing or running anything,
 an action needs its second tap, the header buttons, Mod Bay / CLEO opened from the trainer, and the camera drag on / off
-(and never under an open menu).
+(and never under an open menu). `python3 tools/pages_touch_live.py --port PORT` works in all three games, started as a phone: every
+page takes the fingers, closes by a tap on its X, also after the system took a finger away, and is not drawn over the button editor.
 
-**Edit layout**: tap a button to pick it, drag to move it, pinch to resize it ("The layout editor" above). Groups stay inside the
+**Move and resize buttons**: tap a button to pick it, drag to move it, pinch to resize it ("The layout editor" above). Groups stay inside the
 screen's safe area. On a computer the mouse drags too.
 
 **Layout**: sizes are physical (a unit of about 1/135 inch from the screen's density), so a button is the same size under
@@ -635,16 +899,17 @@ by touch and by a controller, the same way (`src/ui/overlay_exit.h`):
 | Overlay (`id`) | Opens with | Back / Close button | B / Circle | Start | Escape |
 |---|---|---|---|---|---|
 | Settings menu (`settings`) | F2, the touch row's gear, F5 > Settings > All settings (a pad: hold Select, press Start for F5) | Back (sub page) and X | one level up, then closes | closes | closes |
+| Settings search (`settings_search`) | F2 > Search settings, F (a pad: Square) in the settings menu | Back (to the settings menu) and X (closes both) | back to the settings menu; while letters are picked with a pad: erases one | closes both; ends the letters | back to the settings menu |
 | Trainer menu and its pages (`trainer`) | F5, the touch row's spark | Back and X | one level up, then closes | closes | one level up, then closes |
 | Mod Bay card page (`modbay`) | F5 > Mods > Mod Bay (card view) | X | clears the search / category, then closes | closes | the same as B |
 | Text form (`textform`) | F5 > Mods > a mod > Rename / Edit author and description, Find a mod, Install from a path | Save and Cancel (a pad: Start saves, Select cancels) | erases a character on a pad, else cancels | saves on a pad, else cancels | cancels |
 | Report page (`report`) | F5 > Tools > Report a problem (F10 or its chord when you bound a key) | X | closes | closes | closes |
-| Keyboard map / Controls page (`keymap`) | F2 > Controls > Menu keys > Keyboard map, F5 > Settings > Controls, F5 > Tools > Keyboard map | X | cancels a key wait, else closes (back to F2 / the F5 tab) | closes | closes |
+| Keyboard map / Controls page (`keymap`) | F2 > Controls > Menu and tool keys > Keyboard map, F5 > Settings > Controls, F5 > Tools > Keyboard map | X | cancels a key wait, else closes (back to F2 / the F5 tab) | closes | closes |
 | Achievements page (`achievements`) | F2 > Achievements, F5 > Achievements (Enter on the tab) | X | closes the sign-in box first (a pad types in it: B erases a letter, Select cancels), else closes (back to F2 / the F5 tab) | closes | closes the box first, else closes |
 | Multiplayer page (`multiplayer`) | F2 > Multiplayer, F5 > Link > Multiplayer, the two people of the touch controls (a second tap closes) | X, an arrow back on the pages behind a row | closes a text box first, then one level up, then closes | closes | the same as B |
 | Saves page (`saves`) | F2 > Saves, F5 > Saves (Enter on the tab) | X | closes (back to F2) | closes | the same as B |
 | Debug capture window (`debugcap`) | the Debug button after a capture | Close | closes | closes | closes |
-| Layout editor (`touch_editor`) | Edit layout (Session, at the end of F2's page list; also Controls > Touch layout) | Done | leaves | leaves | leaves |
+| Layout editor (`touch_editor`) | Move and resize buttons (F2 > Customize screen; also Controls > On-screen buttons) | Done | leaves | leaves | leaves |
 
 Prompts on top of a screen (the Mod Bay's install path) cancel with Escape, Start or a tap outside the box. The bug capture shows
 a toast, not a screen: nothing to leave. The game's own pause menu is the PS2's: Circle goes back, Start resumes; its map screen
@@ -652,9 +917,9 @@ too. `tools/overlay_exits_check.py` reads the source tree and fails when an over
 keys and a Back / Close button; `tools/overlay_exits_live.py` opens every declared overlay in a hidden run and closes it by a
 tap on its X, by B, by Start and by Escape (`overlay list|state|open|close|press` on the control channel).
 
-**Leaving the game.** The settings menu's page list ends with a *Session* group: **Edit layout** (the layout editor, one tap
-away; the same as Controls > Touch layout > Edit layout) and **Exit to launcher** (asks for a second tap). With a pad: hold Select and press Start
-(the menu chord) for the F5 menu, then Settings > **Quit the game** (or *Exit to launcher*) at its end; a card asks first, D-pad right says yes
+**Leaving the game.** The settings menu's page list ends with a *Session* group: the game's other pages
+and **Exit to launcher** (asks for a second tap). With a pad: hold Select and press Start
+(the menu chord) for the F5 menu, then Settings > **Quit the game** (or *Exit to launcher*) at its end; a card asks first, D-pad right says yes (on a keyboard: **Y** or Enter yes, **N** or Backspace no)
 (`SA_F5_QUIT=0` drops that row). Exit ends the game as a closed
 window does (the run log is finished, settings are already saved; the game's own save is the pause menu's) and then, per platform:
 
@@ -662,12 +927,17 @@ window does (the run log is finished, settings are already saved; the game's own
 |---|---|
 | Android | the game's activity finishes (its process ends with it) and the launcher's comes to the front |
 | iPhone / iPad | the launcher shares the app's process and cannot be entered twice, so the item reads **Quit the game (reopen the app to return to the launcher)** and closes the app cleanly |
-| Windows / macOS / Linux | the window closes. A launcher that started the game (`SA_LAUNCHER_EXE`, `SA_LAUNCHER_PID` in its environment) that is still running brings its window back by itself when the game ends; one that quit when the game started (*After Play: Close*) is started again. A game started by hand has no launcher: the item reads **Quit the game** |
+| Windows / macOS / Linux | the window closes. A launcher that started the game (`SA_LAUNCHER_EXE`, `SA_LAUNCHER_PID` in its environment) that is still running takes the window's place at once, on Home; one that quit when the game started (*When the game starts: Close*) is started again. A game started by hand has no launcher: the item reads **Quit the game** |
 
 On the touch controls the top row (hide, the gear, the spark, the two people) is drawn also while the controls are hidden
 (a little fainter), unless the player switched a button off in the layout editor; the first time a touch device plays for a few seconds a toast says *Tap the gear at
-the top for settings. Edit layout moves the buttons.* (kept in `sa.ini` as `touch.hint_seen`; `SA_TOUCH_HINT=1` shows it again).
+the top for settings. Customize screen moves the buttons.* (kept in `sa.ini` as `touch.hint_seen`; `SA_TOUCH_HINT=1` shows it again).
 While the layout editor is open the game takes no input, and Escape, B or Start leave it as Done does.
+
+### Questions over the game
+A small card that asks something (*Mission failed, go back to before it?*, *Quit the game?*) is answered with **Y** or Enter for yes and **N** or
+Backspace for no, a tap or a click on its buttons, or D-pad right (yes) and D-pad left (no) on a pad. Esc is not an answer: it stays the pause menu's. While
+a card is up those keys belong to it and the game does not see them; the card shows the names of the keys or buttons you use. The card for *Mission failed* also takes the Quick load key (F7) as yes.
 
 ## Legacy layout (`SA_KEYMAP=legacy`)
 
@@ -682,7 +952,7 @@ switching Key layout back to Modern PC shows your own bindings again.
 The Camera weapon (weapon 43, the film is its ammo) takes a real picture: each time you press the shutter, the game
 saves the frame exactly as the screenshot key does (Ctrl+Shift+F8 on a new install), as `camera_<date>_<time>.png`, and a "Photo saved" popup follows.
 The folder is `photos` next to `sa.ini` (the folder `screenshots` lives in); `SA_PHOTO_DIR` moves it. `SA_PHOTO_SAVE=0` turns
-the pictures off. The picture is the whole window as shown (the viewfinder and the HUD are in it, like a screenshot). The
+the pictures off. The picture is the game's picture, like a screenshot (the viewfinder and the HUD are in it, no black bars). The
 game's own gallery is not touched.
 
 ## Bug capture (Ctrl+Shift+F9)
@@ -706,7 +976,7 @@ place), holds:
 
 Attach the folder (or a zip of it) to a bug report. The frames are about 0.8 MB each, a capture 25-35 MB.
 
-The key is in Settings (F2) > Controls > Tool keys > Bug capture (`controls.bugshot_key`, unbound = off; the chord: *Tool keys*, above). The capture never opens a screen; to zip it for a report open F5 > Tools (*Report a problem*, below). Expert >
+The key is in Settings (F2) > Controls > Advanced > Bug capture key (`controls.bugshot_key`, unbound = off; the chord: *Tool keys*, above). The capture never opens a screen; to zip it for a report open F5 > Tools (*Report a problem*, below). Expert >
 Bug capture sets how many frames before (`bugshot.before`: off / 6 / 12 / 24, `SA_BUGSHOT_BEFORE`) and after
 (`bugshot.after`: 12 / 24 / 48, `SA_BUGSHOT_FRAMES`) and the width (`bugshot.width`: 640 - 1920, `SA_BUGSHOT_WIDTH`).
 
@@ -730,7 +1000,7 @@ scrubbed of your home folder and disc path (`docs/REPORTING.md`).
 ## Debug overlay (Ctrl+Shift+F3)
 
 Ctrl+Shift+F3 (**F3** with *Tool keys* = Plain F-keys; its key is `controls.dbg_key`, the performance log's `controls.perf_key`) steps through the debug pages: off, **Performance** (the frame-time panel and graph; F4 records a CSV), **Target**, **Info**,
-**Boxes**, off. Without an F3 key (a phone, a pad) Settings (F2) > System > Advanced > Debug > *Debug overlay* picks the page; it is not
+**Boxes**, off. Without an F3 key (a phone, a pad) Settings (F2) > Support > Reports and debug > *Debug overlay* picks the page; it is not
 saved, the overlay is off at every start. The panels use the menus' text size (Menu size) and stay inside the safe area; the
 footer names the key or the settings path for the device in use.
 - **Target**: the ped, vehicle or object the crosshair points at (the aim crosshair in free aim, else the middle of the picture; the
@@ -763,7 +1033,7 @@ reused, else a new one is taken) and **4 Send it** (*Share* on a phone, *Show in
 plugins' health (on / off / switched off after errors; errors, refusals, notes, the last message), the run log's name, how the last run
 ended, a switch for safe mode at the next start and a button that saves a crash-style report folder now. Esc, B / Circle, Start or
 the X in its header close it; the game gets no input while it is open. No key by default; bind one in Settings (F2) > Controls >
-Tool keys > Report a problem page (`controls.report_key`). `docs/REPORTING.md`.
+Menu and tool keys > Report a problem page (`controls.report_key`). `docs/REPORTING.md`.
 
 Hidden test runs: `tools/gamectl.py bugshot` presses it and answers when the folder is written (`ok <folder>
 frames=<n> files=<n> before=<n> mb=<size> write_ms=<ms>`); `press F9` works too; `bugshot status` shows the settings,
@@ -774,7 +1044,7 @@ the frames kept so far and the mean CPU time per kept frame.
 **Ctrl+Shift+F12** (**F12** with *Tool keys* = Plain F-keys) starts recording a video of the game, F12 again stops it: the window as you see it (HUD, menus, overlays) and
 the game's sound, as an `.mp4` in `recordings/` in the data folder. A red dot with the time and size shows at the top
 while it runs (not in the video). Nothing is recorded unless you press it. Folder, frame rate, size, quality, file
-splitting and the encoder: Settings (F2) > System > Recording; the key: Controls > Tool keys > Record video
+splitting and the encoder: Settings (F2) > General > Recording; the key: Controls > Menu and tool keys > Record video
 (`controls.record_key`). Everything else - limits, formats, privacy: docs/RECORDING.md.
 
 ## Automated runs
@@ -791,6 +1061,6 @@ Touch controls: `touch` (state: mode, what is shown, context, the pad they send,
 mode for this run), `touch down|move|up|cancel <finger> <target>` (a synthetic touch through SDL's finger events;
 target `@CROSS`, `@STICK+60,0` - UI coordinates from a control's middle -, `@top:settings` (`hide`, `trainer`, `multiplayer`), or `fx fy` as fractions of the
 window), `touch edit on|off`, `touch context <on_foot|car|aircraft|menu...>` (what the editor shows), `touch page contexts|more|layouts|off` (its sheet), `touch undo`, `touch hand
-left|right`, `touch scale <70-140>`, `touch opacity <30-100>` (the top row has its own size and opacity: F2 > Controls > Touch layout, `touch.top_scale` 60-140, `touch.top_opacity` 20-100), `touch look on|off|<1-20>` (drag to look around, its
+left|right`, `touch scale <70-140>`, `touch opacity <30-100>` (the top row has its own size and opacity: F2 > Customize screen > Button look, `touch.top_scale` 60-140, `touch.top_opacity` 20-100), `touch look on|off|<1-20>` (drag to look around, its
 speed). Hidden runs read the touch pad although they ignore the physical one; a synthetic touch on no control reaches
 the menus as a finger (`menu state` and `trainer menu` tell what is selected).

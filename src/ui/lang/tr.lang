@@ -6,18 +6,12 @@
 (none running)	(çalışan yok)
 (none)	(yok)
 * applies at the next start	* bir sonraki açılışta uygulanır
-+120 MB (256 MB game memory)	+120 MB (256 MB oyun belleği)
-+160 MB (256 MB game memory)	+160 MB (256 MB oyun belleği)
-+40 MB (128 MB game memory)	+40 MB (128 MB oyun belleği)
-+56 MB (128 MB game memory)	+56 MB (128 MB oyun belleği)
-+80 MB (128 MB game memory)	+80 MB (128 MB oyun belleği)
 +{0} more	+{0} daha
 +{0} more kinds	+{0} tür daha
 1. Get the mod as a .zip, .7z or .rar, or an unpacked folder.	1. Modu .zip, .7z, .rar ya da açılmış klasör olarak edin.
 10 errors	10 hata
 100 errors	100 hata
 100% (original)	%100 (orijinal)
-128 MB (more model memory)	128 MB (daha çok model belleği)
 1x (original)	1x (orijinal)
 2 mods	2 mod
 2. Put it in the mods folder: {0}	2. Mod klasörüne koy: {0}
@@ -59,28 +53,126 @@ A replay can leave side effects. A backup is made first.	Bir tekrar yan etki bı
 A sample form for the exit audit.	Çıkış denetimi için örnek bir form.
 A script of the mod asks whether this key is down.	Modun bir betiği bu tuşun basılı olup olmadığına bakar.
 A script of the mod waits for this word to be typed, like a cheat code. A key can fire it instead.	Modun bir betiği, hile kodu gibi bu kelimenin yazılmasını bekler. Bunu bir tuş da yapabilir.
+After dancing, aim at the person and press Y to reply positively.	Danstan sonra kişiye nişan al ve olumlu yanıt için Y’ye bas.
 Aircraft	Uçak
+Aircraft keys	Uçak tuşları
+Aircraft primary fire	Uçak birincil ateş
+Aircraft secondary fire	Uçak ikincil ateş
+As from eating. Too much makes CJ slow. Sport takes it off again.	Yemekten gelir gibi. Fazlası CJ'i yavaşlatır. Spor yapınca gider.
+As from the gym. It makes CJ's blows harder.	Spor salonundan gelir gibi. CJ'in yumruklarını sertleştirir.
 Bike	Motor
+Bike School (map marker)	Motosiklet okulu (harita işareti)
 Boat	Tekne
+Boat School (map marker)	Tekne okulu (harita işareti)
+Breath in the cold	Soğukta nefes
+Camera down	Kamera aşağı
+Camera down (on foot)	Kamera aşağı (yaya)
+Camera keys	Kamera tuşları
+Camera left	Kamera sola
+Camera left (on foot)	Kamera sol (yaya)
+Camera right	Kamera sağa
+Camera right (on foot)	Kamera sağ (yaya)
+Camera up	Kamera yukarı
+Camera up (on foot)	Kamera yukarı (yaya)
+Choose the health indicator shown while free aiming.	Serbest nişan alırken gösterilen sağlık göstergesini seçin.
+CJ is as he was before you opened this.	CJ, bunu açmadan önceki hâline döner.
+CJ's body	CJ'in vücudu
+CREATE YOUR CJ	KENDİ CJ'İNİ YARAT
 Car	Araba
+Car mods look	Araç modlarının görünümü
 Changes the whole group	Tüm grubu değiştirir
 Changes this button only	Yalnızca bu düğmeyi değiştirir
+Classic (PS2)	Klasik (PS2)
+Create your CJ	Kendi CJ'ini yarat
+Cutscene black bars	Ara sahne siyah şeritleri
 Done	Bitti
 Down	Aşağı
 Drag a button to move it, pinch to resize it	Düğmeyi sürükleyip taşı, iki parmakla boyutlandır
+Driving School (inside)	Sürücü okulu (içerisi)
+Driving School (map marker)	Sürücü okulu (harita işareti)
+Enter, or a tap, puts it on. Back returns to CJ.	Enter ya da dokunmak giydirir. Geri, CJ'e döner.
+Everyone plays with their own stats.	Herkes kendi istatistikleriyle oynuyor.
+Fat	Yağ
+Fly with mouse	Fareyle uç
+Flying School (near the hangar)	Uçuş okulu (hangar yakınında)
+Flying: {0} goes up, {1} goes down.	Uçuş: {0} yükseltir, {1} alçaltır.
+Free roam: hair, clothes, tattoos and body, with CJ in the picture. The others play on.	Serbest dolaşma: saç, kıyafet, dövme ve vücut, CJ ekranda görünürken. Diğerleri oynamaya devam eder.
+Goes on with CJ as he is now. He is in your save the next time you save.	CJ'in şimdiki hâliyle devam eder. Bir sonraki kaydında o da olur.
+Hair and clothes	Saç ve kıyafet
+Helicopter: {0} tilts it forward, {1} back.	Helikopter: {0} öne, {1} arkaya yatırır.
+Hold {0} to steer left and {1} to accelerate.	Sola dönmek için {0}, hızlanmak için {1} tuşunu basılı tut.
+How the others look	Diğerlerinin görünüşü
+Keyboard layout	Klavye düzeni
+Lean back	Arkaya eğil
+Lean back / nose up	Arkaya eğil / burun yukarı
+Lean back on a bike or tilt a vehicle in the air. Keypad 2 also works.	Bisiklette arkaya eğil veya havadaki aracı eğ. Sayısal 2 de çalışır.
+Lean forward	Öne eğil
+Lean forward / nose down	Öne eğil / burun aşağı
+Lean forward on a bike or tilt a vehicle in the air. Keypad 8 also works.	Bisiklette öne eğil veya havadaki aracı eğ. Sayısal 8 de çalışır.
+Default uses Aim and Shift when Shift is free in aircraft. Set a key to use that key only in aircraft.	Varsayılan olarak Nişan al ve hava araçlarında boşsa Shift kullanılır. Yalnızca hava araçları için bir tuş ata.
+Default uses Fire / attack, X when it is free in aircraft, and Ctrl. Bind a key for aircraft only.	Varsayılan olarak Ateş et / saldır, hava araçlarında boşsa X ve Ctrl kullanılır. Yalnızca hava araçları için bir tuş ata.
+Left / Right, or < and >: the next one. Enter, or a tap on its name: the whole list.	Sol / Sağ ya da < ve >: sıradaki. Enter ya da adına dokunmak: tüm liste.
+Left / Right. Or drag beside the list, or hold L2 / R2.	Sol / Sağ. Ya da listenin yanında sürükle veya L2 / R2'yi basılı tut.
+Legacy	Eski
+Like your CJ	Senin CJ'in gibi
 Local 2 players	Yerel 2 oyuncu
 Map	Harita
+Modern PC uses WASD, IJKL or the mouse for the camera, and arrows to steer and lean while driving or riding. Legacy keeps the original keyboard defaults. Your custom keys are kept.	Modern PC, kamera için WASD, IJKL veya fareyi, sürerken yön vermek ve eğilmek için okları kullanır. Eski düzen özgün klavye tuşlarını korur. Özel tuşlarınız korunur.
+Modern: triggers aim and fire on foot, and pedal or brake while riding. Shoulders change weapons on foot. Menus, classes and touch retain the PS2 buttons.	Modern: Tetikler yaya iken nişan alır ve ateş eder, sürerken gaz ve fren olur. Üst düğmeler yaya iken silah değiştirir. Menüler, dersler ve dokunmatik kontroller PS2 düğmelerini kullanır.
+Move the captured mouse to roll and pitch an aircraft. Hold Look behind to move the camera instead. Keyboard and gamepad flight controls still work.	Yakalanan fareyi hareket ettirerek hava aracını yatır ve yunusla. Kamerayı hareket ettirmek için Arkaya bak tuşunu tut. Klavye ve oyun kumandası çalışır.
+Moves you to this school area. Start the lesson at its in-game marker.	Bu okulun yakınına götürür. Dersi oyundaki işarette başlat.
+Muscle	Kas
+Not during a race, a fight or a job.	Yarış, dövüş veya iş sırasında olmaz.
+Not now.	Şimdi olmaz.
+PS2 arrows	PS2 okları
+School destinations. Map-marker entries appear when the game adds those school markers.	Okul hedefleri. İşaretler oyun eklediğinde görünür.
+School places	Okul konumları
+Select Modern PC in Key layout to use this control.	Bu kontrol için Klavye düzeninde Modern PC seçin.
+Skip the opening	Açılışı atla
+Skip the opening and start it	Açılışı atla ve başlat
+Skips the opening of the story and starts the lesson in its classroom. Left and right choose the level, Enter starts it.	Hikâyenin açılışını atlar ve dersi kendi sınıfında başlatır. Sol ve sağ seviyeyi seçer, Enter başlatır.
+Starts the lesson in its classroom. Left and right choose the level, Enter starts it.	Dersi kendi sınıfında başlatır. Sol ve sağ seviyeyi seçer, Enter başlatır.
+Steer left	Sola yönel
+Steer right	Sağa yönel
+The opening	Açılış
+The opening is done. The story goes on from here.	Açılış bitti. Hikâye buradan devam ediyor.
+The walk to the school and the first day count as done. You can walk around freely, and the story goes on after them.	Okula yürüyüş ve ilk gün bitmiş sayılır. Serbestçe dolaşabilirsin, hikâye bunlardan sonra devam eder.
+The black bars above and below cutscenes, as on the PS2. Off shows the whole picture.	PS2'deki gibi, ara sahnelerin üstündeki ve altındaki siyah şeritler. Kapalı tüm görüntüyü gösterir.
+Turn the camera down on foot. Mouse look also works.	Yayaken kamerayı aşağı çevirir. Fare de çalışır.
+Turn the camera left on foot. Mouse look also works.	Yayaken kamerayı sola çevirir. Fare de çalışır.
+Turn the camera right on foot. Mouse look also works.	Yayaken kamerayı sağa çevirir. Fare de çalışır.
+Turn the camera up on foot. Mouse look also works.	Yayaken kamerayı yukarı çevirir. Fare de çalışır.
+You and another player have just hurt each other. Try again in 10 seconds.	Sen ve başka bir oyuncu az önce birbirinizi yaraladınız. 10 saniye sonra tekrar dene.
+No shirt	Üstü çıplak
+No trousers	Pantolonsuz
+No shoes	Ayakkabısız
+Not while the police are after you.	Polis peşindeyken olmaz.
 On foot	Yaya
 Opens the pause menu's map and closes it again.	Duraklatma menüsündeki haritayı açar ve yeniden kapatır.
+Own stats	Herkesin kendi istatistikleri
 PS2 buttons	PS2 düğmeleri
+People's breath shows as a little steam outdoors, for winter mods (the job of the PC plug-in Cold Steam).	İnsanların nefesi dışarıda biraz buhar olarak görünür; kış modları için (PC eklentisi Cold Steam'in işi).
 Progress since your last save is lost.	Son kayıttan beri oynadıkların kaybolur.
 Reset all	Hepsini sıfırla
+Same for everyone	Herkes için aynı
+Same for everyone: equal health, stamina, muscle, driving and weapon skill while you play together. Everyone's own stats come back afterwards.	Herkes için aynı: birlikte oynarken sağlık, dayanıklılık, kas, sürüş ve silah becerisi eşittir. Sonra herkes kendi istatistiklerine döner.
 Save as new	Yeni olarak kaydet
 Saved layouts	Kayıtlı yerleşimler
+Skip	Atla
 Snap to grid	Izgaraya oturt
+Stand on the ground first.	Önce yerde ayakta dur.
 Start or Settings must stay: they open the menus	Start ya da Ayarlar kalmalı: menüleri onlar açar
+Starts with CJ as the game has him. This screen stays in the menu: F2 > Create your CJ.	Oyundaki CJ ile başlar. Bu ekran menüde kalır: F2 > Kendi CJ'ini yarat.
+Stats	İstatistikler
 Sure?	Emin misin?
 Switched off. It stays faint here, so you can switch it on again.	Kapatıldı. Yeniden açabilmen için burada soluk kalır.
+The host chooses this. Your own stats come back when you leave.	Bunu oyunu kuran seçer. Ayrıldığında kendi istatistiklerin geri gelir.
+The host lets everyone play with the same stats: health, strength, weapon and driving skills. Your own come back when you leave.	Oyunu kuran herkesi aynı istatistiklerle oynatıyor: sağlık, güç, silah ve sürüş becerisi. Ayrıldığında kendininkiler geri gelir.
+The others play on and see you stand here. Nobody can hurt you meanwhile.	Diğerleri oynamaya devam eder ve seni burada dururken görür. Bu sırada kimse sana zarar veremez.
+Their own CJ	Kendi CJ'leri
+Their own clothes, hair, tattoos and build, or everybody as your CJ. A skin from F5 is always seen.	Kendi kıyafetleri, saçları, dövmeleri ve vücutları ya da herkes senin CJ'in gibi. F5 ile seçilen karakter her zaman görünür.
+There is no ground to stand on there.	Orada basacak zemin yok.
+Turn CJ	CJ'i döndür
 Two players on this screen, the second with a controller: start, end and the controller mode. For friends on other devices: Multiplayer.	Bu ekranda iki oyuncu, ikincisi kolla: başlat, bitir ve kol modu. Başka cihazlardaki arkadaşlar için: Çok oyunculu.
 A short game sound when an achievement is unlocked.	Bir başarım açılınca kısa bir oyun sesi.
 A short sound for each menu move and action.	Her menü hareketi ve eylemi için kısa bir ses.
@@ -146,11 +238,12 @@ Arena streaming	Arena akışı
 Armour	Zırh
 Armour never goes down.	Zırh hiç azalmaz.
 Armour set: {0}	Zırh ayarlandı: {0}
+Arrive next to the host	Oyunu kuranın yanına gel
 Arrows: move	Oklar: hareket
 Audio	Ses
 Auto	Otomatik
+Automatic	Otomatik
 Auto lock-on	Otomatik kilitlenme
-Auto, Shared (both pads drive one player), Two players, or Swapped. The same setting as F2 > Controllers.	Otomatik, Paylaşımlı (iki kol tek oyuncuyu sürer), İki oyuncu ya da Ters. F2 > Kontrolcüler ile aynı ayar.
 Auto: pad 2 = P2	Oto: kol 2 = O2
 Auto: pad = P1	Oto: kol = O1
 Auto: pad = P2	Oto: kol = O2
@@ -160,7 +253,6 @@ Back to the setting's default ({0}).	Ayarın varsayılanına döner ({0}).
 Back up my saves now	Kayıtlarımı şimdi yedekle
 Backspace to leave	Çıkmak için Backspace
 Balanced	Dengeli
-Balanced look	Dengeli görünüm
 Battery	Pil
 Below 20 real fps	Gerçek 20 fps altı
 Below 24 real fps	Gerçek 24 fps altı
@@ -184,6 +276,7 @@ Brake, reverse and head lamps work on PC car models.	PC araba modellerinde fren,
 Brake, reverse and tail lights	Fren, geri vites ve arka lambalar
 Brakes your vehicle to a standstill.	Aracını durana kadar frenler.
 Brings the player's vehicle (or CJ) to a standstill at once.	Oyuncunun aracını (ya da CJ'yi) hemen durdurur.
+Brings you beside this player, into a building too. Not while one of you is in a mission or a class.	Seni bu oyuncunun yanına götürür, bina içine de. İkinizden biri görevde ya da dersteyken olmaz.
 Budget follows RAM	Bütçe RAM'e göre
 Budget in MB	Bütçe (MB)
 Bug capture	Hata yakalama
@@ -226,8 +319,6 @@ Changes the profile's name only. The mods are not touched.	Yalnızca profilin ad
 Changes: {0}.	Değiştirdikleri: {0}.
 Cheat activated: {0}	Hile açıldı: {0}
 Cheats	Hileler
-Cheats turn achievements off until the game is started again.	Hileler, oyun yeniden başlatılana kadar başarımları kapatır.
-Cheats used: achievements are off until you restart the game	Hile kullanıldı: oyunu yeniden başlatana kadar başarımlar kapalı
 Cheats, status and tools for testing.	Test için hileler, durum ve araçlar.
 Choices: {0}	Seçenekler: {0}
 Choose	Seç
@@ -283,8 +374,8 @@ Controls	Kontroller
 Controls (keys, mouse, pad)	Kontroller (tuş, fare, kol)
 Coordinates	Koordinatlar
 Copies the mods in a folder you pick. The originals stay.	Seçtiğin klasördeki modları kopyalar. Orijinaller kalır.
-Corners at the picture's edges	Görüntünün kenarlarında köşeler
-Corners you pick below are corners of the whole picture, not of the 4:3 area.	Aşağıda seçtiğin köşeler 4:3 alanın değil, tüm görüntünün köşeleridir.
+HUD parts at the very edge	HUD parçaları en kenarda
+A part you move sits right in the corner of the picture. Off: in the corner of the 4:3 area in the middle. Changes nothing while every part is at its own place.	Taşıdığın parça görüntünün tam köşesinde durur. Kapalı: ortadaki 4:3 alanın köşesinde. Her parça kendi yerindeyken hiçbir şeyi değiştirmez.
 Coronas	Işık haleleri
 Could not save: {0}	Kaydedilemedi: {0}
 Count texture memory against model streaming. Applies after a restart.	Doku belleğini model akışına dahil eder. Yeniden başlatınca geçerli olur.
@@ -325,7 +416,6 @@ Dedupe texture dictionaries	Yinelenen doku sözlüklerini birleştir
 Default	Varsayılan
 Default:	Varsayılan:
 Default: {0}	Varsayılan: {0}
-Defaults	Varsayılanlar
 Delete	Sil
 Delete selected profile	Seçili profili sil
 Deleted: {0}	Silindi: {0}
@@ -336,7 +426,6 @@ Detaches the camera from CJ so it can be flown around with the movement keys; th
 Detaches the camera: keys fly it, I J K L and the mouse look around. CJ stands still.	Kamerayı ayırır: tuşlar uçurur, I J K L ve fare etrafa bakar. CJ yerinde durur.
 Detail distance	Ayrıntı mesafesi
 Detailed	Ayrıntılı
-Detailed also shows the real frame rate when frame generation is on.	Ayrıntılı, kare üretimi açıkken gerçek kare hızını da gösterir.
 Disable screen fading	Ekran kararmasını kapat
 Display	Ekran
 Distance	Mesafe
@@ -372,8 +461,6 @@ Enter sets this health. 100 is full.	Enter bu canı ayarlar. 100 tamdır.
 Enter spawns the pedestrian {0} next to you. Left / Right or Tab change the category.	Enter {0} yayasını yanında oluşturur. Sol / Sağ ya da Tab kategoriyi değiştirir.
 Enter spawns {0} next to you (see Vehicle > Sit in the driver's seat). Left / Right or Tab change the category.	Enter {0} aracını yanında oluşturur (bkz. Araç > Sürücü koltuğuna otur). Sol / Sağ ya da Tab kategoriyi değiştirir.
 Enter teleports you to {0}.	Enter seni şuraya ışınlar: {0}.
-Enter, then press a key (Esc: cancel).	Enter'a bas, sonra bir tuşa bas (Esc: vazgeç).
-Enter, then press a key, mouse button or wheel (Esc: cancel). Delete or right click: clear.	Enter'a bas, sonra bir tuşa, fare düğmesine ya da tekere bas (Esc: vazgeç). Delete ya da sağ tık: temizle.
 Enter, then press a key, or pick one with Left / Right.	Enter, sonra bir tuşa bas ya da Sol / Sağ ile seç.
 Entities the game draws in one frame (1000). The most seen is the peak; further ones are dropped.	Oyunun bir karede çizdiği nesneler (1000). En çok görülen tepe değerdir; fazlası atlanır.
 Equipment	Donanım
@@ -458,7 +545,6 @@ Freeze in place	Yerinde dondur
 Freeze report after	Donma raporu şu süreden sonra
 Freeze the clock	Saati dondur
 French	Fransızca
-From the layout	Yerleşimden
 Front bullbar	Ön koruma demiri
 Front bumper	Ön tampon
 Full screen	Tam ekran
@@ -472,7 +558,6 @@ Game heap	Oyun belleği (heap)
 Game keys	Oyun tuşları
 Game language	Oyun dili
 Game memory	Oyun belleği
-Game memory override	Oyun belleğini zorla
 Gamepad	Oyun kolu
 Gameplay	Oynanış
 Gangs	Çeteler
@@ -492,14 +577,15 @@ Go to a saved place, a city or interior, or the map marker. Save where you are.	
 Go to a two-player marker	İki oyunculu bir işarete git
 Go to one of the mod's placements in this area. The ground below is found before you are let go.	Modun bu alandaki yerleştirmelerinden birine git. Bırakılmadan önce alttaki zemin bulunur.
 Go to where the script created it (it may have moved since).	Betiğin oluşturduğu yere git (sonradan hareket etmiş olabilir).
+Go to {0}	Git: {0}
 God mode	Tanrı modu
 Good to know	Bilmekte fayda var
 Graphics	Grafik
 Graphics card	Ekran kartı
-Greyed because Render scale (F2 > Graphics > Quality) is not "Match window": the other scales draw at a fixed multiple of 640x448 (the upscaler enlarges those too). The row "Match window and 67 %" below switches Render scale to Match window and sets 67 % in one step.	Soluk, çünkü Çizim ölçeği (F2 > Grafik > Kalite) "Pencereye uy" değil: diğer ölçekler 640x448'in sabit bir katında çizer (ölçekleyici onları da büyütür). Aşağıdaki "Pencereye uy ve %67" satırı Çizim ölçeği'ni Pencereye uy yapar ve %67'yi tek adımda ayarlar.
 Grow model memory when needed	Gerekince model belleğini büyüt
 Gyro aiming	Jiroskopla nişan alma
 Turn the controller to aim. Needs a pad with a gyro, or a phone.	Nişan almak için kolu çevir. Jiroskopu olan bir kol ya da bir telefon gerekir.
+Undo everything	Hepsini geri al
 While aiming	Nişan alırken
 Gyro sensitivity	Jiroskop hassasiyeti
 How far the camera turns for a turn of the controller. 5 is one to one.	Kol çevrildiğinde kameranın ne kadar döneceği. 5, bire bir demektir.
@@ -533,12 +619,12 @@ High	Yüksek
 Higher quality makes bigger files.	Daha yüksek kalite daha büyük dosya demektir.
 Hold	Basılı tut
 Hold + press	Basılı tut + bas
-Hold Select and press Start to open the F5 menu. Select and L3 make a quick save.	F5 menüsünü açmak için Select'e basılı tut ve Start'a bas. Select ve L3 hızlı kayıt yapar.
 Hold the aim button, or press once to aim and again to stop.	Nişan düğmesine basılı tut, ya da bir kez basıp nişan al, tekrar basıp bırak.
 Holding 30 fps now.	Şu an 30 FPS'te tutuyor.
 Holds 30 fps while the phone is very hot, then returns to your frame rate.	Telefon çok sıcakken 30 fps'te tutar, sonra kare hızına döner.
 Hood	Kaput
 Hour	Saat
+How PC car mods shine. PC: reflections and a sun highlight as in the PC game. Console: matte, like the console cars.	PC araç modlarının nasıl parladığı. PC: PC oyunundaki gibi yansımalar ve güneş parlaması. Konsol: konsol araçları gibi mat.
 How a controller opens this menu: hold Select, press Start.	Bir kolla bu menü nasıl açılır: Select'e basılı tut, Start'a bas.
 How a smaller picture is enlarged to the window.	Küçük görüntünün pencereye nasıl büyütüldüğü.
 How big every menu is.	Her menü ne kadar büyük.
@@ -553,7 +639,6 @@ How fast the camera turns with the mouse.	Kamera fareyle ne kadar hızlı döner
 How many cars drive around. 100 % is the PS2.	Etrafta kaç araç gezer. %100 PS2'dir.
 How many nitro charges Enter puts in the vehicle's tank. Left / Right change the number.	Enter aracın deposuna kaç nitro dolumu koyar. Sol / Sağ sayıyı değiştirir.
 How many people walk around. 100 % is the PS2.	Etrafta kaç insan yürür. %100 PS2'dir.
-How many people, cars and objects fit at once. Saves need the same setting.	Aynı anda kaç insan, araç ve nesne sığar. Kayıtlar aynı ayarı ister.
 How many threads load mod models. Applies after a restart.	Mod modellerini kaç iş parçacığının yüklediği. Yeniden başlatınca geçerli olur.
 How much ammunition a weapon from the list comes with. Left / Right change it.	Listeden bir silah kaç cephaneyle gelir. Sol / Sağ değiştirir.
 How much the upscaler sharpens the enlarged picture (0 % none). Only with an upscaler on.	Ölçekleyici büyütülmüş görüntüyü ne kadar keskinleştirir (%0 hiç). Yalnızca ölçekleyici açıkken.
@@ -645,7 +730,6 @@ Left-handed	Solak
 Left: back to the list	Sol: listeye dön
 Left: tab list	Sol: sekme listesi
 Let the clock run again	Saat yeniden işlesin
-Lets you open the trainer menu (F5, Insert, pad chord, touch button). Off: the menu and its Mods, CLEO and Tools pages are closed, so manage mods and CLEO scripts from the launcher. F2, scripts and toasts keep working. Ends no-clip and free camera; other cheats stay on.	Trainer menüsünü açmana izin verir (F5, Insert, kol akoru, dokunmatik düğme). Kapalı: menü ve Modlar, CLEO ve Araçlar sayfaları kapanır; modları ve CLEO betiklerini başlatıcıdan yönet. F2, betikler ve bildirimler çalışmaya devam eder. No-clip ve serbest kamerayı bitirir; diğer hileler açık kalır.
 Levels	Düzeyler
 Light distance	Işık mesafesi
 Light glow	Işık parıltısı
@@ -682,11 +766,9 @@ Make angry (attacks you)	Kızdır (sana saldırır)
 Make friendly	Dost yap
 Make selected the default	Seçiliyi varsayılan yap
 Makes in-between pictures from the game's own, with the shaders of YOUR copy of Lossless Scaling's Lossless.dll (choose it below; it is not part of this game and not included). Turns the game's own Frame interpolation off. Costs GPU time: lower the game's Render scale if the picture gets slower.	Oyunun kendi görüntülerinden, SENİN Lossless Scaling kopyanın Lossless.dll dosyasındaki gölgelendiricilerle ara görüntüler üretir (aşağıdan seç; bu oyunun parçası değildir, dahil değildir). Oyunun kendi Kare ara değerlemesini kapatır. GPU süresine mal olur: görüntü yavaşlarsa oyunun Çizim ölçeği'ni düşür.
-Manage	Yönet
 Mark this spot	Bu noktayı işaretle
 Match display	Ekrana uy
 Match window	Pencereye uy
-Match window and 67 %	Pencereye uy ve %67
 Matches the name, folder, author, kinds and the things a mod changes.	Adı, klasörü, yazarı, türleri ve modun değiştirdiği şeyleri eşleştirir.
 Matches the name, folder, author, kinds and the things a mod changes. Clear the field to show every mod.	Adı, klasörü, yazarı, türleri ve modun değiştirdiği şeyleri eşleştirir. Her modu göstermek için alanı boşalt.
 Medics & fire	Sağlıkçılar ve itfaiye
@@ -694,13 +776,11 @@ Medium	Orta
 Meeting spots for testing two players.	İki oyuncuyu denemek için buluşma yerleri.
 Melee	Yakın dövüş
 Memory	Bellek
-Memory and limits	Bellek ve sınırlar
 Memory for buildings, trees and cars. More means less pop-in.	Binalar, ağaçlar ve arabalar için bellek. Daha çoksa daha az beliriş demektir.
 Memory for the game. Raise it for big mod sets.	Oyun için bellek. Büyük mod setleri için yükselt.
 Memory probe	Bellek sondası
 Menu chord: hold	Menü akoru: basılı tut
 Menu chord: then press	Menü akoru: sonra bas
-Menu keys	Menü tuşları
 Menu rows	Menü satırları
 Menu size	Menü boyutu
 Menus	Menüler
@@ -744,6 +824,7 @@ More	Daha fazla
 Most seen this run: {0}.	Bu oturumdaki en yüksek: {0}.
 Motion blur	Hareket bulanıklığı
 Mouse	Fare
+Mouse in the game's menus	Oyunun menülerinde fare
 Mouse look	Fareyle bakış
 Mouse looks around	Fare etrafa bakar
 Mouse sensitivity	Fare hassasiyeti
@@ -757,7 +838,6 @@ Moves you back to the spot you marked with Mark this spot.	Seni Bu noktayı işa
 Moves you back to the spot you marked.	Seni işaretlediğin noktaya geri götürür.
 Moves you to the marker you set on the pause menu map.	Seni duraklatma menüsü haritasında koyduğun işarete götürür.
 Moves you to the marker you set on the pause menu map. Does nothing without one.	Seni duraklatma menüsü haritasında koyduğun işarete götürür. İşaret yoksa bir şey yapmaz.
-Moves, resizes and hides the on-screen buttons: tap one to pick it, drag to move it, pinch to resize it. Done saves.	Ekrandaki düğmeleri taşır, boyutlandırır ve gizler: birine dokunup seç, sürükleyip taşı, sıkıştırıp boyutlandır. Bitti kaydeder.
 Moving the mouse up looks down.	Fareyi yukarı oynatmak aşağı bakar.
 Muscle / Classic	Muscle / Klasik
 Mute	Sessiz
@@ -780,8 +860,6 @@ Nearest vehicle: drive it	En yakın araç: sür
 Needs a mod	Mod gerekir
 Needs a restart for its data files and new model ids; the rest applies at once.	Veri dosyaları ve yeni model kimlikleri için yeniden başlatma gerekir; gerisi hemen uygulanır.
 Needs macOS 26 / iOS 26 or later and the Metal renderer.	macOS 26 / iOS 26 ya da üstü ve Metal oluşturucusu gerekir.
-Needs the Vulkan renderer (Graphics > Renderer) on an NVIDIA card.	NVIDIA kartta Vulkan oluşturucusu (Grafik > Oluşturucu) gerekir.
-Needs the Vulkan renderer (Graphics > Renderer), then a restart.	Vulkan oluşturucusu (Grafik > Oluşturucu) gerekir, sonra yeniden başlatma.
 Needs your OK	Onayın gerekiyor
 Neon	Neon
 Never	Asla
@@ -845,13 +923,11 @@ Novelty	Eğlencelik
 Now:	Şimdi:
 Now: {0} ({1} GB free).	Şimdi: {0} ({1} GB boş).
 Now: {0}.	Şimdi: {0}.
-Now: {0}. For this device ({1}): {2}.	Şimdi: {0}. Bu cihaz için ({1}): {2}.
 OFF	KAPALI
 OVERRIDDEN	GEÇERSİZ KALDI
 Off	Kapalı
 Off (bilinear)	Kapalı (bilineer)
 Off (original)	Kapalı (orijinal)
-Off for this session because of CHEAT: {0}. Start the game again to earn achievements.	Bu oturumda HİLE yüzünden kapalı: {0}. Başarım kazanmak için oyunu yeniden başlat.
 Off hides the HUD, for screenshots and video.	Kapalı HUD'u gizler; ekran görüntüsü ve video için.
 Off is free aim. On is the PS2 lock-on. Auto locks on for pad and touch only.	Kapalı serbest nişandır. Açık PS2'nin kilitlenmesidir. Otomatik yalnızca kol ve dokunmatikte kilitler.
 Off, allow tearing (VRR)	Kapalı, yırtılmaya izin ver (VRR)
@@ -901,7 +977,6 @@ Opens the two-player page: start and end the second player and choose who plays 
 Opens the weather list: pick a weather and it starts at once.	Hava listesini açar: bir hava seç, hemen başlar.
 Opens the {0} settings.	{0} ayarlarını açar.
 Original (PS2)	Orijinal (PS2)
-Original (PS2) look	Orijinal (PS2) görünüm
 Original cheats	Orijinal hileler
 Other	Diğer
 Other files	Diğer dosyalar
@@ -909,7 +984,6 @@ Outline	Kontur
 Outside the menus both the game and the mod see the press. Choose another key to avoid it.	Menülerin dışında basışı hem oyun hem mod görür. Bunu önlemek için başka tuş seç.
 Overall volume	Genel ses
 Overrides	Geçersiz kılmalar
-Overrides System > Memory and limits > Game memory. Applies after a restart.	Sistem > Bellek ve sınırlar > Oyun belleği ayarının yerine geçer. Yeniden başlatınca geçerli olur.
 P2 on	O2 açık
 PART OVERRIDDEN	KISMEN GEÇERSİZ
 PC PLUG-IN ONLY	YALNIZCA PC EKLENTİSİ
@@ -927,10 +1001,8 @@ PS2 (as the game)	PS2 (oyundaki gibi)
 PS2 (original)	PS2 (orijinal)
 PS2 layout	PS2 düzeni
 Pacing	Tempo
-Pad buttons	Kol düğmeleri
 Pad menu buttons	Kol menü düğmeleri
 Pad menu chord	Kol menü akoru
-Pad shoulders and D-pad	Kol omuz düğmeleri ve D-pad
 Pad: {0} opens the F5 menu; Select + R3 is Capture now. The game does not see Select while the chord layer holds it; a mod that reads the pad's Select / Start itself still sees them, so avoid that pair in a mod.	Kol: {0} F5 menüsünü açar; Select + R3 Şimdi yakala'dır. Birleşim katmanı tutarken oyun Select'i görmez; Select / Start'ı kendisi okuyan bir mod yine görür, bu yüzden modda bu çifti kullanma.
 Pads	Kollar
 Pads: {0}.	Kollar: {0}.
@@ -956,9 +1028,6 @@ Performance	Performans
 Performance log	Performans günlüğü
 Performance log (CSV)	Performans kaydı (CSV)
 Performance profile	Performans profili
-Performance: balanced	Performans: dengeli
-Performance: battery	Performans: pil
-Performance: high	Performans: yüksek
 Pick a ready layout or one you saved.	Hazır bir yerleşim ya da kaydettiğin birini seç.
 Pick a vehicle from the list; categories with Left / Right or Tab, search by scrolling.	Listeden bir araç seç; kategoriler Sol / Sağ ya da Tab ile, arama kaydırarak.
 Pick letters with the pad. L1 / R1: other field. Square: blank. Triangle: show / hide. Start signs in.	Harfleri kolla seç. L1 / R1: diğer alan. Kare: boşluk. Üçgen: göster / gizle. Start giriş yapar.
@@ -972,7 +1041,6 @@ Places the enabled mods use: their map areas and what their scripts created. Ent
 Plain F-keys	Yalın F tuşları
 Planes	Uçaklar
 Play as another pedestrian (any ped model, mod peds too) and back to CJ. Not in a vehicle.	Başka bir yaya olarak oyna (her ped modeli, mod pedleri de) ve CJ'ye dön. Araçta değil.
-PlayStation	PlayStation
 Player	Oyuncu
 Player 1	Oyuncu 1
 Player 1: {0}. Player 2: {1}.	Oyuncu 1: {0}. Oyuncu 2: {1}.
@@ -981,10 +1049,8 @@ Player 2 is not playing.	Oyuncu 2 oynamıyor.
 Player 2 is playing.	Oyuncu 2 oynuyor.
 Players	Oyuncular
 Plays a story mission again. Its progress is not kept.	Bir hikaye görevini yeniden oynatır. İlerlemesi tutulmaz.
-Plays the game's menu sound with each message. The same setting as F2 > Sound.	Her mesajda oyunun menü sesini çalar. F2 > Ses ile aynı ayar.
 Police & military	Polis ve asker
 Police, ambulance and fire PC models flash their light bars while the siren is on.	Polis, ambulans ve itfaiye PC modelleri siren açıkken tepe lambalarını yakıp söndürür.
-Pool limits	Havuz sınırları
 Pop-up sound	Bildirim sesi
 Pop-ups	Bildirimler
 Population	Nüfus
@@ -1005,7 +1071,6 @@ Prostitutes	Hayat kadınları
 Put a waypoint on the pause menu map here (the Teleport page's map marker row then goes there too).	Duraklatma menüsü haritasına buraya bir yol noktası koy (Işınlan sayfasındaki harita işareti satırı da oraya gider).
 Puts CJ in the driver's seat of the closest vehicle.	CJ'yi en yakın aracın sürücü koltuğuna koyar.
 Puts CJ in the passenger seat of the closest vehicle.	CJ'yi en yakın aracın yolcu koltuğuna koyar.
-Puts a second player beside CJ now. Player 2 uses the second gamepad (Settings > Controllers).	CJ'nin yanına şimdi ikinci oyuncuyu koyar. Oyuncu 2 ikinci oyun kolunu kullanır (Ayarlar > Kontrolcüler).
 Puts every setting of this mod back to its default.	Bu modun her ayarını varsayılana döndürür.
 Puts every setting of this page back to its default (buttons and presets are not touched).	Bu sayfanın her ayarını varsayılana döndürür (düğmelere ve hazır ayarlara dokunulmaz).
 Puts the garage camera back to its first view.	Garaj kamerasını ilk görünüme döndürür.
@@ -1029,7 +1094,6 @@ Raised	Yükseltildi
 Random colours	Rastgele renkler
 Range: {0} to {1}	Aralık: {0} - {1}
 Range: {0} to {1}, step {2}	Aralık: {0} - {1}, adım {2}
-Rare, technical and testing settings of this page, closed until you open them. Enter, a tap or Right opens them, Left closes them.	Bu sayfanın nadir, teknik ve test ayarları; sen açana kadar kapalı. Enter, dokunuş ya da Sağ açar, Sol kapatır.
 Read me	Beni oku
 Read only	Salt okunur
 Reads the enabled mods' script and ini files again (it also happens by itself when the mods change).	Açık modların betik ve ini dosyalarını yeniden okur (modlar değişince kendiliğinden de olur).
@@ -1109,7 +1173,6 @@ Reset the view	Görünümü sıfırla
 Reset this page to defaults	Bu sayfayı varsayılana sıfırla
 Reset to CJ	CJ'ye dön
 Resolution	Çözünürlük
-Resolution of the 3D picture. Higher is sharper and costs more.	3B görüntünün çözünürlüğü. Yükseği daha keskindir ve daha çok yük bindirir.
 Restart now	Şimdi yeniden başlat
 Restore	Geri yükle
 Restore a snapshot	Anlık görüntüyü geri yükle
@@ -1147,7 +1210,7 @@ Saved: {0}	Kaydedildi: {0}
 Saves screenshots and game state for a bug report.	Hata raporu için ekran görüntülerini ve oyun durumunu kaydeder.
 Saves screenshots, the log and device info as one zip.	Ekran görüntülerini, günlüğü ve cihaz bilgisini tek bir zip olarak kaydeder.
 Saves the picture as shown, without this menu, to the screenshots folder.	Görüntüyü bu menü olmadan, gösterildiği gibi ekran görüntüleri klasörüne kaydeder.
-Saves what is on screen (menus and overlays included) as a PNG in screenshots/.	Ekrandakini (menüler ve katmanlar dahil) screenshots/ içine PNG olarak kaydeder.
+Saves the game picture with its HUD, without the black bars, as a PNG in screenshots/.	Oyun görüntüsünü HUD ile, siyah şeritler olmadan, screenshots/ içine PNG olarak kaydeder.
 Saves where you stand (or drive) as a new place. It is added to the list just below.	Durduğun (ya da sürdüğün) yeri yeni bir yer olarak kaydeder. Hemen aşağıdaki listeye eklenir.
 Saves where you stand as a new place, listed just below.	Durduğun yeri yeni bir yer olarak kaydeder, hemen aşağıda listelenir.
 Saves which mods are on, and their order, as a profile.	Hangi modların açık olduğunu ve sırasını profil olarak kaydeder.
@@ -1181,13 +1244,11 @@ Sets health and armour to full once.	Can ve zırhı bir kez tam yapar.
 Sets the ammunition of each weapon you carry.	Taşıdığın her silahın cephanesini ayarlar.
 Sets the clock to the hour and minute above.	Saati yukarıdaki saat ve dakikaya ayarlar.
 Sets the game clock to the hour and minute above.	Oyun saatini yukarıdaki saat ve dakikaya ayarlar.
-Sets the game up for a frame generation or upscaling app you installed yourself (Lossless Scaling and similar): a fixed frame rate on v-sync, the game's own frame interpolation and upscaler off, the original resolution, the screen kept on. The game's window can be captured (it is not marked secure). No such app comes with the game and none is tested by us. The Performance profile buttons undo it.	Oyunu kendi kurduğun bir kare üretimi ya da ölçekleme uygulamasına (Lossless Scaling ve benzerleri) göre ayarlar: V-sync'te sabit kare hızı, oyunun kendi kare ara değerlemesi ve ölçekleyicisi kapalı, orijinal çözünürlük, ekran açık tutulur. Oyunun penceresi yakalanabilir (güvenli işaretli değildir). Böyle bir uygulama oyunla gelmez ve hiçbirini test etmedik. Performans profili düğmeleri bunu geri alır.
 Sets the wanted level to the number of stars chosen above (0 clears it).	Arananlık düzeyini yukarıda seçilen yıldız sayısına ayarlar (0 temizler).
 Sets your money to exactly the amount above. The value on the right is what you have now.	Paranı tam olarak yukarıdaki miktara ayarlar. Sağdaki değer şu an sahip olduğundur.
 Sets your money to exactly the amount.	Paranı tam olarak miktara ayarlar.
 Settings	Ayarlar
 Settings menu	Ayarlar menüsü
-Settings of this page: {0}. Enter, a tap or Right shows them, Left hides them.	Bu sayfanın ayarları: {0}. Enter, dokunma ya da Sağ gösterir, Sol gizler.
 Share	Paylaş
 Share the last debug capture	Son hata ayıklama yakalamasını paylaş
 Shared	Ortak
@@ -1356,7 +1417,6 @@ The amount that Give money, Take money and Set money to the amount use. Left / R
 The amount the three money actions below use.	Aşağıdaki üç para eyleminin kullandığı miktar.
 The armour value Enter applies (0 to 100). Left / Right change the number in steps of 10.	Enter'ın uyguladığı zırh değeri (0 - 100). Sol / Sağ sayıyı 10'ar adımla değiştirir.
 The blur when driving fast. Off looks like the PC version.	Hızlı sürerken bulanıklık. Kapalı PC sürümü gibi görünür.
-The button that then opens the F5 menu.	Sonra F5 menüsünü açan düğme.
 The button you hold first.	Önce basılı tuttuğun düğme.
 The buttons' size (100 % is the same size under the thumb on every screen).	Düğmelerin boyutu (%100, her ekranda başparmağın altında aynı boy demektir).
 The camera swings behind you while walking, as on the PS2.	Yürürken kamera PS2'deki gibi arkana döner.
@@ -1372,8 +1432,7 @@ The full-page Mod Bay with pictures and details.	Resimler ve ayrıntılarla tam 
 The fullest list of people, cars or objects right now.	Şu an en dolu kişi, araba ya da nesne listesi.
 The game downloads nothing.	Oyun hiçbir şey indirmez.
 The game keeps the last 20 sets of switches, so a change can be undone.	Oyun son 20 açık / kapalı durumunu saklar; böylece değişiklik geri alınabilir.
-The game's frames per second in a corner of the screen (the debug overlay shows the full performance page).	Oyunun saniyedeki kare sayısı, ekranın bir köşesinde (hata ayıklama katmanı tam performans sayfasını gösterir).
-The game's main memory (Game memory setting) in use, models and pools included.	Modeller ve havuzlar dahil kullanılan ana oyun belleği (Oyun belleği ayarı).
+The game's main memory in use, models and pools included.	Modeller ve havuzlar dahil kullanılan ana oyun belleği.
 The game's own cheat codes, one Enter each (money, weapons, vehicles, weather ...).	Oyunun kendi hile kodları, her biri bir Enter (para, silah, araç, hava ...).
 The game's own keys	Oyunun kendi tuşları
 The graphics API the game draws with. D3D11 is the reference on Windows; Vulkan is the one on Linux. Takes effect at the next start: the window's device and everything made on it (the textures, shaders, the picture's targets, this menu) belong to one API.	Oyunun çizim yaptığı grafik API'si. D3D11 Windows'ta, Vulkan Linux'ta referanstır. Bir sonraki açılışta etkili olur: pencerenin aygıtı ve üstünde yapılan her şey (dokular, gölgelendiriciler, görüntü hedefleri, bu menü) tek bir API'ye aittir.
@@ -1407,19 +1466,16 @@ The pad button that presses this PS2 button in the game.	Oyunda bu PS2 düğmesi
 The people near CJ or the one he aims at: look at them, give them tasks, change their weapons.	CJ'nin yakınındaki ya da nişan aldığı insanlar: onlara bak, görev ver, silahlarını değiştir.
 The places in {0}. Pick one and Enter moves you there.	{0} yerleri. Birini seç, Enter seni oraya götürür.
 The police never get interested while it is on.	Açıkken polis hiç ilgilenmez.
-The presets of this page. Enter, a tap or Right shows them, Left hides them.	Bu sayfanın hazır ayarları. Enter, dokunma ya da Sağ gösterir, Sol gizler.
 The profile the buttons below use. Saves are not part of a profile.	Aşağıdaki düğmelerin kullandığı profil. Kayıtlar profilin parçası değildir.
+The radar and the map show the others.	Radar ve harita diğerlerini gösterir.
 The report page: capture, what happened, a zip to send, the plugin health and the run log.	Rapor sayfası: yakalama, ne olduğu, gönderilecek bir zip, eklenti sağlığı ve çalıştırma günlüğü.
 The resolution of the motion search, in % of the picture. Lower is cheaper and less exact.	Hareket aramasının çözünürlüğü, görüntünün %'si olarak. Düşük daha ucuz ve daha az kesindir.
 The saved frames are at most this wide (never wider than the window).	Kaydedilen kareler en çok bu genişlikte (pencereden asla daha geniş değil).
 The shape of the picture. Match window follows your screen.	Görüntünün şekli. Pencereye uy ekranını izler.
 The shimmer on hot afternoons.	Sıcak öğleden sonraların titremesi.
 The short messages at the edge of the screen after each action.	Her eylemden sonra ekranın kenarında kısa mesajlar.
-The size of the frames-per-second counter's text.	Saniyedeki kare sayacı yazısının boyutu.
 The soft light around lamps, windows and bright walls.	Lambaların, pencerelerin ve parlak duvarların çevresindeki yumuşak ışık.
 The stick moves to where your thumb lands.	Çubuk başparmağının indiği yere gider.
-The trainer menu is switched off (Interface > Menus), so this key does nothing.	Trainer menüsü kapalı (Arayüz > Menüler), bu yüzden bu tuş bir şey yapmaz.
-The trainer menu is switched off (Interface > Menus): the chord opens the settings menu (F2) instead; Select + R3 still captures.	Trainer menüsü kapalı (Arayüz > Menüler): birleşim onun yerine ayarlar menüsünü (F2) açar; Select + R3 yine yakalar.
 The trainer's own options: toasts, beep, panel size and opacity. The game's settings are on F2.	Trainer'ın kendi seçenekleri: bildirimler, bip, panel boyutu ve opaklığı. Oyunun ayarları F2'dedir.
 The tuning garage shows one category at a time.	Ayar garajı her seferinde bir kategori gösterir.
 The vehicle's body colours: pick a colour for each of the colour slots.	Aracın kaporta renkleri: her renk yuvası için bir renk seç.
@@ -1455,10 +1511,8 @@ Tools	Araçlar
 Top centre	Üst orta
 Top left	Sol üst
 Top right	Sağ üst
-Touch	Dokunmatik
 Touch camera	Dokunmatik kamera
 Touch controls	Dokunmatik kontroller
-Touch layout	Dokunmatik yerleşim
 Touch-friendly menus	Dokunmaya uygun menüler
 Traffic density	Trafik yoğunluğu
 Trailers	Römorklar
@@ -1466,7 +1520,6 @@ Trainer	Trainer
 Trainer beep	Trainer bipi
 Trainer menu	Trainer menüsü
 Trainer menu (F5)	Trainer menüsü (F5)
-Trainer state	Trainer durumu
 Trains / Trams	Trenler / Tramvaylar
 Triangle (Y)	Üçgen (Y)
 Tuning categories	Ayar kategorileri
@@ -1484,6 +1537,7 @@ Two players	İki oyuncu
 Two players (co-op)	İki oyuncu (ortak)
 Two players: pad = player 2	İki oyuncu: kol = oyuncu 2
 Two-player markers	İki oyunculu işaretler
+Type the PC game's cheat words while you play, like HESOYAM. Needs a keyboard.	Oynarken PC sürümünün hile sözcüklerini yaz, HESOYAM gibi. Klavye gerekir.
 Type the path of a mod archive or folder.	Bir mod arşivinin ya da klasörünün yolunu yaz.
 Type your RetroAchievements user name.	RetroAchievements kullanıcı adını yaz.
 Type your password.	Parolanı yaz.
@@ -1491,8 +1545,10 @@ Type {0}	{0} yaz
 Type {0} now	Şimdi {0} yaz
 Type: {0}	Tür: {0}
 Type: {0} (not usable yet)	Tür: {0} (henüz kullanılamaz)
+Typed cheat codes	Yazılan hile kodları
 Typing {0} for {1}	{1} için {0} yazılıyor
 UI / Textures	Arayüz / Dokular
+Whole game	Tüm oyun
 UNSUPPORTED	DESTEKLENMİYOR
 Unfreeze	Çöz
 Unlimited	Sınırsız
@@ -1509,7 +1565,6 @@ Upscaler	Ölçekleyici
 Upscaler sharpness	Ölçekleyici keskinliği
 Upscaling	Ölçekleme
 Used now	Şimdi kullanılan
-Used with Match window. Lower is faster and softer.	Pencereye uy ile kullanılır. Düşük daha hızlı ve daha yumuşaktır.
 User name	Kullanıcı adı
 Using +{0} MB. Budget {1} MB, {2} in use.	+{0} MB kullanıyor. Bütçe {1} MB, {2} dolu.
 V-sync	V-sync
@@ -1518,6 +1573,7 @@ Vehicle env texture fix	Araç yansıma dokusu düzeltmesi
 Vehicle far chassis	Uzaktan araç şasisi
 Vehicle features	Araç özellikleri
 Vehicle keys	Araç tuşları
+Vehicle stick keys	Araç çubuğu tuşları
 Vehicle lighting	Araç aydınlatması
 Vehicle model	Araç modeli
 Vehicle tools	Araç araçları
@@ -1558,15 +1614,16 @@ What this controller plays. Ignored skips a built-in or virtual pad.	Bu kontrolc
 Wheel changes radio in vehicles	Araçlarda tekerlek radyoyu değiştirir
 Wheels	Jantlar
 When unfocused	Odak dışındayken
+When you join a game you are brought beside its host. Off: you stay where you are.	Bir oyuna katılınca oyunu kuranın yanına getirilirsin. Kapalı: olduğun yerde kalırsın.
 Where	Nerede
 Where the radar and HUD go. Auto uses Mobile while touch controls are shown.	Radar ve HUD nereye gider. Otomatik, dokunmatik kontroller görünürken Mobil'i kullanır.
 Where: {0}	Nerede: {0}
-Which button names the game shows. Auto follows what you used last.	Oyun hangi düğme adlarını gösterir. Otomatik en son kullandığını izler.
+Automatic shows our own icons for an Xbox, Nintendo or PlayStation gamepad, your keys' names on a keyboard and the disc's icons on touch. Original PS2 icons are always the disc's, which a keyboard does not have.	Otomatik; Xbox, Nintendo ve PlayStation kollarında bizim simgelerimizi, klavyede tuşlarının adlarını, dokunmatikte diskin simgelerini gösterir. Orijinal PS2 simgeleri her zaman diskinkilerdir, klavyede bu tuşlar yoktur.
+Automatic shows pictures of your keys, of your pad's own buttons or of the touch buttons; Original PS2 icons are always the disc's, which a keyboard does not have.	Otomatik, klavyenizin tuşlarının, kolunuzun kendi tuşlarının ya da dokunmatik tuşların resimlerini gösterir; Orijinal PS2 simgeleri her zaman diskinkilerdir, klavyede bu tuşlar yoktur.
 Which controller	Hangi kontrolcü
 Which controller plays player 1 and player 2.	Hangi kontrolcü oyuncu 1'i ve oyuncu 2'yi oynar.
 Which graphics card draws the game. Applies at the next start.	Oyunu hangi ekran kartı çizer. Bir sonraki açılışta uygulanır.
 While a menu is open, the game gets no input.	Bir menü açıkken oyun giriş almaz.
-Who plays which player: see Settings > Controllers.	Kim hangi oyuncuyu oynar: Ayarlar > Kontrolcüler'e bak.
 Widescreen, HUD at the edges, 2x resolution and sharper textures.	Geniş ekran, kenarlarda HUD, 2x çözünürlük ve daha keskin dokular.
 Window	Pencere
 Window size	Pencere boyutu
@@ -1582,9 +1639,13 @@ Writes the profile to a file you can copy to another device.	Profili başka bir 
 Wrong user name or password.	Kullanıcı adı veya parola yanlış.
 Xbox	Xbox
 You are at	Buradasın
+You are not CJ. Choose him under F5 > Player > Skin first.	CJ değilsin. Önce F5 > Oyuncu > Görünüm altında onu seç.
+You are still in the opening of the story: it counts as done from then on.	Hâlâ hikâyenin açılışındasın: o andan sonra bitmiş sayılır.
 You changed it: the script asks for {0} and gets {1}.	Sen değiştirdin: betik {0} istiyor, {1} alıyor.
+You come to {0} when your mission is over.	Görevin bitince {0} adlı oyuncunun yanına gideceksin.
 Your RetroAchievements: the list, your progress, sign in or out, and the pop-up settings. Cheats turn achievements off until the game is started again.	RetroAchievements başarımların: liste, ilerlemen, giriş ya da çıkış ve bildirim ayarları. Hileler, oyun yeniden başlatılana kadar başarımları kapatır.
 Your RetroAchievements: the list, your progress, sign in or out. Opens its own page.	RetroAchievements başarımların: liste, ilerlemen, giriş ya da çıkış. Kendi sayfasını açar.
+Your free roam begins with him. Nothing here costs money, and your story save has its own CJ.	Serbest dolaşman onunla başlar. Burada hiçbir şey para tutmaz ve hikâye kaydının kendi CJ'i var.
 Your password is sent once, over HTTPS, and never stored.	Parolan bir kez HTTPS ile gönderilir ve asla saklanmaz.
 Your position on the map (x, y, height). Save this position keeps it.	Haritadaki konumun (x, y, yükseklik). Bu konumu kaydet onu tutar.
 Your safehouses. Enter on one moves you to its door.	Güvenli evlerin. Enter seni kapısına götürür.
@@ -1709,6 +1770,8 @@ your sign-in expired.	girişinin süresi doldu.
 {0} differ from the defaults.	{0} tanesi varsayılandan farklı.
 {0} in {1}	{1} içinde {0}
 {0} is already "{1}" ({2}).	{0} zaten "{1}" ({2}).
+{0} is in a mission, a class or a film. Try again later.	{0} görevde, derste ya da sahnede. Daha sonra yeniden dene.
+{0} is in a mission, a class or a film. You come there when it is over.	{0} görevde, derste ya da sahnede. Bitince oraya gideceksin.
 {0} is now {1}	{0} artık {1}
 {0} switched off	{0}: kapatıldı
 {0} switched off: data files apply at the next start	{0}: kapatıldı, veri dosyaları bir sonraki açılışta uygulanır
@@ -1823,10 +1886,10 @@ The mod's folder in the mods folder: {0}	Modun mod klasöründeki klasörü: {0}
 The mod's readme, mod.ini and ini files do not say what this key is for.	Modun benioku, mod.ini ve ini dosyaları bu tuşun ne için olduğunu söylemiyor.
 The mod's script asked for this key while it ran (or named it in Lua).	Modun betiği çalışırken bu tuşu istedi (ya da Lua'da belirtti).
 There is no mods folder to keep profiles for.	Profillerin tutulacağı bir mod klasörü yok.
+There is no place to stand there.	Orada duracak yer yok.
 This mod has no settings.	Bu modun ayarı yok.
 This mod has no things of this kind.	Bu modda bu türden bir şey yok.
 Turn on the mods you want, then "Save the mods that are on as a new profile".	İstediğin modları aç, sonra "Açık modları yeni profil olarak kaydet" seçeneğine bas.
-Turn signal keys	Sinyal tuşları
 Turn signal left	Sol sinyal
 Turn signal right	Sağ sinyal
 Wanted level position	Aranma seviyesi konumu
@@ -1961,10 +2024,8 @@ Found by reading the script's file (best effort): not yet seen in use.	Betik dos
 Found in the files, not seen in use yet (a guess).	Dosyalarda bulundu, henüz kullanılırken görülmedi (tahmin).
 Handbrake	El freni
 Handguns	Tabancalar
-Horn	Korna
 Jump	Zıpla
 Left / steer left	Sol / sola dön
-Left stick click (L3) in a vehicle.	Araçta sol çubuğa basma (L3).
 Look behind	Arkaya bak
 Loses	Kaybeder
 Movement	Hareket
@@ -1989,18 +2050,19 @@ Punch, shoot or fire the vehicle weapon. Left Ctrl works too.	Yumruk at, ateş e
 R1 in a vehicle.	Araçta R1.
 R2 (right trigger)	R2 (sağ tetik)
 R3 (right stick click)	R3 (sağ çubuğa basma)
-R3 in a vehicle: starts or stops the taxi, vigilante, paramedic, firefighter and other vehicle missions.	Araçta R3: taksi, kanun adamı, sağlıkçı, itfaiyeci ve diğer araç görevlerini başlatır veya bitirir.
+R3 starts or stops vehicle missions. In a plane, R3 toggles the landing gear.	R3 araç görevlerini başlatır veya bitirir. Uçakta R3 iniş takımını açıp kapatır.
 Right / steer right	Sağ / sağa dön
 Select: cycles the camera view.	Select: kamera görünümünü değiştirir.
-Separate memory for textures, with 256 MB of game memory. Applies after a restart.	256 MB oyun belleğiyle dokulara ayrı bellek. Yeniden başlatınca geçerli olur.
+Separate memory for textures. Applies after a restart.	Dokulara ayrı bellek. Yeniden başlatınca geçerli olur.
 Service	Hizmet
 Sprint	Koş
 Square (X)	Kare (X)
 Triangle: get into a vehicle nearby, get out, and the other "use item" prompts.	Üçgen: yakındaki araca bin, in ve diğer "kullan" istemleri.
 Trucks / Heavy	Kamyonlar / Ağır
-Vehicle mission	Araç görevi
+Vehicle mission / landing gear	Araç görevi / iniş takımı
 NOT TRIED YET	HENÜZ DENENMEDİ
 PARTLY	KISMEN
+PC	PC
 SCRIPT ACCESS OFF	BETİK ERİŞİMİ KAPALI
 REPLACED	YERİNİ BAŞKASI ALDI
 Race each other	Yarışın
@@ -2052,6 +2114,7 @@ For a game that is not found by itself: type the address the host sees on this p
 Full	Dolu
 Game of {0}	{0} adlı oyuncunun oyunu
 Games on the same Wi-Fi or cable network show up here by themselves.	Aynı Wi-Fi ya da kablolu ağdaki oyunlar burada kendiliğinden görünür.
+How many can play, you included.	Sen dahil kaç kişi oynayabilir.
 How many can play, you included. Four is the usual choice. 5 to 8 ask more of the host: a fast line and a strong device.	Sen dahil kaç kişi oynayabilir. Olağan seçim dörttür. 5 ila 8 kişi, oyunu kurandan daha fazlasını ister: hızlı bir bağlantı ve güçlü bir cihaz.
 In the same network your game is found by itself. Over the internet a VPN such as Tailscale or ZeroTier puts both in one network.	Aynı ağda oyunun kendiliğinden bulunur. İnternet üzerinden Tailscale ya da ZeroTier gibi bir VPN ikinizi aynı ağa koyar.
 In your car	Senin arabanda
@@ -2062,6 +2125,7 @@ Join by address	Adresle katıl
 Join code	Katılma kodu
 Joining...	Katılıyor...
 Joins this game. Your own world stays, the others appear in it.	Bu oyuna katılır. Kendi dünyan kalır, diğerleri onun içinde görünür.
+Joins this game. You play in the host's world; your own story stays as it is.	Bu oyuna katılır. Ev sahibinin dünyasında oynarsın; kendi hikâyen olduğu gibi kalır.
 Leave the game	Oyundan ayrıl
 Looking for games in your network...	Ağındaki oyunlar aranıyor...
 MULTIPLAYER	ÇOK OYUNCULU
@@ -2072,6 +2136,7 @@ Whole map open	Tüm harita açık
 On: everybody can go to every city while you play together, without roadblocks and police. Nobody's own game or save changes.	Açık: birlikte oynarken herkes barikat ve polis olmadan her şehre gidebilir. Kimsenin kendi oyunu ya da kaydı değişmez.
 This part of the map is still closed in your own game. Drive back: the police come in 3 minutes.	Haritanın bu bölümü kendi oyununda hala kapalı. Geri dön: polis 3 dakika sonra gelir.
 Connection lost, looking for the host...	Bağlantı koptu, oyunu kuran aranıyor...
+Console	Konsol
 Copy invite	Daveti kopyala
 Paste invite	Daveti yapıştır
 Share invite	Daveti paylaş
@@ -2098,19 +2163,20 @@ Your game is open, but its address is another one now. Send a new invite: Settin
 No connection to the other game.	Diğer oyunla bağlantı yok.
 No network	Ağ yok
 In another network	Başka bir ağda
+In another place	Başka bir yerde
 In your VPN	VPN'inde
 {0} has other map mods: houses and roads can differ	{0} başka harita modları kullanıyor: evler ve yollar farklı olabilir
 This device is in more than one network. Friends need the address of the one they are in too, such as your hotspot.	Bu cihaz birden fazla ağda. Arkadaşların, kendilerinin de olduğu ağın adresine ihtiyaç duyar, örneğin senin erişim noktan.
 For friends in the same VPN, such as Tailscale. They type it under Join by address: games in a VPN are not found by themselves.	Tailscale gibi aynı VPN'deki arkadaşlar için. “Adresle katıl” altına yazarlar: VPN'deki oyunlar kendiliğinden bulunmaz.
 Not in the streets	Sokaklarda değil
+Not in the world now	Şu anda oyun dünyasında değil
 Only who has the code can join, and nobody else can read along. Off: everybody in your network can join. Off and on makes a new code.	Yalnızca kodu bilen katılabilir, başka kimse verileri okuyamaz. Kapalı: ağındaki herkes katılabilir. Kapatıp açmak yeni kod üretir.
-Play with friends in your network: start a game or join one. Opens its own page.	Ağındaki arkadaşlarınla oyna: oyun kur ya da birine katıl. Kendi sayfasını açar.
-Play with up to seven friends in your network: start a game for others or join one.	Ağındaki en fazla yedi arkadaşınla oyna: başkaları için oyun kur ya da birine katıl.
 Player {0}	Oyuncu {0}
 Press again	Tekrar bas
 Start the game for others	Oyunu diğerlerine aç
 Tell it to the people you play with.	Birlikte oynadığın kişilere söyle.
 That is no address. It looks like 192.168.1.20	Bu bir adres değil. Şuna benzer: 192.168.1.20
+That player is not in the world now.	Bu oyuncu şu anda oyun dünyasında değil.
 The game is full.	Oyun dolu.
 The host has switched the trainer off	Oyunu kuran trainer'ı kapattı
 Trainer and cheats	Trainer ve hileler
@@ -2119,6 +2185,9 @@ Off for everybody	Herkes için kapalı
 Off: nobody can use the trainer or the game's cheat codes, you included. Mods keep working.	Kapalı: trainer'ı ve oyunun hile kodlarını kimse kullanamaz, sen de. Modlar çalışmaya devam eder.
 Players can hurt each other	Oyuncular birbirine zarar verebilir
 On: bullets, fists, explosions and cars hurt the other players. God mode still protects whoever uses it.	Açık: mermiler, yumruklar, patlamalar ve arabalar diğer oyunculara zarar verir. Ölümsüzlük modu kullananı korumaya devam eder.
+Share people and cars	İnsanları ve arabaları paylaş
+Everyone sees the same people and cars. Off: each game has its own.	Herkes aynı insanları ve arabaları görür. Kapalı: her oyunun kendininkiler olur.
+Chosen under Host a game, before the game starts. It stays until the game ends.	Oyun kur altında, oyun başlamadan seçilir. Oyun bitene kadar böyle kalır.
 Opens the race menu: ready-made tracks, your map marker, or a track of your own. The others get an invitation.	Yarış menüsünü açar: hazır parkurlar, haritadaki işaretin ya da kendi parkurun. Diğerlerine davet gider.
 The host chooses this.	Bunu oyunu kuran seçer.
 Rules	Kurallar
@@ -2128,17 +2197,21 @@ You got {0}	{0} oyuncusunu öldürdün
 This car is full	Bu araba dolu
 The host ended the game.	Oyunu kuran oyunu bitirdi.
 The host sees the address and the join code on this page. Leave the code empty when there is none.	Oyunu kuran adresi ve katılma kodunu bu sayfada görür. Kod yoksa boş bırak.
-The host sees the address on this page.	Oyunu kuran adresi bu sayfada görür.
+The host sees the join code on this page.	Oyunu kuran, katılma kodunu bu sayfada görür.
 The join code is wrong.	Katılma kodu yanlış.
 The others see it over your head.	Diğerleri bunu başının üstünde görür.
 The others see it over your head. Up to 15 letters.	Diğerleri bunu başının üstünde görür. En fazla 15 harf.
 The radar and the map show the others. Next to a friend's car, the button that enters cars takes you along.	Radar ve harita diğerlerini gösterir. Bir arkadaşının arabasının yanında araca binme tuşu seni onunla bindirir.
 The two games are different versions. Both need the same one.	İki oyunun sürümü farklı. İkisinde de aynısı olmalı.
+This code is for {0}. Start that game to join.	Bu kod {0} için. Katılmak için o oyunu başlat.
+Your friend has version {0}, you have {1}. Both need the same one.	Arkadaşında {0} sürümü var, sende {1}. İkisinde de aynısı olmalı.
 You	Sen
+You are in. {0} ms.	Oyundasın. {0} ms.
 You are in. {0} ms. No missions while you play together.	Oyundasın. {0} ms. Birlikte oynarken görev yok.
 You go on alone in your own world.	Kendi dünyanda tek başına devam edersin.
 You keep playing as always. Others can join while your game runs.	Her zamanki gibi oynarsın. Oyunun çalışırken başkaları katılabilir.
 Your address	Adresin
+Your game is open. {0} of {1} players.	Oyunun açık. {1} oyuncudan {0} kişi.
 Your game is open. {0} of {1} players. No missions while you play together.	Oyunun açık. {1} oyuncudan {0} kişi. Birlikte oynarken görev yok.
 Your name	Adın
 {0} joined	{0} katıldı
@@ -2195,7 +2268,9 @@ Nobody has asked yet	Henüz kimse sormadı
 It says Yes when a friend's device gets through. If a friend tries and it stays like this: the same Wi-Fi for both, no guest Wi-Fi, or the same VPN.	Bir arkadaşının cihazı ulaştığında Evet yazar. Arkadaşın dener ve böyle kalırsa: ikiniz için aynı Wi-Fi, misafir Wi-Fi olmasın ya da aynı VPN.
 What to check	Neye bakmalı
 You can't save right now.	Şu an kaydedemezsin.
+You can't save while you're in trouble.	Başın beladayken kaydedemezsin.
 You can't save during a mission.	Görev sırasında kaydedemezsin.
+You can't save during a fight.	Kavga sırasında kaydedemezsin.
 You can't save during a gang war.	Çete savaşı sırasında kaydedemezsin.
 Get out of the vehicle first.	Önce araçtan in.
 You can't save in the air or in water.	Havada veya suda kaydedemezsin.
@@ -2223,12 +2298,14 @@ Go back to before it and try again?	Görevden önceye dönüp tekrar deneyelim m
 Try again	Tekrar dene
 No	Hayır
 Saves when you come near a mission letter on the map or a school. If the mission fails, you can go back and try again. Only the newest is kept.	Haritadaki bir görev harfine veya bir okula yaklaştığında kaydeder. Görev başarısız olursa geri dönüp tekrar deneyebilirsin. Yalnızca en yenisi saklanır.
+Saves just before a mission, a class or an errand starts. If it fails, you can go back and try again. Only the newest is kept.	Bir görev, ders veya ayak işi başlamadan hemen önce kaydeder. Başarısız olursa geri dönüp tekrar deneyebilirsin. Yalnızca en yenisi saklanır.
 Press again to go back to before the mission. What you did since is lost.	Görevden önceye dönmek için tekrar bas. O zamandan beri yaptıkların kaybolur.
 Quick save	Hızlı kayıt
 Saves where you stand, beside your own saves.	Bulunduğun yerde, kendi kayıtlarının yanına kaydeder.
 Quick load	Hızlı yükle
 Press it twice: loads the newest quick save.	İki kez bas: en yeni hızlı kaydı yükler.
 Saving	Kaydetme
+Timing	Zamanlama
 SAVES	KAYITLAR
 Saves	Kayıtlar
 Played {0}, clock {1}.	Oynanan {0}, saat {1}.
@@ -2240,8 +2317,6 @@ Saves where you stand. The three newest quick saves are kept.	Bulunduğun yerde 
 No quick save or autosave yet	Henüz hızlı veya otomatik kayıt yok
 Save where you stand, load a quick save or an autosave, and choose when the game saves by itself.	Bulunduğun yerde kaydet, hızlı veya otomatik bir kaydı yükle ve oyunun ne zaman kendiliğinden kaydedeceğini seç.
 Before the mission	Görevden önce
-Flying: Arrow down goes up, Arrow up goes down.	Uçuş: Aşağı ok yükseltir, yukarı ok alçaltır.
-Helicopter: Arrow up tilts it forward, Arrow down back.	Helikopter: Yukarı ok öne, aşağı ok geriye yatırır.
 A small server, the meeting point, helps your games find each other. It sees your internet address, not your code or your name, and you do not play through it.	Küçük bir sunucu, buluşma noktası, oyunlarınızın birbirini bulmasına yardım eder. İnternet adresini görür, kodunu ve adını görmez; oyun onun üzerinden geçmez.
 Ask me before somebody joins	Biri katılmadan önce bana sor
 Back	Geri
@@ -2274,6 +2349,7 @@ On: who comes for the first time waits until you say yes on this page. Who has b
 One moment...	Bir saniye...
 Only this network	Yalnız bu ağ
 Please read this once.	Bunu bir kez oku.
+Point and click in the pause menu, the start menu and the lists of the game. Right click goes back.	Duraklatma menüsünde, başlangıç menüsünde ve oyunun listelerinde göster ve tıkla. Sağ tık geri döner.
 Press to kick or block. The four signs behind the name tell two players with the same name apart.	Çıkarmak ya da engellemek için bas. Adın arkasındaki dört işaret, aynı addaki iki oyuncuyu ayırır.
 Somebody outside your network has asked and got no answer. If that is a friend, choose Friends with my code.	Ağının dışından biri sordu ve yanıt almadı. O bir arkadaşınsa Kodumu bilen arkadaşlar'ı seç.
 Somebody wants to join	Biri katılmak istiyor
@@ -2323,6 +2399,7 @@ Only join people you trust	Yalnız güvendiğin kişilere katıl
 The other players can see your internet address, and you see theirs.	Diğer oyuncular internet adresini görebilir, sen de onlarınkini görürsün.
 Play only with friends you trust	Yalnız güvendiğin arkadaşlarla oyna
 The address can show your town, but not your name or street.	Adres şehrini belli edebilir, ama adını ya da sokağını göstermez.
+shown {0} ms late	{0} ms gecikmeyle gösteriliyor
 good connection	bağlantı iyi
 slow connection	bağlantı yavaş
 no answer	yanıt yok
@@ -2352,8 +2429,9 @@ No, {0} stays	Hayır, {0} kalsın
 Who is kicked by a vote can come back after five minutes.	Oylamayla çıkarılan beş dakika sonra geri gelebilir.
 Press to ask the others whether this player should leave. The host cannot be voted out.	Bu oyuncu çıksın mı diye diğerlerine sormak için bas. Oyunu kuran kişi oylamayla çıkarılamaz.
 {0} seconds	{0} saniye
-A new code is made each hour.	Her saat yeni bir kod yapılır.
-No game with this code is open now. A code runs out after an hour: ask your friend for the new one.	Bu kodla açık bir oyun yok. Kodlar bir saat geçerlidir: arkadaşından yenisini iste.
+No game with this code is open now. The host has to press Start the game for others first. A code runs out after an hour: then ask for the new one.	Bu kodla açık bir oyun yok. Önce kuran kişi Oyunu diğerlerine aç düğmesine basmalı. Kodlar bir saat geçerlidir: sonra yenisini iste.
+Nobody can join yet. Start the game for others first, then send the code.	Henüz kimse katılamaz. Önce oyunu diğerlerine aç, sonra kodu gönder.
+Works once you have started	Başlattıktan sonra geçerli
 This code has run out. Ask the host for the new one.	Bu kodun süresi doldu. Oyunu açandan yenisini iste.
 The host has not said yes. Try again later.	Oyunu açan onay vermedi. Sonra yeniden dene.
 Waiting for the host to let you in.	Oyunu açanın seni içeri alması bekleniyor.
@@ -2372,6 +2450,9 @@ Saves where you stand. The save in this slot is replaced.	Durduğun yerde kayded
 Saves where you stand.	Durduğun yerde kaydeder.
 Save in one of your eight slots	Sekiz yuvandan birine kaydet
 Quick saves and autosaves never replace one of your eight saves.	Hızlı ve otomatik kayıtlar sekiz kaydının hiçbirinin yerine geçmez.
+Save in one of your six slots	Altı yuvandan birine kaydet
+Quick saves and autosaves never replace one of your six saves.	Hızlı ve otomatik kayıtlar altı kaydının hiçbirinin yerine geçmez.
+A normal save of the game: loading it puts you back where you saved.	Oyunun normal bir kaydı: yüklediğinde yine kaydettiğin yerde olursun.
 Quick saves and autosaves never replace your own saves.	Hızlı ve otomatik kayıtlar kendi kayıtlarının yerine geçmez.
 Tap here to give up	Vazgeçmek için buraya dokun
 Press {0} to answer	Yanıtlamak için {0} tuşuna bas
@@ -2385,29 +2466,29 @@ Before the flying school	Uçuş okulundan önce
 Before the bike school	Motosiklet okulundan önce
 Before the boat school	Tekne okulundan önce
 Button icons	Düğme simgeleri
-What the touch buttons show: built-in pictures, your icon pack, or the PS2 buttons.	Dokunmatik düğmelerin gösterdiği: hazır resimler, kendi simge paketin ya da PS2 düğmeleri.
+What the touch buttons show: our icons, your icon pack, or the PS2 button symbols drawn by us.	Dokunmatik tuşların gösterdiği: bizim simgeler, simge paketin ya da bizim çizdiğimiz PS2 tuş işaretleri.
 Import icon pack	Simge paketi ekle
 A zip of .svg pictures named after what the buttons do (docs: Icon packs).	Düğmelerin yaptığı işe göre adlandırılmış .svg resimlerinden bir zip (belgeler: Icon packs).
 Choose file	Dosya seç
-Built-in	Hazır
+Our icons	Bizim simgeler
+Original PS2 icons	Orijinal PS2 simgeleri
 OK	Tamam
 ENTER TEXT	METİN GİR
+Easier walking	Kolay yürüme
+Easier walking: CJ walks over more of the stick's way and runs near its end. Gamepad and touch stick.	Kolay yürüme: CJ çubuğun yolunun daha çoğunda yürür, sonuna doğru koşar. Oyun kolu ve dokunmatik çubuk.
 ENTER A NUMBER	SAYI GİR
 Far	Uzak
 Very far	Çok uzak
 Custom	Özel
 How far you see the world in full detail. Farther costs frame rate.	Dünyayı tam ayrıntıyla ne kadar uzağa kadar göreceğin. Uzaklaştıkça kare hızı düşer.
 Gamepad layout	Oyun kolu düzeni
-Modern: the triggers are gas and brake in cars and on motorbikes.	Modern: arabalarda ve motosikletlerde tetikler gaz ve frendir.
+Modern: the triggers aim and fire on foot, and are gas and brake in vehicles. LB and RB change the weapon.	Modern: yayayken tetikler nişan alır ve ateş eder, araçlarda gaz ve frendir. LB ve RB silahı değiştirir.
 Classic	Klasik
 Modern	Modern
 Aimed ped's health	Hedefteki kişinin canı
 Arrow	Ok
 Bar	Çubuk
-Bar: a health bar over the person you aim at. Arrow: a small arrow, green to red with their health.	Çubuk: nişan aldığın kişinin üstünde can çubuğu. Ok: canına göre yeşilden kırmızıya dönen küçük bir ok.
 Grass	Çimen
-Faster frames	Daha hızlı kareler
-Draws a frame while the game works on the next one. Helps when the processor is too slow for your frame rate. Off in multiplayer.	Oyun sıradaki kareyi hesaplarken bir kareyi çizer. İşlemci seçtiğin kare hızına yetişemediğinde işe yarar. Çok oyunculuda kapalı.
 Off on this computer: it has too few processor cores.	Bu bilgisayarda kapalı: işlemci çekirdeği sayısı yetersiz.
 Off on this computer: it has too little memory.	Bu bilgisayarda kapalı: bellek yetersiz.
 Off on handhelds.	El konsollarında kapalı.
@@ -2481,7 +2562,7 @@ Takes this piece off. CJ is built again with it gone.	Bu parçayı çıkarır. C
 Tattoos	Dövmeler
 The game's price list was not found	Oyunun fiyat listesi bulunamadı
 The game's shop price list could not be read, so there is nothing to choose from.	Oyunun dükkan fiyat listesi okunamadı, bu yüzden seçilecek bir şey yok.
-The host turned the trainer off	Ev sahibi eğitimciyi kapattı
+The host turned the trainer off	Oyunu kuran trainer'ı kapattı
 These clothes are CJ's. They show when you are CJ again (Player > Skin > Reset to CJ).	Bu kıyafetler CJ'nin. Yine CJ olunca görünürler (Oyuncu > Kıyafet > CJ'ye dön).
 Torso	Gövde
 Trousers and shorts. Left / Right try the next one, Enter opens the whole list.	Pantolonlar ve şortlar. Sol / Sağ bir sonrakini dener, Enter tüm listeyi açar.
@@ -2497,3 +2578,1138 @@ changes show later	değişiklikler sonra görünür
 empty	boş
 not found	bulunamadı
 wearing	giyili
+Fog	Sis
+The haze outdoors. Light: you see much farther, and far things fade softly into the sky.	Dışarıdaki pus. Hafif: çok daha uzağı görürsün, uzaktakiler yavaşça gökyüzünde kaybolur.
+Light	Hafif
+Render at 67 % of the window	Pencerenin %67'sinde çiz
+Auto, Shared (both pads drive one player), Two players, or Swapped. The same setting as F2 > Controls > Gamepad.	Otomatik, Paylaşımlı (iki kol tek oyuncuyu sürer), İki oyuncu ya da Ters. F2 > Kontroller > Oyun kolu ile aynı ayar.
+Plays the game's menu sound with each message. The same setting as F2 > Audio.	Her mesajda oyunun menü sesini çalar. F2 > Ses ile aynı ayar.
+Draw on a second core	İkinci çekirdekte çiz
+Uses a second processor core to draw a frame while the game works on the next one. Helps when the processor is too slow for your frame rate. Off in multiplayer.	Oyun sıradaki kareyi hesaplarken bir kareyi ikinci işlemci çekirdeğinde çizer. İşlemci seçtiğin kare hızına yetişemediğinde işe yarar. Çok oyunculuda kapalı.
+For this device ({0}): {1}.	Bu cihaz için ({0}): {1}.
+Sets the frame rate, render scale, filtering, distances and traffic together. Battery: 30 fps and PS2 detail, cool and long on battery. Balanced: 30 fps at twice the resolution, a little more traffic. High: 60 fps and more detail, for fast devices. Custom: you changed something since.	Kare hızını, çizim ölçeğini, filtrelemeyi, mesafeleri ve trafiği birlikte ayarlar. Pil: 30 fps ve PS2 ayrıntısı, serin ve pilde uzun süre. Dengeli: iki kat çözünürlükte 30 fps, biraz daha fazla trafik. Yüksek: 60 fps ve daha fazla ayrıntı, hızlı cihazlar için. Özel: sonradan bir şeyi değiştirdin.
+Puts a second player beside CJ now. Player 2 uses the second gamepad (F2 > Controls > Players).	CJ'nin yanına şimdi ikinci oyuncuyu koyar. Oyuncu 2 ikinci oyun kolunu kullanır (F2 > Kontroller > Oyuncular).
+Who plays which player: see F2 > Controls > Gamepad.	Kim hangi oyuncuyu oynar: F2 > Kontroller > Oyun kolu'na bak.
+Move HUD parts	HUD parçalarını taşı
+Quality and speed	Kalite ve hız
+Weapon left (look left in a car)	Önceki silah (arabada sola bak)
+Weapon right (look right in a car)	Sonraki silah (arabada sağa bak)
+Menu and tool keys	Menü ve araç tuşları
+Remap buttons	Düğmeleri değiştir
+Menu chord	Menü akoru
+Debug overlay key	Hata ayıklama katmanı tuşu
+Bug capture key	Hata yakalama tuşu
+Aiming and camera	Nişan ve kamera
+Health bar style	Can çubuğu stili
+General	Genel
+Menu row height	Menü satırı yüksekliği
+Video frame rate	Videonun kare hızı
+Video resolution	Videonun çözünürlüğü
+Video quality	Videonun kalitesi
+Support	Destek
+Model memory in use	Kullanılan model belleği
+Reports and debug	Raporlar ve hata ayıklama
+The trainer menu is switched off (General > Interface), so this key does nothing.	Trainer menüsü kapalı (Genel > Arayüz), bu yüzden bu tuş bir şey yapmaz.
+For bug reports and testing. You do not need these to play.	Hata raporları ve denemeler için. Oynamak için bunlara ihtiyacın yok.
+# Bully's own texts (games/bully)
+20 times	20 kat
+5 times	5 kat
+Aim key with a slingshot	Sapanla nişan tuşu
+Aim on and off	Nişanı aç ve kapat
+Aim, lock on, talk	Nişan al, kilitlen, konuş
+Alt+Enter switches it too.	Alt+Enter de bunu değiştirir.
+Appears in front of you and attacks you.	Önünde belirir ve sana saldırır.
+Appears in front of you and comes with you.	Önünde belirir ve seninle gelir.
+Appears in front of you and goes their own way.	Önünde belirir ve kendi yoluna gider.
+Appears in front of you and stays there.	Önünde belirir ve orada durur.
+Apple	Elma
+Art room	Resim sınıfı
+Asylum	Akıl hastanesi
+At the carnival	Lunaparkta
+Auditorium	Konferans salonu
+Auto shop	Tamirhane
+BMX	BMX
+BMX park	BMX parkı
+Back to where you stood before the last jump.	Son atlamadan önce durduğun yere geri döner.
+Banana	Muz
+Banana seat bicycle	Muz selli bisiklet
+Barber	Berber
+Baseball	Beyzbol topu
+Baseball bat	Beyzbol sopası
+Best for this device	Bu cihaz için en iyisi
+Bicycles	Bisikletler
+Bicycles, the scooter, a go-kart, cars.	Bisikletler, scooter, bir go-kart, arabalar.
+Big snowball	Büyük kartopu
+Big spud gun	Büyük patates tabancası
+Bike shop	Bisiklet dükkânı
+Bin lid	Çöp kovası kapağı
+Biology room	Biyoloji sınıfı
+Blue BMX	Mavi BMX
+Blue Skies	Blue Skies
+Blurs what is far away, as the original game does. Off: far things stay sharp. Not the fog.	Uzaktaki şeyleri, özgün oyundaki gibi bulanıklaştırır. Kapalı: uzaktakiler net kalır. Sis değildir.
+Boiler room	Kazan dairesi
+Bottle	Şişe
+Bottle rocket launcher	Şişe roketi atıcısı
+Boxing club	Boks kulübü
+Boys' dorm	Erkek yurdu
+Brake, backwards	Fren, geri
+Brick	Tuğla
+Broom	Süpürge
+Bullies	Zorbalar
+Bullworth Town	Bullworth Town
+Call friends and enemies, or have the streets to yourself.	Dostlarını ve düşmanlarını çağır ya da sokakları kendine al.
+Call somebody	Birini çağır
+Carnival	Lunapark
+Cars only fit outside.	Arabalar sadece dışarıya sığar.
+Cars	Arabalar
+Cemetery	Mezarlık
+Chapter	Bölüm
+Chapter 1	Bölüm 1
+Chapter 2	Bölüm 2
+Chapter 3	Bölüm 3
+Chapter 4	Bölüm 4
+Chapter 5	Bölüm 5
+Chapter 6	Bölüm 6
+Chapter {0}.	Bölüm {0}.
+Chapter {0}	Bölüm {0}
+Chapter {0}, {1}%	Bölüm {0}, %{1}
+Endless Summer	Bitmeyen Yaz
+Chemical plant	Kimya fabrikası
+Chemistry room	Kimya sınıfı
+Choose who comes.	Kimin geleceğini seç.
+Circle	Daire
+Classes, races and more	Dersler, yarışlar ve fazlası
+Classroom	Sınıf
+Close the game's own menu or map first.	Önce oyunun kendi menüsünü ya da haritasını kapat.
+Closes the game. Save your game first.	Oyunu kapatır. Önce oyununu kaydet.
+Clothes	Giysiler
+Clothes shop in town	Kasabadaki giyim dükkânı
+Clothes shop, the cheap one	Giyim dükkânı, ucuz olan
+Comic shop	Çizgi roman dükkânı
+Could not save the screenshot	Ekran görüntüsü kaydedilemedi
+Cricket bat	Kriket sopası
+Cross	Çarpı
+Cross, tapped fast	Çarpı, hızlı bas
+Custom BMX	Özel BMX
+D-pad down, stick	Yön tuşu aşağı, çubuk
+D-pad up, down	Yön tuşları yukarı, aşağı
+D-pad up, stick	Yön tuşu yukarı, çubuk
+DLSS	DLSS
+DLSS starts after a restart. FSR 1 is used until then.	DLSS yeniden başlatmadan sonra devreye girer. O zamana kadar FSR 1 kullanılır.
+Dead rat	Ölü fare
+Delivery van	Teslimat minibüsü
+Depth of field	Alan derinliği
+Dodge ball	Yakan top
+Dogs	Köpekler
+Done.	Tamam.
+Draw from the game's models	Oyunun modellerinden çiz
+Dropouts	Okulu bırakanlar
+Edge smoothing	Kenar yumuşatma
+Eggs	Yumurtalar
+Empty hands	Boş eller
+Endless ammo	Sonsuz cephane
+Ends the game and goes back to the launcher. Save your game first.	Oyunu kapatır ve başlatıcıya döner. Önce oyununu kaydet.
+Ends the mission and takes you back to where you started it from this menu.	Görevi bitirir ve seni bu menüden başlattığın yere geri götürür.
+Ends the mission you are in as if you had done it.	İçinde olduğun görevi sanki yapmışsın gibi bitirir.
+Ends the mission you are in. You can do it again later.	İçinde olduğun görevi bitirir. Daha sonra yeniden yapabilirsin.
+Everybody likes you	Herkes seni sever
+Everyday bicycle	Günlük bisiklet
+Everything done	Hepsi bitti
+Everything done: press again to do it	Hepsi bitti: yapmak için tekrar bas
+Everything to throw, shoot and swing, and the skateboard.	Fırlatılacak, ateşlenecek ve sallanacak her şey, bir de kaykay.
+FSR 1	FSR 1
+Family car	Aile arabası
+Fill your pockets	Ceplerini doldur
+Fills up your health.	Sağlığını doldurur.
+Finish this mission	Bu görevi tamamla
+Finishes the whole story and opens everything. This cannot be undone: save your game first.	Tüm hikâyeyi bitirir ve her şeyi açar. Geri alınamaz: önce oyununu kaydet.
+Fire extinguisher	Yangın söndürücü
+Fire or throw	Ateşle ya da fırlat
+Firecrackers	Fişek
+Firework fountain	Havai fişek fıskiyesi
+Firm flick	Sert hareket
+Flashlight	El feneri
+Football	Amerikan futbolu topu
+Foreign car	Yabancı araba
+Forget it	Unut
+Forward	İleri
+Freak show	Ucube şovu
+Free aim	Serbest nişan
+Free aim: you aim with the mouse. Lock on: the game picks somebody, as it does with empty hands.	Serbest nişan: fareyle nişan alırsın. Kilitlenme: oyun, boş ellerdeki gibi birini seçer.
+Frisbee	Frizbi
+Front desk	Danışma
+Funhouse	Eğlence evi
+General store	Bakkal
+Get off	İn
+Get off first.	Önce in.
+Get well	İyileş
+Girls' dorm	Kız yurdu
+Give up and go back	Vazgeç ve geri dön
+Give up this mission	Bu görevden vazgeç
+Given up.	Vazgeçildi.
+Gives you everything that fits in your pockets, with ammo. It takes a few seconds.	Ceplerine sığan her şeyi cephaneyle birlikte verir. Birkaç saniye sürer.
+Go anywhere at once, and save places of your own.	Anında istediğin yere git ve kendi yerlerini kaydet.
+Go there, or forget it.	Oraya git ya da unut.
+Go-kart	Go-kart
+Go-kart track	Go-kart pisti
+Grab, use, get on	Tut, kullan, bin
+Greasers	Greaser'lar
+Greasers' hideout	Greaser'ların sığınağı
+Green car	Yeşil araba
+Gym	Spor salonu
+Hair salon	Kuaför
+Hallways	Koridorlar
+Harrington House	Harrington House
+Health, money, clothes, no trouble.	Sağlık, para, giysiler, sorun yok.
+Here we go.	Başlıyoruz.
+Hit, or use what is in your hand	Vur ya da elindekini kullan
+Hold instead of tapping fast	Hızlı basmak yerine basılı tut
+Hold the aim key, or press once to aim and again to stop.	Nişan tuşunu basılı tut ya da nişan almak için bir kez, bırakmak için bir kez daha bas.
+Hop, horn	Zıpla, korna
+How big the menus are. Also: the A- and A+ buttons on top of a menu, or L3 / R3 on a pad.	Menülerin boyutu. Ayrıca: bir menünün üstündeki A- ve A+ düğmeleri ya da kolda L3 / R3.
+How big the picture is before the upscaler enlarges it. Smaller is faster.	Upscaler büyütmeden önce görüntünün ne kadar büyük olduğu. Küçük olan daha hızlıdır.
+How far away people, objects and detailed buildings still show up. Costs memory.	İnsanların, nesnelerin ve ayrıntılı binaların ne kadar uzakta hala görüneceği. Bellek harcar.
+How far the camera turns when you move the mouse.	Fareyi oynattığında kameranın ne kadar döndüğü.
+How far you can see with light fog. With the original fog, the fog ends the view as on the PS2.	Hafif siste ne kadar uzağı görebildiğin. Orijinal siste görüşü sis bitirir, PS2'deki gibi.
+How fast the hours go by. Press Enter to do it.	Saatlerin ne kadar hızlı geçeceği. Yapmak için Enter'a bas.
+How many pictures you see each second. More is smoother.	Saniyede kaç görüntü gördüğün. Daha fazlası daha akıcıdır.
+In a fight, hold the lock on key and flick the mouse to the left or right. Small moves do nothing.	Kavgada kilitlenme tuşunu basılı tut ve fareyi sola ya da sağa çabucak salla. Küçük hareketler bir şey yapmaz.
+In a mission, a class or a film	Görevde, derste ya da sahnede
+In classes and when somebody grabs you: hold the button and it taps for you.	Derslerde ve biri seni yakaladığında: tuşu basılı tut, o senin yerine basar.
+In the hand	Elde
+In the school	Okulun içinde
+In the town	Kasabada
+Is done	Bitti
+It does not work on this computer, so FSR 1 is used.	Bu bilgisayarda çalışmaz, bu yüzden FSR 1 kullanılır.
+It does not work with the original frame rate, so FSR 1 is used.	Özgün kare hızıyla çalışmaz, bu yüzden FSR 1 kullanılır.
+It is not shown while edge smoothing is on.	Kenar yumuşatma açıkken gösterilmez.
+It is {0} o'clock.	Saat {0}.
+Itching powder	Kaşıntı tozu
+Item 1	Eşya 1
+Item 2	Eşya 2
+Item 3	Eşya 3
+Item 4	Eşya 4
+Item 5	Eşya 5
+Item 6	Eşya 6
+Item 7	Eşya 7
+Item 8	Eşya 8
+Item 9	Eşya 9
+Item before	Önceki eşya
+Item keys	Eşya tuşları
+Jocks	Sporcular
+Jocks' clubhouse	Sporcuların kulüp evi
+Junkyard	Hurdalık
+Kept in the pockets	Ceplerde taşınanlar
+Lawn mower	Çim biçme makinesi
+Lead pipe	Kurşun boru
+Leaves out the movies at the start.	Baştaki filmleri atlar.
+Left	Sol
+Library	Kütüphane
+Light flick	Hafif hareket
+Like the screen ({0})	Ekran gibi ({0})
+Limousine	Limuzin
+Lock on	Kilitlenme
+Look around with the mouse	Fareyle etrafa bak
+Look back	Arkaya bak
+Mallet	Tahta çekiç
+Marbles	Misketler
+Mark as done	Bitmiş olarak işaretle
+Marked as done.	Bitmiş olarak işaretlendi.
+MetalFX	MetalFX
+MetalFX temporal	MetalFX temporal
+Missions	Görevler
+More townspeople	Daha çok kasaba halkı
+Mountain bike	Dağ bisikleti
+Mouse and keyboard	Fare ve klavye
+Mouse speed	Fare hızı
+Mouse speed while aiming	Nişan alırken fare hızı
+Mouse up and down swapped	Fare yukarı ve aşağı ters
+Music, voices and everything else.	Müzik, sesler ve geri kalan her şey.
+Nerds	Inekler
+Never hurt	Asla yaralanma
+New Coventry	New Coventry
+Next item	Sonraki eşya
+No group picks a fight with you by itself. Switched off, they think of you as before.	Hiçbir grup kendiliğinden seninle kavga çıkarmaz. Kapatınca seni eskisi gibi görürler.
+No mission is running.	Çalışan bir görev yok.
+No trouble	Sorun yok
+No-clip off	No-clip kapalı
+No-clip on	No-clip açık
+Nobody and nothing can take your health.	Kimse ve hiçbir şey sağlığını azaltamaz.
+Nobody on the streets	Sokaklarda kimse yok
+Nobody yet	Henüz kimse yok
+Not on the PS2 pad.	PS2 kolunda yok.
+Nothing yet	Henüz bir şey yok
+Observatory	Gözlemevi
+Observatory hill	Gözlemevi tepesi
+Off: the camera follows you by itself.	Kapalı: kamera seni kendiliğinden izler.
+Old Bullworth Vale	Old Bullworth Vale
+Old bicycle	Eski bisiklet
+Old lady's bicycle	Yaşlı kadının bisikleti
+On the PS2 pad: {0}.	PS2 kolunda: {0}.
+On the school grounds	Okul arazisinde
+On top of the mouse speed. Lower is easier to aim with.	Fare hızının üstüne eklenir. Düşük olursa nişan almak kolaylaşır.
+On: move the mouse up to look down.	Açık: aşağı bakmak için fareyi yukarı hareket ettir.
+Outside	Dışarısı
+PS2: the original picture at 4:3 and 30 fps. Best for this device: sharp, smooth and wide. My own: your values. Sound and controls stay as you set them.	PS2: özgün görüntü, 4:3 ve 30 fps. Bu cihaz için en iyisi: net, akıcı ve geniş. Kendi ayarım: senin değerlerin. Ses ve kontroller sen nasıl ayarladıysan öyle kalır.
+Pedal fast (hold)	Hızlı pedal çevir (basılı tut)
+Pedal, gas	Pedal çevir, gaz
+People and traffic disappear, and no new ones come. Missions still bring their own.	İnsanlar ve trafik kaybolur, yenileri de gelmez. Görevler yine de kendi insanlarını getirir.
+Pickup truck	Kamyonet
+Picture	Görüntü
+Pitchfork	Yabalı
+Places to sleep	Uyunacak yerler
+Plank	Tahta
+Police	Polis
+Police bicycle	Polis bisikleti
+Police car	Polis arabası
+Prefects	Gözetmenler
+Prefects, teachers and police do not come after you, whatever you do.	Ne yaparsan yap, gözetmenler, öğretmenler ve polis peşine düşmez.
+Preppies	Zenginler
+Preppies' beach house	Zenginlerin plaj evi
+Press once to crouch and again to stand up, or hold the key.	Çömelmek için bir kez, kalkmak için bir kez daha bas ya da tuşu basılı tut.
+Principal's office	Müdürün odası
+Problem capture saved	Sorun kaydı kaydedildi
+Puts it in front of you and you on it.	Önüne koyar ve sen üstüne binersin.
+Puts it in front of you and you at the wheel. Stop before you get out.	Önüne koyar ve seni direksiyona geçirir. İnmeden önce dur.
+Puts it on.	Giyer.
+Puts on one of the game's outfits. It is in your wardrobe from then on.	Oyunun kıyafetlerinden birini giyer. Bundan sonra gardırobunda kalır.
+Puts the skateboard in your hand.	Kaykayı eline verir.
+Puts this much in your pocket. Press Enter to do it.	Cebine bu kadar koyar. Yapmak için Enter'a bas.
+Racing BMX	Yarış BMX
+Racing bicycle	Yarış bisikleti
+Remember this place	Bu yeri hatırla
+Removes every vehicle around you.	Çevrendeki tüm araçları kaldırır.
+Removes everybody around you. New ones come by after a while.	Çevrendeki herkesi kaldırır. Bir süre sonra yenileri gelir.
+Removes the ones you got from this page.	Bu sayfadan aldıklarını kaldırır.
+Removes the people you called from these lists.	Bu listelerden çağırdığın kişileri kaldırır.
+Riding keys	Sürüş tuşları
+Right	Sağ
+Rubber band ball	Lastik topu
+Saved as "{0}".	"{0}" olarak kaydedildi.
+Saves the picture on the screen.	Ekrandaki görüntüyü kaydeder.
+Saves what a problem report needs: the picture, where you are, your settings and the log.	Bir sorun raporunun ihtiyaç duyduğunu kaydeder: görüntü, bulunduğun yer, ayarların ve günlük.
+Saves where you stand now, so that you can come back any time.	Şu an durduğun yeri kaydeder, böylece istediğin zaman geri dönebilirsin.
+School grounds	Okul bahçesi
+Scooter	Scooter
+Screenshot saved	Ekran görüntüsü kaydedildi
+Select	Select
+Send everybody away	Herkesi gönder
+Send mine away	Benimkileri gönder
+Sets the clock. Press Enter to do it.	Saati ayarlar. Yapmak için Enter'a bas.
+Show frame rate	Kare hızını göster
+Show other tasks	Diğer görevleri göster
+Show tasks	Görevleri göster
+Skateboard	Kaykay
+Skip the movies	Filmleri atla
+Sledgehammer	Balyoz
+Slingshot	Sapan
+Slingshot with a scope	Dürbünlü sapan
+Smooth steering	Yumuşak direksiyon
+Snow shovel	Kar küreği
+Snowball	Kartopu
+Soccer ball	Futbol topu
+Souvenir tent	Hediyelik eşya çadırı
+Spray can	Sprey boya
+Sprint (hold)	Koş (basılı tut)
+Spud gun	Patates tabancası
+Square	Kare
+Square, R1	Kare, R1
+Staff room	Öğretmenler odası
+Stalls	Tezgâhlar
+Start a game or load one first.	Önce bir oyun başlat ya da yükle.
+Start it	Başlat
+Start it, or mark it as done.	Başlat ya da bitmiş olarak işaretle.
+Start one of its missions, or mark it as done.	Görevlerinden birini başlat ya da bitmiş olarak işaretle.
+Start one, or mark it as done.	Başlat ya da bitmiş olarak işaretle.
+Start, finish or skip missions.	Görevleri başlat, bitir ya da atla.
+Starts right away. A mission you are in ends. Out of its turn, something in it may be missing.	Hemen başlar. İçinde olduğun görev biter. Sırası gelmeden başlatılırsa içinde bir şey eksik olabilir.
+Station wagon	Station wagon
+Stays until you choose something else. Press Enter to do it.	Başka bir şey seçene kadar kalır. Yapmak için Enter'a bas.
+Stick down	Çubuk aşağı
+Stick left	Çubuk sola
+Stick response on foot	Yürürken çubuk tepkisi
+Stick right	Çubuk sağa
+Stick up	Çubuk yukarı
+Stick, half way	Çubuk, yarıya kadar
+Stink bombs	Koku bombaları
+Stop the clock	Saati durdur
+Students	Öğrenciler
+Swimming pool	Yüzme havuzu
+Switch targets with the mouse	Hedefleri fareyle değiştir
+Take all away	Hepsini kaldır
+Take mine away	Benimkileri kaldır
+Takes the jagged steps out of edges.	Kenarlardaki tırtıkları giderir.
+Takes the place off the list.	Yeri listeden kaldırır.
+Takes you there. Doors may be locked and people missing when the story has not got that far.	Seni oraya götürür. Hikâye henüz o kadar ilerlemediyse kapılar kilitli, insanlar eksik olabilir.
+Takes you to the place you saved.	Seni kaydettiğin yere götürür.
+Tattoo trailer	Dövme karavanı
+Taxi	Taksi
+Teachers and staff	Öğretmenler ve çalışanlar
+Teddy bear	Oyuncak ayı
+Tells the game which chapter it is. Missions you skip this way stay open. Press Enter to do it.	Oyuna hangi bölümde olduğunu söyler. Böyle atladığın görevler açık kalır. Yapmak için Enter'a bas.
+Tenements	Apartmanlar
+The game could not get that.	Oyun bunu alamadı.
+The game did not do that.	Oyun bunu yapmadı.
+The game treats it as done, without playing it.	Oyun, oynamadan bitmiş sayar.
+The graphics card draws the campus, buildings, props and people itself. Off: the PS2's own drawing code does, which is slower.	Ekran kartı kampüsü, binaları, nesneleri ve insanları kendisi çizer. Kapalı: bunu PS2'nin kendi çizim kodu yapar, o daha yavaştır.
+The handlebars turn bit by bit when you steer with keys.	Tuşlarla yönlendirirken gidon yavaş yavaş döner.
+The list is there once a game is running.	Liste, bir oyun çalışmaya başlayınca burada olur.
+The map and texts may only have the right shape after a restart.	Harita ve yazılar doğru biçimi belki ancak yeniden başlatınca alır.
+The names are there once a game is running.	İsimler, bir oyun çalışmaya başlayınca burada olur.
+The story	Hikâye
+The time of day stays as it is. So you are never out too late and never fall asleep either.	Günün saati olduğu gibi kalır. Böylece hiç geç saatte dışarıda kalmazsın, uykun da gelmez.
+Never tired	Asla uykun gelmesin
+You can stay up all night: you do not fall asleep at two o'clock.	Bütün gece ayakta kalabilirsin: saat ikide uyuyakalmazsın.
+The upscaler you chose already does this.	Seçtiğin upscaler bunu zaten yapar.
+There is no room for anybody else.	Başka kimse için yer yok.
+There is no room for that here.	Burada bunun için yer yok.
+Things that ran by the picture and not by the clock (bicycles, fights, weather) keep their pace above 30 pictures a second. Off: as on the PS2.	Saate değil görüntüye bağlı olan şeyler (bisikletler, kavgalar, hava) saniyede 30 karenin üzerinde de hızını korur. Kapalı: PS2'deki gibi.
+This mission cannot be given up. You are back where you were.	Bu görevden vazgeçilemez. Eski yerine döndün.
+This one can only be played.	Bu sadece oynanabilir.
+This save was made with other mods ({0}). If something goes wrong, turn those on again.	Bu kayıt başka modlarla yapıldı ({0}). Bir şey ters giderse onları yeniden aç.
+This save was made without the mods you have on now. If something goes wrong, start a new game.	Bu kayıt, şu an açık olan modlar olmadan yapıldı. Bir şey ters giderse yeni oyun başlat.
+Time	Saat
+Time, weather, Christmas.	Saat, hava, Noel.
+Timing fixes	Zamanlama düzeltmeleri
+To throw	Fırlatmalık
+Townies' hideout	Kasabalıların sığınağı
+Townspeople	Kasaba halkı
+Triangle	Üçgen
+Turn on an upscaler first.	Önce bir upscaler aç.
+Ultra performance	Ultra performans
+Umbrella	Şemsiye
+Upscaler quality	Upscaler kalitesi
+Wait until the place is loaded.	Yerin yüklenmesini bekle.
+Wait until you can walk around again.	Yeniden dolaşabilene kadar bekle.
+Walk slowly (hold)	Yavaş yürü (basılı tut)
+Warehouse	Depo
+Water balloon	Su balonu
+Water pipe	Su borusu
+What the next person from the lists below does.	Aşağıdaki listelerden çağıracağın sonraki kişinin ne yapacağı.
+What the school and the town put up. Press Enter to do it.	Okulun ve kasabanın neler kurduğu. Yapmak için Enter'a bas.
+What you hold is filled up again before it runs out.	Elindekinin cephanesi bitmeden yeniden dolar.
+Where you were before	Önceki yerin
+Who you call	Kimi çağırırsın
+With an engine	Motorlular
+With an upscaler, its quality decides this.	Upscaler açıkken bunu onun kalitesi belirler.
+Yardstick	Cetvel
+You are well again.	Yeniden iyisin.
+You go back in a moment.	Birazdan geri dönersin.
+You hold it until you put it down or throw it.	Yere bırakana ya da fırlatana kadar elinde kalır.
+You keep it, with ammo for a while.	Sende kalır, bir süre yetecek cephaneyle.
+Your pockets are full.	Ceplerin dolu.
+Zoom in, lean forward	Yakınlaştır, öne eğil
+Zoom out, lean back	Uzaklaştır, geriye eğil
+as the game wants	oyun ne isterse
+attacks you	sana saldırır
+blue sky	mavi gökyüzü
+comes with you	seninle gelir
+fair	açık
+fog	sis
+goes their own way	kendi yoluna gider
+grey	gri
+half	yarım
+normal	normal
+rain	yağmur
+rain and fog	yağmur ve sis
+snow	kar
+stays there	orada durur
+twice	iki kat
+{0} of window	Pencerenin {0}'i
+{0}: yours.	{0}: senin.
+{0}x original	Özgünün {0} katı
+Enter: on / off    Tab: category    Esc: back	Enter: aç / kapat    Tab: kategori    Esc: geri
+Restart to apply ({0} change)	Uygulamak için yeniden başlat ({0} değişiklik)
+Restart to apply ({0} changes)	Uygulamak için yeniden başlat ({0} değişiklik)
+R: Restart now	R: Şimdi yeniden başlat
+RESTART	YENİDEN BAŞLAT
+on, priority {0}	açık, öncelik {0}
+The game started before this mod was switched on or installed: it is taken at the next start.	Oyun bu mod açılmadan ya da kurulmadan önce başladı: bir sonraki açılışta devreye girer.
+Same files as {0}: this one wins.	{0} ile aynı dosyalar: bu kazanır.
+Same files as {0}: that one wins.	{0} ile aynı dosyalar: o kazanır.
+Every change here applies at the next start.	Buradaki her değişiklik bir sonraki açılışta uygulanır.
+One folder is one mod. Every change here applies at the next start.	Bir klasör bir moddur. Buradaki her değişiklik bir sonraki açılışta uygulanır.
+installing	kuruluyor
+{0} change	{0} değişiklik
+{0} changes	{0} değişiklik
+Both change files of the same name ({0} files in all).	İkisi de aynı adlı dosyaları değiştiriyor (toplam {0} dosya).
+{0} wins: it loads later.	{0} kazanır: daha sonra yüklenir.
+{0} script collections in the enabled mods, {1} running.	Açık modlarda {0} betik koleksiyonu, {1} tanesi çalışıyor.
+A collection is a folder with main.lua. A stopped one starts again when a game is loaded.	Bir koleksiyon main.lua içeren bir klasördür. Durdurulan, bir oyun yüklenince yeniden başlar.
+The mods folder: switch mods on and off, install, see conflicts and the load order. Changes apply at the next start.	Mod klasörü: modları aç ve kapat, kur, çakışmaları ve yükleme sırasını gör. Değişiklikler bir sonraki açılışta uygulanır.
+Script collections of the enabled mods: which run, start and stop them, restart them all.	Açık modların betik koleksiyonları: hangileri çalışıyor, başlat ve durdur, hepsini yeniden başlat.
+It applies at the next start.	Bir sonraki açılışta uygulanır.
+Models	Modeller
+no game files	oyun dosyası yok
+{0} files, {1}	{0} dosya, {1}
+It replaces or adds {0} of the game's files ({1}).	Oyunun {0} dosyasını değiştirir ya da ekler ({1}).
+It gives the game no file of its own.	Oyuna kendi dosyasını vermiyor.
+{0} files are the same as the game's own.	{0} dosya oyunun kendi dosyalarıyla aynı.
+{0} wins {1} of its files: {2}	{0} onun {1} dosyasını kazanıyor: {2}
+Not used here: {0} files, for example {1}	Burada kullanılmıyor: {0} dosya, örneğin {1}
+Program files a mod cannot replace: {0}	Bir modun değiştiremeyeceği program dosyaları: {0}
+Cannot be used: {0}	Kullanılamıyor: {0}
+{0} is on. {1}	{0} açık. {1}
+{0} is off. {1}	{0} kapalı. {1}
+{0} loads later and wins more files. {1}	{0} daha sonra yüklenir ve daha çok dosya kazanır. {1}
+{0} loads earlier. {1}	{0} daha önce yüklenir. {1}
+Installing...	Kuruluyor...
+Nothing changed.	Hiçbir şey değişmedi.
+Mods folder: {0}	Mod klasörü: {0}
+Close the game and start it again.	Oyunu kapat ve yeniden başlat.
+The corner for the radar (minimap), with the health and trouble meters around it.	Radarın (mini harita) köşesi, çevresindeki sağlık ve bela göstergeleriyle.
+The corner for the weapon or item in your hand.	Elindeki silahın ya da eşyanın köşesi.
+Mission text position	Görev metni konumu
+The corner for the big mission and objective texts.	Büyük görev ve hedef metinlerinin köşesi.
+Prompts position	Seçenekler konumu
+The corner for the choices and their buttons when you lock on to somebody.	Birine kilitlendiğinde çıkan seçeneklerin ve tuşlarının köşesi.
+Timer position	Süre konumu
+The corner for the timer of a mission or class.	Bir görevin ya da dersin süresinin köşesi.
+Counter position	Sayaç konumu
+The corner for counts like 3/10 in errands and classes.	Ayak işlerinde ve derslerde 3/10 gibi sayıların köşesi.
+Every HUD part back to where the game puts it.	Her HUD parçası oyunun koyduğu yere geri döner.
+Scholarship Edition content	Scholarship Edition içeriği
+Extra missions, classes, people, music and cutscenes from your own copy of Bully: Scholarship Edition.	Kendi Bully: Scholarship Edition kopyandan ek görevler, dersler, kişiler, müzik ve ara sahneler.
+Extra missions from your own Scholarship Edition copy, once the launcher has added them. Applies at the next start.	Kendi Scholarship Edition kopyandan ek görevler, başlatıcı onları ekledikten sonra. Bir sonraki açılışta geçerli olur.
+Unfinished missions	Bitmemiş görevler
+Offers the Scholarship Edition missions that can't be played to the end yet. They may get stuck. Applies at the next start.	Scholarship Edition'ın henüz sonuna kadar oynanamayan görevlerini de sunar. Takılabilirler. Bir sonraki açılışta uygulanır.
+Scholarship Edition	Scholarship Edition
+# Scholarship Edition classes (games/bully/se_class_*.cpp)
+Answer as many questions as you can before the class ends. A wrong answer costs time.	Ders bitmeden olabildiğince çok soruyu cevapla. Yanlış cevap zaman kaybettirir.
+Biology	Biyoloji
+Class failed	Dersten kaldın
+Class passed	Dersi geçtin
+Click or press Space to start	Başlamak için tıkla ya da Boşluk'a bas
+Cross or R2: hold to carry a flag\nR1: slow hand\nSquare: help   Triangle: leave	Çarpı veya R2: bayrağı taşımak için basılı tut\nR1: yavaş el\nKare: yardım   Üçgen: çık
+Excellent	Mükemmel
+Flags: {0} of {1}	Bayraklar: {0} / {1}
+Geography	Coğrafya
+How many circles?	Kaç daire var?
+How many squares?	Kaç kare var?
+How many triangles?	Kaç üçgen var?
+Left mouse or Space: hold to carry a flag\nShift: slow hand\nH: help   Backspace: leave	Sol tık veya Boşluk: bayrağı taşımak için basılı tut\nShift: yavaş el\nH: yardım   Backspace: çık
+Level {0} of 5	Seviye {0} / 5
+Maths	Matematik
+Mouse or arrows: point\nLeft mouse or Space: answer\nShift: slow pointer\nH: help   Backspace: leave	Fare veya oklar: göster\nSol tık veya Boşluk: cevapla\nShift: yavaş imleç\nH: yardım   Backspace: çık
+Music	Müzik
+Needed: {0} %	Gereken: %{0}
+Not passed	Geçemedin
+Passed	Geçtin
+Perfect	Kusursuz
+Press Backspace again to leave the class	Dersten çıkmak için yine Backspace'e bas
+Press Cross to start	Başlamak için Çarpı'ya bas
+Press Triangle again to leave the class	Dersten çıkmak için yine Üçgen'e bas
+Put every flag on its state or country before the time runs out. A wrong flag costs 5 seconds.	Süre bitmeden her bayrağı kendi eyaletine ya da ülkesine koy. Yanlış bayrak 5 saniye kaybettirir.
+Report card	Karne
+Score: {0} %	Puan: %{0}
+Spot the difference	Farkı bul
+Sticks: point\nCross or R2: answer\nR1: slow pointer\nSquare: help   Triangle: leave	Çubuklar: göster\nÇarpı veya R2: cevapla\nR1: yavaş imleç\nKare: yardım   Üçgen: çık
+Time: {0}	Süre: {0}
+Which is the biggest?	Hangisi en büyük?
+Which is the fastest?	Hangisi en hızlı?
+Which is the highest?	Hangisi en yüksek?
+Which is the lowest?	Hangisi en düşük?
+Which is the shortest?	Hangisi en kısa?
+Which is the slowest?	Hangisi en yavaş?
+Which is the smallest?	Hangisi en küçük?
+Which is the tallest?	Hangisi en uzun?
+Dithering	Dithering (nokta deseni)
+Smooth	Yumuşak
+PS2 pattern	PS2 deseni
+The PS2 drew its picture with a fine dot pattern. PS2 pattern shows it as the console did; Smooth keeps the same colours without the dots.	PS2 görüntüsünü ince bir nokta desenle çizerdi. PS2 deseni konsoldaki gibi gösterir; Yumuşak aynı renkleri noktalar olmadan korur.
+Keyboard and mouse	Klavye ve fare
+Auto: a keyboard or mouse in use hides the on-screen controls and the mouse turns the camera. A touch brings them back. On: hidden while one is connected. Off: never hidden.	Otomatik: klavye ya da fare kullanınca ekrandaki kontroller gizlenir ve kamerayı fare çevirir. Ekrana dokununca kontroller geri gelir. Açık: biri bağlıyken gizlenir. Kapalı: hiç gizlenmez.
+World limits	Dünya sınırları
+How many people, bikes, buildings, objects and running scripts the game can hold at once. How many people and bikes are out on the streets stays the game's own.	Oyunun aynı anda kaç kişi, bisiklet, bina, nesne ve çalışan betik tutabileceği. Sokaklarda kaç kişi ve bisiklet olacağına yine oyun karar verir.
+Limit reached: {0} pool full ({1}). General > Memory > World limits raises it.	Sınıra ulaşıldı: {0} havuzu dolu ({1}). Genel > Bellek > Dünya sınırları bunu yükseltir.
+Limit reached: {0} pool full ({1}).	Sınıra ulaşıldı: {0} havuzu dolu ({1}).
+Game memory is running low. General > Memory > Game memory gives the game more.	Oyun belleği azaldı. Genel > Bellek > Oyun belleği oyuna daha fazlasını verir.
+Do each step of the dissection before the class ends. The step to do is shown on the right; a wrong tool costs time.	Ders bitmeden diseksiyonun her adımını yap. Sıradaki adım sağda yazar; yanlış alet zaman kaybettirir.
+Get ready	Hazırlan
+Good	İyi
+L1 or left: left beat   R1 or right: right beat   Both at once: both	L1 veya sol: sol vuruş   R1 veya sağ: sağ vuruş   İkisi birden: ikisi
+Left arrow, A or left mouse: left beat   Right arrow, D or right mouse: right beat   Both at once: both	Sol ok, A veya sol tık: sol vuruş   Sağ ok, D veya sağ tık: sağ vuruş   İkisi birden: ikisi
+Missed	Kaçtı
+Mouse or arrows: move\n1 to 4 or a click on the left: tool\nLeft mouse or Space: use (hold to cut or carry)\nH: help   Backspace: leave	Fare veya oklar: hareket\n1-4 veya soldaki tık: alet\nSol tık veya Boşluk: kullan (kesmek ya da taşımak için basılı tut)\nH: yardım   Backspace: çık
+Play along with the song. When a sign reaches the box, press its button: left, right, or both together. Stay on time to pass.	Şarkıya eşlik et. Bir işaret kutuya gelince tuşuna bas: sol, sağ ya da ikisi birden. Geçmek için ritmi kaçırma.
+Sticks: move\nD-pad up / down: tool\nCross or R2: use (hold to cut or carry)\nSquare: help   Triangle: leave	Çubuklar: hareket\nYön tuşu yukarı / aşağı: alet\nÇarpı veya R2: kullan (kesmek ya da taşımak için basılı tut)\nKare: yardım   Üçgen: çık
+Use the forceps to peel both skin flaps back.	Cımbızla iki deri kapağını da geri çek.
+Use the forceps to take out the {0} and put it in the dish.	{0}: cımbızla çıkar ve kaba koy.
+Use the forceps to take the pebbles out and put them in the dish.	Taşları cımbızla çıkar ve kaba koy.
+Use the forceps to take the skin flap off and put it in the dish.	Deri kapağını cımbızla al ve kaba koy.
+Use the magnifying glass to find the {0}.	{0}: büyüteçle bul.
+Use the pins to hold the skin flaps open.	Deri kapaklarını iğnelerle aç tut.
+Use the pins to hold the {0} on the tray.	{0}: iğnelerle tepsiye tuttur.
+Use the scalpel to cut around the {0}.	{0}: neşterle çevresini kes.
+Use the scalpel to cut the {0} open.	{0}: neşterle kesip aç.
+Use the scalpel to make the cut along the dots.	Neşterle noktalar boyunca kes.
+Wrong tool	Yanlış alet
+eye	Göz
+frog	Kurbağa
+gills	Solungaçlar
+gizzard	Taşlık
+heart	Kalp
+intestines	Bağırsaklar
+liver	Karaciğer
+lungs	Akciğerler
+perch	Levrek
+pig	Domuz
+pigeon	Güvercin
+rat	Sıçan
+snout	Burun
+stomach	Mide
+testes	Testisler
+umbilical cord	Göbek kordonu
+{0} in a row	Üst üste {0}
+Version: {0}	Sürüm: {0}
+Scholarship Edition: this first start runs without it while the game notes your disc's missions. Start the game again to play with it.	Scholarship Edition: bu ilk açılış onsuz çalışıyor, oyun diskindeki görevleri not ediyor. Onunla oynamak için oyunu yeniden başlat.
+Add the Scholarship Edition again in the launcher: Mods > Catalogue.	Scholarship Edition'ı başlatıcıda yeniden ekle: Modlar > Katalog.
+Reindeer antlers	Geyik boynuzları
+Band shirt	Grup tişörtü
+Classes	Dersler
+Eiffel Tower hat	Eyfel Kulesi şapkası
+Genius hat	Dahi şapkası
+Elf boy	Elf çocuk
+Elf girl	Elf kız
+Bass hat	Balıkçı şapkası
+Finish or leave your mission: then you come into {0}'s world.	Görevini bitir ya da bırak: ardından {0} adlı oyuncunun dünyasına geçersin.
+Geography teacher	Coğrafya öğretmeni
+Go back	Geri dön
+Hats	Şapkalar
+Hats, tops, trousers and shoes, one at a time.	Şapkalar, üstler, pantolonlar ve ayakkabılar, tek tek.
+Hazmat headgear	Koruyucu başlık
+Hip 2 B Squared shirt	Hip 2 B Squared tişörtü
+Hobo Santa	Evsiz Noel Baba
+It comes from your own Scholarship Edition copy. Add it in the launcher: Mods > Catalogue.	Kendi Scholarship Edition kopyandan gelir. Başlatıcıda ekle: Modlar > Katalog.
+Its classes, missions, people and clothes, when you have added it.	Dersleri, görevleri, kişileri ve giysileri, ekledikten sonra.
+Math shirt	Matematik tişörtü
+Muscle shirt	Atlet
+Music jammie pants	Müzik pijama altı
+Music jammie shirt	Müzik pijama üstü
+Music keys shirt	Piyano tuşlu tişört
+Music teacher	Müzik öğretmeni
+New people	Yeni kişiler
+Not added yet	Henüz eklenmedi
+Pageant fairy	Gösterideki peri
+Pageant flower boy	Gösterideki çiçek çocuk
+Pageant flower girl	Gösterideki çiçek kız
+Pete as the nutcracker	Fındıkkıran Pete
+Shut Your Pi Hole shirt	Shut Your Pi Hole tişörtü
+Pig head	Domuz kafası
+Pith helmet	Safari şapkası
+Puts it on. It is in your wardrobe from then on.	Giyer. O andan sonra gardırobunda kalır.
+Santa	Noel Baba
+Santa without his beard	Sakalsız Noel Baba
+Single pieces	Tek parçalar
+Switch it on in Mods > My mods, then start the game again.	Modlar > Modlarım'dan aç, sonra oyunu yeniden başlat.
+Switched off	Kapalı
+The class could not start. Add the Scholarship Edition again in the launcher: Mods > Catalogue.	Ders başlayamadı. Scholarship Edition'ı başlatıcıda yeniden ekle: Modlar > Katalog.
+The mission could not start.	Görev başlayamadı.
+Tops	Üstler
+Trousers	Pantolonlar
+Watches and wristbands	Saatler ve bileklikler
+not tried yet	henüz denenmedi
+not working yet	henüz çalışmıyor
+Nerd	İnek
+Tap to start	Başlamak için dokun
+Tap Leave again to leave the class	Dersten çıkmak için yine LEAVE'e dokun
+Hold a flag with your finger, drag it to its place, let go	Bayrağı parmağınla tut, yerine sürükle, bırak
+Tap the answer	Cevaba dokun
+Tap a tool on the left, then the animal\nHold and drag to cut or carry	Soldan bir alete, sonra hayvana dokun\nKesmek veya taşımak için basılı tutup sürükle
+Left button: left beat   Right button: right beat   Both at once: both	Sol düğme: sol vuruş   Sağ düğme: sağ vuruş   İkisi birden: ikisi
+First to %d rounds	%d raundu ilk kazanan
+Nobody else has the race mod: you drive alone	Yarış modu başka kimsede yok: tek başına yarışıyorsun
+Nobody joins: no fight	Kimse katılmıyor: dövüş yok
+The connection ended: no fight	Bağlantı kesildi: dövüş yok
+The connection ended: no race	Bağlantı kesildi: yarış yok
+The connection ended: the fight is over	Bağlantı kesildi: dövüş bitti
+The connection ended: you go on alone	Bağlantı kesildi: tek başına devam ediyorsun
+The fight began without you	Dövüş sensiz başladı
+The fight did not start	Dövüş başlamadı
+The fight is off	Dövüş iptal edildi
+The fight is over	Dövüş bitti
+The race began without you	Yarış sensiz başladı
+The race did not start	Yarış başlamadı
+The race is off	Yarış iptal edildi
+There is nobody to fight	Dövüşecek kimse yok
+Whoever made the fight has left	Dövüşü kuran oyuncu ayrıldı
+Whoever made the race has left	Yarışı kuran oyuncu ayrıldı
+You are not in the fight any more	Artık dövüşte değilsin
+You are not in the race any more	Artık yarışta değilsin
+a checkpoint is off the map	bir kontrol noktası harita dışında
+gave up	pes etti
+it is too close	çok yakın
+it is too short	çok kısa
+left	ayrıldı
+no checkpoints	kontrol noktası yok
+no start line	başlangıç çizgisi yok
+the number of laps is wrong	tur sayısı yanlış
+too late	çok geç
+too many checkpoints	çok fazla kontrol noktası
+Player %d	Oyuncu %d
+not now	şimdi olmaz
+{0} helps you.	{0} sana yardım ediyor.
+You help {0}: {1}	{0} adlı oyuncuya yardım ediyorsun: {1}
+{0} is in a scene.	{0} bir sahnede.
+{0}'s mission failed.	{0} görevi başaramadı.
+{0} plays a mission that isn't in your game.	{0} senin oyununda olmayan bir görev oynuyor.
+Mission passed with {0}.	Görev {0} ile başarıldı.
+Mission passed with {0}. You're not that far yet, so you only get the money.	Görev {0} ile başarıldı. Henüz o kadar ilerlemediğin için yalnızca parayı alıyorsun.
+Your reward waits in your own story.	Ödülün kendi hikâyende seni bekliyor.
+{0} counts as passed in your own story now.	{0} artık kendi hikâyende de başarılmış sayılıyor.
+Ask	Sor
+Ask before missions	Görevlerden önce sor
+Ask: the others get a card and can say no. Everybody joins: nobody is asked. Never: each player plays missions alone.	Sor: diğerleri bir kart görür ve hayır diyebilir. Herkes katılır: kimseye sorulmaz. Asla: herkes görevleri tek başına oynar.
+Everybody joins	Herkes katılır
+Finish the small game or the punishment first.	Önce küçük oyunu ya da cezayı bitir.
+It runs in your game and doesn't start without your yes.	Senin oyununda çalışır ve sen evet demeden başlamaz.
+It starts as soon as {0} says yes.	{0} evet der demez başlar.
+Join them	Onlara katıl
+Joins: {0}	Katılıyor: {0}
+Not answered yet: {0}	Henüz yanıtlamadı: {0}
+Not now	Şimdi değil
+Not now: {0}	Şimdi değil: {0}
+Play together?	Birlikte oynayalım mı?
+Somebody else is asking already. Try again in a moment.	Şu anda başka biri soruyor. Birazdan tekrar dene.
+Start now	Şimdi başlat
+The host plays this mission now. You are brought there and help.	Ev sahibi şu anda bu görevi oynuyor. Oraya götürülür ve yardım edersin.
+The mission didn't start.	Görev başlamadı.
+The others are asked whether they join.	Diğerlerine katılıp katılmayacakları soruluyor.
+This can't be played together yet. The others wait in free roam.	Bu henüz birlikte oynanamıyor. Diğerleri serbest gezintide bekler.
+Wait a little before you ask again.	Tekrar sormadan önce biraz bekle.
+When you host: Ask gives the others a card, and they can say no. Everybody joins: nobody is asked. Never: each player plays missions alone.	Ev sahibi sensen: Sor seçiliyken diğerleri bir kart görür ve hayır diyebilir. Herkes katılır: kimseye sorulmaz. Asla: herkes görevleri tek başına oynar.
+You can't join this mission now.	Bu göreve şimdi katılamazsın.
+{0} can't answer now. Try again in a moment.	{0} şu anda yanıt veremiyor. Birazdan tekrar dene.
+{0} couldn't start now.	{0} şimdi başlatılamadı.
+{0} didn't answer.	{0} yanıt vermedi.
+{0} doesn't start it after all.	{0} başlatmaktan vazgeçti.
+{0} doesn't want to start it now.	{0} şimdi başlatmak istemiyor.
+{0} has started {1}.	{0}, {1} görevini başlattı.
+{0} is busy. Try again later.	{0} meşgul. Daha sonra tekrar dene.
+{0} is in class.	{0} derste.
+Passed, for this visit only: what counts is {0}'s game. Your own story stays as it was.	Geçtin, ama yalnızca bu ziyaret için: geçerli olan {0} adlı oyuncunun oyunu. Kendi hikâyen olduğu gibi kalıyor.
+{0} doesn't have the Scholarship Edition content for {1}.	{0} adlı oyuncuda {1} için gereken Scholarship Edition içeriği yok.
+{0} started a Scholarship Edition mission. Your game doesn't have that content.	{0} bir Scholarship Edition görevi başlattı. Senin oyununda bu içerik yok.
+{0} started a mission your game doesn't have.	{0} senin oyununda olmayan bir görev başlattı.
+{0} isn't in {1}'s game.	{0}, {1} adlı oyuncunun oyununda yok.
+{0} isn't open in {1}'s game.	{0}, {1} adlı oyuncunun oyununda açık değil.
+{0} plays {1} alone.	{0}, {1} görevini tek başına oynuyor.
+{0} starts {1}. You can join them later on the Multiplayer page.	{0}, {1} görevini başlatıyor. Daha sonra Çok oyunculu sayfasından katılabilirsin.
+{0} wants to start {1}.	{0}, {1} görevini başlatmak istiyor.
+{0} can't be played together yet, so only {1} can start it.	{0} henüz birlikte oynanamıyor, bu yüzden yalnızca {1} başlatabilir.
+A course that does not end where it begins is always driven once.	Başladığı yerde bitmeyen bir parkur her zaman bir kez geçilir.
+A draw	Berabere
+Another round	Bir tur daha
+Another round?	Bir tur daha?
+Ask the others	Diğerlerine sor
+Back on your bicycle! Else you get a new one at the last checkpoint.	Bisikletine dön! Yoksa son kontrol noktasında yenisini alırsın.
+Back to the last checkpoint	Son kontrol noktasına dön
+Banana bike	Muz bisiklet
+Bare fists, in rounds. Who is beaten down loses the round.	Yumruklarla, raunt raunt. Yere serilen raundu kaybeder.
+Bicycle	Bisiklet
+Bicycle race	Bisiklet yarışı
+Course	Parkur
+Egg fight	Yumurta savaşı
+Every hit is a point.	Her isabet bir puandır.
+Everybody gets a card and can join or not. It starts when all have answered, or when you say so.	Herkese bir kart gelir, katılıp katılmamak onlara kalmış. Herkes yanıtlayınca ya da sen deyince başlar.
+First to {0} hits	İlk {0} isabeti bulan
+First to {0} rounds	{0} raundu ilk kazanan
+Fist fight	Yumruk dövüşü
+From where you stand to a place you choose. Every way is allowed.	Durduğun yerden seçtiğin bir yere. Her yol serbest.
+GO!	BAŞLA!
+Give up	Pes et
+Go-karts on the game's own courses. Everybody is brought to the start.	Oyunun kendi parkurlarında go-kart. Herkes başlangıca götürülür.
+Goal	Hedef
+Host or join a game first.	Önce bir oyun kur ya da birine katıl.
+Kart race	Go-kart yarışı
+Lady's bicycle	Bayan bisikleti
+Laps	Tur
+No fight: {0}	Dövüş yok: {0}
+No race: {0}	Yarış yok: {0}
+On a new bicycle. It happens by itself a few seconds after you lose yours.	Yeni bir bisikletle. Seninkini kaybettikten birkaç saniye sonra kendiliğinden olur.
+On the game's own courses. Everybody gets the same bicycle and is brought to the start.	Oyunun kendi parkurlarında. Herkes aynı bisikleti alır ve başlangıca götürülür.
+Play against each other	Birbirine karşı oyna
+Race to a place	Bir yere yarış
+Round {0}	Raunt {0}
+Snowball fight	Kartopu savaşı
+That's enough	Bu kadar yeter
+The courses of the game's own races.	Oyunun kendi yarışlarının parkurları.
+The finish. It is marked on the radar and the map.	Bitiş. Radarda ve haritada işaretlidir.
+The first one is home: {0} s left	İlk yarışçı bitirdi: {0} sn kaldı
+The same for everybody.	Herkes için aynı.
+To	Nereye
+Waiting for the others ...	Diğerleri bekleniyor ...
+Who gets there first wins.	Oraya ilk ulaşan kazanır.
+With those who have joined.	Katılanlarla birlikte.
+You are brought back to where you were. The others go on.	Olduğun yere geri götürülürsün. Diğerleri devam eder.
+You are in. It starts soon ...	Katıldın. Birazdan başlıyor ...
+You win!	Kazandın!
+on the way	yolda
+this course is not on your disc	bu parkur diskinde yok
+{0} laps	{0} tur
+{0} m as the crow flies	kuş uçuşu {0} m
+{0} wins!	{0} kazandı!
+Arcade scores	Atari puanları
+Nobody has played yet.	Henüz kimse oynamadı.
+Play Monkey Fling, Nut Shots or ConSumo at an arcade machine while you are together: everybody sees the points.	Birlikteyken bir atari makinesinde Monkey Fling, Nut Shots ya da ConSumo oynayın: herkes puanları görür.
+The points of everybody at the arcade machines.	Herkesin atari makinelerindeki puanları.
+{0} has {1} points in {2}	{0}, {2} oyununda {1} puan aldı
+Playing together	Birlikte oynama
+Share missions nobody has tried yet	Denenmemiş görevleri de paylaş
+When you host, friends can also join missions and errands that were never tested with two players. A friend may get stuck or see less.	Oyunu sen kurduğunda arkadaşların, iki oyuncuyla hiç denenmemiş görevlere ve işlere de katılabilir. Bir arkadaş takılabilir veya daha az şey görebilir.
+The game closed while you were in a friend's world. Go back to where you were before?	Oyun, bir arkadaşının dünyasındayken kapandı. Önceki yerine dönülsün mü?
+You are back in your own story.	Kendi hikâyene döndün.
+You are in {0}'s world now, chapter {1}. Your own story waits as it is.	Artık {0} adlı oyuncunun dünyasındasın, bölüm {1}. Kendi hikâyen olduğu gibi bekliyor.
+You can't save in a friend's game.	Arkadaşının oyununda kayıt yapamazsın.
+Your own story could not be loaded. Close the game and start it again: nothing is lost.	Kendi hikâyen yüklenemedi. Oyunu kapatıp yeniden aç: hiçbir şey kaybolmadı.
+Your own story could not be written to the disk, so you stay in it. Make room on the disk and join again.	Kendi hikâyen diske yazılamadı, bu yüzden onda kalıyorsun. Diskte yer aç ve yeniden katıl.
+Your own story was saved, as it was before you joined your friend.	Kendi hikâyen, arkadaşına katılmadan önceki hâliyle kaydedildi.
+Your story before you joined	Katılmadan önceki hikâyen
+{0} is still at the very start of the story. You come into this world after it.	{0} hâlâ hikâyenin en başında. Bu dünyaya ondan sonra gelirsin.
+Back into your kart! Else you get a new one at the last checkpoint.	Kartına dön! Yoksa son kontrol noktasında yenisini alırsın.
+{0} has other mods: scripts, missions and game data can differ	{0} başka modlar kullanıyor: betikler, görevler ve oyun verileri farklı olabilir
+{0} has other script mods: missions and people can differ	{0} başka betik modları kullanıyor: görevler ve kişiler farklı olabilir
+{0} has other data mods: things can differ	{0} başka veri modları kullanıyor: bazı şeyler farklı olabilir
+{0} does not have the same Scholarship Edition content: people, clothes and missions can differ	{0} aynı Scholarship Edition içeriğine sahip değil: kişiler, kıyafetler ve görevler farklı olabilir
+Both change the same things of the game ({0} in all).	İkisi de oyunun aynı şeylerini değiştiriyor (toplam {0}).
+The mod loaded last wins. Switch one of them off to use the other.	Son yüklenen mod kazanır. Ötekini kullanmak için birini kapat.
+The mods of this game: switch them on and off, see what each did at the start and which change the same things. Changes apply at the next start.	Bu oyunun modları: aç ve kapat, her birinin açılışta ne yaptığını ve hangilerinin aynı şeyleri değiştirdiğini gör. Değişiklikler sonraki açılışta geçerli olur.
+Sprint button	Koşma düğmesi
+Hold: full speed while you hold it, on every device. Tap: tap fast for full speed, as on the PS2.	Basılı tut: basılı tuttukça tam hız, her aygıtta. Hızlı bas: tam hız için PS2'deki gibi hızlı hızlı bas.
+Tap (PS2)	Hızlı bas (PS2)
+Hold, also on bicycles	Basılı tut, bisiklette de
+Left stick click on foot	Yayayken sol çubuk tıklaması
+Sprint: click while CJ moves. Standing still, the click still crouches.	Koş: CJ hareket ederken tıkla. Dururken tıklama yine çömeltir.
+A single file wins over the same file in another mod's whole game archive, as in the PC game. The load order does not count here. To turn it round, use the launcher's Mods page (Which one wins?).	Tek bir dosya, PC oyunundaki gibi, başka bir modun tam oyun arşivindeki aynı dosyaya karşı kazanır. Yükleme sırası burada sayılmaz. Tersine çevirmek için başlatıcının Modlar sayfasını kullan (Hangisi kazanır?).
+You chose this winner on the launcher's Mods page (Which one wins?).	Bu kazananı başlatıcının Modlar sayfasında seçtin (Hangisi kazanır?).
+Easier bicycles	Daha kolay bisiklet
+Speed up scene	Sahneyi hızlandır
+Fast forward in scenes	Sahnelerde hızlı ileri
+Scenes in missions that the game cannot skip run faster after one press of the button that skips cutscenes.	Oyunun atlayamadığı görev sahneleri, ara sahneleri atlayan düğmeye bir kez basınca daha hızlı akar.
+On: CJ keeps pedalling with the stick pushed forward. Off: he stops, as on the PS2.	Açık: Çubuk ileri itiliyken CJ pedal çevirmeyi sürdürür. Kapalı: PS2'deki gibi durur.
+A flag on its state or country is 1 point, on one with a star 2. A wrong flag costs 5 seconds. The most points win; if they are equal, who was faster.	Kendi eyaletine ya da ülkesine konan bayrak 1 puan, yıldızlı olan 2 puan. Yanlış bayrak 5 saniye götürür. En çok puan kazanır; eşitlikte daha hızlı olan.
+Against	Rakip
+Ask to play	Oynamayı teklif et
+Biology for two	İki kişilik Biyoloji
+Both get the same questions. Every right answer is a point; after a wrong one you wait 3 seconds for the next. The most points win.	İkinize de aynı sorular gelir. Her doğru cevap bir puan; yanlıştan sonra sıradaki için 3 saniye beklersin. En çok puan kazanır.
+Both play the same song. A perfect beat is 100 points, a good one 50; after 10 perfect beats in a row they count double until you miss. The most points win.	İkiniz de aynı şarkıyı çalarsınız. Kusursuz vuruş 100, iyi vuruş 50 puan; art arda 10 kusursuz vuruştan sonra, kaçırana kadar iki kat sayılır. En çok puan kazanır.
+Finish what you are doing first.	Önce yaptığın işi bitir.
+Games for two	İki kişilik oyunlar
+Geography for two	İki kişilik Coğrafya
+Go into the world first.	Önce oyun dünyasına gir.
+It took too long. The game for two is over.	Çok uzun sürdü. İki kişilik oyun bitti.
+Level	Seviye
+Maths for two	İki kişilik Matematik
+Music for two	İki kişilik Müzik
+Nobody has answered.	Kimse cevap vermedi.
+Nobody is there to play with.	Oynayacak kimse yok.
+One moment, please.	Bir dakika, lütfen.
+Points count double	Puanlar iki kat
+Shooting gallery for two	İki kişilik atış poligonu
+The carnival's shooting gallery, both at the same time. The most points in 60 seconds win.	Lunaparktaki atış poligonu, ikiniz aynı anda. 60 saniyede en çok puan kazanır.
+The class's five lessons. The same for both; your grades do not change.	Dersin beş bölümü. İkiniz için aynı; notların değişmez.
+The connection is gone. The game for two is over.	Bağlantı koptu. İki kişilik oyun bitti.
+The game for two ends for both of you.	İki kişilik oyun ikiniz için de biter.
+The game for two is over.	İki kişilik oyun bitti.
+The game for two was called off, or somebody else was quicker.	İki kişilik oyun iptal edildi ya da başkası daha hızlıydı.
+The other player	Diğer oyuncu
+The other player gets a card. It begins when both of you are ready.	Diğer oyuncuya bir kart gelir. İkiniz de hazır olunca başlar.
+The same dissection for both. Quick steps give more points, wrong tools cost some.	İkinize de aynı diseksiyon. Hızlı adımlar daha çok puan verir, yanlış aletler puan götürür.
+The same flags for both. A flag in its place is 1 point, with a star 2.	İkinize de aynı bayraklar. Yerine konan bayrak 1 puan, yıldızlısı 2.
+The same questions for both, 60 seconds. A wrong answer costs 3 seconds.	İkinize de aynı sorular, 60 saniye. Yanlış cevap 3 saniye götürür.
+The same song for both. Perfect beats give the most points.	İkinize de aynı şarkı. En çok puanı kusursuz vuruşlar verir.
+This game cannot start: {0}	Bu oyun başlayamıyor: {0}
+This needs the Scholarship Edition's content.	Bunun için Scholarship Edition içeriği gerekir.
+Wait	Bekle
+Waiting for {0} ...	{0} bekleniyor ...
+Who answers first	İlk cevap veren
+Who dissects better? Every step is 100 points and up to 50 more if you are quick. A wrong tool costs 60 points and 3 seconds. The most points win.	Kim daha iyi diseksiyon yapar? Her adım 100 puan, hızlıysan 50 puana kadar fazlası. Yanlış alet 60 puan ve 3 saniye götürür. En çok puan kazanır.
+Who gets the card.	Kartın kime gideceği.
+{0} does not have the Scholarship Edition's content.	{0} adlı oyuncuda Scholarship Edition içeriği yok.
+{0} does not want to play now.	{0} şimdi oynamak istemiyor.
+{0} has left. The game for two is over.	{0} ayrıldı. İki kişilik oyun bitti.
+{0} has loaded another game. The game for two is over.	{0} başka bir kayıt yükledi. İki kişilik oyun bitti.
+{0} is busy now.	{0} şu anda meşgul.
+{0} is still playing ...	{0} hâlâ oynuyor ...
+{0} points	{0} puan
+{0} wants to play {1} with you.	{0} seninle {1} oynamak istiyor.
+{0} wants to play {1} with you. It needs the Scholarship Edition's content. Add it in the launcher: Mods > Catalogue.	{0} seninle {1} oynamak istiyor. Scholarship Edition içeriği gerekir. Başlatıcıda ekle: Modlar > Katalog.
+Lawn mowing for two	İki kişilik çim biçme
+English for two	İki kişilik İngilizce
+The English class's word game, both at the same time. The most points for words win.	İngilizce dersinin kelime oyunu, ikiniz aynı anda. Kelimelerden en çok puan alan kazanır.
+Nut Shots for two	İki kişilik Nut Shots
+ConSumo for two	İki kişilik ConSumo
+One game at the machine for each. Who has more points at the end?	Makinede herkese bir oyun. Sonunda kimin puanı daha çok?
+The same lawn for each. Who has mown 70 percent first wins; if nobody gets there, who has mown more.	Herkese aynı çimenlik. Önce yüzde 70'ini biçen kazanır; kimse başaramazsa daha çok biçen kazanır.
+The new Scholarship Edition content from your mods folder is in.	Mod klasöründeki yeni Scholarship Edition içeriği eklendi.
+The Scholarship Edition file in your mods folder was not added. Open the launcher to see why.	Mod klasöründeki Scholarship Edition dosyası eklenmedi. Nedenini görmek için launcher'ı aç.
+You should both have the same Scholarship Edition content. In the launcher, Mods > Catalogue: Export on one device, import that file on the other.	İkinizde de aynı Scholarship Edition içeriği olmalı. Launcher'da Mods > Katalog: bir cihazda dışa aktar, o dosyayı diğerinde içe aktar.
+{0}'s world could not be opened here: you stay in your own story, and you do not see each other. Join again to try once more.	{0} adlı oyuncunun dünyası burada açılamadı: kendi hikâyende kalıyorsun ve birbirinizi görmüyorsunuz. Yeniden denemek için tekrar katıl.
+{0}'s world has not arrived yet: you do not see each other. The game keeps asking for it.	{0} adlı oyuncunun dünyası henüz gelmedi: birbirinizi görmüyorsunuz. Oyun istemeye devam ediyor.
+You come into {0}'s world as soon as you can walk around.	Yürüyebildiğin anda {0} adlı oyuncunun dünyasına geçersin.
+{0} comes into your world when you are through the start of the story. You do not see each other until then.	Hikâyenin başını geçtiğinde {0} senin dünyana gelir. O zamana kadar birbirinizi görmezsiniz.
+{0} has to finish or leave a mission first. You do not see each other until then.	{0} önce bir görevi bitirmeli ya da bırakmalı. O zamana kadar birbirinizi görmezsiniz.
+Your world could not be opened on {0}'s side. {0} can join again to try once more.	Dünyan {0} tarafında açılamadı. {0} yeniden denemek için tekrar katılabilir.
+{0} is not in your world yet. You do not see each other until then.	{0} henüz senin dünyanda değil. O zamana kadar birbirinizi görmezsiniz.
+You are not in a friend's game: your own story starts from the beginning. You can still join from Settings > Multiplayer.	Bir arkadaşının oyununda değilsin: kendi hikâyen baştan başlıyor. Ayarlar > Çok oyunculu üzerinden yine katılabilirsin.
+Your friend's game takes too long to answer: your own story starts meanwhile. You go to your friend as soon as it answers.	Arkadaşının oyunu yanıt vermekte gecikiyor: bu arada kendi hikâyen başlıyor. Yanıt gelir gelmez arkadaşının yanına gidersin.
+Going to {0}...	{0} adlı oyuncunun yanına gidiliyor...
+Remap on-screen buttons	Ekran düğmelerini değiştir
+Sprint toggle	Koşuyu aç / kapat
+On foot a tap on Cross keeps sprinting until you tap it again.	Yayayken Çarpı'ya bir kez dokun: tekrar dokunana kadar koşarsın.
+Accelerator lock	Gaz kilidi
+A button in vehicles that holds the accelerator until you brake or tap it again.	Araçlarda bir düğme: fren yapana ya da tekrar dokunana kadar gazı basılı tutar.
+Look latch	Bakışı sabitle
+In a vehicle a quick tap on L2 or R2 keeps looking to that side until you tap again. Holding works as before.	Araçta L2 ya da R2'ye kısa bir dokunuş, tekrar dokunana kadar o yana bakar. Basılı tutmak eskisi gibi çalışır.
+Double-tap fires	Çift dokunuş ateş eder
+Tap the camera side twice and hold the second tap: fires, and dragging aims meanwhile.	Kamera tarafına iki kez dokun ve ikincisini basılı tut: ateş eder, sürüklemek bu sırada nişan alır.
+Two-finger aim	İki parmakla nişan
+On foot a tap with two fingers on the camera side is a tap on AIM.	Yayayken kamera tarafına iki parmakla dokunmak, NİŞAN düğmesine dokunmaktır.
+Weapon swipe	Silah kaydırma
+On foot swipe the weapon picture at the top right: the next or the previous weapon.	Yayayken sağ üstteki silah resmini kaydır: sonraki ya da önceki silah.
+Quick save buttons	Hızlı kayıt düğmeleri
+Two small buttons at the top: save where you stand, and load the last quick save (tap that one twice).	Üstte iki küçük düğme: bulunduğun yerde kaydet ve son hızlı kaydı yükle (buna iki kez dokun).
+Camera stick	Kamera çubuğu
+The camera's side works as a stick under your thumb: hold it to one side and the view keeps turning. Off: drag to look.	Kamera tarafı başparmağının altında bir çubuk olur: bir yana basılı tut, görüntü dönmeye devam eder. Kapalı: bakmak için sürükle.
+Minus and plus: opacity	Eksi ve artı: opaklık
+Minus and plus: size	Eksi ve artı: boyut
+Gas and brake pedals	Gaz ve fren pedalları
+In vehicles two tall pedals at the right take the place of the round gas and brake buttons.	Araçlarda sağdaki iki uzun pedal, yuvarlak gaz ve fren düğmelerinin yerini alır.
+Fast-forward button	Hızlı ileri düğmesi
+A small button at the top that speeds the game up until you tap it again.	Üstte, yeniden dokunana kadar oyunu hızlandıran küçük bir düğme.
+What this on-screen button presses while you play. In menus it stays itself.	Bu ekran düğmesinin oyun sırasında bastığı düğme. Menülerde değişmez.
+The game's memory has no room for +{0} MB.	Oyun belleğinde +{0} MB için yer yok.
+Raised by the game: +{0} MB was too little here.	Oyun yükseltti: +{0} MB burada azdı.
+Game memory is running low. Fewer mods or a shorter draw distance help.	Oyun belleği azaldı. Daha az mod veya daha kısa çizim mesafesi yardımcı olur.
+This device was short of memory at the start, so the game runs with {0} MB instead of 256.	Başlangıçta bu cihazda boş bellek azdı, bu yüzden oyun 256 yerine {0} MB ile çalışıyor.
+Walk slowly	Yavaş yürü
+On foot: walk with the movement keys instead of running, as with the stick pushed halfway.	Yürürken: hareket tuşlarıyla koşmak yerine yürü, analog çubuğu yarım itmek gibi.
+Walk key	Yürüme tuşu
+Hold the walk key, or press once to walk and again to run.	Yürüme tuşuna basılı tut, ya da bir kez basıp yürü, tekrar basıp koş.
+All missions	Tüm görevler
+Decorations	Süslemeler
+Get money	Para al
+Speed of time	Zaman hızı
+{0}, done	{0}, bitti
+Restart all scripts	Tüm betikleri yeniden başlat
+Leaves out the movies at the start. Applies after a restart.	Baştaki filmleri atlar. Yeniden başlatınca geçerli olur.
+Things that ran by the picture and not by the clock (bicycles, fights, weather) keep their pace above 30 pictures a second. Off: as on the PS2. Applies after a restart.	Saate değil görüntüye bağlı olan şeyler (bisikletler, kavgalar, hava) saniyede 30 karenin üzerinde de hızını korur. Kapalı: PS2'deki gibi. Yeniden başlatınca geçerli olur.
+The graphics card draws the campus, buildings, props and people itself. Off: the PS2's own drawing code does, which is slower. Applies after a restart.	Ekran kartı kampüsü, binaları, nesneleri ve insanları kendisi çizer. Kapalı: bunu PS2'nin kendi çizim kodu yapar, o daha yavaştır. Yeniden başlatınca geçerli olur.
+Gang: join me / follow	Çete: katıl / takip et
+Gang: wait here	Çete: burada bekle
+On foot. Aim at a gang member and press it: he joins you. Without aiming: your gang follows. Hold it: they leave. Arrow up does the same.	Yürürken. Bir çete üyesine nişan alıp bas: sana katılır. Nişan almadan: çeten seni takip eder. Basılı tut: giderler. Yukarı ok aynısını yapar.
+On foot: your gang waits here. Hold it: they leave. Arrow down does the same.	Yürürken: çeten burada bekler. Basılı tut: giderler. Aşağı ok aynısını yapar.
+Customize screen	Ekranı özelleştir
+The settings button must stay: it opens the menu	Ayarlar düğmesi kalmalı: menüyü o açar
+On-screen buttons	Ekran düğmeleri
+Move and resize buttons	Düğmeleri taşı ve boyutlandır
+Button size	Düğme boyutu
+Button opacity	Düğme opaklığı
+Load a button layout	Düğme yerleşimi yükle
+Reset the button layout	Düğme yerleşimini sıfırla
+Left- or right-handed	Solak ya da sağlak
+Button look	Düğmelerin görünümü
+Button style	Düğme stili
+Touch gestures and vibration	Dokunma hareketleri ve titreşim
+Show all controls	Tüm kontrolleri göster
+Lists the settings of every device here: on-screen buttons, keyboard, mouse and gamepad, also the ones that are not connected. Until you close the game.	Tüm cihazların ayarlarını burada listeler: ekran düğmeleri, klavye, fare ve oyun kolu, bağlı olmayanlar da. Oyunu kapatana kadar.
+What is on the screen: move, resize or hide the on-screen buttons and the parts of the HUD.	Ekranda ne varsa: ekran düğmelerini ve HUD parçalarını taşı, boyutlandır ya da gizle.
+Lowrider contest	Lowrider yarışması
+Dancing	Dans
+Riding	Sürüş
+Small games	Küçük oyunlar
+Class	Ders
+Music class	Müzik dersi
+Arcade machines	Atari makineleri
+Art class	Resim dersi
+# The settings search (src/ui/settings_search_words.cpp: the words a player types, commas between them)
+Camera speed	Kamera hızı
+Common searches	Sık aranılanlar
+Controller	Oyun kolu
+Finds a setting on every page: type what you are looking for, in your own words.	Bütün sayfalarda ayar bulur: Aradığını kendi sözlerinle yaz.
+Invert camera	Kamerayı ters çevir
+Keyboard	Klavye
+Minimap	Mini harita
+Move buttons	Düğmeleri taşı
+Nothing found for "{0}". Try another word.	"{0}" için bir şey bulunamadı. Başka bir sözcük dene.
+Search settings	Ayarlarda ara
+Tap a setting to go to it	Gitmek için bir ayara dokun
+Type a word: buttons, map, sound	Bir sözcük yaz: düğme, harita, ses
+Vibration	Titreşim
+ammo, gun icon	cephane, mermi, silah simgesi
+auto aim, lock on, targeting, aim assist	otomatik nişan, kilitlenme, nişan alma, nişan yardımı
+black bars, stretch, widescreen, aspect ratio, 16:9, 4:3, fill screen, wide screen	siyah şerit, siyah çubuk, uzatma, geniş ekran, en boy oranı, 16:9, 4:3, ekranı doldur
+blurry, blur, pixelated, sharp, resolution, bad quality, unclear	bulanık, pikselli, keskin, çözünürlük, kötü kalite, net değil
+button icons, button symbols, wrong buttons	düğme simgeleri, tuş simgeleri, yanlış düğmeler
+console icons, ps2 icons, original icons, playstation buttons	konsol simgeleri, ps2 simgeleri, orijinal simgeler, playstation tuşları
+button size, bigger buttons, smaller buttons, buttons too small	düğme boyutu, büyük düğme, küçük düğme, düğmeler çok küçük
+buttons, button	düğmeler, düğme, tuş
+cash, dollars	para, dolar
+cheats, trainer, god mode	hile, hileler, trainer, ölümsüzlük
+close game, exit, leave	oyunu kapat, çıkış, çık
+controller, gamepad, joypad, xbox, playstation, dualshock, bluetooth	oyun kolu, kol, gamepad, xbox, playstation, dualshock, bluetooth
+factory settings, default settings, start over	fabrika ayarları, varsayılan ayarlar, sıfırla
+film, clip, capture video	film, klip, video kaydet
+fog, far away, pop-in, view distance	sis, uzak, aniden beliren, görüş mesafesi
+fps, frame rate, frames per second, fps limit, unlock fps, 60 fps, smooth	fps, kare hızı, saniyedeki kare, fps sınırı, 60 fps, akıcı
+full screen, windowed, window mode, borderless	tam ekran, pencere, pencere modu, çerçevesiz
+gyroscope, tilt, motion controls	jiroskop, eğme, hareketle kontrol
+health, armour, life bar	sağlık, can, zırh, can çubuğu
+hot, battery, overheating	sıcak, pil, batarya, ısınma
+hud, hud size, interface position	hud, hud boyutu, göstergeler
+hud parts, move hud, move hud parts	hud parçaları, hud taşı, hud parçalarını taşı
+invert camera, inverted, invert y, upside down, up and down swapped	kamerayı ters çevir, ters, y ters, baş aşağı
+jagged edges, anti-aliasing, antialiasing	tırtıklı kenarlar, kenar yumuşatma
+joystick, thumbstick, analog stick	joystick, analog çubuk
+keyboard, keys, key bindings, change keys, remap, rebind, wasd	klavye, tuşlar, tuş atama, tuşları değiştir, wasd
+lag, slow, performance, stutter, choppy, low fps, faster, runs badly, optimize	lag, yavaş, performans, takılma, kasma, kasıyor, düşük fps, daha hızlı
+language, translation, subtitles, text language	dil, çeviri, altyazı, yazı dili
+left-handed, swap sides	solak, tarafları değiştir
+menu too small, menu size, font size, bigger text	menü çok küçük, menü boyutu, yazı boyutu, büyük yazı
+minimap, map position, move map, radar, radar position	mini harita, harita, haritayı taşı, harita konumu, radar
+mods, memory, ram, out of memory, crash	modlar, bellek, ram, çökme, çöküyor
+move buttons, button position, edit buttons, customize controls, edit controls, drag buttons, touch layout, hide buttons	düğmeleri taşı, düğme konumu, düğmeleri düzenle, kontrolleri özelleştir, düğmeleri gizle
+online, play with friends, lan, network	çevrimiçi, arkadaşlarla oyna, lan, ağ
+own music, mp3	kendi müziğim, mp3
+people, pedestrians, crowds	insanlar, yayalar, kalabalık
+photo, take picture	fotoğraf, ekran görüntüsü
+radio, change station	radyo, istasyon değiştir
+rotate screen, portrait, landscape	ekranı döndür, dikey, yatay
+save, saving, load game, savegame, save slot, memory card	kaydet, kayıt, oyunu yükle, hafıza kartı
+sensitivity, camera speed, turn speed, mouse speed, camera too fast, camera too slow	hassasiyet, duyarlılık, kamera hızı, fare hızı, kamera çok hızlı, kamera çok yavaş
+shadows, bloom, effects, filter, colours, orange	gölgeler, ışıma, efektler, filtre, renkler, turuncu
+skip intro, logos, start faster	girişi atla, logolar, daha hızlı başlat
+sound, loud, quiet, mute, no sound, music	ses, yüksek ses, kısık, sessiz, ses yok, müzik
+sprint, run, running	koşmak, koş, koşu
+stars, police	yıldızlar, polis, aranma
+subtitles, captions, text too small	altyazı, yazı çok küçük
+tearing	yırtılma, görüntü yırtılması
+touch controls, touchscreen, virtual buttons, on-screen buttons, buttons are gone	dokunmatik kontroller, dokunmatik ekran, sanal düğmeler, ekrandaki düğmeler, düğmeler kayboldu
+traffic, cars, number of cars	trafik, arabalar, araba sayısı
+transparent buttons, button transparency, see through, hide buttons, buttons invisible	saydam düğmeler, saydamlık, düğmeleri gizle, görünmez düğmeler
+trophies	kupalar
+two players, second player, split screen, coop	iki oyuncu, ikinci oyuncu, bölünmüş ekran, birlikte oynama
+type	yaz
+vibration, vibrate, rumble, haptic	titreşim, titreme
+walk, slowly	yürümek, yavaş yürü
+Touch layout	Dokunmatik yerleşim
+Touch gestures	Dokunma hareketleri
+Walking	Yürüme
+Corners at the picture's edges	Görüntünün kenarlarında köşeler
+Cutscene	Ara sahne
+A tap opens and closes the group.	Bir dokunuş grubu açar ve kapatır.
+Greyed because Render scale (Graphics > Quality and speed) has a fixed size now. The row below makes it follow the window or screen and sets 67 %.	Soluk, çünkü Çizim ölçeği (Grafik > Kalite ve hız) şu an sabit bir boyutta. Aşağıdaki satır onu pencereye ya da ekrana uydurur ve %67 yapar.
+Hold Select and press Start to open the trainer menu. Select and L3 make a quick save.	Trainer menüsünü açmak için Select'e basılı tut ve Start'a bas. Select ve L3 hızlı kayıt yapar.
+How sharp the picture is. Low is blurry, as on the PS2; high is sharper and needs a faster graphics chip.	Görüntünün ne kadar net olduğu. Düşük, PS2'deki gibi bulanıktır; yüksek daha nettir ve daha hızlı bir grafik çipi ister.
+Lets you open the trainer menu. Off: the menu and its Mods, CLEO and Tools pages are closed, so manage mods and CLEO scripts from the launcher. The settings, scripts and toasts keep working. Ends no-clip and free camera; other cheats stay on.	Trainer menüsünü açmana izin verir. Kapalı: menü ve Modlar, CLEO ve Araçlar sayfaları kapanır; modları ve CLEO betiklerini başlatıcıdan yönet. Ayarlar, betikler ve bildirimler çalışmaya devam eder. No-clip ve serbest kamerayı bitirir; diğer hileler açık kalır.
+Like the screen	Ekran gibi
+Lower is faster and softer.	Düşük, daha hızlı ve daha yumuşaktır.
+Match the screen	Ekrana uy
+Needs the Vulkan renderer (Graphics > Advanced > Renderer) on an NVIDIA card.	NVIDIA kartta Vulkan oluşturucusu (Grafik > Gelişmiş > Oluşturucu) gerekir.
+Needs the Vulkan renderer (Graphics > Advanced > Renderer), then a restart.	Vulkan oluşturucusu (Grafik > Gelişmiş > Oluşturucu) gerekir, sonra yeniden başlatma.
+Play with friends, in the same network or over the internet with a code: start a game or join one. Opens its own page.	Arkadaşlarınla oyna, aynı ağda ya da bir kodla internet üzerinden: oyun kur ya da birine katıl. Kendi sayfasını açar.
+Play with up to seven friends, in the same network or over the internet with a code: start a game or join one.	En fazla yedi arkadaşınla oyna, aynı ağda ya da bir kodla internet üzerinden: oyun kur ya da birine katıl.
+Play with up to three friends, in the same network or over the internet with a code: start a game or join one.	En fazla üç arkadaşınla oyna, aynı ağda ya da bir kodla internet üzerinden: oyun kur ya da birine katıl.
+Rare, technical and testing settings of this page.	Bu sayfanın nadir, teknik ve test ayarları.
+Sets the game up for a frame generation or upscaling app you installed yourself (Lossless Scaling and similar): a fixed frame rate on v-sync, the game's own frame interpolation and upscaler off, the original resolution, the screen kept on. The game's window can be captured (it is not marked secure). No such app comes with the game and none is tested by us. The Performance choice in Graphics undoes it.	Oyunu kendi kurduğun bir kare üretimi ya da ölçekleme uygulamasına (Lossless Scaling ve benzerleri) göre ayarlar: V-sync'te sabit kare hızı, oyunun kendi kare ara değerlemesi ve ölçekleyicisi kapalı, orijinal çözünürlük, ekran açık tutulur. Oyunun penceresi yakalanabilir (güvenli işaretli değildir). Böyle bir uygulama oyunla gelmez ve hiçbirini test etmedik. Grafik altındaki Performans seçimi bunu geri alır.
+Settings of this page: {0}.	Bu sayfanın ayarları: {0}.
+Show keyboard and gamepad settings	Klavye ve oyun kolu ayarlarını göster
+Show touch settings	Dokunmatik ayarlarını göster
+The button that then opens the trainer menu.	Sonra Trainer menüsünü açan düğme.
+The presets of this page.	Bu sayfanın hazır ayarları.
+The trainer menu is switched off (General > Interface): the chord opens the settings menu instead; Select + R3 still captures.	Trainer menüsü kapalı (Genel > Arayüz): birleşim onun yerine ayarlar menüsünü açar; Select + R3 yine yakalar.
+This button must stay: it is there when no other is	Bu düğme kalmalı: başka düğme yokken o vardır
+Normal place	Normal yeri
+new missions, extra missions, wii, santa, classes	yeni görevler, ek görevler, wii, noel baba, dersler
+{0} of the screen	Ekranın {0} kadarı
+{0} or Right opens the group, Left closes it.	{0} ya da Sağ grubu açar, Sol kapatır.
+{0}, then press a key (Esc: cancel).	{0}, sonra bir tuşa bas (Esc: vazgeç).
+{0}, then press a key, mouse button or wheel (Esc: cancel). Delete or right click: clear.	{0}, sonra bir tuşa, fare düğmesine ya da tekere bas (Esc: vazgeç). Delete ya da sağ tık: temizle.
+Tap	Dokun
+Enter	Enter
+Second screen layout	İkinci ekran düzeni
+What is large on the second screen. Buttons only: the HUD stays on the main screen.	İkinci ekranda neyin büyük olacağı. Yalnızca düğmeler: HUD ana ekranda kalır.
+Large minimap	Büyük mini harita
+Large status	Büyük göstergeler
+Same size	Aynı boyut
+Buttons only	Yalnızca düğmeler
+Minimap side	Mini haritanın yanı
+Where the minimap is: left or right on a wide screen, at the bottom or the top of a tall one.	Mini haritanın yeri: geniş ekranda sol veya sağ, uzun ekranda alt veya üst.
+Left / bottom	Sol / alt
+Right / top	Sağ / üst
+On: on the second screen. Off: it stays on the main screen.	Açık: ikinci ekranda. Kapalı: ana ekranda kalır.
+A button for it on the second screen. There is room for eight.	Bunun için ikinci ekranda bir düğme. Sekiz düğmelik yer var.
+Minimap there	Mini harita orada
+Weapon there	Silah orada
+Health bars there	Sağlık çubukları orada
+Clock there	Saat orada
+Money there	Para orada
+Wanted level there	Aranma seviyesi orada
+Trainer button	Trainer düğmesi
+Settings button	Ayarlar düğmesi
+Multiplayer button	Çok oyunculu düğmesi
+Achievements button	Başarımlar düğmesi
+Quick save button	Hızlı kayıt düğmesi
+Quick load button	Hızlı yükleme düğmesi
+Screenshot button	Ekran görüntüsü düğmesi
+Second screen HUD	İkinci ekran HUD'u
+Second screen buttons	İkinci ekran düğmeleri
+A small line that shows how many pictures you see each second. If buttons or the game's own display are in its place, it moves to the next free place.	Saniyede kaç görüntü gördüğünü gösteren küçük bir satır. Yerinde düğmeler veya oyunun kendi göstergeleri varsa bir sonraki boş yere geçer.
+What it shows	Neyi gösterir
+Simple: the frame rate. Detailed: also how long a frame takes and the longest one, on a phone how hot it is and its battery, and with frame generation the game's real frame rate.	Basit: kare hızı. Ayrıntılı: ayrıca bir karenin ne kadar sürdüğü ve en uzunu, telefonda ne kadar sıcak olduğu ve pili, kare üretimiyle de oyunun gerçek kare hızı.
+How large the frame rate is written.	Kare hızının ne büyüklükte yazıldığı.
+real	gerçek
+FG paused: low frame rate	FG duraklatıldı: düşük kare hızı
+cool	serin
+warm	ılık
+hot	sıcak
+too hot	çok sıcak
+Details with the frame rate	Kare hızının yanında ayrıntılar
+stats, statistics, performance overlay, fps counter, frame time	istatistik, performans göstergesi, fps sayacı, kare süresi
+Frame rate there	Kare hızı orada
+The small frame rate line is on the second screen instead of the main one, also while Show frame rate is off.	Küçük kare hızı satırı ana ekran yerine ikinci ekranda durur; Kare hızını göster kapalıyken de.
+Clock and timer there	Saat ve süre orada
+Counter there	Sayaç orada
+Race display there	Yarış bilgisi orada
+Trouble text there	Bela yazısı orada
+The touch buttons are hidden. Tap the three dots at the top to show them.	Ekran düğmeleri gizli. Göstermek için üstteki üç noktaya dokun.
+The touch buttons are off. Turn them on in Settings > Controls > On-screen buttons.	Ekran düğmeleri kapalı. Ayarlar > Kontroller > Ekran düğmeleri bölümünden aç.
+Missions and saves	Görevler ve kayıtlar
+Vehicle stunt buttons	Araç akrobasi düğmeleri
+Hold Burnout for gas and brake, Wheelie for gas and lean back, or Stoppie for brake and lean forward. Steer with the other thumb; balance and timing remain yours.	Gaz ve fren için Burnout, gaz verip arkaya eğilmek için Wheelie veya fren yapıp öne eğilmek için Stoppie düğmesini basılı tut. Diğer başparmağınla yön ver; dengeyi ve zamanlamayı sen ayarlarsın.
+Strict local eligibility	Katı yerel koşullar
+Restart the game to apply this choice.	Bu seçimi uygulamak için oyunu yeniden başlatın.
+Couldn't save the choice.	Seçim kaydedilemedi.
+Strict eligibility pauses achievements after gameplay changes. Casual eligibility allows them. Changes apply after restarting the game.	Katı koşullar oyun değişikliklerinden sonra başarımları duraklatır. Gündelik mod bunlara izin verir. Değişiklikler yeniden başlatınca uygulanır.
+Paused by strict eligibility: {0}. Restart the game to earn achievements.	Katı koşullar nedeniyle duraklatıldı: {0}. Oyunu yeniden başlatın.
+RetroAchievements runs in casual mode. Strict local eligibility is optional.	RetroAchievements gündelik modda çalışır. Katı yerel koşullar isteğe bağlıdır.
+Strict eligibility paused achievements for this session	Katı koşullar bu oturumda başarımları duraklattı
+Normal speed	Normal hız
+Horn / hydraulics switch	Korna / hidrolik düğmesi
+Left stick click (L3) in a vehicle. Switches the hydraulics on a lowrider with hydraulics fitted.	Araçta sol çubuğa basın (L3). Hidrolik donanımlı bir lowrider’ın hidroliğini açıp kapatır.
+Right stick down	Sağ çubuk aşağı
+Right stick left	Sağ çubuk sol
+Right stick right	Sağ çubuk sağ
+Right stick up	Sağ çubuk yukarı
+Vehicle special controls, including hydraulics.	Hidrolik dahil araç özel kontrolleri.
+Vehicle special controls, including hydraulics. Combine directions to hop diagonally.	Hidrolik dahil araç özel kontrolleri. Çapraz zıplamak için yönleri birleştirin.
+Vehicle special controls, including hydraulics. On a lowrider with hydraulics, use Horn / hydraulics switch and move the right stick to hop.	Hidrolik dahil araç özel kontrolleri. Hidrolik donanımlı lowrider’da korna / hidrolik düğmesini kullanın ve zıplamak için sağ çubuğu hareket ettirin.
+Lowrider timing	Lowrider ritmi
+Original	Orijinal
+Forgiving	Esnek
+Original uses the game's timing. Forgiving widens the beat windows slightly in lowrider contests.	Orijinal oyunun zamanlamasını kullanır. Esnek, lowrider yarışmalarında vuruş aralıklarını biraz genişletir.
+Choose a key for this game.	Bu oyun için bir tuş seçin.
+Frame limit	Kare hızı sınırı
+Maximum requested update rate. The actual rate depends on the scene.	İstenen en yüksek güncelleme hızı. Gerçek hız sahneye göre değişir.
+Adjust the volume of all game sounds.	Tüm oyun seslerinin düzeyini ayarlayın.
+Speakers	Hoparlörler
+Use stereo, mix both channels into mono or swap the left and right channels.	Stereo kullanın, iki kanalı mono olarak birleştirin veya sağ ve sol kanalları değiştirin.
+Swap left and right	Sağ ve sol kanalları değiştir
+Mute audio	Sesi kapat
+Silence the game.	Oyun sesini kapatın.
+Internal resolution	İç çözünürlük
+Higher resolutions sharpen the picture and require more graphics memory.	Yüksek çözünürlük görüntüyü netleştirir ve daha fazla grafik belleği gerektirir.
+Anti-aliasing (MSAA)	Kenar yumuşatma (MSAA)
+Smooth the edges of 3D objects.	3B nesnelerin kenarlarını yumuşatın.
+Performance overlay	Performans göstergesi
+See the host frame time during play.	Oyun sırasında cihazın kare başına harcadığı süreyi gösterin.

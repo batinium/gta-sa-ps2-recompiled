@@ -1,4 +1,5 @@
 #include "iop_stdio.h"
+#include "iop_sysclib.h"
 
 #include "../core/iop_cpu.h"
 #include "../core/iop_memory.h"
@@ -31,8 +32,12 @@ namespace ps2x::iop::detail
         switch (ordinal)
         {
         case 4: // printf
-            logString("[IOP printf] ", a0);
+        {
+            const std::string text = formatGuestCall(m_memory, cpu); // [sa] with its values: "Didn't find sound named -> %s" told nothing
+            m_host.log(LogLevel::Info, "[IOP printf] " + text);
+            setV0(static_cast<uint32_t>(text.size()));
             return true;
+        }
         case 5: // getchar
         case 10:
             setV0(0xFFFFFFFFu);

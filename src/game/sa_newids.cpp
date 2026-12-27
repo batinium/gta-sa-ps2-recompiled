@@ -5,17 +5,21 @@
 #include "util/bytes.h" // sa_util::le16 / le32
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "game/sa_newids.h"
+#include "game/sa_newweapons.h"
 #include "game/sa_drawdist.h"
 #include "game/sa_diag.h" // [sa] plugin health (docs/REPORTING.md)
 #include "core/guest/hook.h"
+#include "core/guest/whole_call.h"
 
 #include "core/guest/game_function.h"
 #include "game/sa_mapmods.h"
 #include "game/sa_mods.h"
+#include "game/sa_owncars.h"
 #include "game/sa_trainer.h"
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
 #include "runtime/ps2_control.h"
+#include "runtime/ps2_overlay_table.h"
 
 #include <algorithm>
 #include <cctype>
@@ -25,6 +29,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 
 namespace gtasa::newids
@@ -288,13 +293,26 @@ namespace gtasa::newids
             ps2GameFunction<kFnHandSignalControl>(rdram, ctx, runtime);
         }
 
+        // [sa] A hook here that needs the answer of a short game function: an EE checkpoint in one of its loops came back to the hook
+        // before the answer was there, and what the hook adds was left out. In the look-up of a model by name that was one new model
+        // in some starts: its archive entry got no place, and the first street that showed it asked for a read of nothing for ever
+        // ("Error reading the disc"). Checkpoints wait while such a call runs. SA_NEWIDS_WHOLE_CALLS=0: as before.
+        EeScheduler *wholeCalls(PS2Runtime *runtime)
+        {
+            static const bool on = sa_env::defaultOn("SA_NEWIDS_WHOLE_CALLS");
+            return on ? &runtime->eeScheduler() : nullptr;
+        }
+
         // CStreaming::AddImageToList(name, notPlayerImg) 0x2BFB20: the archive's start sector comes from the game's own file table
         // (0x679560, filled at boot for the disc's files, looked up by 0x112210), not from a disc search: a new archive got sector 0
         // and its models were read from the start of the disc. The mods layer knows where it is.
         std::atomic<int> g_imagesFixed{0};
         PS2_GUEST_CC void addImageHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
-            ps2GameFunction<kFnAddImageToList>(rdram, ctx, runtime);
+            {
+                const core::hook::CheckpointDefer defer(wholeCalls(runtime));
+                ps2GameFunction<kFnAddImageToList>(rdram, ctx, runtime);
+            }
             const uint32_t idx = GPR_U32(ctx, 2);
             if (idx >= kImageCapacity)
                 return;
@@ -353,6 +371,11 @@ namespace gtasa::newids
         StoreBlock g_atomStore{"object", kAtomStoreCount, kAtomStoreSize, kAtomEntry, kFnAtomCtor};
         StoreBlock g_damStore{"damageable object", kDamStoreCount, kDamStoreSize, kDamEntry, kFnDamCtor};
         StoreBlock g_timedStore{"timed object", kTimedStoreCount, kTimedStoreSize, kDamEntry, kFnTimedCtor};
+        // [sa] animated objects (`anim` and `hier` lines) and weapon models: 92 and 51 static entries, the disc leaves 3 and 1 of them
+        constexpr int kClumpStoreSize = 92, kWeapStoreSize = 51;
+        constexpr uint32_t kClumpEntry = 0x24u, kWeapEntry = 0x28u;
+        StoreBlock g_clumpStore{"animated object", kClumpStoreCount, kClumpStoreSize, kClumpEntry, kFnClumpCtor};
+        StoreBlock g_weapStore{"weapon", kWeapStoreCount, kWeapStoreSize, kWeapEntry, kFnWeapCtor};
         StoreBlock g_pedStore{"ped", kPedStoreCount, kPedStoreSize, kPedEntry, kFnPedInfoCtor};
 
         int16_t g_donor[kModelSlots]; // model id -> disc vehicle id (0: none); written at publish, read on the game thread
@@ -396,8 +419,15 @@ namespace gtasa::newids
             return cap;
         }
 
+        int clumpExtraMax()
+        {
+            static const int cap = mapmods::animEnabled() ? sa_env::intClamped("SA_NEWIDS_ANIM_MAX", 512, 0, 4096) : 0;
+            return cap;
+        }
+
         uint32_t allocStoreEntries(StoreBlock &s, int count, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
+            const core::hook::CheckpointDefer defer(wholeCalls(runtime)); // the block, then the game's constructor for each entry
             SET_GPR_U32(ctx, 4, s.entryBytes * static_cast<uint32_t>(count));
             ps2GameFunction<kFnOperatorNew>(rdram, ctx, runtime);
             const uint32_t blk = GPR_U32(ctx, 2) & 0x1FFFFFFFu;
@@ -494,16 +524,22 @@ namespace gtasa::newids
             addExtraModelCore<kFnAddPedModel>(g_pedStore, pedExtraMax(), rdram, ctx, runtime);
         }
 
+        PS2_GUEST_CC void addWeaponModelHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            addExtraModelCore<kFnAddWeaponModel>(g_weapStore, weaponExtra(), rdram, ctx, runtime);
+        }
+
         // A COLFILE line's loader (fileload.nm 0x8923a0) fills the collision model a model info already has; for one without it allocates a
         // collision model but leaves the register that holds it (s2) as the caller had it (the path in the gta.dat text), so the entry's
         // data went into the gta.dat text buffer and the model stayed empty. A new object with an entry in a mod's collision file gets an
         // empty collision model here (CColModel 0x30 bytes: operator new 0x12BF50, constructor 0x12BE60, CBaseModelInfo::SetColModel
         // 0x290420 as the loader does it): the loader then fills it.
-        PS2_GUEST_CC void addAtomicModelHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        template <uint32_t OrigFn>
+        PS2_GUEST_CC void addModelWithCol(StoreBlock &store, int maxExtra, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             core::hook::CheckpointDefer defer(&runtime->eeScheduler()); // as in addExtraModelCore
             const uint32_t id = GPR_U32(ctx, 4) & 0xFFFFu, ra = GPR_U32(ctx, 31);
-            addExtraModelCore<kFnAddAtomicModel>(g_atomStore, atomExtraMax(), rdram, ctx, runtime);
+            addExtraModelCore<OrigFn>(store, maxExtra, rdram, ctx, runtime);
             const uint32_t mi = GPR_U32(ctx, 2);
             if (mi && id < static_cast<uint32_t>(kModelSlots) && g_objCol[id])
             {
@@ -526,6 +562,102 @@ namespace gtasa::newids
             ctx->pc = ra;
         }
 
+        PS2_GUEST_CC void addAtomicModelHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            addModelWithCol<kFnAddAtomicModel>(g_atomStore, atomExtraMax(), rdram, ctx, runtime);
+        }
+        PS2_GUEST_CC void addClumpModelHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            addModelWithCol<kFnAddClumpModel>(g_clumpStore, clumpExtraMax(), rdram, ctx, runtime);
+        }
+
+        // [sa] The `2dfx` lines (lights, smoke, signs at a point of a model): the store has 100 places, the disc uses 97, and its loader
+        // writes on without a check, over the table of the model pointers behind it. Every access takes the store's address from 0x28BD90, so
+        // at the line that finds it full the store moves into a block of the game heap (the 100 entries with it) and the getter gives
+        // that address. A line whose model does not exist (the loader writes through its NULL info) or whose model already has the 255 a
+        // byte can count is left out. SA_2DFX_STORE=0: no move, lines past the 100th are left out.
+        constexpr int kEffectStatic = 100;
+        constexpr uint32_t kEffectBytes = 64u;
+        std::atomic<uint32_t> g_effectBlock{0};     // the block (0: never needed)
+        std::atomic<bool> g_effectMoved{false};     // it is the store now
+        std::atomic<int> g_effectRefused{0};
+        PS2Runtime::RecompiledFunction g_loadEffectLine = nullptr;
+        int effectCap()
+        {
+            static const int cap = sa_env::defaultOn("SA_2DFX_STORE") ? sa_env::intClamped("SA_2DFX_MAX", 2048, kEffectStatic, 16384) : kEffectStatic;
+            return cap;
+        }
+        PS2_GUEST_CC void getEffectStoreHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *)
+        {
+            // CModelInfo::Initialise zeroes the static count: the store starts over there
+            if (g_effectMoved.load(std::memory_order_relaxed) && le32(rdram + kEffectStore2d) == 0u)
+                g_effectMoved.store(false);
+            setReturnU32(ctx, effectStore());
+            ctx->pc = GPR_U32(ctx, 31);
+        }
+        PS2_GUEST_CC void loadEffectLineHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc != kFnLoadEffectLine)
+            {
+                g_loadEffectLine(rdram, ctx, runtime);
+                return;
+            }
+            const uint32_t ra = GPR_U32(ctx, 31), text = GPR_U32(ctx, 4) & PS2_RAM_MASK;
+            if (g_effectMoved.load() && le32(rdram + kEffectStore2d) == 0u)
+                g_effectMoved.store(false);
+            int id = -1;
+            {
+                char line[24] = {};
+                std::memcpy(line, rdram + text, std::min<size_t>(sizeof line - 1, PS2_RAM_SIZE - text));
+                char *end = nullptr;
+                const long v = std::strtol(line, &end, 10);
+                if (end != line && v >= 0 && v < kModelSlots)
+                    id = static_cast<int>(v);
+            }
+            const uint32_t mi = id >= 0 ? le32(rdram + kModelInfoPtrs + 4u * static_cast<uint32_t>(id)) & PS2_RAM_MASK : 0u;
+            const char *why = nullptr;
+            const bool moved = g_effectMoved.load(), full = static_cast<int>(le32(rdram + effectStore())) >= (moved ? effectCap() : kEffectStatic);
+            if (!mi)
+                why = "no model of that id";
+            else if (rdram[mi + 0x0Du] == 0xFFu)
+                why = "the model has 255 effects already";
+            else if (full && (moved || effectCap() <= kEffectStatic))
+                why = "the effect store is full";
+            if (!why && full)
+            {
+                uint32_t block = g_effectBlock.load();
+                if (!block)
+                {
+                    core::hook::CheckpointDefer defer(&runtime->eeScheduler());
+                    const R5900Context saved = *ctx;
+                    SET_GPR_U32(ctx, 4, 4u + kEffectBytes * static_cast<uint32_t>(effectCap()));
+                    ps2GameFunction<kFnOperatorNew>(rdram, ctx, runtime);
+                    block = GPR_U32(ctx, 2) & PS2_RAM_MASK;
+                    *ctx = saved;
+                    if (block && block + 4u + kEffectBytes * static_cast<uint32_t>(effectCap()) > PS2_RAM_SIZE)
+                        block = 0;
+                    g_effectBlock.store(block);
+                }
+                if (block)
+                {
+                    std::memcpy(rdram + block, rdram + kEffectStore2d, 4u + kEffectBytes * kEffectStatic);
+                    g_effectMoved.store(true);
+                    std::fprintf(stderr, "[sa-newids] 2dfx store: the game's %d places are full, moved to 0x%08x (%d places)\n", kEffectStatic, block, effectCap());
+                }
+                else
+                    why = "no memory for a bigger effect store";
+            }
+            if (why)
+            {
+                if (g_effectRefused.fetch_add(1) < 8)
+                    std::fprintf(stderr, "[sa-newids] 2dfx line of model %d left out: %s\n", id, why);
+                gtasa::diag::health::refusal("newids", "2dfx line of model " + std::to_string(id) + ": " + why);
+                ctx->pc = ra;
+                return;
+            }
+            g_loadEffectLine(rdram, ctx, runtime);
+        }
+
         // [sa] big COLFILE entries (docs/MODS_MAPS.md): the COLFILE loader (fileload.nm 0x8923a0) reads each entry body into the static
         // 32768-byte buffer 0x89BB80 (address baked into the overlay code: lui 0x8A / addiu -0x4480 at 0x892420 and 0x8924a4) and hands the
         // same address to the collision parsers (0x3C7B20 for COL2 / 0x3C7D70 for COL1; they copy into their own allocations). A bigger entry
@@ -546,6 +678,7 @@ namespace gtasa::newids
                     uint32_t blk = g_colBig.load();
                     if (!blk)
                     {
+                        const core::hook::CheckpointDefer defer(wholeCalls(runtime));
                         SET_GPR_U32(ctx, 4, kColBigSize);
                         ps2GameFunction<kFnOperatorNew>(rdram, ctx, runtime);
                         blk = GPR_U32(ctx, 2);
@@ -584,12 +717,19 @@ namespace gtasa::newids
         // file was loaded: a0 table, a1 name, a2 int *id or 0): a name the table does not have is "no model", so the archive
         // directory put a new vehicle's .dff into the extra-objects directory and carcols.dat / carmods.dat lines found no model.
         // The new vehicles are looked up here when the table misses (the linear search 0x28B6E0 would find them).
-        std::unordered_map<std::string, int> g_carNames; // lower case name -> model id: new vehicles and new objects (under g_mutex)
+        std::unordered_map<std::string, int> g_carNames; // lower case name -> model id: new vehicles, objects and people (under g_mutex)
         std::atomic<bool> g_haveCars{false};
         PS2_GUEST_CC void modelInfoByTableHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint32_t name = GPR_U32(ctx, 5) & 0x1FFFFFFFu, idOut = GPR_U32(ctx, 6) & 0x1FFFFFFFu;
-            ps2GameFunction<kFnModelInfoByTable>(rdram, ctx, runtime);
+            {
+                // SA_NEWIDS_CUT_TEST=1 asks for a checkpoint in every look-up (the check: no archive entry may be without a place)
+                static const bool cutTest = sa_env::is1("SA_NEWIDS_CUT_TEST");
+                if (cutTest)
+                    runtime->eeScheduler().postEvent(EeEvent{});
+                const core::hook::CheckpointDefer defer(wholeCalls(runtime));
+                ps2GameFunction<kFnModelInfoByTable>(rdram, ctx, runtime);
+            }
             if (GPR_U32(ctx, 2) != 0u || !g_haveCars.load() || name + 24u > PS2_RAM_SIZE)
                 return;
             std::string n;
@@ -611,15 +751,6 @@ namespace gtasa::newids
             setReturnU32(ctx, mi);
         }
 
-        PS2_GUEST_CC void vehAudioSettingsHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
-        {
-            const uint32_t model = GPR_U32(ctx, 6) & 0xFFFFu;
-            if (model < 400u || model > 611u)
-                if (const int d = donorOf(model))
-                    SET_GPR_U32(ctx, 6, static_cast<uint32_t>(d));
-            ps2GameFunction<kFnVehAudioSettings>(rdram, ctx, runtime);
-        }
-
         // the vehicle's model id is the donor's for the length of the call
         template <uint32_t Fn, int VehReg>
         PS2_GUEST_CC void asDonorHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -630,7 +761,8 @@ namespace gtasa::newids
             const int d = m && (model < 400u || model > 611u) ? donorOf(model) : 0;
             if (d)
                 m[0] = static_cast<uint8_t>(d), m[1] = static_cast<uint8_t>(d >> 8);
-            ps2GameFunction<Fn>(rdram, ctx, runtime);
+            static core::hook::WholeSite site{"new vehicle as its donor", core::hook::WholeSite::Kind::Watch};
+            core::hook::callWhole(site, &ps2GameFunction<Fn>, rdram, ctx, runtime);
             if (d && (m[0] | m[1] << 8) == d)
                 m[0] = static_cast<uint8_t>(model), m[1] = static_cast<uint8_t>(model >> 8);
         }
@@ -713,85 +845,6 @@ namespace gtasa::newids
             ps2GameFunction<kFnCreateCarGenerator>(rdram, ctx, runtime);
         }
 
-        // RenderWare chunks that hold others (clump, frame list, geometry list, geometry, extension, atomic, struct-less lists)
-        bool container(uint32_t type)
-        {
-            switch (type)
-            {
-            case 0x10: case 0x0E: case 0x1A: case 0x0F: case 0x03: case 0x14: case 0x08: case 0x07:
-                return true;
-            default:
-                return false;
-            }
-        }
-        bool findChunk(const std::vector<uint8_t> &d, size_t a, size_t b, uint32_t want, int depth)
-        {
-            while (a + 12 <= b && depth < 12)
-            {
-                const uint32_t t = le32(&d[a]), s = le32(&d[a + 4]);
-                const size_t body = a + 12, end = std::min<size_t>(b, body + s);
-                if (t == want)
-                    return true;
-                if (container(t) && findChunk(d, body, end, want, depth + 1))
-                    return true;
-                if (end <= a)
-                    break;
-                a = end;
-            }
-            return false;
-        }
-        size_t tagPackets(std::vector<uint8_t> &d, size_t a, size_t b, uint32_t tag, int depth)
-        {
-            size_t n = 0;
-            while (a + 12 <= b && depth < 12)
-            {
-                const uint32_t t = le32(&d[a]), s = le32(&d[a + 4]);
-                const size_t body = a + 12, end = std::min<size_t>(b, body + s);
-                if (t == 0x510u && body + 16 <= end && le32(&d[body]) == 0x01u) // native data: struct, platform, then (size, flags, packet)*
-                {
-                    size_t q = body + 16;
-                    while (q + 8 <= end)
-                    {
-                        const uint32_t sz = le32(&d[q]);
-                        q += 8;
-                        if (sz > end - q)
-                            break;
-                        // walk the packet's DMA tags (REF / CNT / RET, as the drawer's signature does): the first NOP VIF code
-                        size_t at = q;
-                        for (int k = 0; k < 8 && at + 16 <= q + sz; ++k)
-                        {
-                            const uint32_t lo = le32(&d[at]);
-                            const uint32_t id = (lo >> 28) & 7u, qwc = lo & 0xFFFFu;
-                            if (id != 3u && id != 1u && id != 6u)
-                                break;
-                            uint8_t *vif = &d[at + 8];
-                            if (le32(vif) == 0u) // NOP: the command byte stays 0, NUM / IMMEDIATE carry the tag
-                            {
-                                wr32(vif, tag & 0x00FFFFFFu);
-                                ++n;
-                                break;
-                            }
-                            if (le32(vif + 4) == 0u)
-                            {
-                                wr32(vif + 4, tag & 0x00FFFFFFu);
-                                ++n;
-                                break;
-                            }
-                            if (id == 6u)
-                                break;
-                            at += 16 + (id == 1u ? size_t(qwc) * 16u : 0u);
-                        }
-                        q += sz;
-                    }
-                }
-                else if (container(t))
-                    n += tagPackets(d, body, end, tag, depth + 1);
-                if (end <= a)
-                    break;
-                a = end;
-            }
-            return n;
-        }
     }
 
     bool enabled()
@@ -826,23 +879,14 @@ namespace gtasa::newids
         return out;
     }
 
-    bool isSkinnedDff(const std::vector<uint8_t> &dff) { return findChunk(dff, 0, dff.size(), 0x116u, 0); }
-
-    uint32_t nameTag(const std::string &lowerName)
-    {
-        uint32_t h = 2166136261u;
-        for (char c : lowerName)
-            h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
-        h = (h ^ (h >> 24)) & 0x00FFFFFFu;
-        return h ? h : 1u;
-    }
-
-    size_t tagStandIn(std::vector<uint8_t> &ps2Dff, uint32_t tag) { return tagPackets(ps2Dff, 0, ps2Dff.size(), tag, 0); }
-
     StoreUse vehicleStoreUse() { return {g_vehStore.used.load(), carsOn() && enabled() ? vehExtraMax() : 0, g_vehStore.refused.load()}; }
     StoreUse objectStoreUse() { return {g_atomStore.used.load(), mapmods::objectsEnabled() && enabled() ? atomExtraMax() : 0, g_atomStore.refused.load()}; }
     StoreUse smallStoreUse(SmallStore which) // the damageable and the timed object store (same switches, another block)
     {
+        if (which == SmallStore::Clump)
+            return {g_clumpStore.used.load(), enabled() ? clumpExtraMax() : 0, g_clumpStore.refused.load()};
+        if (which == SmallStore::Weapon)
+            return {g_weapStore.used.load(), weaponExtra(), g_weapStore.refused.load()};
         const bool timed = which == SmallStore::Timed;
         const StoreBlock &b = timed ? g_timedStore : g_damStore;
         return {b.used.load(), mapmods::objectsEnabled() && enabled() ? (timed ? kTimedExtra : kDamExtra) : 0, b.refused.load()};
@@ -852,13 +896,35 @@ namespace gtasa::newids
         std::vector<std::string> out;
         struct Row { const char *what; StoreUse u; int disc; };
         const Row rows[] = {{"objects", objectStoreUse(), kAtomStoreSize}, {"damageable objects", smallStoreUse(SmallStore::Damageable), kDamStoreSize},
-                            {"timed objects", smallStoreUse(SmallStore::Timed), kTimedStoreSize}, {"peds", pedStoreUse(), kPedStoreSize},
+                            {"timed objects", smallStoreUse(SmallStore::Timed), kTimedStoreSize}, {"animated objects", smallStoreUse(SmallStore::Clump), kClumpStoreSize}, {"weapons", smallStoreUse(SmallStore::Weapon), kWeapStoreSize},
+                            {"peds", pedStoreUse(), kPedStoreSize},
                             {"vehicles", vehicleStoreUse(), kVehStoreSize}};
         for (const Row &r : rows)
             if (r.u.refused > 0)
                 out.push_back("limit: " + std::to_string(r.u.refused) + " " + r.what + " skipped, no room in the game's model store (" + std::to_string(r.disc) +
                               " on the disc + " + std::to_string(r.u.cap) + " added by this build); the game goes on without them");
+        if (const EffectStoreUse e = effectStoreUse(); e.refused > 0)
+            out.push_back("limit: " + std::to_string(e.refused) + " 2dfx effects (lights, smoke at a model) skipped, of a model the game does not have or past the " +
+                          std::to_string(e.cap) + " places; the game goes on without them");
         return out;
+    }
+    int weaponExtra()
+    {
+        static const int cap = enabled() && sa_env::defaultOn("SA_NEWIDS_WEAPONS") ? sa_env::intClamped("SA_NEWIDS_WEAP_MAX", kMaxNewWeapons, 0, 1024) : 0;
+        return cap;
+    }
+    uint32_t effectStore() { return g_effectMoved.load(std::memory_order_relaxed) ? g_effectBlock.load(std::memory_order_relaxed) : kEffectStore2d; }
+    EffectStoreUse effectStoreUse()
+    {
+        return {g_ram ? static_cast<int>(le32(g_ram + effectStore())) : 0, enabled() ? effectCap() : kEffectStatic, g_effectRefused.load(), g_effectMoved.load()};
+    }
+    void hookEffectLoader(PS2Runtime &runtime, const char *overlay)
+    {
+        if (g_loadEffectLine || !enabled() || std::strcmp(overlay, "fileload.nm") != 0)
+            return;
+        g_loadEffectLine = runtime.lookupFunction(kFnLoadEffectLine);
+        if (g_loadEffectLine && !ps2_overlay::wrap(g_loadEffectLine, &loadEffectLineHook))
+            std::fprintf(stderr, "[sa-newids] cannot hook 0x%x of FILELOAD.NM\n", kFnLoadEffectLine);
     }
     StoreUse pedStoreUse() { return {g_pedStore.used.load(), pedsOn() && enabled() ? pedExtraMax() : 0, g_pedStore.refused.load()}; }
 
@@ -893,8 +959,8 @@ namespace gtasa::newids
                 g_donor[m.ideId] = static_cast<int16_t>(m.donorId);
                 g_carNames[m.name] = m.ideId;
             }
-            else if (m.kind == "object" && m.ideId >= 0 && m.ideId < kModelSlots)
-                g_carNames[m.name] = m.ideId; // [sa] new objects: the same name fallback
+            else if ((m.kind == "object" || m.kind == "ped" || m.kind == "weapon") && m.ideId >= 0 && m.ideId < kModelSlots)
+                g_carNames[m.name] = m.ideId; // [sa] new objects, people and weapons: the same name fallback
         std::memset(g_objCol, 0, sizeof(g_objCol));
         for (const NewModel &m : models)
             if (m.kind == "object" && m.hasCol && m.ideId >= 0 && m.ideId < kModelSlots)
@@ -926,6 +992,15 @@ namespace gtasa::newids
         return {};
     }
 
+    std::string idePedName(int id)
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        for (const NewModel &m : g_models)
+            if (m.kind == "ped" && m.ideId == id && id >= 0)
+                return m.name;
+        return {};
+    }
+
     void install(PS2Runtime &runtime)
     {
         gtasa::diag::health::add("newids", "new model ids / archive entries for mods (SA_NEWIDS=0: off)", enabled());
@@ -945,6 +1020,7 @@ namespace gtasa::newids
                 runtime.replaceFunction(kFnAddAtomicModel, &addAtomicModelHook);
                 runtime.replaceFunction(kFnAddDamageModel, &addDamageModelHook); // [sa] more than 70 damageable / 169 timed objects
                 runtime.replaceFunction(kFnAddTimedModel, &addTimedModelHook);
+                runtime.replaceFunction(kFnAddClumpModel, &addClumpModelHook); // [sa] more than 92 animated objects
                 if (sa_env::defaultOn("SA_MAPMODS_COL_BIG")) // [sa] big COLFILE entries
                 {
                     runtime.replaceFunction(kFnFileRead, &colFileReadHook);
@@ -958,14 +1034,19 @@ namespace gtasa::newids
             {
                 runtime.replaceFunction(kFnAddVehicleModel, &addVehicleModelHook);
                 runtime.replaceFunction(kFnModelInfoByTable, &modelInfoByTableHook);
-                runtime.replaceFunction(kFnVehAudioSettings, &vehAudioSettingsHook);
                 runtime.replaceFunction(kFnVehAudioUpdate, &asDonorHook<kFnVehAudioUpdate, 5>);
                 if (!darkelWideOn())
                     runtime.replaceFunction(kFnDarkelCarBlownUp, &asDonorHook<kFnDarkelCarBlownUp, 4>);
                 runtime.replaceFunction(kFnCreateCarGenerator, &createCarGeneratorHook);
             }
+            runtime.replaceFunction(kFnGetEffectStore, &getEffectStoreHook); // [sa] more than 100 `2dfx` effects
+            runtime.replaceFunction(kFnAddWeaponModel, &addWeaponModelHook); // [sa] more than 51 weapon models (with 0 more: refused, not written past the store)
             if (pedsOn())
+            {
                 runtime.replaceFunction(kFnAddPedModel, &addPedModelHook);
+                if (!carsOn() && !mapmods::objectsEnabled())
+                    runtime.replaceFunction(kFnModelInfoByTable, &modelInfoByTableHook);
+            }
             runtime.replaceFunction(kFnVehModelInfoCtor, &vehModelInfoCtorHook);
             if (wideids::kModelInfoPtrs != wideids::kOriginalModelInfoPtrs && sa_env::defaultOn("SA_HANDMODEL_GUARD"))
                 runtime.replaceFunction(kFnHandSignalControl, &handSignalControlHook);
@@ -981,6 +1062,7 @@ namespace gtasa::newids
                 }
             }
         }
+        owncars::install(runtime, enabled() && carsOn()); // [sa] own handling and sound rows; the save guard also without mods
         // newids [dir|notes] -> ok <n> models ;; name archive kind ... ;; ...
         ps2control::addCommand("newids", [](const std::string &args, ps2control::Reply reply) {
             std::string out = "ok";
@@ -997,6 +1079,32 @@ namespace gtasa::newids
             out += " extra_dir=" + std::to_string(count) + "/" + std::to_string(capacity) + (enabled() ? "" : " (SA_NEWIDS=0)");
             if (args == "dir")
                 return reply(out);
+            if (args == "stores") // [sa] the small model stores and the 2dfx store: what the game's own hold and what the enlarged ones took
+            {
+                const std::pair<const StoreBlock *, SmallStore> rows[] = {{&g_damStore, SmallStore::Damageable}, {&g_timedStore, SmallStore::Timed},
+                                                                          {&g_clumpStore, SmallStore::Clump}, {&g_weapStore, SmallStore::Weapon}};
+                for (const auto &[st, which] : rows)
+                    out += std::string(" ;; ") + st->label + storeText(*st, smallStoreUse(which));
+                const EffectStoreUse e = effectStoreUse();
+                char b[160];
+                std::snprintf(b, sizeof b, " ;; 2dfx used=%d/%d at 0x%08x moved=%d refused=%d", e.used, e.moved ? e.cap : kEffectStatic, effectStore(), e.moved ? 1 : 0, e.refused);
+                return reply(out + b);
+            }
+            if (args == "weapons" && g_ram) // [sa] every new weapon's model slot: info, its dictionary slot, the weapon type weapon.dat gave it
+            {
+                std::lock_guard<std::mutex> lock(g_mutex);
+                for (const NewModel &m : g_models)
+                    if (m.kind == "weapon")
+                    {
+                        const uint32_t mi = modelInfoOf(m) & PS2_RAM_MASK;
+                        char b[200];
+                        std::snprintf(b, sizeof b, " ;; %s id %d (mod id %d) donor %s modelinfo 0x%08x txd %d type %d", m.name.c_str(), m.ideId, m.pcId, m.donor.c_str(), mi,
+                                      mi ? static_cast<int16_t>(le16(g_ram + mi + 0x0Au)) : -1, mi ? static_cast<int>(le32(g_ram + mi + 0x24u)) : -1);
+                        out += b;
+                    }
+                out += newweapons::typesText();
+                return reply(out);
+            }
             if (args == "objects") // [sa] new objects: the enlarged store and every new object's model slot
             {
                 out += storeText(g_atomStore, objectStoreUse());
@@ -1456,13 +1564,21 @@ namespace gtasa::newids
                         const uint32_t mi = modelInfoOf(m);
                         char b[200];
                         std::snprintf(b, sizeof(b), " ;; %s id %d donor %d (%s) modelinfo 0x%08x", m.name.c_str(), m.ideId, m.donorId, m.donor.c_str(), mi);
-                        out += b;
+                        out += b + owncars::ownRowsText(m.ideId);
                     }
                 return reply(out);
             }
             if (args == "peds") // [sa] ped store: static 278 + enlarged extra entries
             {
                 out += storeText(g_pedStore, pedStoreUse());
+                std::lock_guard<std::mutex> lock(g_mutex);
+                for (const NewModel &m : g_models)
+                    if (m.kind == "ped" && m.ideId >= 0)
+                    {
+                        char b[200];
+                        std::snprintf(b, sizeof(b), " ;; %s id %d (mod id %d) stand-in %s modelinfo 0x%08x", m.name.c_str(), m.ideId, m.pcId, m.donor.empty() ? "-" : m.donor.c_str(), modelInfoOf(m));
+                        out += b;
+                    }
                 return reply(out);
             }
             char buf[160];
@@ -1497,7 +1613,7 @@ namespace gtasa::newids
             if (args.rfind("info ", 0) == 0 && g_ram) // CStreamingInfo of a streaming id: flags, archive, sector, size
             {
                 const uint32_t id = static_cast<uint32_t>(std::strtoul(args.c_str() + 5, nullptr, 10));
-                if (id < 0x5000u)
+                if (id < ::gtasa::wideids::kStreamIds)
                 {
                     const uint8_t *s = g_ram + kStreamingInfo + 12u * id;
                     const uint32_t pos = le32(s + 8);
@@ -1508,6 +1624,15 @@ namespace gtasa::newids
             }
             std::lock_guard<std::mutex> lock(g_mutex);
             out += " models=" + std::to_string(g_models.size());
+            if (g_ram) // [sa] new models whose archive entry got no place (wholeCalls): the game can never load them
+            {
+                int none = 0;
+                std::string names;
+                for (const NewModel &m : g_models)
+                    if (m.ideId >= 0 && static_cast<uint32_t>(m.ideId) < ::gtasa::wideids::kModelSlots && modelInfoOf(m) && le32(g_ram + kStreamingInfo + 12u * static_cast<uint32_t>(m.ideId) + 8u) == 0u && ++none <= 8)
+                        names += (names.empty() ? " (" : ", ") + m.name;
+                out += " no_place=" + std::to_string(none) + (names.empty() ? "" : names + ")");
+            }
             if (args == "notes")
             {
                 for (const std::string &n : g_notes)

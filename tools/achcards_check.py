@@ -15,4 +15,4 @@ import headless  # noqa: E402
 
 if __name__ == "__main__":
     headless.run_check(__doc__, "achcards_check", ["tests/achcards/achcards_check.cpp", "src/ui/achievement_card_core.cpp"],
-                       deps=["src/ui/achievement_card_core.h", "src/ui/rect.h", "src/game/sa_hudplace.h"], label="achcards-check")
+                       deps=["src/ui/achievement_card_core.h", "src/ui/rect.h", "src/game/sa_hudplace.h", "src/core/hud/hud_place.h"], label="achcards-check")

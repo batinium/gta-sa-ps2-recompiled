@@ -10,6 +10,8 @@
 // The meeting point gets a room number made from the code with a slow hash, never the code, and cannot open a box. A box it changed or
 // made up does not open, a guest's box counts only for the session it was made for, and only addresses a player can have are used, so
 // it cannot make a game send to somebody else. Everything it answers is read as from a stranger: exact sizes or nothing.
+// Each game has a section there (net/meet_games.h). A server from before the sections is asked the old way, which has one for all; a guest whose
+// host is in the other of the two finds it, because the server looks for the card in every section.
 // Requests and the slow hash run in a thread of their own; a slow or dead server never holds up the game.
 #pragma once
 
@@ -36,6 +38,7 @@ namespace sa_net
         Trying,   // guest: both games try to reach each other
         NoWay,    // guest: their networks do not let them
         OtherVersion,
+        OtherGame,    // the code is for another of the games: card().game
     };
 
     struct MeetCard
@@ -44,6 +47,7 @@ namespace sa_net
         int players = 0, maxPlayers = 0;
         uint32_t gameVersion = 0;
         bool locked = false;
+        std::string game = "", version = ""; // whose it is and which; read from a card: only when its version number proves them, else ""
     };
 
     // ---- what is sealed (tests too) ----
@@ -84,6 +88,7 @@ namespace sa_net
         struct Setup
         {
             std::string url;             // meetAddress()
+            std::string game, version;   // as versionNumber() got them: the section at the meeting point, and what the card says. "": the old requests, which name no game
             std::vector<Address> stun;   // empty: kStunHost
             Transport transport = [](const sa_https::Request &r, const std::atomic<bool> *c) { return sa_https::perform(r, c); };
             std::vector<Network> (*networks)() = ownNetworks;
@@ -134,6 +139,7 @@ namespace sa_net
 
         Setup m_setup;
         std::shared_ptr<Work> m_work;
+        int m_nones = 0;
         bool m_host = false, m_accepted = false;
         Meeting m_state = Meeting::Off;
         MeetKeys m_keys;

@@ -36,6 +36,9 @@ namespace ui
     // a small capitals label above a title
     void eyebrow(float x, float y, Color color, std::string_view text);
 
+    // the ring of a widget the keyboard is on (`amount`: Interaction::w->focus)
+    void focusRing(const Rect &r, float amount, float radius);
+
     // ---- controls -------------------------------------------------------------------------------------------------
     // badge: a small solid pink tag after the label ("NEW"), counted in the width
     float buttonWidth(std::string_view label, char32_t icon = 0, float size = 0, render::Font font = render::kFontSemibold,

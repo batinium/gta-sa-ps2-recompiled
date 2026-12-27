@@ -31,6 +31,9 @@ namespace core::texswap
         const char *tag; // its log lines start with "[tag]"
         std::function<std::vector<Picture>()> pictures; // later ones win
         std::function<void(const std::function<void(const std::string &dictionary, const std::vector<uint8_t> &bytes)> &)> dictionaries; // of the disc
+        // A dictionary's variant ("w": the winter's), "" for the plain one: a texture whose own dictionary has no picture takes one of the
+        // same variant from `elsewhere`, or stays the disc's own. Not set: any (the last)
+        std::function<std::string(const std::string &dictionary)> variant = nullptr;
         // How the pictures are read (gsHwSetReplacementAnisotropy): anisotropic filtering with up to this many samples over their own mip
         // chain, the level by their own size, so a large picture stays sharp on the ground and on walls seen at an angle. 0: plain trilinear
         int anisotropy = 16;
@@ -39,7 +42,11 @@ namespace core::texswap
     // Its numbers (GSHwTexReplacement::id)
     // stay below kOwnIds and the low part of its keys below 2^40. Any thread; works without install().
     constexpr uint32_t kOwnIds = 0x10000u;
-    void setOwn(std::shared_ptr<const GSHwTexReplaceTable> table);
+    // modsFirst: where a mod brings a picture for the same texture, the mod's is drawn; else the game's own.
+    // The game's pictures must then name their palette (GSHwTexReplacement::clutHash): one without goes before a mod's that names one.
+    void setOwn(std::shared_ptr<const GSHwTexReplaceTable> table, bool modsFirst = false);
+    // The mods' table of a game with a loader of its own (San Andreas), instead of install(); its numbers and keys must not meet setOwn's.
+    void setMods(std::shared_ptr<const GSHwTexReplaceTable> table);
     // Once, when mods bring pictures. Both functions are called on the module's thread. Control command: `textures`, `textures on|off`.
     void install(Game game);
 }

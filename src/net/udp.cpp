@@ -176,6 +176,16 @@ namespace sa_net
         return true;
     }
 
+    std::vector<uint32_t> neighbours(const Network &n)
+    {
+        std::vector<uint32_t> all;
+        const uint32_t mask = n.mask | 0xFFFFFF00u, first = n.ip & mask;
+        for (uint32_t ip = first + 1; ip < (first | ~mask); ++ip)
+            if (ip != n.ip)
+                all.push_back(ip);
+        return all;
+    }
+
     std::vector<Network> ownNetworks()
     {
         std::vector<Network> all;

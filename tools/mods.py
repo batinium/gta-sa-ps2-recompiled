@@ -1113,7 +1113,7 @@ def place(staging, fallback, root, one, source_name):
         pack = packs_in[0] if len(packs_in) == 1 else candidate or fallback
         effects = all(os.path.relpath(os.path.join(b, f), d).replace(os.sep, "/").split("/")[0].lower() == "effects"
                       for b, _, fs in os.walk(d) for f in fs if ext(f) in USEFUL)
-        wrap = os.path.join(staging, ".beside-" + os.path.basename(d))
+        wrap = os.path.join(staging, BESIDE + os.path.basename(d))
         os.makedirs(wrap, exist_ok=True)
         os.replace(d, os.path.join(wrap, os.path.basename(d)))
         outs.append((wrap, pack + " - " + ("Effects" if effects else os.path.basename(d)), pack))
@@ -1182,6 +1182,7 @@ def journal_read(root):
 
 
 ASIDE = ".replaced-"  # an older part of a pack while the new one moves in: .replaced-NAME (the game and the lists skip dot folders)
+BESIDE = ".beside-"  # the wrapper of a game tree beside modloader/ (models/effects/): one more part, switched on
 
 
 def aside_folders(root):
@@ -1324,6 +1325,7 @@ def finish_place(root, outs, prios, source_name):
     A pack installed again (same pack_id) first sets its older parts aside; they go to mods-removed once the new ones are in."""
     pack_id, pack_name, pack_ver = PACK.get("id", ""), PACK.get("name", "") or PACK.get("_default_name", ""), PACK.get("version", "")
     leave_off = {x.lower() for x in PACK.get("leave_off", [])}
+    archive_of = [x.lower() for x in PACK.get("archive_of", []) if x]
     wanted = {k.lower(): v for k, v in PACK.get("priority", {}).items()}
     tc.stage("sort", "Putting the mods in place")
     total = len(outs)
@@ -1355,6 +1357,8 @@ def finish_place(root, outs, prios, source_name):
                 if pack_ver:
                     f.write("pack_version=%s\n" % pack_ver)
                 f.write("installed_from=%s\n" % source_name)
+                if (PACK.get("whole_archive") or any(k in name.lower() for k in archive_of)) and "img_full" not in mod_ini(folder):  # [sa] a recipe step: the part's whole-game archive is used
+                    f.write("img_full=1\n")
                 # Mod Loader's modloader.ini names a priority per folder of the pack; the part keeps it (unless the part says its own)
                 key = (pack or name).lower()
                 rank = wanted.get(name.lower(), wanted.get(key, prios.get(key)))
@@ -1368,7 +1372,8 @@ def finish_place(root, outs, prios, source_name):
             shutil.move(folder, to)
             made.append(os.path.basename(to))
             # [sa] a pack part whose folder starts with '.' is optional: PC Mod Loader ignores it, so it is installed switched off
-            optional = total > 1 and os.path.basename(folder).startswith(".")
+            # (not the installer's own wrapper of a game tree beside modloader/, ".beside-models": [sa] that part is on, as on the PC)
+            optional = total > 1 and os.path.basename(folder).startswith(".") and not os.path.basename(folder).startswith(BESIDE)
             # like --priority, --leave-off takes a piece of the part's name: the full one starts with the name of the player's file
             if (optional or any(k and k in name.lower() for k in leave_off) or (pack or "").lower() in leave_off) and os.path.basename(to).lower() not in known:
                 off.append(os.path.basename(to))
@@ -1454,8 +1459,10 @@ def install_many(sources, one=False):
     del NOTES[:]
     del LEFT[:]
     RESULT.clear()
-    for source in sources:
+    for at, source in enumerate(sources):
         stop_if_asked()  # a Cancel that came while the mod before it was being finished
+        if len(sources) > 1:  # the launcher's "2 of 6"
+            tc.event(item=at + 1, items=len(sources), name=os.path.basename(source))
         while True:
             try:
                 m, p, q, w = install(source, one)
@@ -1487,8 +1494,8 @@ def install_many(sources, one=False):
 
 
 def read_state(root):
-    """modmanager.ini as the game writes it: [enabled] name=0|1, [priority] name=N (sa_mods.cpp)."""
-    state = {"enabled": [], "priority": [], "allow": []}
+    """modmanager.ini as the game writes it: [enabled] name=0|1, [priority] name=N, [wins] WINNER=LOSER (sa_mods.cpp)."""
+    state = {"enabled": [], "priority": [], "allow": [], "wins": []}
     section = None
     try:
         with open(os.path.join(root, STATE), encoding="utf-8", errors="replace") as f:
@@ -1519,6 +1526,10 @@ def write_state(root, state):
         for k, v in state.get("allow", []):
             if v:
                 f.write("%s=%s\n" % (k, v))
+        if state.get("wins"):
+            f.write("\n[wins]\n")
+        for k, v in state.get("wins", []):
+            f.write("%s=%s\n" % (k, v))
 
 
 def truthy(v):
@@ -1578,6 +1589,57 @@ def mod_files(folder):
             if ext(n) in (DISC | DATA | PROGRAM | AUDIO) - SCRIPT and n.lower() not in ("mod.ini", "readme.txt"):
                 names.add(n.lower())
     return names
+
+
+# A mod's whole game archive against a single file of another mod: the rule and its reasons are in src/core/mods/mod_rank.h
+GAME_ARCHIVES = {"gta3.img", "gta_int.img", "player.img", "cutscene.img", "cuts.img"}
+
+
+def archived_names(folder, full):
+    """The models, textures and collision (lower-case names) in the game archives a mod brings; an archive of more than 2000 entries (a
+    copy of the whole game's) counts only with img_full=1 (`full`)."""
+    names = set()
+    for d, _, files in os.walk(folder):
+        for n in files:
+            if n.lower() not in GAME_ARCHIVES:
+                continue
+            try:
+                with open(os.path.join(d, n), "rb") as f:
+                    head = f.read(8)
+                    count = int.from_bytes(head[4:8], "little")
+                    if len(head) < 8 or head[:4] != b"VER2" or count > (40000 if full else 2000):
+                        continue
+                    table = f.read(count * 32)
+            except OSError:
+                continue
+            if len(table) < count * 32:
+                continue
+            for i in range(count):
+                name = mod_status.low(table[i * 32 + 8:i * 32 + 32].split(b"\0")[0].decode("latin-1"))
+                if len(name) > 4 and name[-4:] in (".dff", ".txd", ".col"):
+                    names.add(name)
+    return names
+
+
+def choices_of(state):
+    """The [wins] lines as (winner, loser) pairs, lower case; of two lines about the same pair the later one counts."""
+    pairs = set()
+    for w, l in state.get("wins", []):
+        w, l = mod_status.low(w), mod_status.low(l)
+        if w and l and w != l:
+            pairs.discard((l, w))
+            pairs.add((w, l))
+    return pairs
+
+
+def loose_wins(loose, packed, choices):
+    return (mod_status.low(packed), mod_status.low(loose)) not in choices
+
+
+def set_winner(state, winner, loser):
+    """The player's choice for two mods: the only line about them."""
+    two = {mod_status.low(winner), mod_status.low(loser)}
+    state["wins"] = [kv for kv in state["wins"] if {mod_status.low(kv[0]), mod_status.low(kv[1])} != two] + [[winner, loser]]
 
 
 def folder_bytes(path):
@@ -1648,8 +1710,10 @@ def install_inbox():
                 items.append(p)
     made, packs, held, why, installed = [], [], [], "", 0
     done = os.path.join(inbox, ".installed")
-    for z in items:
+    for at, z in enumerate(items):
         stop_if_asked()
+        if len(items) > 1:  # the launcher's "2 of 6"
+            tc.event(item=at + 1, items=len(items), name=os.path.basename(z))
         if os.path.isdir(z):  # read where it is: a folder can be gigabytes
             m, p, q, w = install(z, keep=False, inbox=True)
         else:  # an archive, read where it is: it can be gigabytes too
@@ -1723,13 +1787,28 @@ def listing():
                      "description": ini.get("description", ""), "homepage": ini.get("homepage", ""),
                      "priority": priority, "added": added, "allowed": access_of(allowed.get(name.lower(), "")),
                      "wants_script": os.path.isdir(os.path.join(path, "cleo")) or os.path.isfile(os.path.join(path, "scripts", "main.lua")),
-                     "_files": mod_files(path), "_status": status, "_id": ini.get("id", "")})
+                     "_files": mod_files(path), "_packed": archived_names(path, truthy(ini.get("img_full", "0"))) if enabled else set(), "_status": status, "_id": ini.get("id", "")})
     # conflicts: another mod that replaces the same file names; the higher priority (then the later name) wins
+    # (`by_order`); a single file wins over one in a game archive unless the player chose otherwise (`wins_over`)
+    choices = choices_of(state)
     for m in mods:
-        m["conflicts"] = sorted(o["name"] for o in mods
-                                if o is not m and m["_files"] & o["_files"] and (m["enabled"] and o["enabled"]))
-        m["conflict_files"] = len(set().union(*[m["_files"] & o["_files"] for o in mods
-                                                if o["name"] in m["conflicts"]] or [set()]))
+        shared = set()
+        m.update(conflicts=[], by_order=[], wins_over=[])
+        for o in mods:
+            if o is m or not (m["enabled"] and o["enabled"]):
+                continue
+            same = m["_files"] & o["_files"] | m["_packed"] & o["_packed"]
+            over, under = m["_files"] & o["_packed"], m["_packed"] & o["_files"]
+            if same or over or under:
+                m["conflicts"].append(o["name"])
+                shared |= same | over | under
+            if same:
+                m["by_order"].append(o["name"])
+            if (over and loose_wins(m["name"], o["name"], choices)) or (under and not loose_wins(o["name"], m["name"], choices)):
+                m["wins_over"].append(o["name"])
+        for key in ("conflicts", "by_order", "wins_over"):
+            m[key].sort()
+        m["conflict_files"] = len(shared)
     # does it work: the game's own answer of its last start, else a guess (tools/mod_status.py)
     records = mod_status.read_records(root)
     on = {mod_status.low(n) for m in mods if m["enabled"] for n in (m["name"], m["title"], m["_id"]) if n}
@@ -1737,7 +1816,7 @@ def listing():
         rec, status = records.get(mod_status.low(m["name"])), m["_status"]
         m["chip"], m["why"], m["why_n"], m["why_name"] = mod_status.decide(
             rec, m["enabled"], bool(m["allowed"]), status.print(), lambda name: mod_status.low(name) in on, status.guess())
-        for k in ("_files", "_status", "_id"):
+        for k in ("_files", "_packed", "_status", "_id"):
             del m[k]
     mods.sort(key=lambda m: (-m["added"], m["name"].lower()))
     inbox = read_inbox(root)
@@ -1867,9 +1946,10 @@ def move(name, step):
     tc.event(result="ok", command="later" if step > 0 else "earlier", name=name, message=message)
 
 
-def set_order(given):
-    """Load order in one write: the named mods take the places they hold now in the order given; every other mod keeps its place."""
-    for n in given:
+def set_order(given, wins=None):
+    """Load order in one write: the named mods take the places they hold now in the order given; every other mod keeps its place.
+    `wins`: [winner, loser], also the player's choice for these two (src/core/mods/mod_rank.h)."""
+    for n in (wins or []) + given:
         root, _ = find_mod(n)
     state = read_state(root)
     names = load_entries(root, state)
@@ -1877,6 +1957,8 @@ def set_order(given):
     places = [i for i, n in enumerate(names) if n in wanted]
     for i, n in zip(places, wanted):
         names[i] = n
+    if wins:
+        set_winner(state, *wins)
     write_order(root, state, names)
     message = "The load order is changed: applies at the next start"
     print("[mods] " + message)
@@ -1965,6 +2047,7 @@ def remove(name):
     state = read_state(root)
     state["enabled"] = [kv for kv in state["enabled"] if kv[0].lower() != name.lower()]
     state["priority"] = [kv for kv in state["priority"] if kv[0].lower() != name.lower()]
+    state["wins"] = [kv for kv in state["wins"] if mod_status.low(name) not in (mod_status.low(kv[0]), mod_status.low(kv[1]))]
     if os.path.isfile(os.path.join(root, STATE)):
         write_state(root, state)
     message = "Removed %s (moved to %s)" % (name, target)
@@ -2038,6 +2121,8 @@ def main():
     i.add_argument("--priority", action="append", default=[], help="PART=N load priority 0-100 (repeatable)")
     i.add_argument("--skip", action="append", default=[], help="a part of a PC game folder that is not installed (its folder's name holds this; repeatable)")
     i.add_argument("--leave-out", action="append", default=[], help="a file of this name is not installed (repeatable)")
+    i.add_argument("--whole-archive", action="store_true", help="the pack's own whole-game archives (gta3.img ...) are used: writes img_full=1 into every part's mod.ini")
+    i.add_argument("--archive-of", action="append", default=[], metavar="PART", help="the same, only for the parts whose name holds this (repeatable)")
     i.add_argument("--replace", action="append", default=[], help="mods of other packs with this in their name are set aside when the install brings one (repeatable)")
     for p in (i, sub.add_parser("install-inbox", parents=[after])):
         p.add_argument("--big", action="store_true", help=argparse.SUPPRESS)  # older scripts: there is nothing to ask any more
@@ -2046,7 +2131,10 @@ def main():
     sub.add_parser("enable-all", parents=[after])
     sub.add_parser("disable-all", parents=[after])
     for verb in ("enable", "disable", "order"):
-        sub.add_parser(verb, parents=[after]).add_argument("name", nargs="+")
+        p = sub.add_parser(verb, parents=[after])
+        p.add_argument("name", nargs="+")
+        if verb == "order":
+            p.add_argument("--wins", nargs=2, metavar=("WINNER", "LOSER"), help="the player's choice for two mods: also over a single file or a game archive")
     for verb in ("remove", "earlier", "later", "allow", "revoke"):
         sub.add_parser(verb, parents=[after]).add_argument("name")
     import mod_profiles  # imports this module: loaded here, not at the top
@@ -2074,7 +2162,7 @@ def main():
             if not sep or not v.strip().lstrip("-").isdigit():
                 tc.fail("--priority wants PART=NUMBER", "bad_arguments")
             prio[k] = int(v)
-        PACK.update({"id": a.pack_id, "name": a.pack_name, "version": a.pack_version, "leave_off": a.leave_off, "priority": prio, "skip": a.skip, "replace": a.replace, "leave_out": a.leave_out})
+        PACK.update({"id": a.pack_id, "name": a.pack_name, "version": a.pack_version, "leave_off": a.leave_off, "priority": prio, "skip": a.skip, "replace": a.replace, "leave_out": a.leave_out, "whole_archive": a.whole_archive, "archive_of": a.archive_of})
         install_many(a.path, a.one)
     elif a.cmd == "cleanup":
         cleanup()
@@ -2087,7 +2175,7 @@ def main():
     elif a.cmd in ("earlier", "later"):
         move(a.name, 1 if a.cmd == "later" else -1)
     elif a.cmd == "order":
-        set_order(a.name)
+        set_order(a.name, a.wins)
     elif a.cmd in ("enable", "disable"):
         switch(a.name, a.cmd == "enable")
     elif a.cmd in ("allow", "revoke"):

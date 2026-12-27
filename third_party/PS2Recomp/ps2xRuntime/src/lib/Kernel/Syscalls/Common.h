@@ -2,6 +2,7 @@
 #include "ps2_log.h"
 #include "ps2_runtime.h"
 #include "runtime/ee_scheduler.h"
+#include "runtime/ps2_guest_read.h" // [sa] Helpers/Loader.h
 #include "ps2_runtime_macros.h"
 #include "ps2_stubs.h"
 #include "ps2x/iop/ps2_path.h"

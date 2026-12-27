@@ -213,6 +213,9 @@ def _verdict(d):
         return {"ok": False, "text": "The phone's Vulkan is %d.%d: the game needs Vulkan 1.3" % (d["vulkan"] >> 22, (d["vulkan"] >> 12) & 0x3ff)}
     if d.get("sdk") and d["sdk"] < 33:
         return {"ok": True, "text": "Installs, but Android %s usually has no Vulkan 1.3: the app's device check decides" % d["android"]}
+    gpu = d.get("gpu") or ""
+    if any(f in gpu.lower() for f in ("mali", "immortalis", "xclipse", "powervr")):  # core/display/gpu_pick.cpp isUntestedPhoneGpu
+        return {"ok": True, "text": "Installs, but this phone's chip (%s) is not tested: only Snapdragon phones are. The game may be very slow or not start" % gpu}
     return {"ok": True, "text": "Can run the app (the app's own device check has the last word)"}
 
 

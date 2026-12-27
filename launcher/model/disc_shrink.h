@@ -16,10 +16,13 @@ namespace launcher
         std::atomic<uint64_t> total{0};
         std::atomic<bool> checking{false}; // reading the new file back
         std::atomic<bool> stop{false};     // set it to give up; the unfinished file is removed
+        std::atomic<bool> paused{false};   // set it to wait (a phone's app out of sight): the work holds still until it is cleared or `stop`
     };
 
     // Free space a compressed copy needs at most; a real San Andreas disc takes 2.9 GB.
     uint64_t shrinkSpaceNeeded(uint64_t isoBytes);
+    // "" when `freeBytes` is enough for a copy of `isoBytes`; else the sentence that says how much is missing
+    std::string shrinkSpaceProblem(uint64_t isoBytes, uint64_t freeBytes);
 
     // `iso` is only read. Writes `out` + ".part", reads all of it back through the game's own disc reader, compares every sector with
     // the .iso, and only then gives it its name. False with `error` (a sentence for the player; empty after `stop`), and nothing left behind.

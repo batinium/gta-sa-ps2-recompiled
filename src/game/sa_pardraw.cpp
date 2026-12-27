@@ -43,13 +43,17 @@
 // SA_PARDRAW=sync: the copies are kept as for 1 but the game draws as always: what the hand-over costs.
 // Control command `pardraw`: times and counts since the last call; `pardraw file NAME`: which addresses conflicted / differed.
 // `pardraw barriers`: who made the tick wait for the drawing, by time lost; `pardraw slow`: the slowest 1 in 100 frames against the middle ones.
+// `pardraw markers N`: log marker state at the next N handovers (0 stops, at most 120).
+// SA_PARDRAW_MARKER_HANDOVER=0: use the earlier marker replay behavior after serial frames.
 #include "game/sa_pardraw.h"
 #include "game/sa_addr.h"
 #include "game/sa_guest.h"
 #include "core/guest/hook.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_lodlights.h"
 #include "game/sa_net.h"
 #include "game/sa_pardraw_mem.h"
+#include "game/sa_pardraw_marker.h"
 #include "game/sa_ramview.h"
 #include "game/sa_timing.h"
 #include "platform/cpu.h"
@@ -73,7 +77,9 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
+#include <charconv>
 #include <chrono>
 #include <climits>
 #include <cmath>
@@ -203,6 +209,8 @@ namespace gtasa::pardraw
             uint32_t fn = addr::kFnPlaceMarker, size = 0; // size: how much of `stack` is filled (the caller may be near the end of memory)
         };
         std::vector<Place> g_places; // C3dMarkers::PlaceMarker for a checkpoint
+        bool g_markerHandover = true, g_serialMarkerCapture = false; // game thread only
+        std::atomic<unsigned> g_markerTrace{0u}; // remaining handovers, set by the control command
         std::vector<Place> g_calls;  // sounds and messages
         bool g_uploadsLost = false;  // a frame was thrown away: GS memory does not hold what the game's texture cache says
         std::vector<std::pair<uint32_t, uint32_t>> g_planes; // (collision data, planes in the arena), for this frame
@@ -1233,13 +1241,62 @@ namespace gtasa::pardraw
             core::hook::CheckpointDefer defer(&runtime->eeScheduler());
             for (Place &p : g_places)
             {
-                const uint32_t point = (getRegU32(&p.ctx, 6) & PS2_RAM_MASK) - addr::kCheckpointPos;
-                if (point < addr::kCheckpoints || point >= addr::kCheckpoints + addr::kCheckpointCount * addr::kCheckpointSize || !rdram[point + addr::kCheckpointUsed])
-                    continue; // gone meanwhile
+                const uint32_t pos = getRegU32(&p.ctx, 6) & PS2_RAM_MASK;
+                if (g_markerHandover)
+                {
+                    if (!checkpointMarker(rdram, pos, getRegU32(&p.ctx, 4)))
+                        continue; // gone or reused meanwhile
+                }
+                else
+                {
+                    const uint32_t point = pos - addr::kCheckpointPos;
+                    if (point < addr::kCheckpoints || point >= addr::kCheckpoints + addr::kCheckpointCount * addr::kCheckpointSize || !rdram[point + addr::kCheckpointUsed])
+                        continue; // original handover
+                }
                 callLater(p, rdram, sp, runtime);
                 ++g_n.places;
             }
             g_places.clear();
+        }
+
+        // Called on the game thread only, after takeBack has joined the drawing thread. The trace reads the
+        // checkpoint arguments left by drawing and the current tick-owned marker table without changing either.
+        bool traceMarkerHandover()
+        {
+            unsigned left = g_markerTrace.load(std::memory_order_relaxed);
+            while (left && !g_markerTrace.compare_exchange_weak(left, left - 1u, std::memory_order_relaxed))
+            {
+            }
+            return left != 0u;
+        }
+        void traceMarkerState(const char *phase, const char *mode, bool requests)
+        {
+            std::string line = sa_str::fmt("[sa-markers] ns=%llu frame=%u mode=%s phase=%s pending=%zu",
+                                           static_cast<unsigned long long>(sa_clock::nowNs()), ram32(g_game, addr::kFrameCounter), mode, phase, g_places.size());
+            if (requests)
+            {
+                for (size_t i = 0; i < std::min<size_t>(g_places.size(), 32u); ++i)
+                {
+                    const Place &p = g_places[i];
+                    const uint32_t pos = getRegU32(&p.ctx, 6) & PS2_RAM_MASK;
+                    const uint32_t first = addr::kCheckpoints + addr::kCheckpointPos;
+                    const bool valid = pos >= first && (pos - first) % addr::kCheckpointSize == 0u && (pos - first) / addr::kCheckpointSize < addr::kCheckpointCount;
+                    const uint32_t slot = valid ? pos - addr::kCheckpointPos : 0u;
+                    // CCheckpoint::Render passes the slot's word at +4 as the marker ID.
+                    line += sa_str::fmt(" req[%zu]={pos=%08x,id=%08x,type=%u,slot=%d,used=%u,slot_id=%08x}", i, pos, getRegU32(&p.ctx, 4), getRegU32(&p.ctx, 5),
+                                        valid ? static_cast<int>((pos - first) / addr::kCheckpointSize) : -1,
+                                        valid ? static_cast<unsigned>(g_game[slot + addr::kCheckpointUsed]) : 0u, valid ? ram32(g_game, slot + addr::kCheckpointId) : 0u);
+                }
+            }
+            for (uint32_t i = 0; i < addr::kMarkerCount; ++i)
+            {
+                const uint32_t m = markerAt(i), model = ram32(g_game, m + addr::kMarkerModel);
+                const unsigned used = g_game[m + addr::kMarkerUsed], active = g_game[m + addr::kMarkerActive];
+                if (model || used || active)
+                    line += sa_str::fmt(" marker[%u]={model=%08x,type=%u,used=%u,active=%u,owner=%08x}", i, model, ram32(g_game, m + addr::kMarkerType) & 0xffffu,
+                                        used, active, ram32(g_game, m + addr::kMarkerOwner));
+            }
+            std::fprintf(stderr, "%s\n", line.c_str());
         }
 
         void packetsToGame()
@@ -1600,6 +1657,9 @@ namespace gtasa::pardraw
             const uint32_t ra = GPR_U32(ctx, 31);
             if (ps2IsSide(runtime) || g_mode == Mode::Off)
                 return g_origClear(rdram, ctx, runtime);
+            const bool loop = ra == addr::kRaLoopClear1 || ra == addr::kRaLoopClear2;
+            if (loop)
+                g_serialMarkerCapture = false;
             g_beat.store(static_cast<uint64_t>(sa_clock::nowNs()), std::memory_order_relaxed);
             if (ra == addr::kRaLoopClear1 || ra == addr::kRaLoopClear2)
             {
@@ -1619,11 +1679,15 @@ namespace gtasa::pardraw
                 // at the main loop nothing is half done: the calls drawing left are made now, not after the pause
                 if (ra == addr::kRaLoopClear1 || ra == addr::kRaLoopClear2)
                 {
+                    if (traceMarkerHandover())
+                        traceMarkerState("before", "serial", true);
                     moveDrawn();
                     g_places.clear(); // the checkpoints ask again, in this frame
                 }
                 if ((!g_deferred.empty() || !g_calls.empty()) && (ra == addr::kRaLoopClear1 || ra == addr::kRaLoopClear2) && !ps2chain::asyncWalkPending() && packetsSent())
                     runDeferred(rdram, *ctx, runtime);
+                if (loop)
+                    g_serialMarkerCapture = g_mode == Mode::Parallel && g_markerHandover;
                 return g_origClear(rdram, ctx, runtime);
             }
             if ((g_gameDrew || !g_packetsWithView) && (ps2chain::asyncWalkPending() || !packetsSent())) // it sent something by itself (a wait in the tick): the queue must not go on on both sides
@@ -1632,6 +1696,11 @@ namespace gtasa::pardraw
                 ++g_row[kSerial];
                 takeBack(rdram, *ctx, runtime, false);
                 emptyTextureCache(rdram, *ctx, runtime);
+                if (loop && g_markerHandover)
+                {
+                    g_places.clear();
+                    g_serialMarkerCapture = true;
+                }
                 return g_origClear(rdram, ctx, runtime);
             }
             const uint64_t now = static_cast<uint64_t>(sa_clock::nowNs());
@@ -1643,6 +1712,9 @@ namespace gtasa::pardraw
             g_lastHandOver = now;
             ++g_n.frames;
             takeBack(rdram, *ctx, runtime, true);
+            const bool traceMarkers = g_mode == Mode::Parallel && traceMarkerHandover();
+            if (traceMarkers)
+                traceMarkerState("before", "parallel", true);
             emptyTextureCache(rdram, *ctx, runtime);
             moveDrawn();
             emptyDirtyList(rdram, *ctx, runtime); // first: the calls below give frames back that the tick may have put in the list
@@ -1656,6 +1728,8 @@ namespace gtasa::pardraw
                     std::fprintf(stderr, "[sa-pardraw] something is still being sent (%u, walk %d): the game draws this frame by itself\n", g_game[addr::kPacketQueueWaits], ps2chain::asyncWalkPending() ? 1 : 0);
                 packetsToGame();
                 g_places.clear();
+                // This frame now draws natively. Capture its checkpoint calls just as in the other serial fallback.
+                g_serialMarkerCapture = g_markerHandover;
                 return g_origClear(rdram, ctx, runtime);
             }
             if (g_detail)
@@ -1697,6 +1771,8 @@ namespace gtasa::pardraw
                 markersDrawn();
                 noteGroups();
                 placeMarkers(rdram, GPR_U32(ctx, 29), runtime);
+                if (traceMarkers)
+                    traceMarkerState("after", "parallel", false);
             }
             g_scanCodeWas = scanCode(g_twin);
             if (g_mode == Mode::Verify)
@@ -2028,21 +2104,33 @@ namespace gtasa::pardraw
                 g_drawn.emplace_back(link, Ps2FastRead32(rdram, link & PS2_RAM_MASK));
             ctx->pc = GPR_U32(ctx, 31);
         }
-        void keepCall(std::vector<Place> &calls, uint32_t fn, R5900Context *ctx)
+        void rememberCall(std::vector<Place> &calls, uint32_t fn, const R5900Context *ctx, const uint8_t *ram)
         {
             Place &p = calls.emplace_back();
             p.ctx = *ctx;
             p.fn = fn;
             const uint32_t sp = GPR_U32(ctx, 29) & PS2_RAM_MASK;
             p.size = std::min<uint32_t>(static_cast<uint32_t>(p.stack.size()), PS2_RAM_SIZE - sp);
-            std::memcpy(p.stack.data(), g_viewPlain + sp, p.size);
+            std::memcpy(p.stack.data(), ram + sp, p.size);
+        }
+        void keepCall(std::vector<Place> &calls, uint32_t fn, R5900Context *ctx)
+        {
+            rememberCall(calls, fn, ctx, g_viewPlain);
             SET_GPR_U32(ctx, 2, 0u); // nobody looks at it
             ctx->pc = GPR_U32(ctx, 31);
         }
         PS2_GUEST_CC void placeMarker(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
-            if (g_mode != Mode::Parallel || !ps2IsSide(runtime))
+            if (g_mode != Mode::Parallel)
                 return g_origPlace(rdram, ctx, runtime);
+            if (!ps2IsSide(runtime))
+            {
+                // Serial drawing calls the original now. Keep checkpoint arguments for the next parallel handover too.
+                if (g_serialMarkerCapture && checkpointRenderReturn(GPR_U32(ctx, 31)) &&
+                    checkpointMarker(rdram, GPR_U32(ctx, 6) & PS2_RAM_MASK, GPR_U32(ctx, 4)))
+                    rememberCall(g_places, addr::kFnPlaceMarker, ctx, rdram);
+                return g_origPlace(rdram, ctx, runtime);
+            }
             keepCall(g_places, addr::kFnPlaceMarker, ctx);
         }
         // Sounds and messages drawing asks for (the beep of a help text, the messages of a rampage), the corona and the spot on the ground of
@@ -2282,6 +2370,7 @@ namespace gtasa::pardraw
 
         // The tick gives back a static shadow's polygons: their free list is drawing's, so that waits for the hand-over
         PS2Runtime::RecompiledFunction g_origShadowFree = nullptr;
+        core::hook::WholeSite g_shadowSite{"shadow freed"};
         PS2_GUEST_CC void shadowFree(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             if (!g_inFlight || ps2IsSide(runtime))
@@ -2293,12 +2382,23 @@ namespace gtasa::pardraw
                 setGame32(shadow + 4u, 0u);
             }
             else
-                g_origShadowFree(rdram, ctx, runtime); // what it has now is the tick's
+                core::hook::callWhole(g_shadowSite, g_origShadowFree, rdram, ctx, runtime); // what it has now is the tick's
             ctx->pc = GPR_U32(ctx, 31);
         }
 
         void command(const std::string &args, ps2control::Reply reply)
         {
+            if (args.rfind("markers ", 0) == 0)
+            {
+                unsigned count = 0u;
+                const char *first = args.data() + 8u, *last = args.data() + args.size();
+                const auto parsed = std::from_chars(first, last, count);
+                if (parsed.ec != std::errc{} || parsed.ptr != last)
+                    return reply("error use pardraw markers N (0-120)");
+                count = std::min(count, 120u);
+                g_markerTrace.store(count, std::memory_order_relaxed);
+                return reply(sa_str::fmt("ok marker_handovers=%u", count));
+            }
             if (args.rfind("file ", 0) == 0)
             {
                 std::FILE *f = std::fopen(args.substr(5).c_str(), "w");
@@ -2381,12 +2481,13 @@ namespace gtasa::pardraw
             auto us = [n](uint64_t ns) { return static_cast<double>(ns) / 1000.0 / n; };
             static const char *const kNames[] = {"off", "parallel", "verify", "sync"};
             reply("ok " + sa_str::fmt("mode=%s frames=%llu frame_us=%.0f tick_us=%.0f draw_us=%.0f diff_us=%.0f join_us=%.0f apply_us=%.0f rwsync_us=%.0f collect_us=%.0f "
-                                      "copy_us=%.0f game_pages=%.0f view_pages=%.0f changed=%.1f conflicts=%.2f dropped=%.1f stray=%.1f leaks=%.1f early=%llu barriers=%llu serial=%llu alone=%llu alone_why=0x%x ends_lost=%u trips=%u places=%llu planes=%llu stops=%d discarded=%llu deferred=%.1f shadow_groups=%llu/%llu auto=%d state=%d trials=%d tries=%d serial_ms=%.2f ahead_ms=%.2f ever=%d stale_packets=%u differ=%.2f worst_differ=%llu page_faults=%llu/%llu open=%u/%u given_up=%u",
+                                      "copy_us=%.0f game_pages=%.0f view_pages=%.0f changed=%.1f conflicts=%.2f dropped=%.1f stray=%.1f leaks=%.1f early=%llu barriers=%llu serial=%llu alone=%llu alone_why=0x%x ends_lost=%u trips=%u places=%llu planes=%llu stops=%d discarded=%llu deferred=%.1f shadow_groups=%llu/%llu auto=%d state=%d trials=%d tries=%d serial_ms=%.2f ahead_ms=%.2f ever=%d stale_packets=%u differ=%.2f worst_differ=%llu page_faults=%llu/%llu open=%u/%u given_up=%u file_reads=%llu met_protected=%llu",
                                       kNames[static_cast<int>(g_mode)], static_cast<unsigned long long>(c.frames), us(c.frameNs), us(c.tickNs), us(c.drawNs), us(c.diffNs),
                                       us(c.joinNs), us(c.applyNs), us(c.rwSyncNs), us(c.collectNs), us(c.copyNs), c.gamePages / n, c.viewPages / n, c.changed / n,
                                       c.conflicts / n, c.dropped / n, c.stray / n, c.leaks / n, static_cast<unsigned long long>(c.early), static_cast<unsigned long long>(c.barriers), static_cast<unsigned long long>(c.serial), static_cast<unsigned long long>(c.alone), std::exchange(g_aloneWhy, 0u), g_endsLost, g_tripsEver, static_cast<unsigned long long>(c.places), static_cast<unsigned long long>(c.planes), g_stops, static_cast<unsigned long long>(c.discarded), c.deferred / n, static_cast<unsigned long long>(c.groupsTwice), static_cast<unsigned long long>(c.groupsLost), g_auto ? 1 : 0, g_ahead.state.load(), g_ahead.trials.load(), g_ahead.tries.load(), g_ahead.serialMs.load(), g_ahead.aheadMs.load(), g_discardsEver.load(), g_stalePackets.load(), c.differ / n, static_cast<unsigned long long>(c.worstDiffer),
                                       static_cast<unsigned long long>(g_gameTrack.faults()), static_cast<unsigned long long>(g_viewTrack.faults()),
-                                      g_gameTrack.open(), g_viewTrack.open(), g_faults));
+                                      g_gameTrack.open(), g_viewTrack.open(), g_faults,
+                                      static_cast<unsigned long long>(g_fileReads.all.load()), static_cast<unsigned long long>(g_fileReads.met.load())));
         }
     }
 
@@ -2441,8 +2542,8 @@ namespace gtasa::pardraw
         if (!Ps2SideExecutor::perThreadScratchpad())
             return;
         const settings::Rows rows{"Graphics", "Performance"};
-        settings::Spec s = rows.spec("graphics.draw_ahead", "Faster frames",
-                                     "Draws a frame while the game works on the next one. Helps when the processor is too slow for your frame rate. Off in multiplayer.",
+        settings::Spec s = rows.spec("graphics.draw_ahead", "Draw on a second core",
+                                     "Uses a second processor core to draw a frame while the game works on the next one. Helps when the processor is too slow for your frame rate. Off in multiplayer.",
                                      settings::Type::Toggle, 1, "SA_PARDRAW");
         s.apply = settings::Apply::Restart;
         s.helpExtra = [] { return aheadInWords(); };
@@ -2477,6 +2578,7 @@ namespace gtasa::pardraw
             return;
         }
         g_detail = sa_env::is1("SA_PARDRAW_DETAIL");
+        g_markerHandover = sa_env::defaultOn("SA_PARDRAW_MARKER_HANDOVER");
         g_main = &runtime;
         g_game = runtime.memory().getRDRAM();
         g_twin = allocatePlain(PS2_RAM_SIZE);

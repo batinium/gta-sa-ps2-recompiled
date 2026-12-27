@@ -59,23 +59,26 @@ missions, the save game or the game's 96 script slots.
 - **Checks before a game command runs.** Ped / vehicle / object handles must be live (a stale handle is passed on only
   to the commands whose code checks the pool lookup for null, found by running each handler once more with every lookup
   failing: 173 commands), model ids must exist, special characters (`023C`) must be models of this game, the player
-  number must be 0 or 1, local variables must be 0-33, array indices inside the array, jump targets inside the file,
+  number must be 0 or 1, local variables must be 0-33 (0-1023 in a custom mission), array indices inside the array, jump targets inside the file,
   GOSUB depth at most 8. Weapon types that do not exist are skipped (logged).
 - **After a game command** the number of operand bytes the game read is compared with the table: a mismatch stops the
   script (a table error can never make the thread run off into operand bytes).
 - **Global variables.** A script may read the game's global variables (`$PLAYER_CHAR`, `$PLAYER_ACTOR` ...). Writing
   one is allowed for a mod's scripts unless the player revoked it for that mod ([MODS.md](MODS.md) "Script access"):
   then the script stops at its first write.
-- **Instruction budget.** A thread runs at most 4000 instructions per frame (`SA_CLEO_STEPS`); a loop without `WAIT`
-  is continued next frame instead of freezing the game (logged once). All CLEO threads together get 4 ms of a frame
-  (`SA_CLEO_FRAME_MS`). At most 64 threads alive at once (`SA_CLEO_MAX_THREADS`); scripts that find no free
+- **A script's turn.** On the PC a script runs until it waits. Here all CLEO threads together have 4 ms of a frame
+  (`SA_CLEO_FRAME_MS`): a script that has not begun when they are used up begins next frame, one that has begun goes on to its `WAIT`,
+  for at most 40 ms and 40000 instructions (ten times `SA_CLEO_STEPS`), so nobody disappears between a script's own check and its next
+  command. A loop without `WAIT` is cut at 4 ms and 4000 instructions after 8 frames and continued next frame instead of freezing the
+  game (logged once). `SA_CLEO_WHOLE_TURN=0`: the small limits always. At most 64 threads alive at once (`SA_CLEO_MAX_THREADS`); scripts that find no free
   thread wait and start when others end (ended threads do not count). Scripts of mods without models or textures (CLEO
   packs) start before scripts bundled with model packs. The log names the waiting scripts.
 - **Peds, vehicles and objects.** The peds / vehicles / objects scripts create are counted. All CLEO scripts together
-  may have about 2/7 of the ped pool (40 of 140), 1/7 of the vehicles (20) and 1/6 of the objects
+  may have about 2/7 of the ped pool (40 of 140), 1/7 of the vehicles (20) and half of the objects (300 of 600)
   (`SA_CLEO_MAX_PEDS`, `_VEHICLES`, `_OBJECTS`), and a creation never takes the last free slots of a pool (20 peds,
   10 vehicles, 60 objects stay for the game). A creation command that would pass either stops its script with a log line
   and a toast instead: the game's own creation code would use the NULL of a full pool and stop the game thread.
+  An object there is no room for is left out instead: the script gets -1 and goes on (`SA_CLEO_GONE_OBJECT=0`: it stops).
   `SA_CLEO_ENTITY_GUARD=0` turns this off.
 - **Cleanup.** When a script ends or is stopped, what it created and did not delete is marked as no longer needed (as a
   mission's cleanup does): it stays in the world and the game removes it later like its own peds and cars.
@@ -105,9 +108,12 @@ missions, the save game or the game's 96 script slots.
   (the CLEO tab has a switch per script): with all 38 on, "2+6" starts every one and the entity cap stops most of them.
 - **Texture dictionaries.** `LOAD_TXD_DICTIONARY` (0390) of a `models\txd\<name>.txd` the disc does not have stops the script
   with a log line: the game's CD file open would wait for the file for ever and the game would hang on its first frame (PC
-  CLEO mods bring their own PC .txd, which the console game cannot load anyway). `SA_CLEO_TXD_CHECK=0`: the command runs.
+  CLEO mods bring their own PC .txd: a mod's `models/txd/<name>.txd` is served to the game as a console dictionary, MODS.md
+  "A script's own texture dictionary", so such a script finds it). `SA_CLEO_TXD_CHECK=0`: the command runs.
   Any other file a script or mod names that the disc lacks (a .txd through another command, a .dat / .ide / .img line ...)
   no longer hangs either: the game's file open fails with a `[sa-cdfile] ... is not on the disc` line (`SA_CD_MISSING_CHECK=0`: old).
+- **Sprites and rectangles.** `DRAW_SPRITE` / `DRAW_RECT` of a CLEO script are drawn: the game clears the script pictures once a
+  frame after the CLEO scripts ran, so they are put back after that clearing. `SA_CLEO_SPRITES=0`: as before (never seen).
 - **Files.** File commands only reach files inside the mod folder (16 open files per script), and writing stops before the disk is full.
 
 ### PC memory compatibility
@@ -122,11 +128,20 @@ an explicit table:
   `0AEA` / `0AEB` / `0AEC` turn such a pointer back into a handle (-1 when it is not the start of a live entity).
 - An address inside a live ped / vehicle / object is a field of it: the PC offset is looked up in the table and read at the
   console offset (CPed fields move by +0x38 / +0x40 on the console, CVehicle fields by +8). Tabled: position, matrix
-  pointer, model, ped flags word, created-by, health, max health, armour, vehicle, weapon slots, active slot; vehicle
-  colours, driver, passengers, health, door lock. The rows of an entity's matrix (read through `+0x14` first) and the
+  pointer, model, ped flags word, created-by, intelligence, health, max health, armour, vehicle, weapon slots, active slot;
+  vehicle colours, driver, passengers, health, door lock, the autopilot's driving style and mission. The rows of an entity's matrix (read through `+0x14` first) and the
   pool structures (`objects`, `flags`, `size`) with their flag bytes read 1:1 (same layout).
 - Known PC globals: the player ped pointers, money, the ped / vehicle / object pools, the weather types, the clock,
-  `CTimer` time / step / scale / frame counter.
+  `CTimer` time / step / scale / frame counter, the gang table `CGangs::Gang` (`0xC091F0`, the same layout; read-only). The
+  number inside the PC's gang code that holds that table's address (`0x5D3A63`) reads as `0xC091F0`, so a script that looks
+  the table up there finds it (Urbanize's gang meeting does). The same for main.scm's variables: the number at `0x468D5E` reads
+  as the PC's `CTheScripts::ScriptSpace` (`0xA49960`), and ScriptSpace + 4 x N is the console's variable of the same meaning
+  (the two main.scm files number them the same up to 2628; the PC has one more at 2629, so 2630-9470 are one lower here;
+  others are refused). A replacement main.scm keeps the PC's numbers. Writes need script access (see "Safety").
+- `0AA6` / `0AA7` with an address of a PC function the console game also has run the console's function, with checks of
+  their own: `CTask::operator new`, `CTaskComplexSunbathe`'s constructor (only on a block it handed out) and
+  `CTaskManager::SetTask` (only a live person's task manager, a task built that way, a primary slot); and
+  `CPopulation::ChooseGangOccupation`. Any other address stops the script.
 - `0AE1` / `0AE2` / `0AE3` (random ped / car / object in a sphere, "recursive") walk the console pools with a cursor per
   script: players are skipped, dead peds / wrecked vehicles when asked, the cursor starts over when nothing is left.
 - A write (`0A8C`) into the PC program's code (0x401000 to 0x857FFF) patches PC machine code: there is nothing to patch here,
@@ -169,8 +184,20 @@ CLEO commands run by the host:
 | 0A92 | start another script of the same mod | arguments go to its locals |
 | 0A93, 004E | end this script | |
 | 0A94 | start a custom mission (a `.cm` file) | see "Custom missions" |
+| 03CF, 0A18, 0A3C | load a spoken line; a conversation the player answers | the game's own commands; the PC's number of the line is turned into the console's, a line the game's scripts never use stays silent (`SA_CLEO_PC_LINES=0`: number as it is). A mod's own `main.scm` that was made for the PC gets the same |
+| 0913 | start one of the game's streamed scripts (script.img) | the game's own command; a number main.scm does not list stops the script (`SA_CLEO_STREAMED=0`: refused) |
 | 0A95, 0A99 | save this script, set directory | accepted, no effect |
+| 0459 | end all scripts of a name | the CLEO scripts of that name end; a name no CLEO script has does nothing; game threads are never touched |
 | 0A9A-0A9E | open / close / size / read / write file | inside the mod folder |
+| 0AD5 | move in a file | from the start (0), the place now (1) or the end (2); false for a place before the start |
+| 0AD6 | end of the file reached | true once a read met the end (as C's `feof`), false again after `0AD5`; true for a handle that is not open |
+| 0AD7 | read one line | up to the given size - 1 characters, with its line end; a file opened without `b` reads `\r\n` as `\n`; false at the end of the file. Cut to a string variable, or written to the script's own memory |
+| 0AD8, 0AD9 | write text, write formatted text | the format of `0AD3`; no line end is added |
+| 0ADA | read values out of the file by a format | the format of `0AD4`, from the file's place on; the place moves past what was read; -1 when nothing is left |
+| 0AE6-0AE8 | find files: first, next, close | a mask like `cleo\saves\*.txt` (`*` and `?`, any case; `*.*` is every name) in a folder of the script's own mod; files and folders, without `.` and `..`, in name order; false and handle 0 when nothing matches or the folder is outside the mod; 16 searches open at most |
+| 0AED | a float as text | a format with one float field (`%f`, `%.2f`, `%e`, `%g`); any other field stops the script |
+| 0B02, 0B03, 0B05 | move a file, move a folder, copy a folder | inside the script's own mod folder; never over a file or folder that is there (a folder copy adds to one and replaces its files), never the mod folder itself, never into itself; a folder copy is at most 64 MB. `SA_CLEO_FOLDERS=0`: refused |
+| 0B1E | sign extend | a 1-, 2- or 3-byte number in a variable becomes a signed 32-bit one |
 | 0AA0, 0AA1 | gosub / return if false | |
 | 0AA9 | game version is original | true |
 | 0AAB | file exists | inside the mod folder |
@@ -190,6 +217,7 @@ CLEO commands run by the host:
 | 0AC1-0AC5 | 3D audio streams at coordinates / an object / a ped / a vehicle | volume by distance to the player: full within 5 m, silent at 100 m |
 | 00D8 | mission has finished | no effect on a CLEO script (logged once) |
 | 0B10-0B1D | bit operations, modulo | |
+| 0ABD, 0ABF | the car's siren is on, switch the car's engine on / off | the game's own siren flag and its `SET_CAR_ENGINE_ON`; a car that is gone: false / nothing |
 | 0DD5-0DD7 | platform (2), game version (0), image base (0) | console / mobile CLEO commands |
 | 0DD8, 0DD9 | read / write game memory | PS2 addresses, only the game's own memory; no writes for a mod whose script access was revoked |
 | 0DDC, 0DDD | mutex variables | |
@@ -199,8 +227,9 @@ only), `0A96`-`0A98`, `0AEA`-`0AEC`, `0AE1`-`0AE3`.
 Refused (the script stops with the reason; these are the `Deny` rows of `src/game/sa_cleo_opcodes.inc`):
 
 - PC memory: addresses outside that table (`0A8C`, `0A8D`), `0DD0`, `0AE9` POP_FLOAT.
-- PC libraries and native calls: `0AA2`, `0AA3`, `0AA6`, `0AA8`, `0DDE`, and `0AA5` / `0AA7` with an address of the PC game.
-- Game threads and missions: `004F`, `00D7`, `0417` (start), `0459` (terminate all scripts of a name); `0053` creates a second player.
+- PC libraries and native calls: `0AA2`, `0AA3`, `0AA8`, `0DDE`, and `0AA5` / `0AA6` / `0AA7` with an address of the PC game
+  (but those of "PC memory compatibility").
+- Game threads and missions: `004F`, `00D7`, `0417` (start); `0053` creates a second player.
 - Not implemented: `0AB5`, `0AB7` / `0AB8` (gear count, current gear), `0AD2`, `0ADB` (vehicle model name), `0ADD` (spawn vehicle by
   cheating); `01C9` is a placeholder no compiler emits.
 
@@ -224,12 +253,33 @@ does nothing without its library. At most 48 scenes run at once, and no new peop
 people are taken by scripts. `SA_CLEO_URBANIZE=0` switches it off.
 
 Street scenes (`NODE`, the two people who chat on a pavement) start a few metres behind a person walking 30-100 m away, where the
-library would take a point of the paths for people; the ones that ask for a kind of zone (`SWEEP`) do not start.
+library would take a point of the paths for people. The street sweeper (`SWEEP`) also asks for the kind of zone: since 0.1.3 it starts where
+the game's own population says you are in one of them (shops, offices, beach, park ...), rarely, as the mod's list wants (3 in 100, asked every 8 s).
 
-Missing: things carried in a hand or worn (phones, cigarettes, bottles, umbrellas) are not drawn, leaning on
-walls (`LEAN1`) does not start, the gas station and broken-down car scenes stop at `0E5B` / `0EF9` / `0EF8`, and scripts that need a command from the list below end at that command. Known to stop: the chauffeur and the car
-repair scene (`0EF8`), basketball (`0E6F`, after the players have come), some taxis, the gang meeting and some of the beach (PC game functions and memory that have no stand-in here). With Game
-memory at 64 MB the game hangs while it loads the 16,172 props; 256 MB, the default, is enough. A scene that stops by a fault
+Things people hold or wear (phones, cigarettes, boxes, bottles) are drawn since 0.1.3: the mod asks for them with CLEO+'s render objects
+(`0E2E`, `0F02`), and each one is a real object of the game, without collision, put on the person's bone every frame
+(`src/game/sa_cleo_render.cpp`). A person the game does not draw (too far, behind you) has no bones, so the thing waits until the
+person is drawn. `SA_CLEO_RENDER=0` puts back "accepted, not drawn". After 0.1.3 the models of the mod's own `_Props` folder (umbrella,
+backpack, cooler box, stool, watering can, broom) load too: every loose `.dff` in a mod's CLEO folder becomes a new object, with its
+own `.txd` or the folder's shared one, and one copy per texture variant (`urb_umbrella_1c` is the umbrella with the `1c` colours).
+`0F00` finds them by name; `SA_CLEO_MODELS=0` leaves them out. The gas station, car repair and chauffeur scenes run since 0.1.3
+(`0E5B` dummy positions, `0EF8` model record, `0EF9` animation group); a gas station or repair crew was not seen in a picture.
+After 0.1.3 the gang meeting runs (`0AA7` at the PC's function that picks a gang member: the console game's own one runs; the
+gang table through the PC memory table; seen running at several places in Los Santos, no picture of it yet). Leaning on walls
+(`0D3A` a real line test of the game, `0D3B`, `0D3C`, `0EB3`, `0D16`), the sweepers (`0E9E`, `0E9A`, `0E9B`: the game's ten special
+character slots) and the farm (`0F0A`, `0F16`, `0EC7`) have the commands they stopped at, but were not seen running yet. A command for a person who
+is gone (the game removed them) is skipped with one log line instead of stopping the script (`SA_CLEO_GONE_PED=0`: stops as before).
+The same goes for an object the script asked for and never got because its model is not on the PS2 disc: the creation answers -1 and
+later commands about -1 in that script are skipped (`SA_CLEO_GONE_OBJECT=0`: the script stops as before).
+A question about a person, a car or an object that is gone (the PC's own code would crash there) gets a harmless answer: a test says no,
+an amount is 0, a handle -1, a place stays as it was; one log line per script file and command, and `cleo list` counts them as `wenton=` (`SA_CLEO_GONE_ANSWER=0`: the script stops). Text
+and lists still stop it, and so does a number that never was a handle.
+After 0.1.3 the basketball (`0E6F`), the Area 69 mission (`0E33`, main.scm variables through the PC's code, 1024 mission
+variables), the taxi scene, the sunbathers on all twelve beaches (`0AA6` / `0AA7`: the console's own task functions), the night clubs'
+queues, the guards' rounds, the gas stations, cyclists, off-road riders and airport crews were seen with their people in hidden runs
+(2026-12-23, Windows). The number behind a place in `Urbanize.dat` reaches the script as a float, as it expects; before, each of them ran
+as the first of its list. The beach party can be joined: the player's answers are taken (its spoken lines have other numbers on the PC,
+see `03CF`) and the game's dance starts (`0913`). Model 2358, which some beach places ask for, is not on the PS2 disc and is left out. A scene that stops by a fault
 writes one line in `cleo log`; no message is shown.
 
 ### CLEO+ and plug-in commands
@@ -247,7 +297,7 @@ the lists say nothing (what a list does with a repeated value) the choice is wri
 | 0871, 0872 | SWITCH_START / SWITCH_CONTINUED | the case value picks the label; no match: the default label, or the line after the table; 75 cases at most |
 | 0AF0-0AF5 | read / write int, float, string in an ini file | file inside the mod folder; section and key any case; a missing file or key: the test is false and the result is 0 (or ""); a write keeps the other lines |
 | 0AE4, 0AE5, 0B00, 0B01, 0B04 | folder exists, make a folder, delete a file, delete a folder, copy a file (CLEO 4) | inside the script's own mod folder; the test says whether it worked; a copy replaces the file and is at most 16 MB; the mod folder itself is never deleted. `SA_CLEO_FOLDERS=0`: refused as before (and an ini write may then land in another mod that has the file) |
-| 0E72-0E7D | lists: create, delete, add, remove value / index / range, size, value by index, reset, string entries | 64 lists a script, of 16384 entries at most; another script may use a list whose number it was given, until its maker ends; removing a value removes every copy; an index outside the list stops the script |
+| 0E72-0E7D | lists: create, delete, add, remove value / index / range, size, value by index, reset, string entries | 64 lists a script, of 16384 entries at most; another script may use a list whose number it was given, until its maker ends; removing a value removes every copy; an index outside the list answers 0 (or an empty text) |
 | 0EEA, 0EEB, 0EEC, 0EE4-0EE9 | LOCATE_xxx_DISTANCE_TO_xxx | true when the 3D distance of the two positions is at most the radius; an entity that is not live is false |
 | 0EBE | LOCATE_CAMERA_DISTANCE_TO_COORDINATES | the camera matrix position |
 | 0E3D | IS_KEY_JUST_PRESSED | true on the first check that sees the key down after a check that saw it up (a script that checks every few seconds sees a held key as new each time) |
@@ -262,19 +312,29 @@ the lists say nothing (what a list does with a repeated value) the choice is wri
 | 0E14-0E19 | extended variables of people and cars | gone with the person or car |
 | 0E0A, 0E0B, 0E08, 0E09 | is / becomes the script's own person, car | |
 | 0EA7-0EA9, 0E13 | all people, cars, objects one by one; what an entity is | |
-| 0E42, 0E43, 0E46, 0E47, 0E49, 0E4B, 0E4C, 0EAB, 0ECB | what a person is doing | by the PC's task numbers, which the console game shares |
+| 0E42, 0E43, 0E46, 0E47, 0E49, 0E4B, 0E4C, 0EAB, 0ECB | what a person is doing | by the PC's task numbers, which the console game shares; of the task `0E43` gives, a script may read whom a person follows (type 936, +0xC) |
 | 0D39, 0EA4, 0EB1, 0EB5, 0EBA, 0EC8, 0EC9, 0EFA | health, fire, kind, last damage, model's kind, number for random choices, fear | 0EB5: the part of the body is always 3 and the strength 1 |
-| 0E01, 0E32, 0EB4, 0D3A | object, positions without the game's extras, free line between two points | done by the game's own commands; 0D3A gives the end of the line as the point |
+| 0E01, 0E32, 0EB4 | object, positions without the game's extras | done by the game's own commands |
+| 0D3A, 0D3B, 0D3C | line between two points with the place it hits, its normal and its surface | the game's own line test (`CWorld::ProcessLineOfSight`); the hit is written into the script's memory in the PC's layout. Hits nothing: the end point and false. `SA_CLEO_LINE=0`: the free-line command, the end of the line as the point |
+| 0EB3, 0D16, 0D04 | turn toward a direction, put rows into a matrix, heading of a direction | 0D16 writes into a live object's matrix, else into the script's memory |
 | 0E9C, 0F17, 0E12, 0E26, 0ABE | model by name, kind of car, fire weapon, engine on | |
 | 0D59, 0E04, 0E06, 0E6C, 0E41 | weather, next weather, rain, day / night, minute | |
 | 0E1F, 0E27, 0E45, 0EF3, 0EF7 | easing, angle, every Nth frame, in-between value, limit | |
-| 0E2E-0E31, 0E37, 0F00-0F04 | things drawn on a person or object | accepted, **nothing is drawn** |
+| 0E2E, 0F02, 0F04, 0E2F, 0E31, 0E37, 0F00 | a model on a person's bone or on an object (0F04): make, delete, show / hide, scale, load a loose model by file name | drawn (`SA_CLEO_RENDER=0`: accepted, nothing drawn); a loose model is a game model found by name, or one of the loose models in the mod's CLEO folder (see Urbanize) |
+| 0E30, 0F01 | auto hide, free a loose model | accepted, nothing changes |
+| 0E9E, 0E9A, 0E9B | a free special character slot, load a person's model into it, free it | the game's ten slots (models 290-299) |
+| 0E7F, 0E84, 0E88, 0EC7, 0F16, 0F0A | model's kind, weapon data, its model, screen fade, set on a mission, return from several GOSUBs | 0E84 / 0E88: the game's weapon table; 0F16 only for a script that may write the game's variables |
+| 0AA5, 0AA7 at a known PC function | the gang member picker (PC 0x614490) | the console game's own function runs; any other PC address is refused as before |
+| 0E6F | STREAM_CUSTOM_SCRIPT_FROM_LABEL: one more thread of the same file, from a label | its own copy of the file, the values in its first variables (`SA_CLEO_FROM_LABEL=0`: refused) |
+| 0E33 | GET_PICKUP_THIS_COORD | the pickup within 1 m of the point; "only valid": one in place, not collected |
+| 0E5B, 0EF8, 0EF9 | place on a car (gas cap, engine ...), model record, animation group | the dummy positions of the car's model; the model record reads only the colours (PC offsets 688-720); the group is the handling's |
 | 0E24, 0E44, 0E93, 0E97, 0EAC, 0E21, 0E2C, 0F0F, 0ED0, 0ED5 | small extras | accepted with a fixed answer, see the notes in the table's file |
 | 0E25, 0EB7 | IS_ON_CUTSCENE, IS_ON_SCRIPTED_CUTSCENE | **always false**: this version does not read the cutscene state, so a script that waits for a cutscene to end does not wait |
 
-Not here, on purpose, because they need the PC game's memory layout or call PC code: `0AA2`, `0AA3`, `0AA6`, `0AA8`, `0EF8` (model
-info), `0E5B` (dummy positions). A script that reaches one stops with one log line. Not here for lack of time or of a verified game
-address: `0D3C`, `0E33`, `0E6F`, `0E7F`, `0E84`, `0E9B`, `0E9E`, `0EFC`, `0F0A`, `0F16` and other rare ones.
+Not here, on purpose, because they need the PC game's memory layout or call PC code: `0AA2`, `0AA3`, `0AA8`. A script that reaches one stops with one log line. Not here either: SA-MP's client commands
+(`0AF6`-`0AFF`, there is no multiplayer client) and the clipboard (`0B20`, `0B21`: the computer's clipboard is not given to scripts).
+The commands added after 0.1.3 (`0ABD`, `0ABF`, `0AD5`-`0ADA`, `0AE6`-`0AE8`, `0AED`, `0B02`, `0B03`, `0B05`, `0B1E`)
+stop the script as before with `SA_CLEO_MORE_OPS=0`.
 
 **Before you install: which commands a script needs.** `python3 tools/cleo_opcodes.py FOLDER --library sa.json` lists, per script
 and per mod, the commands the script needs that this build does not have, and the order in which adding them would make the most
@@ -284,9 +344,9 @@ CLEO script in one line: "Needs commands this version does not have: NAME, NAME 
 
 ### Commands CLEO 4 has that are not here
 
-An opcode that is not in the table (checked against the tables: `0ABD`-`0ABF`, `0AD5`-`0ADA` string files and file seek,
-`0AE6`-`0AE8` file search, `0AED`, `0AF6`-`0AFF`, `0B02`, `0B03`, `0B05`-`0B0F`, `0B1E` and up, plus CLEO 4.4 / 5 additions and most CLEO+ commands) stops that script
-with one log line, for example `opcode 0AE6 is a CLEO command this build does not have (...): not supported`. The game keeps
+CLEO 4 commands that are known and refused: `0AB5`, `0AB7`, `0AB8`, `0AD2`, `0ADB`, `0ADD`, `0AE9` and the ones above. An opcode
+that is not in the table at all (CLEO 4.4 / 5 additions and most CLEO+ commands) stops that script the same way, with one log
+line, for example `opcode 0C00 is a CLEO command this build does not have (...): not supported`. The game keeps
 running and the other scripts too. `tools/cleo_survey.py` lists such commands for a file before you install it.
 
 ### Scripts that cannot work here
@@ -304,7 +364,10 @@ Seen with the scripts of the 20th Anniversary pack; the reason is the same for a
 ### Custom missions
 
 CLEO's `0A94` starts a custom mission, a `.cm` file (the same bytecode as `.cs`), by name (`0A94: "name"`) or number (`0A94: 1`),
-with arguments that arrive in the mission's local variables like `0A92`'s. Here it works from a CLEO script (`.cs`, `.cs3`,
+with arguments that arrive in the mission's local variables like `0A92`'s. It has 1024 local variables, as on the PC: 0-33 in
+its thread, the others kept beside it; a command the game runs for it gets the game's mission variables for that one command (the
+game's own are put back right after), so for that command the thread is a mission, as on the PC (`SA_CLEO_MISSION_LOCALS=0`: 0-33
+only, as before). Here it works from a CLEO script (`.cs`, `.cs3`,
 `.cs4`, `.csa`, `.csi`): the file `name.cm` is looked up next to the script, in the mod (`CLEO_Missions/name.cm`,
 `cleo/CLEO_Missions/`) and then anywhere in the mod folder, case does not matter, and it runs as one more CLEO thread
 (`cleo list`: `kind=custom_mission`). One custom mission runs at a time; a second `0A94` while one runs is logged and does
@@ -319,7 +382,8 @@ script's. `.cm` files are only started this way (or by hand with `cleo start MOD
 A mod that replaces `main.scm` (DYOM, for one) can use CLEO commands in the game's own script threads. They run in the CLEO
 layer, one at a time; every other command still runs in the game's script engine. `SA_SCM_CLEO=0` turns this off (such a
 script then stops at its first CLEO command, as before). `cleo scm` on the control channel says how many commands ran and
-failed; a command that fails is logged once and skipped.
+failed; a command that fails is logged once and skipped. It also counts the spoken
+lines whose PC number was turned (`lines=`) and those this disc does not have (`unknown=`).
 
 - Memory: `0A9F`, `0A8C`, `0A8D`, `0AC8`, `0AC9` work on the thread's own script space, variables and allocated blocks
   (1 MB in all). Any other address goes through the "PC memory compatibility" layer.
@@ -350,7 +414,9 @@ A replacement `main.scm` has its own memory card, so the story saves stay untouc
 
 ## Commands
 
-- `cleo owned`: every person, car and object the scripts made, with its place.
+- `cleo owned`: every person, car and object the scripts made, with its place, script and model number.
+- `cleo trace STEM [N]`: the next N game commands of the script with that file name go to `cleo log`, with the numbers that go in
+  and come out.
 - `cleo list`: every thread, running / waiting / ended / stopped (and why), instruction counts.
 - `cleo log [N]`: the last N log lines (loads, stops, refused commands).
 - `cleo reload [MOD]`: restart all scripts, or the scripts of one mod.

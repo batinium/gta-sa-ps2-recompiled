@@ -76,8 +76,9 @@ namespace ui::list
         bool drag(touchmenu::Gesture &g, const touchmenu::Rect &region);
         bool drag(touchmenu::Gesture &g) { return drag(g, view_); }
         // A drag that began on the right edge (`width` wide) of a long list pulls the scroll bar: the whole list in one go. Call it
-        // before drag(): true when the edge has this finger (nothing is left for the content then).
-        bool dragBar(touchmenu::Gesture &g, float width);
+        // before drag(): true when the edge has this finger (nothing is left for the content then). `pages`: a list shorter than
+        // that many windows has no such edge. `outside`: the strip goes on that far to the right of the list.
+        bool dragBar(touchmenu::Gesture &g, float width, float pages = 3.0f, float outside = 0.0f);
         // The mouse wheel over the window: `notches` (positive: later items come into view) of `step` pixels each.
         bool wheel(float notches, float step, float x, float y);
 

@@ -7,6 +7,7 @@
                                              change of those headers or of the compiler"""
 import contextlib
 import io
+import json
 import os
 import plistlib
 import re
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from unittest import mock
 
 import ios_pack
 
@@ -27,10 +29,13 @@ def check(what, ok, more=""):
         BAD.append(what)
 
 
-def fake_library(game="lcs", abi=1, headers="0123456789abcdef", platform=2, layout="", extra=b""):
-    name = b"@rpath/librecomp_game_%s.dylib\0" % game.encode()
+def fake_library(game="lcs", abi=1, headers="0123456789abcdef", platform=2, layout="", extra=b"", min_os="16.0"):
+    name = ios_pack.framework_install_name(game).encode() + b"\0"
     name += b"\0" * (-len(name) % 8)
-    commands = struct.pack("<6I", 0xD, 24 + len(name), 24, 0, 0, 0) + name + struct.pack("<6I", 0x32, 24, platform, 16 << 16, 16 << 16, 0)
+    major, minor, patch = ios_pack.ios_version_tuple(min_os)
+    packed_min = (major << 16) | (minor << 8) | patch
+    commands = struct.pack("<6I", 0xD, 24 + len(name), 24, 0, 0, 0) + name + struct.pack(
+        "<6I", 0x32, 24, platform, packed_min, packed_min, 0)
     header = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 0, 6, 2, len(commands), 0, 0)
     return header + commands + b"recomp-game-pack format=1 abi=%d headers=%s game=%s%s\0" % (
         abi, headers.encode(), game.encode(), b" layout=" + layout.encode() if layout else b"") + extra
@@ -41,19 +46,21 @@ def insertion(folder):
         library = os.path.join(folder, "librecomp_game_%s.dylib" % kw.get("game", "lcs"))
         with open(library, "wb") as f:
             f.write(fake_library(**kw))
-        ios_pack.write_ios_pack(library, os.path.join(folder, file), "16.0")
+        ios_pack.write_ios_pack(library, os.path.join(folder, file), kw.get("min_os", "16.0"))
         return os.path.join(folder, file)
 
     def shell(file, takes=True, **more):
         path, app = os.path.join(folder, file), "Payload/Some App.app/"
-        info = {"CFBundleDisplayName": "Some App", "MinimumOSVersion": "16.0"}
+        info = {"CFBundleDisplayName": "Some App", "CFBundleExecutable": "SomeApp", "MinimumOSVersion": "16.0"}
         if takes:
-            info["RecompGamePack"] = {"format": 1, "abi": 1, "headers": "0123456789abcdef", "games": ["vcs", "lcs"], **more}
+            info["RecompGamePack"] = {"format": 1, "container": "framework-v1", "abi": 1, "headers": "0123456789abcdef", "games": ["vcs", "lcs"], **more}
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr(app + "Info.plist", plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
             run = zipfile.ZipInfo(app + "SomeApp")
             run.create_system, run.external_attr = 3, 0o100755 << 16
-            z.writestr(run, os.urandom(70000))
+            executable = bytearray(fake_library())
+            struct.pack_into("<I", executable, 12, 2)  # MH_EXECUTE
+            z.writestr(run, executable)
             z.writestr(app + "picture \u00fc.png", b"picture")
             z.writestr(app + "_CodeSignature/CodeResources", b"old signature")
         return path
@@ -79,15 +86,35 @@ def insertion(folder):
     first = os.path.join(folder, "one.ipa")
     quiet(ios_pack.insert, app, [lcs], first)
     with zipfile.ZipFile(app) as a, zipfile.ZipFile(first) as b:
-        target = "Payload/Some App.app/Frameworks/librecomp_game_lcs.dylib"
+        target = "Payload/Some App.app/Frameworks/RecompGame_lcs.framework/RecompGame_lcs"
+        plist = plistlib.loads(b.read(target.rsplit("/", 1)[0] + "/Info.plist"))
+        check("framework metadata identifies the executable", plist["CFBundleExecutable"] == "RecompGame_lcs"
+              and plist["CFBundlePackageType"] == "FMWK")
+        binary_mode = b.getinfo(target)
+        plist_mode = b.getinfo(target.rsplit("/", 1)[0] + "/Info.plist")
+        check("framework files have Unix executable and plist modes",
+              binary_mode.create_system == plist_mode.create_system == 3
+              and binary_mode.external_attr >> 16 == 0o100755 and plist_mode.external_attr >> 16 == 0o100644)
         kept = [i for i in a.infolist() if "_CodeSignature" not in i.filename]
-        check("the pack's library is in Frameworks/, and nothing else is new", sorted(b.namelist()) == sorted([i.filename for i in kept] + [target]),
+        check("the pack's library is in Frameworks/, and nothing else is new", sorted(b.namelist()) == sorted([i.filename for i in kept] + [target, target.rsplit("/", 1)[0] + "/Info.plist"]),
               b.namelist())
         check("the library is whole and may be run", b.read(target) == fake_library() and b.getinfo(target).external_attr >> 16 == 0o100755)
         check("the app's own files are the same, with their rights", all(
             a.read(i) == b.read(i.filename) and i.external_attr == b.getinfo(i.filename).external_attr for i in kept))
     with open(app, "rb") as f:
         check("the shell app did not change", f.read() == before)
+    name = "Payload/Some App.app/Info.plist"
+    higher = os.path.join(folder, "higher.ipa")
+    quiet(ios_pack.insert, app, [pack("higher.iospack", min_os="17.1")], higher)
+    with zipfile.ZipFile(higher) as z, zipfile.ZipFile(app) as original:
+        check("a higher pack minimum raises only the composed app minimum",
+              plistlib.loads(z.read(name))["MinimumOSVersion"] == "17.1"
+              and plistlib.loads(original.read(name))["MinimumOSVersion"] == "16.0"
+              and z.getinfo(name).create_system == 3 and z.getinfo(name).external_attr >> 16 == 0o100644)
+    equivalent = os.path.join(folder, "equivalent.ipa")
+    quiet(ios_pack.insert, app, [pack("equivalent.iospack", min_os="16")], equivalent)
+    with zipfile.ZipFile(equivalent) as z, zipfile.ZipFile(app) as original:
+        check("equivalent minimum versions leave the app plist unchanged", z.read(name) == original.read(name))
     two = os.path.join(folder, "two.ipa")
     quiet(ios_pack.insert, first, [pack("lcs2.iospack", extra=b"new"), pack("vcs.iospack", game="vcs")], two)
     shown = ios_pack.file_contents(two)
@@ -100,11 +127,55 @@ def insertion(folder):
     refused("a game the app does not run is refused", "does not run", pack("other.iospack", game="other"))
     refused("a library for the Simulator is refused", "not for an iPhone", pack("sim.iospack", platform=7))
     refused("the same game twice is refused", "same game", lcs, pack("again.iospack"))
-    refused("an app that takes no packs is refused", "does not take", lcs, into=shell("plain.ipa", takes=False))
+    refused("an app that takes no packs is refused", "does not support", lcs, into=shell("plain.ipa", takes=False))
     tables, placed = shell("tables.ipa", layout="00112233445566aa"), pack("placed.iospack", layout="00112233445566aa")
     quiet(ios_pack.insert, tables, [placed], os.path.join(folder, "placed.ipa"))
     refused("tables in other places are refused", "other places", pack("moved.iospack", layout="00112233445566bb"), into=tables)
     refused("a pack that does not name its tables' places is refused where the app does", "other places", lcs, into=tables)
+    try:
+        quiet(ios_pack.insert, app, [lcs], first)
+    except ios_pack.PackError:
+        check("existing output is preserved", os.path.isfile(first))
+    else:
+        check("existing output is preserved", False)
+    quiet(ios_pack.insert, app, [lcs], first, True)
+    refused("older shells are refused", "framework game packs", lcs, into=shell("old.ipa", container="dylib-v0"))
+    # The launcher uses an isolated Python interpreter and consumes structured events.
+    cli_out = os.path.join(folder, "cli.ipa")
+    cli = subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(ios_pack.ROOT, "tools", "ios.py"),
+                          "insert", "--shell", app, "--pack", lcs, "--pack", pack("cli-vcs.iospack", game="vcs"),
+                          "--out", cli_out, "--progress", "json"], capture_output=True, text=True)
+    events = [json.loads(line[4:]) for line in cli.stdout.splitlines() if line.startswith("@sa ")]
+    check("isolated launcher CLI inserts multiple packs without a disc", cli.returncode == 0 and os.path.isfile(cli_out)
+          and any(e.get("result") == "ok" and e.get("path") == cli_out.replace(os.sep, "/") for e in events)
+          and any(e.get("stage") == "validate" for e in events)
+          and any(e.get("stage") == "ipa" for e in events), cli.stderr or events)
+    # Exercise the disc/freshness decision without a game disc or a converter.
+    import ios as ios_tool
+    ios_tool.use_game("sa")
+    fake_disc = os.path.join(folder, "selected.iso")
+    with open(fake_disc, "wb") as f:
+        f.write(b"synthetic placeholder")
+    valid = subprocess.CompletedProcess([], 0, json.dumps({"ok": True, "game": "sa", "sha1": "supported"}), "")
+    invalid = subprocess.CompletedProcess([], 1, json.dumps({"ok": False, "message": "wrong executable"}), "")
+    current = subprocess.CompletedProcess([], 0, "current", "")
+    stale = subprocess.CompletedProcess([], 1, "stale", "")
+    with mock.patch.object(ios_tool.subprocess, "run", side_effect=[valid, current]) as run:
+        quiet(ios_tool.refresh_disc_code, "sa", fake_disc)
+        check("a validated disc reuses current generated code", run.call_count == 2
+              and "check" in run.call_args_list[0].args[0] and "--check" in run.call_args_list[1].args[0])
+    with mock.patch.object(ios_tool.subprocess, "run", side_effect=[invalid]) as run:
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                quiet(ios_tool.refresh_disc_code, "sa", fake_disc)
+        except SystemExit:
+            check("an invalid selected disc is rejected before checking freshness", run.call_count == 1)
+        else:
+            check("an invalid selected disc is rejected before checking freshness", False)
+    with mock.patch.object(ios_tool.subprocess, "run", side_effect=[valid, stale, current]) as run:
+        quiet(ios_tool.refresh_disc_code, "sa", fake_disc)
+        check("a validated disc recompiles stale generated code", run.call_count == 3
+              and fake_disc in run.call_args_list[2].args[0])
     damaged = os.path.join(folder, "damaged.iospack")
     with zipfile.ZipFile(lcs) as a, zipfile.ZipFile(damaged, "w") as b:
         b.writestr("pack.json", a.read("pack.json"))

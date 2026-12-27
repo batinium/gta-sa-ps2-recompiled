@@ -46,7 +46,7 @@ def main(argv=None):
     a.out = a.out or os.path.join(ROOT, "build", "recomplauncher-dist")
     files = flat_tree(a.ref, game)
     version = package_source.version_of(files)
-    tars = [os.path.join(a.out, game.asset(end, version)) for end in game["packages"]["tar"]]  # the source builds on either processor;
+    tars = [os.path.join(a.out, game.asset(end, version)) for end in game["packages"].get("tar", [])]  # the source builds on either processor;
     os.makedirs(a.out, exist_ok=True)                                                          # the name says whose entry it is
     import package_bundle  # it imports this module
     package_bundle.package_for("windows", a.ref, os.path.abspath(a.out), os.path.abspath(a.cache), game=game)

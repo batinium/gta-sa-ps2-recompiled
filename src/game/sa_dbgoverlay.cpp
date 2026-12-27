@@ -640,7 +640,7 @@ namespace gtasa::dbgoverlay
             f3.key = core::toolkeys::keylessScreen() ? std::string("Trainer > Tools") : f3Key.empty() ? std::string(platform::keyName(settings::value("controls.trainer_key"))) + " > Tools" : f3Key;
             hints.push_back(f3);
             Hint other;
-            other.act = Act::Text, other.pad = other.touch = "Settings > System > Advanced > Debug overlay: page";
+            other.act = Act::Text, other.pad = other.touch = "Settings > Support > Reports and debug > Debug overlay page";
             hints.push_back(other);
             const std::vector<ui::prompts::Item> items = ui::prompts::items(hints);
 

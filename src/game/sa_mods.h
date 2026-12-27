@@ -18,6 +18,8 @@
 #include "disc/iso_image.h"
 #include "game/sa_mapmods.h"
 #include "game/sa_newids.h"
+#include "game/sa_newweapons.h"
+#include "game/sa_owncars.h"
 #include "runtime/ps2_disc_image.h"
 #include "util/u8path.h" // u8 / pathOf: a path as UTF-8 text and back
 
@@ -65,6 +67,7 @@ namespace gtasa::mods
         // [sa] A short hex fingerprint of the mod file that replaces this loose disc file (normalized path), "" when the disc's
         // own file is used. Saves of the PS2 game hold script state (instruction pointers) that only fits the disc's main.scm.
         std::string looseFingerprint(const std::string &normalizedPath) const;
+        std::vector<uint8_t> looseBytes(const std::string &normalizedPath) const; // [sa] a copy of that loose file (empty: the disc's)
         std::string looseMod(const std::string &normalizedPath) const; // [sa] the mod that serves that loose file ("": the disc's)
         // [sa] Where this disc file is now: a mod's slot (findFile) or the disc's own place. false = no such file. The hot reload
         // (sa_hotreload.cpp) writes it into the game's table of known files.
@@ -139,6 +142,8 @@ namespace gtasa::mods
             std::vector<std::string> losers;
             std::string note; // "merged: 2 lines differ" ...
             bool merged = false;
+            // what decided: the load order, a single file against one in a game archive (core/mods/mod_rank.h), the player's choice between those
+            enum class By { Order, Single, Choice } by = By::Order;
         };
         std::vector<ModReport> reports() const; // load order: lowest priority first, so the last of a conflict wins
         std::vector<Conflict> conflicts() const;
@@ -180,6 +185,16 @@ namespace gtasa::mods
             bool loose = false; // a loose disc file (models/generic/vehicle.txd), not an archive entry
             // [sa] a file inside a mod's .img archive, read in place (sa_imgtxd.h readFileOrRange): `length` bytes of `path` from `offset` (0: the whole file)
             uint64_t offset = 0, length = 0;
+            // [sa] TXDFILL: the other mods' dictionaries of this name, the next one in line first (null: none); sa_moddraw.cpp fills gaps from them
+            std::shared_ptr<const std::vector<PcFile>> below;
+            std::string belowId() const // which ones they are ("" for none)
+            {
+                std::string s;
+                if (below)
+                    for (const PcFile &f : *below)
+                        s += f.id() + "|" + std::to_string(f.stamp) + "|";
+                return s;
+            }
             std::string id() const { return sa_util::u8(path) + (length ? "@" + std::to_string(offset) : std::string()); } // which file / entry it is
         };
         std::unordered_map<std::string, PcFile> pcFiles() const;
@@ -188,6 +203,13 @@ namespace gtasa::mods
         // [sa] The disc's own bytes of a gta3.img entry (as on the ISO, whatever a mod replaced); `otherArchives`: else of an
         // entry of that name in one of the other archives (cutscene.img ...). false = no such entry.
         bool discImgEntry(const std::string &lowerName, std::vector<uint8_t> &out, bool otherArchives = false) const;
+        // [sa] the texture dictionary the disc's map IDE files give a model (lowercase names, no extension); "" = none
+        std::string discDictionaryOf(const std::string &lowerModel) const;
+        // [sa] the dictionaries of a map model of `mod`, the nearest first: the one its IDE line names (the mod's own, else the disc's, else
+        // another mod's), then the parents (txdp lines). Lowercase, no extension
+        std::vector<std::string> dictionariesOf(const std::string &lowerModel, const std::string &mod) const;
+        // [sa] the mods' new weapon models with a console stand-in dictionary: dictionary (discImgEntry(<it>.txd)), model name
+        std::vector<std::pair<std::string, std::string>> newWeapons() const;
         bool isNewModel(const std::string &lowerName) const; // [sa] a mod's object the disc does not have (discImgEntry gives its stand-in)
         // [sa] CARLOGIC: the logic stand-in DFF served in place of that vehicle entry (sa_carlogic.h); false = the disc's entry is served
         bool logicStandIn(const std::string &lowerName, std::vector<uint8_t> &out) const;
@@ -195,6 +217,7 @@ namespace gtasa::mods
         // (normalized paths) ending in it, and a loose file's disc bytes.
         std::vector<std::string> discImgNames(const std::string &lowerExt) const;
         std::vector<std::string> discInteriorNames(const std::string &lowerExt) const; // the same of gta_int.img (names gta3.img lacks)
+        std::vector<std::string> discCutsceneNames(const std::string &lowerExt) const; // [sa] CUTCAR: the entries of cutscene.img
         std::vector<std::string> discLooseFiles(const std::string &lowerExt) const;
         bool discLooseFile(const std::string &normalizedPath, std::vector<uint8_t> &out) const;
         // [sa] Text tables the disc lacks, served from the languages folder
@@ -204,6 +227,7 @@ namespace gtasa::mods
         bool discLooseRange(const std::string &normalizedPath, uint64_t offset, size_t bytes, std::vector<uint8_t> &out) const;
 
     private:
+        std::shared_ptr<const mapmods::Remapper> discIdes() const; // [sa] the disc's map IDE files, read once
         struct File
         {
             std::string mod;
@@ -222,14 +246,20 @@ namespace gtasa::mods
             std::vector<std::string> merges;    // [sa] M3: one line per merged data file (+ conflicts)
             std::unordered_map<std::string, PcFile> pc; // [sa] PC-format .dff / .txd for the host drawer
             std::unordered_map<std::string, std::string> txdParents; // [sa] child dictionary -> parent (sa_imgtxd.h)
+            std::unordered_map<std::string, std::string> modTxdOf, modTxdParents; // [sa] Remapper::modDictionaries of the mods' IDE files
             std::unordered_map<std::string, std::shared_ptr<const std::vector<uint8_t>>> logic; // [sa] CARLOGIC: the stand-in DFF served as the disc entry (key: entry name)
             std::vector<Conflict> conflicts;    // [sa] mod manager
             // [sa] new IDs (sa_newids.h): the console stand-in the game reads for a new PC-format model (lowercase entry name),
             // and what the scan made of every new model (published by adopt)
             std::unordered_map<std::string, std::shared_ptr<const std::vector<uint8_t>>> standIn;
             std::vector<newids::NewModel> newModels;
+            std::vector<owncars::Handling> carHandling; // [sa] added vehicles with a handling line / a sound line of their own (sa_owncars.h)
+            std::vector<owncars::AudioRow> carSounds;
+            std::vector<std::pair<std::string, std::string>> newWeapons; // [sa] stand-in dictionary -> model
             std::map<std::string, uint32_t> animPacks; // [sa] animation files the disc does not have: name -> animations
             std::vector<std::string> newNotes;
+            std::vector<std::pair<int, int>> weaponSwaps; // [sa] a disc weapon's model id, the one a mod's weapon.dat line gives it
+            std::vector<newweapons::Type> newWeaponTypes; // [sa] weapon.dat names the game does not have (sa_newweapons.h)
             std::map<std::string, mapmods::Remapper::ModPlaced> placed; // [sa] Mod places page
             std::unordered_map<uint32_t, std::array<float, 10>> colBounds; // [sa] the mods' collision entries' bounds, by the model's name key (sa_mapcol.cpp)
             std::unordered_map<std::string, File> side; // [sa] entries of the other archives (cutscene.img ...), lowercase
@@ -279,12 +309,15 @@ namespace gtasa::mods
             std::unordered_map<std::string, int> byName;
         };
         int sideOf(const std::string &lowerName) const; // the archive holding an entry of that name (-1 none)
+        // [sa] the entry names of the side archive `label` ending in `lowerExt` (notInGta3: those gta3.img lacks)
+        std::vector<std::string> sideNames(const char *label, const std::string &lowerExt, bool notInGta3) const;
 
         void loadArchives();
         void loadSideArchives();
         void loadDirectoryRecords();
         std::shared_ptr<Snapshot> scan(std::string &log) const;
         void adopt(const std::shared_ptr<Snapshot> &snap, bool initial, std::string &summary);
+        void keepBootSet(Snapshot &snap, std::map<std::string, std::string> &wanted); // [sa] BOOTSET: what a reload must leave as it was at start
         std::string rescan(bool initial);
         bool target(const std::string &key, uint32_t &lba, uint32_t &size, const Snapshot &snap) const; // m_mutex held
         uint32_t windowSectors() const; // size of an archive in the game's address space
@@ -300,6 +333,9 @@ namespace gtasa::mods
         std::atomic<uint64_t> m_gen{1};
         mutable std::mutex m_mutex;
         std::shared_ptr<const Snapshot> m_snap; // guarded by m_mutex
+        std::shared_ptr<const Snapshot> m_bootSnap; // [sa] BOOTSET: the scan the game started with
+        uint32_t m_bootMapSum = 0;
+        mapmods::SaveOrder m_bootSaveOrder;
         mutable std::atomic<uint64_t> m_servedReads{0};
         bool m_logTrace = false, m_logAll = false;
 

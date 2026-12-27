@@ -1,61 +1,57 @@
 #!/usr/bin/env python3
-"""The time played (src/core/session/play_time.cpp) and the report's own lines in one hidden game, about a minute.
-
-    python3 tools/playtime_check.py --exe build/sa --iso DISC --data DATA [--port 48140]
-
-With SA_PLAYTIME=1 the game adds its running time to <data>/playtime.json (here one that already holds 1000 s), the rest when it ends;
-a hidden run without it writes nothing. `ach report`, `screen2 state` and `touch`, which a bug capture's state.txt carries, answer,
-and the first never names the account. Exits non-zero on a failure.
-"""
-import json
+"""Headless playtime and auto-start checks, using only a temporary data home."""
 import os
+from pathlib import Path
+import subprocess
 import sys
-import time
+import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gamectl  # noqa: E402
-
-
-def seconds(path):
-    try:
-        with open(path) as f:
-            return json.load(f)["seconds"]
-    except OSError:
-        return None
+import headless
 
 
 def main():
-    a = gamectl.hidden_parser(__doc__, 48140).parse_args()
-    check = gamectl.Checks()
-    for counted in (True, False):
-        g = gamectl.HiddenGame(a.exe, a.iso, a.data, a.port, env={"SA_PLAYTIME": "1" if counted else "0"}, prefix="playtime_", start=False)
-        path = os.path.join(g.data, "playtime.json")
-        if counted:
-            with open(path, "w") as f:
-                f.write('{"version": 1, "seconds": 1000}\n')
-        elif os.path.exists(path):
-            os.remove(path)
-        with g:
-            g.start()
-            check(g.wait(), "the game answers")
-            t0 = time.time()
-            if not counted:
-                time.sleep(33)
-                check(seconds(path) is None, "a hidden run without the switch writes no file")
-                continue
-            for cmd in ("ach report", "screen2 state", "touch"):
-                answer = g.send(cmd)
-                check(answer.startswith("ok"), "`%s` answers" % cmd)
-                check('user="' not in answer, "`%s` names no account" % cmd)
-            time.sleep(40)
-            mid = seconds(path)
-            check(mid is not None and 1025 <= mid <= 1000 + time.time() - t0 + 30, "written while it runs, on top of the old time: %r" % mid)
-            g.send("quit")
-            time.sleep(4)
-            end = seconds(path)
-            check(end >= mid + 5, "the rest is written when the game ends: %r" % end)
-    print("FAILED" if check.fails else "all ok")
-    return 1 if check.fails else 0
+    scratch = Path(headless.ROOT) / "build" / "scratch" / "playtime"
+    scratch.mkdir(parents=True, exist_ok=True)
+    exe = headless.build_test("playtime_check", ["tests/playtime/playtime_check.cpp", "src/core/session/play_time.cpp"],
+                              includes=["launcher"], deps=["src/util/*.h", "src/core/session/play_time.h", "launcher/model/auto_start.h"],
+                              libs=[] if os.name == "nt" else ["-pthread"])
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        def data_for(game):
+            data = os.path.join(tmp, "data", game)
+            os.makedirs(data, exist_ok=True)
+            return data
+
+        data = data_for("sa")
+        env = dict(os.environ, SA_HOME_DEFAULT=os.path.join(tmp, "home"))
+        env.pop("SA_PLAYTIME", None)
+
+        def run(*args):
+            return subprocess.run([exe, *args], env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+        def total(game):
+            return int(run("total", data_for(game), game))
+
+        run("decisions", data, "sa")
+        with open(os.path.join(data, "playtime.json"), "w", encoding="utf-8") as f:
+            f.write('{"version":1,"seconds":1000}')
+        assert total("sa") == 1000
+        run("hidden", data, "sa")
+        assert total("sa") == 1000
+        jobs = [subprocess.Popen([exe, "session", data_for(game), game], env=env) for game in ("sa", "sa", "bully", "lcs", "vcs")]
+        assert all(p.wait() == 0 for p in jobs)
+        assert total("sa") == 1002
+        assert all(total(g) == 1 for g in ("bully", "lcs", "vcs"))
+        run("adopt", data, "sa", "1100")
+        assert total("sa") == 1100
+        run("adopt", data, "sa", "1100")
+        assert total("sa") == 1100
+        run("adopt", data, "sa", "900")
+        assert total("sa") == 1100
+        imports = [subprocess.Popen([exe, "adopt", data, "sa", str(n)], env=env) for n in (1200, 1400, 1300)]
+        assert all(p.wait() == 0 for p in imports)
+        assert total("sa") == 1400
+    print("playtime and auto-start: OK")
+    return 0
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ class Runner:
             f = os.path.join(d, "mod%d" % i)
             open(f, "wb").write(data)
             args.append("%s=%s" % (name, f))
-        res = subprocess.run(args, capture_output=True, text=True)
+        res = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
         lines = res.stdout.splitlines()
         info = {}
         if lines and lines[0].startswith("label="):
@@ -180,6 +180,9 @@ def test_timecyc(r):
     info, out6, notes = r.run("DATA/TIMECYC.DAT", base, [("m1", m1), ("m2", m2)])
     rows6 = [l for l in out6.decode().splitlines() if l.strip() and not l.startswith("//")]
     check(info.get("conflicts") == 1 and rows6[1 * 8 + 2].split()[3] == "60", "timecyc: two mods change one row: a conflict, the later mod wins (%s)" % info)
+    # each mod's own part: one row changed by "good", two rows of "bad" refused; neither is reported with the other's lines
+    info, _, notes = r.run("DATA/TIMECYC.DAT", base, [("good", m1), ("bad", ("\n".join(bad) + "\n").encode())])
+    check("share: good 1 0 0" in notes and "share: bad 1 0 2" in notes, "timecyc: each mod has its own line counts (%s)" % [n for n in notes if n.startswith("share")])
     # SA_MODS_GUARDS=0 is Context.guards == false; not reachable from the cli: skipped
 
 
@@ -339,7 +342,7 @@ def test_carmods(r):
 
 # [sa] WEAPIDE: PC weapon packs ship `weap` lines in their own IDE files (San Andreas Stories Weapons Pack Weapons.ide, Immersive
 # Weapons Pack wpanims.ide). Each line made a new weapon model info; the PS2's store (51) holds the disc's 50, so the 2nd crashed the
-# boot. sa_mods.cpp moves them into the DATA/DEFAULT.IDE merge (splitWeapLines); the merge's guards keep the disc's store size.
+# boot. sa_mods.cpp moves them into the DATA/DEFAULT.IDE merge (splitSection); the merge's guards keep the disc's store size.
 WEAP_DISC = (b"# default\r\nobjs\r\n1000, thing, thing, 100, 0\r\nend\r\nweap\r\n"
              b"346, colt45, colt45, colt45, 1, 30, 0\r\n347, silenced, silenced, silenced, 1, 30, 0\r\n"
              b"350, sawnoff, sawnoff, colt45, 1, 30, 0\r\n356, m4, m4, rifle, 1, 30, 0\r\nend\r\n")
@@ -381,6 +384,63 @@ def test_weap(r):
     check(any(n.startswith("split: 1 weap") for n in notes) and info.get("changed") == 1, "weap: a mixed IDE gives only its weap record (%s %s)" % (info, notes[:1]))
     info, out, notes = r.run("DATA/DEFAULT.IDE", WEAP_DISC, [("iwp", iwp)])
     check("ar15" in out.decode(), "weap: without weaponFree / animBlocks (SA_MODS_WEAPIDE=0 path) lines are applied as shipped")
+
+
+def test_own_names(r):
+    """Names mods add: handling lines of added vehicles (sa_owncars.h), added pedestrians in the walking groups."""
+    base = b"; h\r\nLANDSTAL 1700.0 5008.3\r\nBIKE 500.0 200.0\r\n! BIKE 0.35 0.15\r\n^ 0 1 2\r\n;the end\r\n"
+    mod = b"mycar 900.0 2000.0\r\nNOBODY 1.0 2.0\r\n! NOBODY 0.1 0.2\r\n! MYCAR 0.3 0.4\r\n"
+    names = ["--handlings", "LANDSTAL,BIKE"]
+    info, out, notes = r.run("DATA/HANDLING.CFG", base, [("a", mod)], extra=names + ["--handlings", "MYCAR"])
+    check(info.get("added") == 2 and b"mycar 900.0" in out and b"! MYCAR 0.3" in out, "handling.cfg: an added vehicle's own lines are taken (%s)" % info)
+    check(b"NOBODY" not in out and sum("refused" in n for n in notes) == 2, "handling.cfg: a name nobody has is refused, bike lines too (%s)" % notes)
+    info, out, _ = r.run("DATA/HANDLING.CFG", base, [("a", mod)], extra=names)
+    check(info.get("added") == 0 and out == base, "handling.cfg: without added vehicles the disc's file stays (%s)" % info)
+    cars = (b"cars\r\n" + b"".join(b"%d, c%d, c%d, car, C%d, C%d, null, normal, 10, 0, 0, -1, 0.7, 0.7, -1\r\n" % ((400 + i,) + (i,) * 4) for i in range(3))
+            + b"430, b, b, boat, B, B, null, leisureboat, 10, 0, 0\r\nend\r\n")
+    new = b"cars\r\n3000, nb, nb, boat, NB, NB, null, leisureboat, 1, 0, 0\r\n3001, nc, nc, car, NC, NC, null, normal, 1, 0, 0\r\nend\r\n"
+    info, out, _ = r.run("DATA/VEHICLES.IDE", cars, [("a", new)], extra=["--newcars"])
+    check(info.get("added") == 1 and info.get("misfits") == 1 and b"3000, nb" in out and b"3001" not in out, "vehicles.ide: a new boat's 11 columns, not a car's (%s)" % info)
+    grp = b"bmyst, wmyst # POPCYCLE_GROUP_WORKERS\r\n"
+    pg = b"myped, wmyst, nobody # POPCYCLE_GROUP_WORKERS\r\n"
+    info, out, _ = r.run("DATA/PEDGRP.DAT", grp, [("a", pg)], extra=["--newpeds", "myped"])
+    check(info.get("changed") == 1 and out.startswith(b"myped, wmyst\t"), "pedgrp.dat: an added pedestrian may walk with a group (%s)" % out)
+    info, out, _ = r.run("DATA/PEDGRP.DAT", grp, [("a", pg)])
+    check(b"myped" not in out, "pedgrp.dat: an unknown name is still left out")
+
+
+# [sa] new weapon ids (docs/MODS_IDS.md "New weapons"): the ids the mods' new models got go into default.ide and weapon.dat; a weapon
+# name the game does not have and a model id nothing has never reach the game
+def test_new_weapons(r):
+    given = "gun_a:400:20979,gun_b:19001:19001"
+    ide = b"weap\r\n400, gun_a, gun_a, colt45, 1, 30, 0\r\n19001, gun_b, gun_b, rifle, 1, 30, 0\r\n19002, gun_c, gun_c, rifle, 1, 30, 0\r\nend\r\n"
+    info, out, notes = r.run("DATA/DEFAULT.IDE", WEAP_DISC, [("w", ide)], extra=["--weapfree", "257", "--anims", ",".join(WEAP_ANIMS), "--split-weap", "--newweap", given])
+    txt = out.decode()
+    check(info.get("added") == 2 and "20979, gun_a" in txt and "19001, gun_b" in txt, "new weapons: a taken id is changed, a free one kept (%s)" % info)
+    check("gun_c" not in txt, "new weapons: one without a model file is refused")
+    many = b"weap\r\n" + b"".join(b"%d, gun_a, gun_a, colt45, 1, 30, 0\r\n" % (19000 + i) for i in range(60)) + b"end\r\n"
+    info, out, notes = r.run("DATA/DEFAULT.IDE", WEAP_DISC, [("w", many)], extra=["--weapfree", "257", "--split-weap"])
+    check(info.get("added") == 60, "new weapons: 60 of them are added with room for 257 (%s)" % info)
+    gun = "$ %s INSTANT_HIT 45.0 80.0 %d -1 5 rifle 50 30 0.6 0.0 0.1 %d 0 1.0 1.0 6 10 7 6 10 7 99 7011\r\n"
+    disc = b"\xa3 KNIFE MELEE 10.0 1.6 335 -1 1 KNIFE 1 1 null\r\n" + (gun % ("M4", 356, 1) + gun % ("AK47", 355, 1) + "ENDWEAPONDATA\r\n").encode()
+    mod = b"\xa3 KNIFE MELEE 10.0 1.6 19001 -1 1 KNIFE 1 1 null\r\n" + (gun % ("M4", 400, 1) + gun % ("AK47", 5000, 1) + gun % ("RAYGUN", 19001, 1)).encode()
+    info, out, notes = r.run("DATA/WEAPON.DAT", disc, [("w", mod)], extra=["--newweap", given])
+    lines = [l.split() for l in out.decode("latin1").splitlines()]
+    ids = {l[1]: l[5] for l in lines if len(l) > 5}
+    check(ids.get("M4") == "20979" and ids.get("KNIFE") == "19001", "weapon.dat: the lines name the ids the new weapons got (%s)" % ids)
+    check(ids.get("AK47") == "355", "weapon.dat: a model id no weapon has keeps the disc's (%s)" % ids)
+    check("RAYGUN" not in ids and any("raygun" in n.lower() for n in notes), "weapon.dat: a weapon name the game does not have is refused")
+    odd = (gun % ("RAYGUN", 19001, 1) + gun % ("RAYGUN", 19001, 2)).encode() + b"\xa3 SWORD MELEE 10.0 1.6 400 -1 1 KNIFE 1 1 null\r\n" + (gun % ("LAUNCHER", 19001, 1)).replace(" -1 5 ", " -1 7 ").encode()
+    info, out, notes = r.run("DATA/WEAPON.DAT", disc, [("w", odd)], extra=["--newweap", given, "--weaptypes"])
+    new = [l.split() for l in out.decode("latin1").splitlines()]
+    end = [l[0] for l in new if l].index("ENDWEAPONDATA")
+    check([l[14] for l in new[:end] if l[1] == "RAYGUN"] == ["1", "2"], "weapon.dat: a new weapon's levels are kept, before the end line")
+    check(any("RAYGUN: a variant of M4" in n for n in notes) and any("SWORD: a variant of KNIFE" in n for n in notes), "weapon.dat: a new weapon is made from the disc's most like it (%s)" % notes)
+    check([l[5] for l in new if len(l) > 5 and l[1] == "SWORD"] == ["20979"], "weapon.dat: a new weapon's model is the id it got")
+    check(not any(l[1:2] == ["LAUNCHER"] for l in new) and any("slot 7" in n for n in notes), "weapon.dat: a new weapon for a slot without one of its kind is refused")
+    check(lines[0][0] == "\xa3" and "," not in out.decode("latin1"), "weapon.dat: a rewritten line keeps its marker and white space")
+    info, out, notes = r.run("DATA/WEAPON.DAT", disc, [("w", mod)])
+    check("RAYGUN" in out.decode("latin1"), "weapon.dat: as shipped without the new ids (SA_NEWIDS_WEAPONS=0)")
 
 
 def test_disc(r, disc_dir):
@@ -438,7 +498,7 @@ def main():
     try:
         exe = build(work)
         r = Runner(exe, work)
-        for t in (test_timecyc, test_ped, test_pedstats, test_stream_ini, test_melee, test_object, test_groups, test_tables, test_carmods, test_weap):
+        for t in (test_timecyc, test_ped, test_pedstats, test_stream_ini, test_melee, test_object, test_groups, test_tables, test_carmods, test_weap, test_new_weapons, test_own_names):
             t(r)
         iso = find_iso(a.iso)
         if iso:

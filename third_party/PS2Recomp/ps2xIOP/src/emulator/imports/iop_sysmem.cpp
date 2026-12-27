@@ -1,4 +1,5 @@
 #include "iop_sysmem.h"
+#include "iop_sysclib.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -73,7 +74,7 @@ namespace ps2x::iop::detail
             return true;
         case 14: // Kprintf
         {
-            const std::string format = m_memory.readString(a0, 512u);
+            const std::string format = formatGuestCall(m_memory, cpu); // [sa]
             m_host.log(LogLevel::Info, std::string("[IOP Kprintf] ") + format);
             setV0(static_cast<uint32_t>(format.size()));
             return true;

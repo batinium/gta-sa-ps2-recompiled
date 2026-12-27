@@ -7,7 +7,7 @@
   "type": "recomp",
   "upstream": "https://github.com/gothamor/gta-vcs-recomp",
   "license": "GPL-3.0",
-  "description": "Native recompilation of the PS2 version of San Andreas with mod support. Needs your own USA v1.03 disc image and a game pack made from it, best on a computer.",
+  "description": "Play the PS2 version of San Andreas with modern controls, widescreen support and mods. Use your own USA v1.03 disc image. You can build the game pack on Android or on a computer.",
   "genres": ["action", "adventure"],
   "assets": [
     {
@@ -17,7 +17,7 @@
         { "sha1": "66cb01a8281cc132e023a1e52afc75d1fad3fbe1", "label": "USA v1.03", "format": "iso" }
       ],
       "delivery": { "mode": "in_app_picker" },
-      "instructions_md": "Pick the disc image in the app. You also need a game pack made from the same disc: see the project's README."
+      "instructions_md": "Open San Andreas and select your own USA v1.03 disc image (SLUS-20946). Choose the `.iso` here or pick an `.iso` or `.chd` inside the app. After verification, tap **Next**. Choose **Build on this phone** or import a `.sapack` made from the same disc on your computer. When **Game pack** says **Ready**, tap **Play**. If you are updating, keep the old app installed and back up your saves."
     }
   ]
 }

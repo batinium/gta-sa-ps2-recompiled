@@ -14,7 +14,8 @@ namespace gtasa
     public:
         // `name` as the game asks for it ("mc.nm"); false with the reason in `why`. The file is read once and kept.
         bool in(const char *name, std::string &why);
-        void out(); // nothing when it is not in
+        void out(bool keep = false); // nothing when it is not in. keep: the next in() of this name goes on with the overlay as it was left, not with the file
+        void forget() { m_kept.clear(); }
         bool active() const { return m_in; }
 
     private:
@@ -23,6 +24,7 @@ namespace gtasa
         std::string m_name;          // the file in m_file
         std::vector<uint8_t> m_file; // as on the disc
         std::vector<uint8_t> m_saved; // the overlay area as it was
+        std::vector<uint8_t> m_kept;  // the area as out(true) left it
         std::string m_before;        // the overlay the game had active ("" none)
         bool m_in = false;
     };

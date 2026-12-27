@@ -16,4 +16,4 @@ import headless  # noqa: E402
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="quicksave-check-") as work:
-        headless.run_check(__doc__, "quicksave_check", ["tests/quicksave/quicksave_check.cpp"], args=[work], includes=("tests",), deps=["src/util/quicksave_file.h"])
+        headless.run_check(__doc__, "quicksave_check", ["tests/quicksave/quicksave_check.cpp"], args=[work], includes=("tests", "src"), deps=["src/util/quicksave_file.h", "src/game/sa_quicksave_car.h"])

@@ -122,10 +122,10 @@ namespace gtasa::keymap
         fixed(in, platform::KEY_ENTER, Owner::Game, "Select in menus (Alt + Enter: full screen)");
         fixed(in, platform::KEY_BACKSPACE, Owner::Game, "Back in menus");
         fixed(in, platform::KEY_LEFT_CONTROL, Owner::Game, "Fire / attack (the same as the Fire key)");
-        fixed(in, platform::KEY_I, Owner::Game, "Camera as a stick (up)");
-        fixed(in, platform::KEY_J, Owner::Game, "Camera as a stick (left)");
-        fixed(in, platform::KEY_K, Owner::Game, "Camera as a stick (down)");
-        fixed(in, platform::KEY_L, Owner::Game, "Camera as a stick (right)");
+        fixed(in, platform::KEY_I, Owner::Game, "On foot: camera as a stick (up)");
+        fixed(in, platform::KEY_J, Owner::Game, "On foot: camera as a stick (left)");
+        fixed(in, platform::KEY_K, Owner::Game, "On foot: camera as a stick (down)");
+        fixed(in, platform::KEY_L, Owner::Game, "On foot: camera as a stick (right)");
         fixed(in, platform::KEY_WHEEL_UP, Owner::Game, "Mouse wheel: previous weapon (radio in a vehicle)");
         fixed(in, platform::KEY_WHEEL_DOWN, Owner::Game, "Mouse wheel: next weapon (radio in a vehicle)");
         // F3 / F4 (debug overlay, performance log) and F8 / F9 / F12 / F10 are controls.*_key settings of the dispatcher: gathered above

@@ -1,5 +1,6 @@
 // See file_picker.h. Places at the left (home, downloads, every drive), the folder's content at the right. Mouse, finger and
 // keyboard: up / down and Enter in the list, Backspace for the folder above, Tab for the buttons, Escape cancels.
+// A controller uses up / down and A in the list, the shoulders for buttons, B to cancel.
 #include "file_picker.h"
 
 #include "shell.h"
@@ -47,7 +48,7 @@ namespace screens
             std::string title, fileName;
             std::vector<std::string> patterns; // lower case; empty: every file
             bool everyFile = false;
-            fs::path folder, result;
+            fs::path folder, result, home;
             std::vector<Entry> entries;
             std::vector<Place> places;
             bool unreadable = false;
@@ -85,6 +86,12 @@ namespace screens
                 e.folder = it->is_directory(entryError);
                 if (e.name.empty() || e.name[0] == '.' || (!e.folder && (g.kind == PickRequest::Kind::Folder || !wantedFile(e.name))))
                     continue;
+#if defined(__APPLE__) && !defined(SA_LAUNCHER_SDL3)
+                // An unfiltered launcher selection accepts an app bundle just like the system picker.
+                if (e.folder && g.kind == PickRequest::Kind::Open && g.patterns.empty() && e.path.extension() == ".app")
+                    e.folder = false;
+                else
+#endif
                 if (!e.folder)
                 {
                     const auto bytes = it->file_size(entryError);
@@ -112,10 +119,27 @@ namespace screens
                     g.places.push_back({name, path, icon});
             };
             const fs::path downloads = launcher::knownFolder(launcher::Folder::Downloads);
-            const std::string home = sa_env::strOr("HOME");
-            add(tr("Home folder"), home, theme::icon::kFolder);
-            if (downloads != fs::path(home))
+#ifdef _WIN32
+            g.home = sa_env::strOr("USERPROFILE");
+#else
+            g.home = sa_env::strOr("HOME");
+#endif
+            add(tr("Home folder"), g.home, theme::icon::kFolder);
+            if (downloads != g.home)
                 add(tr("Downloads"), downloads, theme::icon::kDownload);
+#if defined(_WIN32) && !defined(SA_LAUNCHER_SDL3)
+            // Do not probe network shares and removable devices until the player chooses one.
+            const unsigned drives = platform::pickerDriveMask();
+            for (unsigned i = 0; i < 26; ++i)
+                if (drives & (1u << i))
+                {
+                    const std::string drive = std::string(1, char('A' + i)) + ":";
+                    g.places.push_back({drive, fs::path(drive + "/"), theme::icon::kDrive});
+                }
+#elif defined(__APPLE__)
+            const fs::path volumes("/Volumes");
+            add(launcher::pathText(volumes.filename()), volumes, theme::icon::kDrive);
+#elif defined(__linux__)
             std::ifstream mounts("/proc/self/mounts");
             std::string line;
             while (std::getline(mounts, line) && g.places.size() < 12)
@@ -128,13 +152,16 @@ namespace screens
                 if (at.rfind("/run/media/", 0) == 0 || at.rfind("/media/", 0) == 0 || at.rfind("/mnt/", 0) == 0)
                     add(launcher::pathText(fs::path(at).filename()), at, theme::icon::kDrive);
             }
+#endif
+#ifndef _WIN32
             add(tr("Computer"), "/", theme::icon::kChip);
+#endif
         }
 
         void pickerDone(const fs::path &path)
         {
             g.result = path;
-            g.picked = true;
+            g.picked = !path.empty();
             g.open = false;
             g_lastFolder = g.folder;
         }
@@ -142,11 +169,18 @@ namespace screens
         // "name (2).ext" when the name is taken: this dialog never replaces a file
         fs::path freeName(const fs::path &folder, const std::string &name)
         {
-            fs::path path = folder / fs::path(name);
+            const fs::path original = launcher::pathFrom(name).filename();
+            fs::path path = folder / original;
             std::error_code ec;
-            for (int i = 2; fs::exists(path, ec) && i < 1000; ++i)
-                path = folder / (fs::path(name).stem().string() + " (" + std::to_string(i) + ")" + fs::path(name).extension().string());
-            return path;
+            for (int i = 2; fs::exists(path, ec); ++i)
+            {
+                if (i >= 1000)
+                    return {};
+                path = folder / original.stem();
+                path += " (" + std::to_string(i) + ")";
+                path += original.extension();
+            }
+            return ec ? fs::path{} : path;
         }
 
         void pickerEnter(const Entry &entry)
@@ -219,12 +253,14 @@ namespace screens
         }
         readPlaces();
         std::error_code ec;
-        for (const fs::path &p : {start, g_lastFolder, launcher::knownFolder(launcher::Folder::Downloads), fs::path(sa_env::strOr("HOME")), fs::path("/")})
+        for (const fs::path &p : {start, g_lastFolder, launcher::knownFolder(launcher::Folder::Downloads), g.home, g.home.root_path()})
             if (!p.empty() && fs::is_directory(p, ec))
             {
                 readFolder(p);
                 break;
             }
+        if (g.folder.empty() && !g.places.empty())
+            readFolder(g.places.front().path);
         ui::state.focus = 0; // Enter that opened this must not press the button again
         ui::state.focusVisible = false;
         platform::window.needsRedraw = true;
@@ -274,14 +310,17 @@ namespace screens
 
         const float top = bar.bottom() + px(10), bottom = in.bottom() - tap - px(12);
         Rect list{in.x, top, in.w, bottom - top};
-        if (in.w > px(560))
+        if (!g.places.empty() && in.w > px(320))
         {
-            const float placesW = px(190);
+            const float placesW = std::min(px(190), in.w * .34f);
+            const ui::Id places = ui::id("#places");
+            ui::beginScroll(places, {in.x, top, placesW, list.h});
             float y = top;
-            for (size_t i = 0; i < g.places.size() && y + tap <= bottom; ++i, y += tap + px(4))
+            for (size_t i = 0; i < g.places.size(); ++i, y += tap + px(4))
                 if (ui::button(g.places[i].name + "##place" + std::to_string(i), {in.x, y, placesW, tap},
                                g.places[i].path == g.folder ? ButtonStyle::Secondary : ButtonStyle::Ghost, g.places[i].icon))
                     go = g.places[i].path;
+            ui::endScroll(places, y);
             list.x += placesW + px(12);
             list.w -= placesW + px(12);
         }

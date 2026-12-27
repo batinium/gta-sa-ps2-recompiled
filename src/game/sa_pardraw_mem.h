@@ -19,6 +19,14 @@ namespace gtasa::pardraw
     bool allocateView(size_t bytes, uint8_t *&view, uint8_t *&plain);
     uint8_t *allocatePlain(size_t bytes);
 
+    // Reads of files into watched memory (runtime/ps2_guest_read.h; the first start() switches them over): how many, and how many of
+    // them met a protected page, which the system refuses to write. SA_READ_GUARD=0: such a read goes straight there and fails, as before.
+    struct FileReads
+    {
+        std::atomic<uint64_t> all{0}, met{0};
+    };
+    extern FileReads g_fileReads;
+
     class PageTracker
     {
     public:
@@ -27,6 +35,8 @@ namespace gtasa::pardraw
         void collect(std::vector<uint32_t> &pages);
         void changed(uint32_t page) { m_idle[page / (m_hostPage >> kPageShift)].store(0u, std::memory_order_relaxed); } // the caller found it written
         bool onFault(uintptr_t address); // a write to a protected page; false: not ours
+        bool holds(const void *at, size_t bytes) const; // all of it is watched memory
+        uint32_t closedIn(const void *at, size_t bytes) const; // protected host pages in memory it holds
         uint64_t faults() const { return m_faults.load(std::memory_order_relaxed); }
         uint32_t open() const { return static_cast<uint32_t>(m_open.size()); }
 

@@ -45,6 +45,7 @@ using BYTE = unsigned char; // fxc's /Fh headers declare `const BYTE name[]`
 #include "dxbc/gs_depth_alpha_ps.h"
 #include "dxbc/gs_fx_down_ps.h" // [sa]
 #include "dxbc/gs_fx_up_ps.h" // [sa]
+#include "dxbc/gs_green_palette_ps.h" // [bully]
 #include "dxbc/gs_grass_ps4.h" // [sa]
 #include "dxbc/gs_grass_ps4_ca.h" // [sa]
 #include "dxbc/gs_grass_ps5.h" // [sa]
@@ -133,6 +134,7 @@ using BYTE = unsigned char; // fxc's /Fh headers declare `const BYTE name[]`
 #include "spirv/gs_depth_alpha_ps.h"
 #include "spirv/gs_fx_down_ps.h" // [sa]
 #include "spirv/gs_fx_up_ps.h" // [sa]
+#include "spirv/gs_green_palette_ps.h" // [bully]
 #include "spirv/gs_grass_ps4.h" // [sa]
 #include "spirv/gs_grass_ps4_ca.h" // [sa]
 #include "spirv/gs_grass_ps5.h" // [sa]
@@ -219,6 +221,7 @@ using BYTE = unsigned char; // fxc's /Fh headers declare `const BYTE name[]`
 #include "msl/gs_depth_alpha_ps.h"
 #include "msl/gs_fx_down_ps.h" // [sa]
 #include "msl/gs_fx_up_ps.h" // [sa]
+#include "msl/gs_green_palette_ps.h" // [bully]
 #include "msl/gs_grass_ps4.h" // [sa]
 #include "msl/gs_grass_ps4_ca.h" // [sa]
 #include "msl/gs_grass_ps5.h" // [sa]
@@ -315,6 +318,7 @@ namespace render
             },
             {kGsFxDownPS, sizeof(kGsFxDownPS)},
             {kGsFxUpPS, sizeof(kGsFxUpPS)},
+            {kGsGreenPalettePS, sizeof(kGsGreenPalettePS)},
             {{{kGsGrassPS4, sizeof(kGsGrassPS4)}, {kGsGrassPS4CA, sizeof(kGsGrassPS4CA)}}, {{kGsGrassPS5, sizeof(kGsGrassPS5)}, {kGsGrassPS5CA, sizeof(kGsGrassPS5CA)}}},
         };
         if (backend == rhi::Backend::D3D11)
@@ -374,6 +378,7 @@ namespace render
             },
             {kGsFxDownPS_spv, sizeof(kGsFxDownPS_spv)},
             {kGsFxUpPS_spv, sizeof(kGsFxUpPS_spv)},
+            {kGsGreenPalettePS_spv, sizeof(kGsGreenPalettePS_spv)},
             {{{kGsGrassPS4_spv, sizeof(kGsGrassPS4_spv)}, {kGsGrassPS4CA_spv, sizeof(kGsGrassPS4CA_spv)}}, {{kGsGrassPS5_spv, sizeof(kGsGrassPS5_spv)}, {kGsGrassPS5CA_spv, sizeof(kGsGrassPS5CA_spv)}}},
         };
         if (backend == rhi::Backend::Vulkan)
@@ -433,6 +438,7 @@ namespace render
             },
             {kGsFxDownPS_msl, sizeof(kGsFxDownPS_msl)},
             {kGsFxUpPS_msl, sizeof(kGsFxUpPS_msl)},
+            {kGsGreenPalettePS_msl, sizeof(kGsGreenPalettePS_msl)},
             {{{kGsGrassPS4_msl, sizeof(kGsGrassPS4_msl)}, {kGsGrassPS4CA_msl, sizeof(kGsGrassPS4CA_msl)}}, {{kGsGrassPS5_msl, sizeof(kGsGrassPS5_msl)}, {kGsGrassPS5CA_msl, sizeof(kGsGrassPS5CA_msl)}}},
         };
         if (backend == rhi::Backend::Metal)

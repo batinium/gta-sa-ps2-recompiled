@@ -5,6 +5,7 @@ tools/race_mod_check.py). The bullets are real ones: the mouse aims, the button 
     python3 tools/net_fight_check.py two    --exe build/sa --iso GAME.iso --data EMPTY_FOLDER [--shots FOLDER]
     python3 tools/net_fight_check.py four   --exe ... (four games: by time, one comes late, one leaves, the host ends it)
     python3 tools/net_fight_check.py phone  --exe ... (pictures in a phone's shape, the guest in German)
+    python3 tools/net_fight_check.py muscle --exe ... (what a blow of the fist costs, with much and with no muscle: own stats, then in a fight)
     python3 tools/net_fight_check.py fists  --exe ... (fists, a ready place, leaving by the menu)
     python3 tools/net_fight_check.py list   --exe ... (pictures: the messages beside a list of eight names, desktop and phone)
     python3 tools/net_fight_check.py looks  --exe ... (the red of a hit covers the picture in every window; the health bar and the lock-on marker over the other player are theirs)
@@ -76,6 +77,7 @@ class Fighter(Player):
         time.sleep(1.5)
         now, here = self.lua(HAD), self.place()
         check(ok and now == self.had, "%s: %s has everything as before: %s" % (what, self.name, now)) or print("    before:", self.had)
+        check("equal=0" in self.g.send("net stats"), "%s: %s has their own stats" % (what, self.name))
         check(sum(abs(a - b) for a, b in zip(here, self.stood)) < 2.5, "%s: %s stands where they stood: %s" % (what, self.name, here))
         a = self.place()
         self.g.send("key W down")
@@ -111,6 +113,7 @@ def begin(people):
     for o in people[1:]:
         o.answer()
     ok = check(waitFor(lambda: all(o.phase() == "fighting" for o in people), 60), "all fight: " + " ".join(o.phase() for o in people))
+    check(all("equal=1" in o.g.send("net stats") for o in people), "with the same stats: " + " | ".join(o.g.send("net stats")[3:60] for o in people))
     return ok
 
 
@@ -339,8 +342,12 @@ def longList(p, q, port):
         q.lua("hud.toast('player number %d got player number %d')" % (n + 3, n + 4))
     time.sleep(0.5)
     q.picture("eight_phone")
-    p.lua("require('fight').cancel()")
-    waitFor(lambda: p.free() and q.free(), 20)
+    q.pressFor("R", q.open)
+    time.sleep(0.5)
+    q.press("Down", "Enter")  # Leave the fight
+    check(waitFor(q.free, 25) and waitFor(p.free, 25), "both are free again")
+    strong = boxed(p, q, 1000, False, 15)
+    check(len(strong) > 5 and middle(strong) > middle(weak) * 1.2, "afterwards the muscle is his own again: %.0f" % middle(strong))
 
 
 def onPhone(p, q, port):
@@ -393,6 +400,58 @@ def covered(o, how, name):
     rows, cols = hit.mean(axis=1).nonzero()[0], hit.mean(axis=0).nonzero()[0]
     box = (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1) if len(rows) else (0, 0, 0, 0)
     return box, (img.shape[1], img.shape[0])
+
+
+MUSCLE = 0x8021BC  # addr::looks::kStatMuscle, a float
+
+
+def boxed(p, q, muscle, fights, count=30):
+    """what `count` blows of p's fists cost q, sorted, while p has this much muscle of his own"""
+    p.g.send("pokef 0x%x %g" % (MUSCLE, muscle))
+    time.sleep(0.3)
+    q.lua("BLOWS, REC = {}, true thread(function() local h = player.health() while REC do wait(0) local n = player.health() "
+          "if n < h - 0.5 and n > 0 then BLOWS[#BLOWS + 1] = string.format('%.0f', h - n) end h = n end end)")
+    got, end = [], time.time() + 90
+    while len(got) < count and time.time() < end:
+        if not fights:
+            q.lua("if player.health() < 60 then player.setHealth(100) end")
+        p.lua("local o = multiplayer.player(2) if o and o.x then player.teleport(o.x, o.y - 0.9, o.z) player.setHeading(0) end")
+        for _ in range(5):
+            p.g.send("key MouseLeft down")
+            time.sleep(0.15)
+            p.g.send("key MouseLeft up")
+            time.sleep(0.25)
+        got = [float(v) for v in q.lua("return '0 ' .. table.concat(BLOWS, ' ')").split()[1:]]
+    q.lua("REC = false")
+    time.sleep(0.5)
+    print("    %s, muscle %d: %d blows: %s" % ("in a fight" if fights else "own stats", muscle, len(got), " ".join("%.0f" % v for v in sorted(got))))
+    return sorted(got)
+
+
+def blows(p, q, port):
+    connectAll([p, q], port)
+    p.g.send("net rules 6")  # players can hurt each other
+    for o in (p, q):
+        o.lua("game.native('REMOVE_ALL_CHAR_WEAPONS', player.ped())")
+        o.g.send("trainer neverwanted 1")
+    q.lua("player.teleport(2027, -1428, 17)")
+    time.sleep(2)
+    middle = lambda l: l[len(l) // 2] if l else 0  # noqa: E731
+    weak, strong = boxed(p, q, 0, False), boxed(p, q, 1000, False)
+    check(len(weak) > 9 and len(strong) > 9 and middle(strong) > middle(weak) * 1.2, "own stats: muscle makes a blow harder: %.0f against %.0f" % (middle(strong), middle(weak)))
+    p.lua("settings.set('arms', 4) settings.set('goal', 5) settings.set('place', 3)")
+    if not begin([p, q]):
+        return
+    time.sleep(1)
+    strong, weak = boxed(p, q, 1000, True), boxed(p, q, 0, True)
+    check(len(weak) > 9 and len(strong) > 9 and abs(middle(strong) - middle(weak)) <= 1 and abs(strong[-1] - weak[-1]) <= 1, "in a fight it does not: %.0f against %.0f, the hardest %.0f and %.0f" %
+          (middle(strong), middle(weak), strong[-1] if strong else 0, weak[-1] if weak else 0))
+    q.pressFor("R", q.open)
+    time.sleep(0.5)
+    q.press("Down", "Enter")  # Leave the fight
+    check(waitFor(q.free, 25) and waitFor(p.free, 25), "both are free again")
+    strong = boxed(p, q, 1000, False, 15)
+    check(len(strong) > 5 and middle(strong) > middle(weak) * 1.2, "afterwards the muscle is his own again: %.0f" % middle(strong))
 
 
 def tints(o, sizes, top):
@@ -653,11 +712,11 @@ def everyPlace(p, port):
 
 
 def main():
-    what = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1] in ("two", "four", "phone", "fists", "list", "looks", "skins", "places") else "two"
+    what = sys.argv.pop(1) if len(sys.argv) > 1 and sys.argv[1] in ("two", "four", "phone", "fists", "list", "looks", "skins", "places", "muscle") else "two"
     ap = gamectl.hidden_parser(__doc__, 49900, keep=True, save="outside")
     ap.add_argument("--shots", help="a folder for pictures")
     a = ap.parse_args()
-    count = {"two": 2, "four": 4, "phone": 2, "fists": 2, "list": 2, "looks": 2, "skins": 2, "places": 1}[what]
+    count = {"two": 2, "four": 4, "phone": 2, "fists": 2, "list": 2, "looks": 2, "skins": 2, "places": 1, "muscle": 2}[what]
     mods = [target_mod(tempfile.mkdtemp(prefix="fight_mod_"))] if what == "skins" else None
     games = [gamectl.HiddenGame(a.exe, a.iso, a.data, a.port + i, keep=a.keep, prefix="fight_%d_" % i, save=a.save, mods=mods, env=dict({"SA_MODS": "1" if mods else "0"}, **(PHONE if what == "looks" and i else {}))) for i in range(count)]
     try:
@@ -665,7 +724,7 @@ def main():
         for g in games:
             g.run("trainer weather 1", "trainer time 12 0")
         people = [Fighter(g, n, a.shots) for g, n in zip(games, ("host", "guest", "third", "fourth"))]
-        {"two": two, "four": four, "phone": onPhone, "fists": boxing, "list": longList, "looks": looks, "skins": skins, "places": everyPlace}[what](*people, a.port + 50)
+        {"two": two, "four": four, "phone": onPhone, "fists": boxing, "list": longList, "looks": looks, "skins": skins, "places": everyPlace, "muscle": blows}[what](*people, a.port + 50)
         for p in people:
             p.clean()
     finally:

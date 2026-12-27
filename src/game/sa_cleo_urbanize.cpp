@@ -31,7 +31,7 @@ namespace gtasa::cleo::urbanize
         constexpr float kNodeBehind = 6.0f;    // metres behind the walking person
 
         using plus::modelRecord;
-        bool inMemory(const Guest &g, uint32_t id) { return modelRecord(g, id) && (g.get<uint8_t>(wideids::kStreamingInfo + 12 * id + 6) & 7) == 1; }
+        bool inMemory(const Guest &g, uint32_t id) { return plus::modelInMemory(g, id); }
         bool whereIs(const Guest &g, uint32_t entity, float p[3])
         {
             const uint32_t m = g.get<uint32_t>(entity + 0x14);
@@ -53,16 +53,15 @@ namespace gtasa::cleo::urbanize
                 out.push_back(w);
             return out;
         }
-        uint32_t startValue(const std::string &w) // a float with a point, a whole number without
+        uint32_t mask(const std::string &w) { return static_cast<uint32_t>(std::strtoll(w.c_str(), nullptr, 0)); }
+        // a place's own values are floats, "11" too: every script turns its number into a whole one itself (0092). As a whole number it read 0,
+        // so each beach, court, queue, patrol and gas station ran as the first one of its list
+        uint32_t startValue(const std::string &w)
         {
-            if (w.find('.') != std::string::npos)
-            {
-                const float f = std::strtof(w.c_str(), nullptr);
-                uint32_t v;
-                std::memcpy(&v, &f, 4);
-                return v;
-            }
-            return static_cast<uint32_t>(std::strtoll(w.c_str(), nullptr, 0));
+            const float f = std::strtof(w.c_str(), nullptr);
+            uint32_t v;
+            std::memcpy(&v, &f, 4);
+            return v;
         }
         const char *const kFunctions[] = {
             "Ext_GetCharModel", "Ext_GetCharModelWithSeed", "Ext_GetCharModelByStyleUsingIndex", "Ext_GetVehicleModel", "Ext_GetVehicleModelWithSeed",
@@ -124,12 +123,12 @@ namespace gtasa::cleo::urbanize
             else if (section == "PED")
             {
                 if (w.size() >= 4)
-                    out.people.push_back({w[0], "", startValue(w[1]), startValue(w[2]), std::atoi(w[3].c_str())});
+                    out.people.push_back({w[0], "", mask(w[1]), mask(w[2]), std::atoi(w[3].c_str())});
             }
             else if (section == "NODE") // [sa] street scenes: script, the zone kinds (any), the conditions (all), the chance
             {
                 if (w.size() >= 4)
-                    out.nodes.push_back({w[0], "", startValue(w[1]), startValue(w[2]), std::atoi(w[3].c_str())});
+                    out.nodes.push_back({w[0], "", mask(w[1]), mask(w[2]), std::atoi(w[3].c_str())});
             }
             else if (w.size() >= 5)
             {
@@ -225,6 +224,14 @@ namespace gtasa::cleo::urbanize
 
     fs::path Director::file(const std::string &section, const std::string &script) const { return m_dir / section / (script + ".cs"); }
 
+    bool nodeFits(const Trigger &t, const Now &now)
+    {
+        const bool day = now.hour >= 6 && now.hour < 20;
+        if (t.any != 0 && (now.zone >= 32 || !(t.any >> now.zone & 1u)))
+            return false;
+        return !((t.all & 1) && now.rain) && !((t.all & 0x10) && day) && !((t.all & 0x20) && !day); // 0x40 (no dirt road) is not known here
+    }
+
     std::vector<Start> Director::poll(const Now &now, size_t room)
     {
         std::vector<Start> out;
@@ -278,8 +285,8 @@ namespace gtasa::cleo::urbanize
 
         // [sa] street scenes (NODE, the two people who chat on a pavement): every few seconds each one rolls its chance; its spot is a few
         // metres behind an everyday person walking 30-100 m from the camera, where that person just walked (the PC library takes a node of
-        // the paths for people, which this stand-in does not read). The scene checks itself that the spot is free. Lists that ask for
-        // the kind of zone (SWEEP: business, beach ...) are left out: this stand-in does not know the zone kinds.
+        // the paths for people, which this stand-in does not read). The scene checks itself that the spot is free. A scene that asks for
+        // the kind of zone (SWEEP: business, beach ...) starts where the game's own population says the player is in one of them.
         if (now.area == 0 && !m_lists.nodes.empty() && static_cast<int32_t>(now.ms - m_nodeAt) >= static_cast<int32_t>(kNodeLookMs))
         {
             m_nodeAt = now.ms;
@@ -288,9 +295,7 @@ namespace gtasa::cleo::urbanize
                 const Trigger &t = m_lists.nodes[i];
                 const std::string key = "NODE:" + std::to_string(i);
                 m_done.erase(key); // a scene that ended may come again
-                const bool day = now.hour >= 6 && now.hour < 20;
-                if (m_live.count(key) || m_rest.count(key) || t.any != 0 || ((t.all & 1) && now.rain) || ((t.all & 0x10) && day) ||
-                    ((t.all & 0x20) && !day) || static_cast<int>(random() % 100) >= t.chance)
+                if (m_live.count(key) || m_rest.count(key) || !nodeFits(t, now) || static_cast<int>(random() % 100) >= t.chance)
                     continue;
                 uint32_t slot = random() % 64, h = 0, p = 0;
                 for (int tries = 0; tries < 200 && memshim::nextEntity(now.guest, 'c', slot, h, p); ++tries)
@@ -456,7 +461,11 @@ namespace gtasa::cleo::urbanize
         };
         const auto nth = [&](std::map<int, std::vector<std::string>> &lists) {
             const auto &l = lists[num(0)];
-            return a[1] < l.size() ? idOf(g, l[a[1]]) : kNone;
+            // the index goes round: planes and helicopters pass the weekday (1-7) to lists of one model. A model the disc lacks: the next one
+            for (size_t i = 0; i < l.size(); ++i)
+                if (const uint32_t id = idOf(g, l[(static_cast<size_t>(a[1]) + i) % l.size()]); id != kNone)
+                    return id;
+            return kNone;
         };
         if (f == "ext_getcharmodel")
             return charModel(g, num(0), num(1), num(2));

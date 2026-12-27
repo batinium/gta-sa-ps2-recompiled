@@ -2,7 +2,9 @@
 #include "debug/crash_folder.h"
 
 #include "debug/report_parts.h"
+#include "debug/still_time.h"
 #include "debug/watchdog.h"
+#include "platform/platform.h"
 #include "util/clock.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "util/u8path.h"
@@ -191,22 +193,27 @@ namespace sa_debug::crashfolder
         g_ready = true;
     }
 
+    bool awayFromScreen()
+    {
+        static const bool counted = sa_env::is1("SA_FREEZE_AWAY");
+        return !counted && platform::windowAway();
+    }
+
     void watchFreeze(PS2Runtime &runtime, std::function<uint64_t()> frames, std::function<bool()> waiting)
     {
         const int limit = sa_env::intOr("SA_FREEZE_SECONDS", 20);
         if (limit <= 0 || !g_ready.load())
             return;
         std::thread([&runtime, frames = std::move(frames), waiting = std::move(waiting), limit] {
-            uint64_t last = frames();
-            // counted in seconds this thread was awake: a computer that slept is no freeze
-            for (int still = 0; !runtime.isStopRequested();)
+            StillTime still;
+            still.step(frames(), true, sa_clock::nowSeconds());
+            while (!runtime.isStopRequested())
             {
                 std::this_thread::sleep_for(std::chrono::seconds(1));
                 const uint64_t now = frames();
-                still = now != last || now == 0 || waiting() ? 0 : still + 1;
-                last = now;
-                if (still >= limit && !runtime.isStopRequested())
-                    return writeFreeze(runtime, now, still);
+                const double seconds = still.step(now, now == 0 || waiting() || awayFromScreen(), sa_clock::nowSeconds());
+                if (seconds >= limit && !runtime.isStopRequested())
+                    return writeFreeze(runtime, now, static_cast<int>(seconds));
             }
         }).detach();
     }

@@ -1,5 +1,8 @@
 // The overlay menus' text size rule (src/ui/theme_size.h) on the screens it is meant for: run by tools/ui_theme_check.py.
 #include "ui/theme_size.h"
+#include "ui/theme_colors.h"
+#include <algorithm>
+#include <cmath>
 
 #include <cstdio>
 
@@ -14,6 +17,19 @@ namespace
             ++g_fails;
             std::printf("FAIL %s (got %.2f)\n", what, got);
         }
+    }
+    double overlayLuminance(unsigned rgb)
+    {
+        auto channel = [](unsigned n) {
+            const double x = n / 255.0;
+            return x <= 0.04045 ? x / 12.92 : std::pow((x + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * channel((rgb >> 16) & 255) + 0.7152 * channel((rgb >> 8) & 255) + 0.0722 * channel(rgb & 255);
+    }
+    double overlayContrast(unsigned a, unsigned b)
+    {
+        const double x = overlayLuminance(a), y = overlayLuminance(b);
+        return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
     }
     // Inter's em in millimetres for a line size in UI coordinates
     float emMm(float size, float dpi) { return size / 1.21f / dpi * 25.4f; }
@@ -51,6 +67,23 @@ int main()
     check(huge.body <= 540.0f / 13.0f + 0.5f, "300 % on a small window: capped so rows fit", huge.body);
     const Sizes odd = chooseSizes({896.0f, 160.0f, false, 7, 0.5f});
     check(odd.scale == 1.0f, "an unknown ui.scale is 100 %", odd.scale);
+    for (std::size_t i = 0; i < std::size(kTitleAccents); ++i)
+    {
+        const auto &color = kTitleAccents[i];
+        check(titleAccentIndex(color.id) == i, "title accent resolves", float(i));
+        for (const unsigned ink : {color.accent, color.highlight})
+        {
+            const double onPanel = overlayContrast(ink, kOverlayPanelRgb);
+            const double onControl = overlayContrast(ink, kOverlayControlRgb);
+            const double onFill = overlayContrast(ink, color.onAccent);
+            check(onPanel >= 4.5, "accent on panel >= 4.5:1", float(onPanel));
+            check(onControl >= 4.5, "accent on control >= 4.5:1", float(onControl));
+            check(onFill >= 4.5, "text on accent >= 4.5:1", float(onFill));
+        }
+        for (std::size_t j = 0; j < i; ++j)
+            check(color.accent != kTitleAccents[j].accent, "distinct title accents", float(i));
+    }
+    check(titleAccentIndex("unknown") == 0, "unknown title uses sunset", 0.0f);
     // the derived sizes
     check(desk.small < desk.body && desk.title > desk.body, "small < body < title", desk.small);
     std::printf("ui theme check: %d checks, %d failures\n", g_checks, g_fails);

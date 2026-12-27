@@ -30,6 +30,13 @@ namespace gtasa::net::boom
     // what this player (`ped`: the address) has thrown and blown up since the last frame, for everybody
     std::vector<sa_net::ModEvent> newsOfOwn(uint32_t ped, const Names &names, double now);
     void showTheirs(const Thrower from[sa_net::kMaxPlayers], const std::vector<sa_net::ModEvent> &events, const Names &names, const float me[3], double now);
+    // This car is a wreck from now on: it blew up while this player stood in the pause menu. No explosion; this player stands beside it if they sat in it
+    void wreckQuietly(int32_t car, double now);
+    // Another player says so who may not hurt this one: the game's own explosion, seen and heard, but nobody near it is hurt and nothing is thrown about
+    void blowUpHarmlessly(int32_t car, double now);
+    void spare(uint32_t car, double now); // the address of a street car that such a player has hit: if it blows up beside this player soon, it does so harmlessly
+    bool tooMany(int from, double now);   // asked for each car that player `from` blows up here: true: more than a game can have, not this one
+    bool wreckedQuietly(uint32_t car); // the address; a moment ago, or about to be. The others are told at once: they would blow it up again, for real
     bool anyCopies();
     void forgetThings(); // also the end of a session
     // tests (`net trace`): every thing in flight or lying there, and every explosion, as this game has them

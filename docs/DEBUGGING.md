@@ -7,17 +7,17 @@ what these files say, so please attach them.
 
 ## The Debug capture (Android, iOS, computers)
 
-1. **Switch the button on once:** Settings (the gear in the top row of the touch controls, or F2) > **Expert** > **Debug
+1. **Switch the button on once:** Settings (the gear in the top row of the touch controls, or F2) > **Support** > **Bug
    capture** > **Debug button**. A small bug button appears in the top corner of the touch controls (the left; the right
    when the controls are left-handed), under the weapon button. It is hidden otherwise.
-2. **When the problem is on the screen, tap it.** The same is in the settings: System > Advanced > Bug capture > Debug capture > **Capture now**.
+2. **When the problem is on the screen, tap it.** The same is in the settings: Support > Bug capture > Debug capture > **Capture now**.
    (A keyboard has the bug capture key, Ctrl+Shift+F9 on a new install; on a computer `debugcap now` over the control channel does the same.)
 3. A toast says it is saving; a moment later a window says **Debug capture saved** with the file's name and its size.
    - Phone / iPad: **Share** opens the system's share sheet (messages, mail, Drive, Nearby Share, AirDrop, Files...).
    - Computer: **Show in folder** opens the folder and puts the zip's path on the clipboard.
 4. Send the zip to whoever asked for it, with a line on what you did and what you saw.
 
-Settings > System > Advanced > Bug capture > Debug capture > **Share the last debug capture** shares the newest zip again. The zips are kept in the
+Settings > Support > Bug capture > Debug capture > **Share the last debug capture** shares the newest zip again. The zips are kept in the
 `captures` folder next to `sa.ini` (Android: the app's `files/captures`, iOS: the app's Documents folder, `captures`); the
 newest five are kept.
 
@@ -35,7 +35,7 @@ newest five are kept.
 | `launcher/` (Android) | `last_failure.txt`, `launch_state.txt`, `driver_fallback.txt`: what the launcher knows about the last start |
 
 There is no rolling video: the "last seconds" are the frames of the ring (a fraction of a second) plus the log. Start a
-recording (Settings > Recording) before you try to reproduce something slow; `marker.txt` then tells where to look.
+recording (F2 > General > Recording) before you try to reproduce something slow; `marker.txt` then tells where to look.
 
 The zip is made by the game (C++, `src/debug/bundle.cpp`) because phones have no Python; its scrubbing is the same as
 `tools/bugreport.py` and `python3 tools/debug_bundle_check.py` holds the two to the same bytes. Your user name, home folder,
@@ -143,7 +143,7 @@ device opened). `PS2X_AUDIO_REAL=1` opens the real device in a hidden run.
   `--model-memory-auto 0|1` sets Graphics > Advanced > Grow model memory when needed; `--binary PATH` picks the build.
   The soak takes 30 minutes: start it in the background. A foreground shell call is killed after 10 minutes; the tool then
   tells the game to quit, which ends the game with exit code 0 and `Game thread returned` in its log (the tool reports
-  "the soak itself was interrupted" for that). A game that really ends by itself exits with code 3 and a crash report.
+  "the soak itself was interrupted" for that). A game that really ends by itself exits with code 1 and a crash report.
   A filling heap is expected for the first minutes (the streaming budget fills as the world loads); read the second half.
   The slope check uses the process footprint (`footprint -p`, macOS), not RSS: RSS also counts the clean pages of the
   memory-mapped disc image, which grow as the game reads new sectors and which the system takes back under pressure.
@@ -161,6 +161,17 @@ device opened). `PS2X_AUDIO_REAL=1` opens the real device in a hidden run.
   jobs were running). Baselines belong to one machine and one set of settings: create and update them on a quiet machine,
   after a deliberate change. The driving scene varies most (the car goes where it goes); `--scenes a,b` runs a subset.
 - `python3 tests/soak/test_logic.py` - the slope and tolerance arithmetic of both tools, no game needed.
+
+### Draw IDs with a capture (opt-in)
+
+On a computer, start the game with `PS2X_F9_DRAW_IDS=1` to include `draw_ids.csv` in the next bug capture. This records
+scalar renderer candidates from one eligible, stamped 3D executor frame started after the press. It can be an intermediate
+frame and is not paired with a captured picture. The file gives the request and frame timestamps, candidate and dropped counts, and up to 8192 rows.
+Native rows include the mesh and texture keys, depth, alpha and blend state, and constant rows 12–14. GS rows have no
+native mesh key or position. The rows precede final diagnostic skips and do not show upstream culling. The RHI raster
+cull mode is none. The frame must start within 250 ms and finish within 500 ms of the request. If no matching frame completes
+in that window, the file says it is unavailable. Leave the
+switch unset for ordinary play.
 
 ### Single-frame faults (hidden runs and play, computers)
 

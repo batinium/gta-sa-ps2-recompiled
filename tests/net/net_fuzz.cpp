@@ -2,6 +2,8 @@
 // changed game that knows the code. A host and two guests on a made-up network; the input says which datagrams come, most of them correctly sealed,
 // with any bytes in them. Also the texts a player pastes, the meeting point's answers and boxes sealed with the code. The build has the address and
 // undefined behaviour checks on. Run by tools/net_fuzz_check.py: with clang's libFuzzer when it is there, else with random inputs (SA_FUZZ_PLAIN).
+#include "test_parts.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -49,13 +51,6 @@ namespace
     {
         if (auto &q = g_net[to]; q.size() < 2000)
             q.push_back({{0x7F000001u, from}, std::move(d)});
-    }
-    void must(bool ok, const char *what)
-    {
-        if (ok)
-            return;
-        std::fprintf(stderr, "BROKEN: %s\n", what);
-        std::abort();
     }
 }
 namespace sa_net
@@ -282,6 +277,7 @@ namespace
         plain.resize(kCardBytes);
         if (openCard(k, sealBox(k, plain, kCardBytes), c, session))
             must(c.players <= kMaxPlayers && c.maxPlayers <= kMaxPlayers && c.name.size() < kNameBytes, "a card outside its limits");
+        must(c.version.size() <= kCardVersionBytes && c.game.empty() == c.version.empty() && (c.game.empty() || versionNumber(c.version, c.game) == c.gameVersion), "a card that names a game it does not prove");
         (void)openWays(k, t, w), (void)openCard(k, t, c, session), (void)openWays(k, t.substr(0, kWaysDigits), w);
         std::array<uint8_t, 12> id{};
         std::vector<uint8_t> stun = raw;

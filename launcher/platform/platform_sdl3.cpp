@@ -6,6 +6,7 @@
 // Sizes: SDL speaks points (a window's logical size) and 0..1 for fingers; the UI's client pixels are points times the
 // window's pixel density. The window is created hidden; show() brings it up after the first frame.
 #include "platform/platform.h"
+#include "platform/pad.h"
 #include "core/game.h"
 #include "platform/platform_sdl3.h"
 #include "util/str.h" // splitParts (the --sdl-test-script steps)
@@ -49,6 +50,21 @@ namespace platform
         bool g_embedded = false;      // the host goes on with SDL after the launcher (platform_sdl3.h)
         bool g_headlessEvents = false;
         sdl3::PickHook g_pickHook;
+        bool g_padAttempted = false;
+        bool g_padStarted = false;
+        bool g_padScan = true;
+        std::vector<SDL_Gamepad *> g_pads;
+
+        void releaseLauncherPads()
+        {
+            for (auto *p : g_pads)
+                SDL_CloseGamepad(p);
+            g_pads.clear();
+            if (g_padStarted)
+                SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+            g_padStarted = g_padAttempted = false;
+            g_padScan = true;
+        }
 
         // fingers: SDL's 64-bit ids become the small ones touchFeed takes (0 for the first)
         struct Finger
@@ -249,6 +265,7 @@ namespace platform
             case SDL_EVENT_DID_ENTER_BACKGROUND:
                 window.minimized = true;
                 window.focused = false;
+                releaseLauncherPads();
                 releaseInput();
                 break;
             case SDL_EVENT_WILL_ENTER_FOREGROUND:
@@ -258,6 +275,10 @@ namespace platform
                 refreshSize();
                 break;
             case SDL_EVENT_LOW_MEMORY:
+                break;
+            case SDL_EVENT_GAMEPAD_ADDED:
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                g_padScan = true;
                 break;
 
             case SDL_EVENT_WINDOW_RESIZED:
@@ -602,6 +623,9 @@ namespace platform
               std::string &error)
     {
         now();
+#if defined(SDL_PLATFORM_MACOS)
+        SDL_SetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING, title);
+#endif
         if (!startEvents(error))
             return false;
         SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -637,6 +661,7 @@ namespace platform
 
     void shutdown()
     {
+        releaseLauncherPads(); // balance only our reference before handing SDL over to the game
         for (SDL_Cursor *&c : g_cursors)
             if (c)
                 SDL_DestroyCursor(c), c = nullptr;
@@ -694,6 +719,52 @@ namespace platform
     }
 
     // ---- events ------------------------------------------------------------------------------------------------------
+    unsigned gamepadButtons()
+    {
+        if (!g_window || g_headlessEvents || !window.focused || window.minimized)
+            return 0;
+        // Optional: a controller failure must not prevent touch and keyboard use. Start only when the
+        // visible launcher's input loop asks. Embedded hosts may already have initialized the subsystem.
+        if (!g_padAttempted)
+        {
+            g_padAttempted = true;
+            g_padStarted = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+        }
+        if (!g_padStarted)
+            return 0;
+        if (g_padScan)
+        {
+            g_padScan = false;
+            // SDL may report already connected controllers again at startup. Preserve our handles,
+            // and never close an SDL handle that the host opened on its own.
+            std::erase_if(g_pads, [](SDL_Gamepad *p) {
+                if (SDL_GamepadConnected(p))
+                    return false;
+                SDL_CloseGamepad(p);
+                return true;
+            });
+            int count = 0;
+            SDL_JoystickID *ids = SDL_GetGamepads(&count);
+            for (int i = 0; ids && i < count; ++i)
+                if (std::none_of(g_pads.begin(), g_pads.end(), [&](SDL_Gamepad *p) { return SDL_GetGamepadID(p) == ids[i]; }))
+                    if (auto *p = SDL_OpenGamepad(ids[i]))
+                        g_pads.push_back(p);
+            SDL_free(ids);
+        }
+        unsigned mask = 0;
+        for (auto *p : g_pads)
+        {
+            const auto button = [&](SDL_GamepadButton b, unsigned bit) { return SDL_GetGamepadButton(p, b) ? bit : 0u; };
+            mask |= button(SDL_GAMEPAD_BUTTON_SOUTH, pad::kA) | button(SDL_GAMEPAD_BUTTON_EAST, pad::kB) |
+                    button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, pad::kPrevious) | button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, pad::kNext) |
+                    button(SDL_GAMEPAD_BUTTON_DPAD_UP, pad::kUp) | button(SDL_GAMEPAD_BUTTON_DPAD_DOWN, pad::kDown) |
+                    button(SDL_GAMEPAD_BUTTON_DPAD_LEFT, pad::kLeft) | button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, pad::kRight);
+            mask |= pad::stickButtons(float(SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFTX)) / 32768.0f,
+                                      float(SDL_GetGamepadAxis(p, SDL_GAMEPAD_AXIS_LEFTY)) / 32768.0f);
+        }
+        return mask;
+    }
+
     void pumpEvents()
     {
         if (!g_events)
@@ -773,6 +844,20 @@ namespace platform
             SDL_MaximizeWindow(g_window);
     }
 
+    // a phone's game replaces the launcher another way (docs/LAUNCHER.md "How Play starts the game")
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    bool canTradePlaces() { return false; }
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    launcher_link::Place framePlace() { return {}; }
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void moveFrame(const launcher_link::Place &) {}
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void letGameForward() {}
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void stepOut(long) {}
+    // dup-ok: one platform:: interface function, one implementation per platform backend (only one is linked)
+    void stepIn() {}
+
     void restoreAndRaise()
     {
         if (!g_window)
@@ -806,6 +891,9 @@ namespace platform
 
     void releaseInput()
     {
+        resetTouchPointer();
+        for (auto &finger : g_fingers)
+            finger.used = false;
         for (int i = 0; i < 3; ++i)
             input.down[i] = false;
         std::fill(std::begin(input.keyDown), std::end(input.keyDown), false);

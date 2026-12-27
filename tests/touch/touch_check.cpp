@@ -4,7 +4,7 @@
 //   python3 tools/touch_check.py
 //
 // For phone and tablet screens (16:9 to 21:9, 4:3 and 16:10 tablets, iPad sizes, cutouts on either side), sizes
-// 80-120 %, both hands and moved groups, in each context: no control overlaps another, the stick or the top row; all
+// 80-120 %, both hands, in each stock context: no control overlaps another, the stick or the top row; all
 // stay in the safe area and on their side's half; a touch on a control's middle or just inside its drawn edge presses
 // it, a touch just outside its touch area does not. Then fingers: buttons, slides, the stick, the camera drag, the
 // latch, the top row, context changes, the editor - and the pad bits the game would see.
@@ -14,6 +14,8 @@
 #include "platform/touch/touch_layout.h"
 #include "platform/touch/touch_slots.h"
 #include "util/file_io.h"
+#include "game/sa_padlayout_core.h"
+#include "platform/input_router.h"
 
 #include <algorithm>
 #include <array>
@@ -30,6 +32,8 @@ using namespace touch;
 namespace
 {
     int g_checks = 0, g_failures = 0;
+    int g_passed = 0;           // checks passed over: what they look at is not part of this layout
+    std::string g_passedNames; // and which
 
     void check(bool ok, const std::string &what)
     {
@@ -37,6 +41,17 @@ namespace
         if (!ok && g_failures++ < 40)
             std::printf("FAIL %s\n", what.c_str());
     }
+
+    // A check of San Andreas' own controls, on a layout without them: counted and named, neither passed nor failed. What a layout
+    // must have is asked for by name in main(), so that a button taken out still fails
+    void passOver(int checks, const std::string &what)
+    {
+        g_passed += checks;
+        g_passedNames += (g_passedNames.empty() ? "" : "; ") + what;
+    }
+
+    // there is a car (and with it the controls San Andreas and GTA Stories share); Bully's layout has none
+    bool hasCar(const Schema &s) { return s.context("car") >= 0; }
 
     bool overlap(const Placed &a, const Placed &b, float gap)
     {
@@ -58,6 +73,7 @@ namespace
         sc.h = h;
         sc.u = u;
         sc.scale = scale;
+        sc.extras = s.extrasOn;
         sc.insetL = inset[0];
         sc.insetT = inset[1];
         sc.insetR = inset[2];
@@ -97,7 +113,7 @@ namespace
                 check(!overlap(t.controls[i], disc, 0.0f), where + ": the Debug button clear of " + s.controls[i].id);
             }
             for (size_t i = 0; i < t.tops.size(); ++i)
-                check(std::fabs(t.debugX - t.tops[i].cx) > r + t.topHalfW || std::fabs(t.debugY - t.topY) > r + t.topHalfH,
+                check(s.top[i].extra >= 0 || std::fabs(t.debugX - t.tops[i].cx) > r + t.topHalfW || std::fabs(t.debugY - t.topY) > r + t.topHalfH,
                       where + ": the Debug button clear of top button " + s.top[i].id);
         }
         for (size_t i = 0; i < t.tops.size(); ++i)
@@ -116,10 +132,14 @@ namespace
                       where + ": " + pr[1] + " sits where " + pr[0] + " does");
             }
         }
-        const float rowL = t.tops.front().cx - t.topHalfW * 1.2f, rowR = t.tops.back().cx + t.topHalfW * 1.2f, rowB = t.topY + t.topHalfH * 1.5f;
+        const float rowB = t.topY + t.topHalfH * 1.5f;
         for (size_t ctx = 0; ctx < s.contexts.size(); ++ctx)
         {
             const std::string in = where + " " + s.contexts[ctx].id;
+            float rowL = 1e9f, rowR = -1e9f; // the buttons the row has here ("not_in" takes one out of a context)
+            for (size_t i = 0; i < t.tops.size(); ++i)
+                if (t.topShown(static_cast<int>(i), static_cast<int>(ctx)))
+                    rowL = std::min(rowL, t.tops[i].cx - t.topHalfW * 1.2f), rowR = std::max(rowR, t.tops[i].cx + t.topHalfW * 1.2f);
             for (size_t i = 0; i < t.controls.size(); ++i)
             {
                 if (!t.shownIn(static_cast<int>(i), static_cast<int>(ctx)))
@@ -185,7 +205,7 @@ namespace
             }
         }
         for (size_t i = 0; i < t.tops.size(); ++i)
-            check(t.topHit(t.tops[i].cx, t.topY) == static_cast<int>(i), where + ": top button " + s.top[i].id);
+            check(s.top[i].extra >= 0 || t.topHit(t.tops[i].cx, t.topY) == static_cast<int>(i), where + ": top button " + s.top[i].id); // an extra's: extrasChecks
     }
 
     // ---- the state machine ----
@@ -204,6 +224,7 @@ namespace
             c.setScreen(sc);
             Options o;
             o.touchPrimary = true;
+            o.extras = s.extrasOn;
             c.setOptions(o);
             c.setContext(s.context("on_foot"));
             c.setPlaying(true, true);
@@ -237,13 +258,18 @@ namespace
             check(r.buttons() == 0, "lifted: nothing held");
             check(r.c.pad().on, "the pad is connected while the controls are shown");
             // two fingers at once
-            const Placed &tri = r.at("TRIANGLE"), &action = r.at("ACTION");
-            r.c.down(1, tri.cx, tri.cy);
-            r.c.down(2, action.cx, action.cy);
-            check(r.buttons() == (BIT_TRIANGLE | BIT_L1), "two fingers: Triangle and L1");
-            r.c.up(1, tri.cx, tri.cy);
-            check(r.buttons() == BIT_L1, "one lifted: L1 stays");
-            r.c.up(2, action.cx, action.cy);
+            if (hasCar(s))
+            {
+                const Placed &tri = r.at("TRIANGLE"), &action = r.at("ACTION");
+                r.c.down(1, tri.cx, tri.cy);
+                r.c.down(2, action.cx, action.cy);
+                check(r.buttons() == (BIT_TRIANGLE | BIT_L1), "two fingers: Triangle and L1");
+                r.c.up(1, tri.cx, tri.cy);
+                check(r.buttons() == BIT_L1, "one lifted: L1 stays");
+                r.c.up(2, action.cx, action.cy);
+            }
+            else
+                passOver(2, "two fingers: Triangle and ACTION's L1");
             // L2 / R2 travel as the triggers
             const Placed &wn = r.at("WEAPON_NEXT");
             r.c.down(3, wn.cx, wn.cy);
@@ -265,6 +291,11 @@ namespace
                 check(r.c.pad().axes[AXIS_LEFT_X] < -0.99f && r.c.stickCx() == bx && r.c.stickCy() == by, "dragged far out: full tilt, base fixed");
                 r.c.up(4, 0, 0);
                 check(r.c.pad().axes[AXIS_LEFT_X] == 0.0f, "stick let go: centred");
+                r.c.down(4, bx + rad * 0.2f, by + rad * 0.2f);
+                r.c.move(4, bx + rad, by);
+                r.c.down(4, bx + rad * 4.0f, by); // the same finger again, its lift never came
+                check(r.c.pad().axes[AXIS_LEFT_X] == 0.0f, "a lost lift does not leave the stick pushed");
+                r.c.up(4, bx + rad * 4.0f, by);
                 const Options saved = r.c.options();
                 Options fo = saved;
                 fo.stickFloating = true;
@@ -285,36 +316,50 @@ namespace
             float dx = 0, dy = 0;
             check(r.c.takeLook(dx, dy) && dx > 0 && dy < 0, "the camera drag: counts in the finger's direction");
             r.c.up(5, 1710, 395);
-            // AIM: a tap holds it until the next tap
-            const Placed &aim = r.at("AIM");
-            r.c.down(6, aim.cx, aim.cy);
-            r.c.up(6, aim.cx, aim.cy);
-            check(r.buttons() == BIT_R1, "AIM tapped: R1 stays held");
-            r.c.setContext(s.context("car"));
-            check(r.buttons() == 0, "into a car: AIM lets go");
-            // in a car: the corner diamond (Cross accelerates, Square brakes), the D-pad the radio
-            const Placed &gas = r.at("CROSS_CAR"), &brake = r.at("SQUARE_CAR");
-            r.c.down(7, gas.cx, gas.cy);
-            check(r.buttons() == BIT_CROSS, "Cross in a car (accelerate)");
-            r.c.move(7, brake.cx, brake.cy);
-            check(r.buttons() == BIT_SQUARE, "sliding Cross to Square in a car: Square (brake)");
-            r.c.up(7, brake.cx, brake.cy);
+            if (hasCar(s))
+            {
+                // AIM: a tap holds it until the next tap
+                const Placed &aim = r.at("AIM");
+                r.c.down(6, aim.cx, aim.cy);
+                r.c.up(6, aim.cx, aim.cy);
+                check(r.buttons() == BIT_R1, "AIM tapped: R1 stays held");
+                r.c.setContext(s.context("car"));
+                check(r.buttons() == 0, "into a car: AIM lets go");
+                // in a car: the corner diamond (Cross accelerates, Square brakes), the D-pad the radio
+                const Placed &gas = r.at("CROSS_CAR"), &brake = r.at("SQUARE_CAR");
+                r.c.down(7, gas.cx, gas.cy);
+                check(r.buttons() == BIT_CROSS, "Cross in a car (accelerate)");
+                r.c.move(7, brake.cx, brake.cy);
+                check(r.buttons() == BIT_SQUARE, "sliding Cross to Square in a car: Square (brake)");
+                r.c.up(7, brake.cx, brake.cy);
+            }
+            else
+                passOver(4, "AIM's held R1; Cross and Square in a car");
             const Placed &dp = r.at("DPAD");
             r.c.down(8, dp.cx + dp.r * 0.7f, dp.cy);
             check(r.buttons() == BIT_RIGHT, "D-pad right");
             r.c.move(8, dp.cx + dp.r * 0.6f, dp.cy + dp.r * 0.6f);
             check(r.buttons() == (BIT_RIGHT | BIT_DOWN), "D-pad diagonal follows the finger");
             r.c.up(8, 0, 0);
-            const Placed &behind = r.at("LOOK_BACK_CAR");
-            r.c.down(9, behind.cx, behind.cy);
-            check(r.c.pad().axes[AXIS_LEFT_TRIGGER] == 1.0f && r.c.pad().axes[AXIS_RIGHT_TRIGGER] == 1.0f, "BEHIND in a car: both triggers");
-            r.c.up(9, behind.cx, behind.cy);
-            // a held button in a context that drops it
-            r.c.down(10, gas.cx, gas.cy);
-            r.c.setContext(s.context("menu"));
-            check(r.buttons() == 0, "a menu opens: Cross lets go");
+            if (hasCar(s))
+            {
+                const Placed &behind = r.at("LOOK_BACK_CAR");
+                r.c.down(9, behind.cx, behind.cy);
+                check(r.c.pad().axes[AXIS_LEFT_TRIGGER] == 1.0f && r.c.pad().axes[AXIS_RIGHT_TRIGGER] == 1.0f, "BEHIND in a car: both triggers");
+                r.c.up(9, behind.cx, behind.cy);
+                // a held button in a context that drops it
+                const Placed &held = r.at("CROSS_CAR");
+                r.c.down(10, held.cx, held.cy);
+                r.c.setContext(s.context("menu"));
+                check(r.buttons() == 0, "a menu opens: Cross lets go");
+                r.c.up(10, 0, 0);
+            }
+            else
+            {
+                passOver(2, "BEHIND in a car; a car's Cross let go by a menu");
+                r.c.setContext(s.context("menu"));
+            }
             check(!r.c.down(11, 300, 700), "in a menu a free touch is not the overlay's (a click)");
-            r.c.up(10, 0, 0);
             // the settings menu: only the top row
             r.c.setContext(s.context("settings"));
             check(!r.c.down(12, cross.cx, cross.cy), "settings menu open: Cross is not there");
@@ -383,6 +428,88 @@ namespace
             r.c.up(5, l.tops[hide].cx, l.topY);
             r.c.setRealGamepad(true);
             check(!r.c.visible() && r.c.topRowShown() && !r.c.pad().on, "a real gamepad: the controls hide in Auto");
+        }
+        {
+            // [shared] KBMPHONE: a keyboard / mouse in use hides the controls in Auto; a finger down brings them back and is theirs
+            Rig r(s);
+            const Placed &cross = r.at("CROSS");
+            r.c.setKeyboardMouse(true);
+            check(!r.c.visible() && r.c.topRowShown(), "keyboard / mouse in use: the controls hide in Auto");
+            check(r.c.down(6, cross.cx, cross.cy) && r.c.visible(), "keyboard / mouse: a touch brings the controls back and presses Cross");
+            r.c.up(6, cross.cx, cross.cy);
+            Options on = r.c.options();
+            on.mode = Mode::On;
+            r.c.setOptions(on);
+            r.c.setKeyboardMouse(true);
+            check(r.c.visible(), "keyboard / mouse: Always on keeps the controls");
+        }
+        {
+            // [shared] the hide button brings the controls back whatever hid them: a phone must not be left without any
+            const int hide = s.topButton("hide");
+            const auto tap = [&](Rig &r) {
+                r.c.down(1, r.c.layout().tops[hide].cx, r.c.layout().tops[hide].cy);
+                r.c.up(1, r.c.layout().tops[hide].cx, r.c.layout().tops[hide].cy);
+            };
+            const auto mode = [](Rig &r, Mode m) {
+                Options o = r.c.options();
+                o.mode = m;
+                r.c.setOptions(o);
+            };
+            Rig r(s);
+            tap(r);
+            check(!r.c.drawn() && !r.c.forced(), "hide: a tap hides the controls");
+            tap(r);
+            check(r.c.drawn() && !r.c.forced(), "hide: the next one shows them");
+            tap(r);
+            mode(r, Mode::Off);
+            check(!r.c.drawn() && r.c.topRowShown(), "hide: hidden and switched off, the row stays");
+            tap(r);
+            check(r.c.drawn() && r.c.forced() && r.tapBits("CROSS") == BIT_CROSS, "hide: switched off, one tap shows them and they work");
+            mode(r, Mode::Auto);
+            check(r.c.drawn(), "hide: the setting follows (Auto)");
+            tap(r);
+            check(!r.c.drawn(), "hide: and one tap hides them again");
+            mode(r, Mode::On);
+            check(r.c.drawn(), "hide: Always on chosen in the settings shows them");
+            mode(r, Mode::Off);
+            check(!r.c.drawn() && !r.c.forced(), "hide: Off chosen in the settings hides them");
+
+            Rig kb(s); // Keyboard and mouse: On with one connected (the platform says it every frame)
+            kb.c.setKeyboardMouse(true);
+            kb.c.down(1, kb.c.layout().tops[hide].cx, kb.c.layout().tops[hide].cy);
+            kb.c.setKeyboardMouse(true);
+            kb.c.up(1, kb.c.layout().tops[hide].cx, kb.c.layout().tops[hide].cy);
+            kb.c.setKeyboardMouse(true);
+            check(kb.c.drawn(), "hide: a keyboard hides them, one tap shows them and they stay");
+            Rig used(s); // Auto, a keyboard in use: the tap must not show and hide them at once
+            used.c.setKeyboardMouse(true);
+            tap(used);
+            check(used.c.drawn() && !used.c.forced(), "hide: Auto and a keyboard, one tap shows them");
+            used.c.setKeyboardMouse(true);
+            check(!used.c.drawn(), "hide: and the next key hides them as before");
+
+            Rig pad(s);
+            pad.c.setRealGamepad(true);
+            tap(pad);
+            check(pad.c.drawn() && pad.c.forced(), "hide: a pad hides them, one tap shows them");
+            pad.c.setRealGamepad(true);
+            check(pad.c.drawn(), "hide: and the pad that is there does not take them away again");
+            tap(pad);
+            check(!pad.c.drawn(), "hide: until the next tap");
+            pad.c.setRealGamepad(false);
+            check(pad.c.drawn(), "hide: the pad gone, the controls are there");
+            mode(pad, Mode::Off);
+            tap(pad);
+            pad.c.setRealGamepad(true);
+            mode(pad, Mode::Auto);
+            check(!pad.c.drawn() && !pad.c.forced(), "hide: a pad connected later hides them in Auto");
+
+            Rig old(s); // SA_TOUCH_HIDE_OLD=1
+            Options o = old.c.options();
+            o.dotsShow = false, o.mode = Mode::Off;
+            old.c.setOptions(o);
+            tap(old);
+            check(!old.c.drawn() && old.c.hidden(), "hide, the old way: a tap over Off only counts");
         }
         {
             // the button to the Multiplayer page: only while the player plays with others; nothing moves for it; it can be moved and switched off
@@ -685,6 +812,165 @@ namespace
             }
     }
 
+    // [sa] The lowrider contest and dancing ("hop", "dance"): the ring where the arrows are hit and the arrows coming to it (from there to
+    // the right, 80 to 95 % of the picture's height) are free, a flick works everywhere and whatever the Look settings say, and nothing of
+    // the other contexts is there. A layout without a "flick" context does not know any of it.
+    void rhythmChecks(const Schema &s)
+    {
+        const int hop = s.context("hop"), dance = s.context("dance");
+        for (const ContextSpec &c : s.contexts)
+            check(!c.flick || !c.stick, "context " + c.id + ": a flick takes the whole screen, so no stick");
+        if (hop < 0 || dance < 0)
+            return;
+        Edits zero;
+        zero.fit(s);
+        for (const auto &[w, h] : {std::pair{1024.0f, 768.0f}, {1920.0f, 1080.0f}, {2400.0f, 1080.0f}, {1080.0f, 2400.0f}, {2048.0f, 1536.0f}, {2560.0f, 1600.0f}})
+            for (float aspect : {4.0f / 3.0f, 16.0f / 9.0f})
+                for (float size : {0.8f, 1.0f, 1.2f})
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        if (w == 1024.0f && aspect > 1.5f && size > 1.0f) // a small old tablet, a low picture and larger buttons: no room for all
+                            continue;
+                        Screen sc;
+                        sc.w = w, sc.h = h, sc.scale = size, sc.touch = true, sc.leftHanded = k & 1, sc.modern = k & 2;
+                        sc.u = std::min(w, h) / (w == 2048.0f || w == 2560.0f ? 800.0f : 340.0f);
+                        const float pw = std::min(w, h * aspect), ph = pw / aspect;
+                        sc.picL = (w - pw) / 2.0f, sc.picR = sc.picL + pw;
+                        sc.picT = h > w ? 0.0f : (h - ph) / 2.0f, sc.picB = sc.picT + ph;
+                        Layout t;
+                        t.compute(s, sc, zero);
+                        for (size_t i = 0; i < t.controls.size(); ++i)
+                            for (int ctx : {hop, dance})
+                                if (t.shownIn(static_cast<int>(i), ctx))
+                                {
+                                    const Box b = t.controlBox(static_cast<int>(i));
+                                    char at[120];
+                                    std::snprintf(at, sizeof at, " %.0fx%.0f picture %.2f size %.1f: bottom at %.2f", w, h, aspect, size, (b.b - sc.picT) / ph);
+                                    check(b.b <= sc.picT + 0.81f * ph || b.t >= sc.picT + 0.95f * ph || b.r <= sc.picL + 0.42f * pw,
+                                          s.controls[i].id + " clear of the arrows" + at);
+                                }
+                    }
+        // a flick on either half, also with every Look setting against it: the same way and the same length
+        float least = 1e9f, most = 0.0f;
+        for (float x : {500.0f, 1900.0f})
+            for (bool other : {false, true})
+            {
+                Rig r(s);
+                Options o = r.c.options();
+                if (other)
+                    o.look = false, o.lookInvertY = true, o.lookSmooth = 0.15f, o.lookFling = true, o.lookDegPerCm = 2.5f;
+                r.c.setOptions(o);
+                r.c.setContext(hop);
+                check(r.c.down(1, x, 600), "contest: a finger anywhere is taken");
+                r.c.move(1, x, 560);
+                r.c.move(1, x, 400);
+                r.c.tick(1 / 60.0f);
+                float dx = 0, dy = 0, more = 0;
+                r.c.takeLook(dx, dy);
+                least = std::min(least, -dy), most = std::max(most, -dy);
+                r.c.up(1, x, 400);
+                r.c.tick(1 / 60.0f);
+                check(!r.c.takeLook(dx, more), "contest: nothing after the finger is gone");
+                check(r.buttons() == 0, "contest: a flick holds no button");
+            }
+        check(least > 0.0f && most - least < 0.01f, "contest: up is up, as far with every setting (" + std::to_string(least) + " to " + std::to_string(most) + ")");
+        {
+            Rig r(s);
+            Options o = r.c.options();
+            o.look = false;
+            r.c.setOptions(o);
+            check(!r.c.down(1, 1700, 300), "on foot with Drag to look around off: still no drag");
+            r.c.setContext(hop);
+            check(r.tapBits("GIVE_UP") == BIT_TRIANGLE && r.tapBits("PAUSE_GAME") == BIT_START, "contest: its two buttons");
+            check(r.tapBits("CROSS_CAR") == 0 && r.tapBits("SQUARE_CAR") == 0 && r.tapBits("START") == 0, "contest: the car's buttons are gone");
+            r.c.setContext(dance);
+            check(r.tapBits("DANCE_CROSS") == BIT_CROSS && r.tapBits("DANCE_SQUARE") == BIT_SQUARE && r.tapBits("DANCE_CIRCLE") == BIT_CIRCLE &&
+                      r.tapBits("DANCE_TRIANGLE") == BIT_TRIANGLE && r.tapBits("PAUSE_GAME") == BIT_START,
+                  "dancing: the four buttons and pause");
+            check(!r.c.down(2, 1000, 300), "dancing: a free touch is not a drag");
+        }
+    }
+
+    // [sa] A cutscene that can be skipped ("scene", "always"): its one button is there for a touch player whatever hides the others, a pad or
+    // keyboard player sees it only after a touch, and nothing beside it does anything.
+    void sceneChecks(const Schema &s, const char *context, const char *button)
+    {
+        const int scene = s.context(context);
+        if (scene < 0)
+            return;
+        const int foot = s.context("on_foot"), skip = s.control(button);
+        const auto with = [](Rig &r, Mode mode, bool touchDevice) {
+            Options o = r.c.options();
+            o.mode = mode;
+            o.touchPrimary = touchDevice;
+            r.c.setOptions(o);
+        };
+        for (bool left : {false, true})
+        {
+            Rig r(s, left);
+            r.c.setContext(scene);
+            for (size_t i = 0; i < s.controls.size(); ++i)
+                check(r.c.layout().shownIn(static_cast<int>(i), scene) == (static_cast<int>(i) == skip), "scene: only Skip, not " + s.controls[i].id);
+            check((r.at(button).cx < 1200.0f) == left, "scene: Skip under the right thumb, the left one for a left-handed layout");
+            check(r.c.drawn() && r.c.topRowShown(), "scene: Skip and the top row are there");
+            r.c.setTime(1.0);
+            check(r.tapBits(button) == BIT_CROSS && r.buttons() == BIT_CROSS, "scene: a tap on Skip is Cross, for a quarter of a second at least");
+            r.c.setTime(1.3);
+            r.c.tick(1 / 60.0f);
+            check(r.buttons() == 0, "scene: and then let go");
+            check(r.c.down(1, 1200, 500) && r.buttons() == 0 && !r.c.stickHeld(), "scene: a finger beside it does nothing and is no click");
+            r.c.move(1, 1500, 700);
+            float dx = 0, dy = 0;
+            r.c.tick(1 / 60.0f);
+            check(!r.c.takeLook(dx, dy), "scene: and turns no camera");
+            r.c.setContext(foot);
+            r.c.up(1, 1500, 700);
+            check(r.tapBits("CROSS") == BIT_CROSS && !r.c.layout().shownIn(skip, foot), "after the scene: the buttons for walking");
+        }
+        {
+            Rig r(s); // the scene ends under the finger
+            r.c.setContext(scene);
+            const Placed k = r.at(button);
+            r.c.down(1, k.cx, k.cy);
+            r.c.setContext(foot);
+            check(r.buttons() == 0, "scene: over while Skip is held: nothing stays held");
+            r.c.up(1, k.cx, k.cy);
+        }
+        {
+            Rig r(s); // the player's hide button, then the controls switched off
+            r.c.down(1, r.c.layout().tops[s.topButton("hide")].cx, r.c.layout().tops[s.topButton("hide")].cy);
+            r.c.up(1, r.c.layout().tops[s.topButton("hide")].cx, r.c.layout().tops[s.topButton("hide")].cy);
+            check(r.c.hidden() && !r.c.drawn(), "hidden: no buttons on foot");
+            r.c.setContext(scene);
+            check(r.c.drawn() && r.tapBits(button) == BIT_CROSS, "hidden: Skip is there all the same");
+            r.c.setContext(foot);
+            check(!r.c.drawn(), "hidden: and away again after the scene");
+            with(r, Mode::Off, true);
+            r.c.setContext(scene);
+            check(r.c.drawn() && r.c.pad().on && r.tapBits(button) == BIT_CROSS, "off: Skip is there on a phone");
+            r.c.setContext(foot);
+            check(!r.c.visible() && !r.c.pad().on, "off: off after the scene");
+        }
+        for (int device = 0; device < 3; ++device) // a pad, a keyboard, a computer
+        {
+            Rig r(s);
+            with(r, Mode::Auto, device < 2);
+            r.c.setRealGamepad(device == 0);
+            r.c.setKeyboardMouse(device == 1);
+            r.c.setContext(scene);
+            const std::string who = device == 0 ? "a pad: " : device == 1 ? "a keyboard: " : "a computer: ";
+            check(!r.c.drawn() && !r.c.pad().on, who + "no Skip button");
+            check(r.c.down(1, 1200, 500), who + "a touch is taken");
+            r.c.up(1, 1200, 500);
+            r.c.setKeyboardMouse(device == 1); // the platform says it again every frame
+            check(r.c.drawn() && r.buttons() == 0, who + "the touch brings Skip and presses nothing");
+            check(r.tapBits(button) == BIT_CROSS, who + "the next one skips");
+            r.c.setKeyboardMouse(device == 1);
+            r.c.setContext(foot);
+            check(!r.c.drawn(), who + "away again after the scene");
+        }
+    }
+
     void editorChecks(const Schema &s)
     {
         Rig r(s);
@@ -859,7 +1145,7 @@ namespace
                              {"phone 16:9", 1920, 1080, 440 / 135.0f, {0, 0, 0, 0}}, {"tablet 4:3", 2048, 1536, 264 / 135.0f, {0, 0, 0, 0}},
                              {"tablet 16:10", 2560, 1600, 270 / 135.0f, {0, 0, 0, 0}}, {"iPad (points)", 1366, 1024, 132 / 135.0f, {0, 24, 0, 20}},
                              {"unfolded", 2352, 2172, 400 / 135.0f, {0, 0, 0, 0}}, {"unfolded upright", 2172, 2352, 400 / 135.0f, {0, 0, 0, 0}},
-                             {"upright phone", 1080, 2420, 400 / 135.0f, {0, 90, 0, 40}}, {"iPhone SE upright (points)", 320, 568, 160 / 135.0f, {0, 0, 0, 0}},
+                             {"upright phone", 1080, 2420, 400 / 135.0f, {0, 90, 0, 40}}, {"iPhone SE upright (points)", 320, 568, 160 / 135.0f, {0, 0, 0, 0}}, {"window narrower than a phone (points)", 300, 568, 160 / 135.0f, {0, 0, 0, 0}},
                              {"tiny", 1200, 540, 400 / 135.0f, {0, 0, 0, 0}}, {"iPhone SE (points)", 568, 320, 160 / 135.0f, {0, 0, 0, 0}},
                              {"desktop window", 1280, 720, 160 / 135.0f, {0, 0, 0, 0}}};
         for (const P &sc : screens)
@@ -894,6 +1180,7 @@ namespace
                     const PanelRect safe{sc.inset[0], sc.inset[1], sc.w - sc.inset[2], sc.h - sc.inset[3]};
 
                     PanelModel m;
+                    m.canFade = s.extras & extraBit(Extra::ButtonOpacity);
                     m.contexts = {"On foot", "Car", "Bike", "Boat", "Aircraft", "Menus"};
                     std::vector<int> shown;
                     auto look = [&] {
@@ -973,6 +1260,7 @@ namespace
 
         // every action is on the bar, on the tools or one or two taps into the sheet
         PanelModel m;
+        m.canFade = true;
         m.contexts = {"On foot", "Car"};
         m.layouts = {{0, "Default", true, false}, {4, "Custom 1", false, true}};
         m.selection = 0;
@@ -1019,6 +1307,94 @@ namespace
         check(overlapArea(ep.bar, rest) <= 0.0f, "editor: a control dropped on the bar: the bar makes room");
     }
 
+    // ---- the editor offers every context of the layout (touch.cpp editorContexts): the list fits the smallest phones, every control of
+    // every context can be moved, stays on the screen however far it is dragged, and its change is written and read back ----
+    // [shared] a finger on a small button of the top row that the system takes away (a call) is no tap
+    void lostFingerChecks(const Schema &s)
+    {
+        Rig r(s);
+        const Layout &l = r.c.layout();
+        const int gear = s.topButton("settings");
+        r.c.takeActions();
+        r.c.down(1, l.tops[gear].cx, l.tops[gear].cy);
+        r.c.lost(1);
+        check(r.c.takeActions().empty() && !r.c.ownsFinger(1), "the settings button: a finger that is taken away is no tap");
+        r.c.down(1, l.tops[gear].cx, l.tops[gear].cy);
+        r.c.up(1, l.tops[gear].cx, l.tops[gear].cy);
+        check(r.c.takeActions().size() == 1, "the settings button: the next tap counts");
+    }
+
+    // [shared] a saved layout (from an older version, or edited by hand) that hides a control of an "always" context shows it all the same
+    void savedHiddenChecks(const Schema &s)
+    {
+        Edits saved;
+        saved.fit(s);
+        for (Adjust &t : saved.controls)
+            t.off = true;
+        Rig r(s);
+        r.c.setEdits(readEdits(writeEdits(saved, s), s));
+        for (size_t c = 0; c < s.contexts.size(); ++c)
+            for (size_t i = 0; i < s.controls.size(); ++i)
+                if (s.contexts[c].always && (s.controls[i].when >> c & 1u))
+                    check(r.c.layout().shownIn(static_cast<int>(i), static_cast<int>(c)), "a saved layout that hides " + s.controls[i].id + ": it is there");
+    }
+
+    void editorContextChecks(const Schema &s)
+    {
+        PanelModel m;
+        std::vector<int> all;
+        for (size_t c = 0; c < s.contexts.size(); ++c)
+            if (s.contexts[c].id != "settings" && s.contexts[c].id != "panel")
+            {
+                all.push_back(static_cast<int>(c));
+                m.contexts.push_back(s.contexts[c].name + "xxxx"); // (a translation is longer)
+            }
+        m.page = PanelPage::Contexts;
+        const float screens[][3] = {{320, 568, 160 / 135.0f}, {568, 320, 160 / 135.0f}, {1080, 2420, 400 / 135.0f}, {2420, 1080, 450 / 135.0f}, {1200, 540, 400 / 135.0f}};
+        for (const auto &sc : screens)
+        {
+            EditorPanel ep;
+            ep.layout(m, {0, 0, sc[0], sc[1]}, sc[2]);
+            const std::string where = "the list of contexts on " + std::to_string(static_cast<int>(sc[0])) + "x" + std::to_string(static_cast<int>(sc[1]));
+            const auto rows = std::count_if(ep.items.begin(), ep.items.end(), [](const PanelItem &it) { return it.act == PanelAct::Context; });
+            check(ep.sheet.shown() && rows == static_cast<std::ptrdiff_t>(all.size()), where + ": all " + std::to_string(all.size()));
+            for (const PanelItem &it : ep.items)
+                check(it.r.x0 >= -0.5f && it.r.y0 >= -0.5f && it.r.x1 <= sc[0] + 0.5f && it.r.y1 <= sc[1] + 0.5f, where + ": on the screen: " + it.label);
+        }
+        Rig r(s);
+        r.c.setEditing(true);
+        r.c.setSnap(false);
+        r.c.setEditWhole(false);
+        for (const int ctx : all)
+        {
+            r.c.setContext(ctx);
+            for (size_t i = 0; i < s.controls.size(); ++i)
+            {
+                const int n = static_cast<int>(i);
+                if (!r.c.layout().shownIn(n, ctx))
+                    continue;
+                const std::string what = "editor, " + s.contexts[static_cast<size_t>(ctx)].id + ", " + s.controls[i].id;
+                for (const float to : {-4000.0f, 4000.0f})
+                {
+                    const Placed at = r.c.layout().controls[i];
+                    r.c.down(1, at.cx, at.cy);
+                    r.c.move(1, at.cx + to, at.cy + to);
+                    r.c.up(1, at.cx + to, at.cy + to);
+                    const Box b = r.c.layout().controlBox(n);
+                    check(b.valid && b.l >= -1.0f && b.t >= -1.0f && b.r <= 2401.0f && b.b <= 1081.0f, what + ": dragged off, it stays on the screen");
+                }
+                r.c.select(n);
+                // the button that is there whatever the player hid (a context with "always") cannot be switched off itself
+                if (s.contexts[static_cast<size_t>(ctx)].always)
+                    check(!r.c.toggleSelection() && !r.c.selectionOff(), what + ": it cannot be switched off");
+                r.c.setSelectionSize(1.2f);
+                const Edits back = readEdits(writeEdits(r.c.edits(), s), s);
+                check(std::fabs(back.controls[i].size - 1.2f) < 0.01f, what + ": its change is kept");
+                r.c.resetSelection();
+            }
+        }
+    }
+
     // ---- undo: steps back one by one, taps on the same button are one step, the state the editor opened with ----
     void undoChecks()
     {
@@ -1061,11 +1437,12 @@ namespace
     void neonChecks(const Schema &s, const std::string &text)
     {
         check(s.version >= 3, "the layout is version 3 or newer");
-        check(text.find("\"pedal\"") == std::string::npos, "no pedal in the layout");
+        for (size_t at = text.find("\"pedal\""); at != std::string::npos; at = text.find("\"pedal\"", at + 1))
+            check(at >= 20 && text.compare(at - 20, 20, "\"pedals\": {\"shape\": ") == 0, "a pedal only where the player asked for pedals");
         for (const ControlSpec &c : s.controls)
         {
             const Glyph g = controlGlyph(c.bits, c.shape == Shape::Stick);
-            check(g != Glyph::None, c.id + ": drawn as a PS2 button glyph (" + controlGlyphName(g) + ")");
+            check(c.word || g != Glyph::None || (c.extra == static_cast<int>(Extra::VehicleStunts) && !c.icon.empty()), c.id + ": drawn as a PS2 button glyph (" + controlGlyphName(g) + ")");
             if (c.symbol)
                 check(g == Glyph::Triangle || g == Glyph::Circle || g == Glyph::Cross || g == Glyph::Square, c.id + ": a face symbol");
         }
@@ -1076,8 +1453,13 @@ namespace
         {
             uint32_t have = 0;
             const int ci = s.context(ctx);
+            if (ci < 0)
+            {
+                passOver(1, std::string(ctx) + ": the face buttons, R1 and the shoulders");
+                continue;
+            }
             for (const ControlSpec &c : s.controls)
-                if (ci >= 0 && (c.when >> ci & 1u))
+                if (c.when >> ci & 1u)
                     have |= c.bits;
             const uint32_t need = BIT_CROSS | BIT_SQUARE | BIT_CIRCLE | BIT_TRIANGLE | BIT_R1 | BIT_L1 | BIT_L2 | BIT_R2;
             check((have & need) == need, std::string(ctx) + ": the face buttons, R1 and the shoulders are there");
@@ -1109,14 +1491,19 @@ namespace
               "a version 2 edits block parses");
         const Edits e = readEdits(old, s);
         check(e.groups[s.group("actions")].dx == 5.0f, "migrated: the group move is kept");
-        const Adjust &cr = e.controls[s.control("CROSS_CAR")];
-        check(cr.dx == 10.0f && cr.dy == 20.0f && std::fabs(cr.size - 1.2f) < 1e-6f, "migrated: GAS's change is CROSS_CAR's");
-        check(e.controls[s.control("SQUARE_CAR")].dx == -4.0f && e.controls[s.control("CIRCLE_CAR")].dx == 1.0f &&
-                  std::fabs(e.controls[s.control("TRIANGLE_CAR")].size - 0.9f) < 1e-6f,
-              "migrated: BRAKE / FIRE_CAR / EXIT");
-        const json::Value back = writeEdits(e, s);
-        const json::Value *bc = back.find("controls");
-        check(bc && bc->find("CROSS_CAR") && !bc->find("GAS") && !bc->find("NOPE"), "migrated: written under the new ids only");
+        if (hasCar(s))
+        {
+            const Adjust &cr = e.controls[s.control("CROSS_CAR")];
+            check(cr.dx == 10.0f && cr.dy == 20.0f && std::fabs(cr.size - 1.2f) < 1e-6f, "migrated: GAS's change is CROSS_CAR's");
+            check(e.controls[s.control("SQUARE_CAR")].dx == -4.0f && e.controls[s.control("CIRCLE_CAR")].dx == 1.0f &&
+                      std::fabs(e.controls[s.control("TRIANGLE_CAR")].size - 0.9f) < 1e-6f,
+                  "migrated: BRAKE / FIRE_CAR / EXIT");
+            const json::Value back = writeEdits(e, s);
+            const json::Value *bc = back.find("controls");
+            check(bc && bc->find("CROSS_CAR") && !bc->find("GAS") && !bc->find("NOPE"), "migrated: written under the new ids only");
+        }
+        else
+            passOver(3, "migrated: the pedals' changes under CROSS_CAR and the rest");
         check(renamedControl("GAS") == "CROSS_CAR" && renamedControl("CROSS").empty(), "renamedControl");
     }
 
@@ -1208,6 +1595,454 @@ namespace
     }
 }
 
+namespace
+{
+    // The gestures' timing alone (touch_gestures.h), u = 1
+    void gestureChecks()
+    {
+        using G = Gestures;
+        const auto tap = [](G &g, double t, float x = 100.0f) { return g.down(1, x, 100, t, 1) | g.up(1, x, 100, t + 0.1, 1); };
+        {
+            G g;
+            check(tap(g, 0.0) == 0, "gestures: one tap does nothing");
+            check(g.down(1, 105, 100, 0.25, 1) == G::FireOn, "gestures: a second finger down soon after it fires");
+            check(g.move(1, 180, 100, 0.6, 1) == 0 && g.up(1, 180, 100, 1.0, 1) == G::FireOff, "gestures: dragging aims meanwhile, the lift ends it");
+        }
+        {
+            G g;
+            tap(g, 0.0);
+            check(g.down(1, 100, 100, 0.1 + G::kGapS + 0.01, 1) == 0, "gestures: too late after the tap: none");
+        }
+        {
+            G g;
+            tap(g, 0.0);
+            check(g.down(1, 100 + G::kNear + 1, 100, 0.2, 1) == 0, "gestures: too far from the tap: none");
+        }
+        {
+            G g;
+            tap(g, 0.0);
+            g.down(1, 100, 100, 0.2, 1);
+            check(g.move(1, 100 + G::kSlop + 1, 100, 0.25, 1) == G::FireOff && g.up(1, 111, 100, 0.5, 1) == 0, "gestures: a drag right after a tap is no shot");
+        }
+        {
+            G g;
+            g.down(1, 100, 100, 0.0, 1);
+            g.up(1, 100, 100, G::kTapS + 0.05, 1);
+            check(g.down(1, 100, 100, 0.3, 1) == 0, "gestures: a long press is no tap");
+        }
+        const auto two = [](G &g, double second, double last, float moved) {
+            unsigned e = g.down(1, 100, 100, 0.0, 1) | g.down(2, 200, 100, second, 1);
+            e |= g.move(2, 200 + moved, 100, second + 0.01, 1);
+            return e | g.up(1, 100, 100, last - 0.02, 1) | g.up(2, 200 + moved, 100, last, 1);
+        };
+        G a, b, c, d;
+        check(two(a, 0.05, 0.2, 0) == G::TwoFingerTap, "gestures: a tap with two fingers");
+        check(two(b, 0.05, G::kTwoS + 0.1, 0) == 0, "gestures: two fingers held: none");
+        check(two(c, 0.05, 0.2, G::kSlop + 1) == 0, "gestures: two fingers dragged: none");
+        d.otherDown();
+        check(two(d, 0.05, 0.2, 0) == 0, "gestures: with a finger on a control: none");
+        d.otherUp();
+        check(two(d, 0.05, 0.2, 0) == G::TwoFingerTap, "gestures: that one lifted: again");
+        {
+            G g;
+            unsigned e = g.down(1, 100, 100, 0, 1) | g.down(2, 200, 100, 0.02, 1) | g.down(3, 300, 100, 0.04, 1);
+            e |= g.up(3, 300, 100, 0.1, 1) | g.up(2, 200, 100, 0.12, 1) | g.up(1, 100, 100, 0.14, 1);
+            check(e == 0, "gestures: three fingers: none");
+        }
+        check(G::swipe(31, 5, 1) == 1 && G::swipe(-31, 5, 1) == -1 && G::swipe(20, 5, 1) == 0 && G::swipe(5, 13, 1) == 2 && G::swipe(5, 5, 1) == 0,
+              "gestures: a swipe to the sides, up or down, not yet");
+    }
+
+    // What a layout offers besides plain presses (touch_layout.h Extra)
+    // [sa] Vehicle helpers are physical input chords: no injected game state or automatic balancing.
+    void vehicleStuntChecks(const Schema &s)
+    {
+        if (!(s.extras & extraBit(Extra::VehicleStunts)))
+            return;
+        using platform::AXIS_LEFT_X;
+        using platform::AXIS_LEFT_Y;
+        const auto held = [](Rig &r, int finger, const char *id) {
+            const Placed k = r.at(id);
+            check(r.c.down(finger, k.cx, k.cy), std::string("stunts: touch ") + id);
+        };
+        for (bool left : {false, true})
+        {
+            Rig r(s, left);
+            r.c.setContext(s.context("bike"));
+            const Placed st = r.at("STICK");
+            r.c.down(1, st.cx, st.cy);
+            r.c.move(1, st.cx + st.r, st.cy - st.r * 0.5f);
+            const float steering = r.c.pad().axes[AXIS_LEFT_X], lean = r.c.pad().axes[AXIS_LEFT_Y];
+            held(r, 2, "BURNOUT");
+            check(r.buttons() == (BIT_CROSS | BIT_SQUARE) && r.c.pad().axes[AXIS_LEFT_X] == steering && r.c.pad().axes[AXIS_LEFT_Y] == lean,
+                  "stunts: burnout holds both pedals without taking the steering stick");
+            gtasa::padlayout::Layout native;
+            input::VirtualPad routed;
+            routed.on = true;
+            routed.buttons = r.buttons(); // touch bits 0..13 are the platform button order
+            for (int a = 0; a < platform::AXIS_COUNT; ++a) routed.axes[a] = r.c.pad().axes[a];
+            input::setVirtualPad(input::Source::Touch, routed);
+            routed = input::virtualPadBound();
+            const uint16_t chord = static_cast<uint16_t>((routed.buttons & BIT_CROSS ? gtasa::padlayout::kCross : 0) | (routed.buttons & BIT_SQUARE ? gtasa::padlayout::kSquare : 0));
+            check(routed.axes[AXIS_LEFT_X] == steering && routed.axes[AXIS_LEFT_Y] == lean, "stunts: router retains steering with both pedals");
+            check((native.apply(static_cast<uint16_t>(~chord), gtasa::padlayout::Kind::Drive, chord) & 0xC000u) == 0,
+                  "stunts: Modern SA pad arbitration keeps both touch pedals");
+            r.c.lost(2);
+            check(native.apply(0xFFFFu, gtasa::padlayout::Kind::Drive) == 0xFFFFu, "stunts: SA pad releases both pedals after cancellation");
+            check(r.buttons() == 0, "stunts: cancellation releases burnout");
+            input::setVirtualPad(input::Source::Touch, {});
+            check(input::virtualPadBound().buttons == 0, "stunts: router releases cancelled pedals");
+            held(r, 2, "WHEELIE");
+            check(r.buttons() == BIT_CROSS && r.c.pad().axes[AXIS_LEFT_Y] == 1 && r.c.pad().axes[AXIS_LEFT_X] == steering,
+                  "stunts: wheelie gas plus back, independent steering");
+            held(r, 3, "STOPPIE");
+            check(r.buttons() == (BIT_CROSS | BIT_SQUARE) && r.c.pad().axes[AXIS_LEFT_Y] == 0,
+                  "stunts: opposite lean helpers cancel their axis");
+            r.c.lost(2);
+            check(r.buttons() == BIT_SQUARE && r.c.pad().axes[AXIS_LEFT_Y] == -1,
+                  "stunts: stoppie brake plus forward, never gas");
+            const Placed k = r.at("STOPPIE");
+            r.c.up(3, k.cx, k.cy);
+            check(r.buttons() == 0 && r.c.pad().axes[AXIS_LEFT_Y] == lean,
+                  "stunts: releasing restores the analog stick");
+            held(r, 2, "WHEELIE");
+            r.c.setContext(s.context("car"));
+            check(r.buttons() == 0 && r.c.pad().axes[AXIS_LEFT_Y] == lean && !r.c.layout().shownIn(s.control("WHEELIE"), s.context("car")),
+                  "stunts: leaving a bike releases its helper");
+            r.c.lost(2);
+            held(r, 2, "BURNOUT");
+            r.c.setContext(s.context("menu"));
+            check(r.buttons() == 0 && r.c.pad().axes[AXIS_LEFT_Y] == 0, "stunts: menu releases everything");
+            r.c.releaseAll();
+            for (const char *ctx : {"on_foot", "boat", "aircraft", "menu", "settings"})
+                for (const char *id : {"BURNOUT", "WHEELIE", "STOPPIE"})
+                    check(!r.c.layout().shownIn(s.control(id), s.context(ctx)), std::string("stunts: no ") + id + " in " + ctx);
+            r.c.setContext(s.context("bike"));
+            held(r, 2, "WHEELIE");
+            Options off = r.c.options();
+            off.extras &= ~extraBit(Extra::VehicleStunts);
+            r.c.setOptions(off);
+            check(r.buttons() == 0 && r.c.pad().axes[AXIS_LEFT_Y] == 0 && !r.c.layout().shownIn(s.control("WHEELIE"), s.context("bike")),
+                  "stunts: disabling releases and hides the helpers");
+            r.c.releaseAll();
+            off.extras |= extraBit(Extra::VehicleStunts);
+            off.remap = withRemap(withRemap(kRemapNone, 0, 3), 2, 1);
+            r.c.setOptions(off);
+            held(r, 2, "BURNOUT");
+            check(r.buttons() == (BIT_CROSS | BIT_SQUARE), "stunts: named composite stays gas plus brake under button remaps");
+            r.c.releaseAll();
+            held(r, 2, "WHEELIE");
+            r.c.releaseAll();
+            check(r.buttons() == 0 && r.c.pad().axes[AXIS_LEFT_Y] == 0, "stunts: focus loss releases axis and gas");
+        }
+        if (s.context("bicycle") >= 0) {
+            Rig r(s);
+            const int ctx = s.context("bicycle");
+            check(!r.c.layout().shownIn(s.control("BURNOUT"), ctx), "stunts: bicycle has no burnout");
+            check(r.c.layout().shownIn(s.control("WHEELIE"), ctx) && r.c.layout().shownIn(s.control("STOPPIE"), ctx), "stunts: bicycle retains both balance helpers");
+        }
+        if (s.control("LOCK") >= 0)
+        {
+            Rig r(s);
+            r.c.setContext(s.context("bike"));
+            check(r.tapBits("LOCK") == BIT_CROSS && r.buttons() == BIT_CROSS, "stunts: accelerator locked before test");
+            held(r, 2, "BURNOUT");
+            r.c.lost(2);
+            check(r.buttons() == 0, "stunts: burnout brake cancels accelerator lock without restoring gas");
+            r.tapBits("LOCK");
+            held(r, 2, "STOPPIE");
+            check(r.buttons() == BIT_SQUARE, "stunts: stoppie cancels accelerator lock before output");
+            r.c.lost(2);
+            check(r.buttons() == 0, "stunts: stoppie release does not restore locked gas");
+        }
+    }
+
+    void extrasChecks(const Schema &s)
+    {
+        using platform::AXIS_LEFT_TRIGGER;
+        using platform::AXIS_RIGHT_TRIGGER;
+        const uint64_t swapped = withRemap(withRemap(kRemapNone, 2, 14), 14, 2); // Square and L2
+        check(remapBits(swapped, BIT_SQUARE | BIT_CROSS) == (BIT_L2 | BIT_CROSS) && remapBits(swapped, BIT_L2 | BIT_UP) == (BIT_SQUARE | BIT_UP), "remap: Square and L2 change places");
+        check(readRemap(writeRemap(swapped)) == swapped && writeRemap(kRemapNone).obj.empty(), "remap: written and read back");
+        json::Value numbers;
+        std::string why;
+        check(json::parse("[0, 1, 14, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 2, 99]", numbers, why) && readRemap(numbers) == swapped, "remap: read as 16 numbers");
+        check(cleanRemap(withRemap(swapped, 0, 11)) == swapped && cleanRemap(withRemap(kRemapNone, 10, 0)) == kRemapNone, "remap: the D-pad stays out of it");
+        if (!s.extras)
+        {
+            for (const ControlSpec &k : s.controls)
+                check(k.extra < 0 && !k.until, "no extras offered: none on " + k.id);
+            return;
+        }
+        // The rest exercises Stories' optional legacy controls, not every layout offering one extra.
+        if (!(s.extras & extraBit(Extra::SprintToggle)))
+            return;
+        const uint32_t all = s.extras;
+        const auto with = [](Rig &r, uint32_t extras, uint64_t remap = kRemapNone) {
+            Options o = r.c.options();
+            o.extras = extras;
+            o.remap = remap;
+            r.c.setOptions(o);
+        };
+        const auto in = [&](Rig &r, const char *context) { r.c.setContext(s.context(context)); };
+        const auto tap = [](Rig &r, const char *id, double at, double held = 0.1) {
+            const Placed k = r.at(id);
+            r.c.setTime(at);
+            r.c.down(9, k.cx, k.cy);
+            r.c.setTime(at + held);
+            r.c.up(9, k.cx, k.cy);
+        };
+        { // sprint toggle
+            Rig r(s);
+            with(r, all & ~extraBit(Extra::SprintToggle));
+            tap(r, "CROSS", 1);
+            check(r.buttons() == 0, "sprint toggle off: a tap on Cross is a tap");
+            with(r, all);
+            tap(r, "CROSS", 2);
+            check(r.buttons() == BIT_CROSS, "sprint toggle: a tap keeps Cross");
+            tap(r, "CROSS", 3);
+            check(r.buttons() == 0, "sprint toggle: the next one lets go");
+            tap(r, "CROSS", 4);
+            r.c.setScene(true);
+            r.c.setPlaying(true, true);
+            check(r.buttons() == 0, "sprint toggle: a scene lets go");
+            r.c.setScene(false);
+            tap(r, "CROSS", 5);
+            in(r, "menu");
+            check(r.buttons() == 0, "sprint toggle: a menu lets go");
+            tap(r, "CROSS", 6);
+            check(r.buttons() == 0, "sprint toggle: Cross in a menu is a plain press");
+        }
+        for (const char *vehicle : {"car", "bike", "boat", "aircraft"}) // accelerator lock, look latch
+        {
+            const std::string at = std::string(vehicle) + ": ";
+            Rig r(s);
+            with(r, all & ~extraBit(Extra::AcceleratorLock));
+            in(r, vehicle);
+            const int lock = s.control("LOCK"), ctx = s.context(vehicle);
+            check(!r.c.layout().shownIn(lock, ctx), at + "accelerator lock off: no button");
+            with(r, all);
+            check(r.c.layout().shownIn(lock, ctx), at + "accelerator lock on: its button");
+            tap(r, "LOCK", 1);
+            check(r.buttons() == BIT_CROSS, at + "the lock holds Cross");
+            tap(r, "CIRCLE_CAR", 2);
+            check(r.buttons() == BIT_CROSS, at + "firing leaves the lock");
+            tap(r, "SQUARE_CAR", 3);
+            check(r.buttons() == 0, at + "the brake lets go of the lock");
+            tap(r, "LOCK", 4);
+            tap(r, "LOCK", 5);
+            check(r.buttons() == 0, at + "a second tap lets go of the lock");
+            tap(r, "LOCK", 6);
+            in(r, "on_foot");
+            check(r.buttons() == 0, at + "getting out lets go of the lock");
+            in(r, vehicle);
+            const auto left = [&] { return r.c.pad().axes[AXIS_LEFT_TRIGGER] > 0.5f; };
+            const auto right = [&] { return r.c.pad().axes[AXIS_RIGHT_TRIGGER] > 0.5f; };
+            tap(r, "LOOK_LEFT", 10);
+            check(left() && !right(), at + "a tap keeps looking left");
+            tap(r, "LOOK_LEFT", 11);
+            check(!left(), at + "the next one looks ahead");
+            tap(r, "LOOK_LEFT", 12);
+            tap(r, "LOOK_RIGHT", 13);
+            check(!left() && right(), at + "a tap on the other side changes to it");
+            tap(r, "LOOK_RIGHT", 14);
+            tap(r, "LOOK_RIGHT", 15, 0.6);
+            check(!right(), at + "a hold looks as long as it lasts");
+            with(r, all & ~extraBit(Extra::LookLatch));
+            tap(r, "LOOK_LEFT", 16);
+            check(!left(), at + "look latch off: a tap is a tap");
+        }
+        { // the buttons of extras: a second row at the top while one is on, over no control
+            const int save = s.topButton("quick_save");
+            check(save >= 0, "quick save has its button");
+            struct Look
+            {
+                float w, h, u;
+                int fold;
+            };
+            for (const Look &k : {Look{2400, 1080, 400 / 135.0f, 0}, Look{1920, 1080, 440 / 135.0f, 0}, Look{2352, 2172, 400 / 135.0f, 0}, Look{2352, 2172, 400 / 135.0f, 1}, Look{2048, 1536, 264 / 135.0f, 0},
+                                  Look{1080, 2420, 400 / 135.0f, 0}, Look{1200, 540, 400 / 135.0f, 0}, Look{720, 1280, 400 / 135.0f, 0}})
+                for (bool left : {false, true})
+                    for (bool modern : {false, true})
+                    {
+                        Screen sc;
+                        sc.w = k.w, sc.h = k.h, sc.u = k.u, sc.leftHanded = left, sc.modern = modern, sc.touch = true;
+                        if (k.fold)
+                            setFold(sc, true, 6.0f / 25.4f * 135.0f * k.u);
+                        Edits none;
+                        Layout off, on;
+                        off.compute(s, sc, none);
+                        sc.extras = all;
+                        on.compute(s, sc, none);
+                        const std::string at = "extra buttons " + std::to_string(static_cast<int>(k.w)) + "x" + std::to_string(static_cast<int>(k.h)) + (left ? " left" : "") + (k.fold ? " fold" : "") + ": ";
+                        for (size_t t = 0; t < s.top.size(); ++t)
+                        {
+                            const Placed &b = on.tops[t];
+                            if (s.top[t].extra < 0)
+                            {
+                                check(b.cx == off.tops[t].cx && b.cy == off.tops[t].cy, at + s.top[t].id + " does not move for them");
+                                continue;
+                            }
+                            check(!off.topShown(static_cast<int>(t), 0) && on.topShown(static_cast<int>(t), 0) && !on.topShown(static_cast<int>(t), s.context("settings")), at + s.top[t].id + " is there while it is on, not in our menus");
+                            check(on.topHit(b.cx, b.cy, 0) == static_cast<int>(t), at + s.top[t].id + " takes a finger");
+                            check(b.cx - b.halfW() >= 0 && b.cx + b.halfW() <= k.w && (!k.fold || b.cx + b.halfW() <= sc.foldL || b.cx - b.halfW() >= sc.foldR), at + s.top[t].id + " on the screen, off the fold");
+                            for (size_t o = 0; o < t; ++o)
+                                check(!on.topShown(static_cast<int>(o), 0) || !overlap(b, on.tops[o], 0), at + s.top[t].id + " clear of " + s.top[o].id);
+                            for (size_t i = 0; i < on.controls.size(); ++i)
+                                check(s.controls[i].when == 1u << s.context("menu") || !overlap(b, on.controls[i], 0), at + s.top[t].id + " clear of " + s.controls[i].id);
+                        }
+                        check(on.topRowBottom() == off.topRowBottom(), at + "the menus begin where they did");
+                        // gas and brake as pedals: tall, on the screen, nothing on another button, the stick's half untouched
+                        const Placed &gas = on.controls[s.control("CROSS_CAR")], &brake = on.controls[s.control("SQUARE_CAR")];
+                        check(gas.shape == Shape::Pedal && brake.shape == Shape::Pedal && gas.halfH() > gas.halfW() * 1.4f && off.controls[s.control("CROSS_CAR")].shape == Shape::Disc, at + "gas and brake are pedals only while that is on");
+                        for (const ContextSpec &cs : s.contexts)
+                            for (size_t i = 0; i < on.controls.size(); ++i)
+                            {
+                                if (!on.shownIn(static_cast<int>(i), s.context(cs.id)))
+                                    continue;
+                                const Placed &c = on.controls[i];
+                                check(c.cx - c.halfW() >= -0.5f && c.cx + c.halfW() <= k.w + 0.5f && c.cy - c.halfH() >= -0.5f && c.cy + c.halfH() <= k.h + 0.5f, at + "pedals: " + s.controls[i].id + " on the screen");
+                                for (size_t j = 0; j < i; ++j)
+                                    if (on.shownIn(static_cast<int>(j), s.context(cs.id)))
+                                        check(!overlap(c, on.controls[j], 0) || overlap(off.controls[i], off.controls[j], 0), at + "pedals, " + cs.id + ": " + s.controls[i].id + " clear of " + s.controls[j].id);
+                            }
+                        check(on.hit(gas.cx, gas.cy - gas.halfH() * 0.95f, s.context("car")) == s.control("CROSS_CAR"), at + "the gas pedal takes a finger at its top end");
+                    }
+        }
+        { // one button's opacity: its own times its group's, saved behind the size, and an older file reads as before
+            Edits e;
+            e.fit(s);
+            const int cross = s.control("CROSS");
+            check(e.opacityOf(s, cross) == 1.0f && writeEdits(e, s).find("controls")->obj.empty(), "opacity: nothing of its own at first, nothing in the file");
+            e.controls[cross].opacity = 0.5f;
+            e.groups[s.controls[cross].group].opacity = 1.4f;
+            e.tops[0].opacity = 0.3f;
+            const Edits back = readEdits(writeEdits(e, s), s);
+            check(back == e && std::fabs(back.opacityOf(s, cross) - 0.7f) < 0.001f && !back.controls[cross].off, "opacity: kept in the file");
+            json::Value v;
+            std::string why;
+            check(json::parse("{\"controls\": {\"CROSS\": [8, 0, 1.2, 1], \"CIRCLE\": [0, 0, 1, 0, 9]}}", v, why), "opacity: the text parses");
+            const Edits old = readEdits(v, s);
+            check(old.controls[cross].off && old.controls[cross].opacity == 1.0f && old.controls[s.control("CIRCLE")].opacity == kOpacityMax, "opacity: an older entry has none, a wild one is kept in range");
+            Rig r(s);
+            r.c.setEditing(true);
+            r.c.select(cross);
+            r.c.setSelectionOpacity(0.4f);
+            check(r.c.takeOffsetsChanged() && r.c.selectionChanged() && r.c.edits().opacityOf(s, cross) == 0.4f, "opacity: set for the picked button");
+            r.c.resetSelection();
+            check(r.c.edits().opacityOf(s, cross) == 1.0f, "opacity: back with the rest");
+        }
+        { // the camera's stick: the thumb's place is its middle, it turns on while held, a drag no longer counts
+            Rig r(s);
+            Options o = r.c.options();
+            o.extras = extraBit(Extra::LookStick);
+            r.c.setOptions(o);
+            const float x = 1500.0f, y = 400.0f, far = r.at("STICK").r;
+            float dx = 0.0f, dy = 0.0f;
+            check(r.c.layout().hit(x, y, r.c.context()) < 0 && r.c.down(4, x, y) && r.c.lookStickHeld() && r.c.pad().axes[platform::AXIS_RIGHT_X] == 0.0f, "camera stick: a touch on the free half holds it");
+            r.c.move(4, x + far, y);
+            r.c.tick(0.016f);
+            check(r.c.pad().axes[platform::AXIS_RIGHT_X] > 0.99f && std::fabs(r.c.pad().axes[platform::AXIS_RIGHT_Y]) < 0.01f && !r.c.takeLook(dx, dy), "camera stick: full to the right, no drag");
+            check(r.c.lookStickCx() > x, "camera stick: past its travel its middle follows");
+            r.c.down(5, x, y + 200.0f);
+            r.c.move(5, x - far, y + 200.0f);
+            check(r.c.pad().axes[platform::AXIS_RIGHT_X] > 0.99f, "camera stick: a second finger does not take it");
+            r.c.up(5, x, y);
+            r.c.up(4, x + far, y);
+            r.c.tick(0.016f);
+            check(!r.c.lookStickHeld() && r.c.pad().axes[platform::AXIS_RIGHT_X] == 0.0f && !r.c.takeLook(dx, dy), "camera stick: let go, it rests");
+            r.c.down(4, x, y);
+            r.c.move(4, x, y + far);
+            r.c.setContext(s.context("menu"));
+            check(r.c.pad().axes[platform::AXIS_RIGHT_Y] == 0.0f, "camera stick: a menu lets go of it");
+            o.extras = 0;
+            Rig drag(s);
+            drag.c.setOptions(o);
+            drag.c.down(4, x, y);
+            drag.c.move(4, x + far, y);
+            drag.c.tick(0.016f);
+            check(drag.c.pad().axes[platform::AXIS_RIGHT_X] == 0.0f && drag.c.takeLook(dx, dy), "camera stick off: a drag, as before");
+        }
+        { // remap: while playing, not in menus
+            Rig r(s);
+            with(r, 0, withRemap(kRemapNone, 0, 2));
+            check(r.tapBits("CROSS") == BIT_SQUARE, "remap: Cross presses Square");
+            in(r, "menu");
+            check(r.tapBits("CROSS") == BIT_CROSS, "remap: not in a menu");
+        }
+        // gestures: a free place on the camera's side
+        const float x = 1500, y = 420;
+        const auto touch = [&](Rig &r, int f, float fx, double down, double up) {
+            r.c.setTime(down);
+            r.c.down(f, fx, y);
+            if (up > 0)
+            {
+                r.c.setTime(up);
+                r.c.up(f, fx, y);
+            }
+        };
+        {
+            Rig r(s);
+            with(r, all, withRemap(kRemapNone, 0, 1));
+            touch(r, 1, x, 1.0, 1.1);
+            touch(r, 1, x, 1.2, 0);
+            check(r.buttons() == BIT_CIRCLE, "double-tap: Circle, whatever is remapped");
+            r.c.setTime(2.0);
+            r.c.up(1, x, y);
+            check(r.buttons() == 0, "double-tap: the lift ends it");
+            with(r, all & ~extraBit(Extra::DoubleTapFire));
+            touch(r, 1, x, 3.0, 3.1);
+            touch(r, 1, x, 3.2, 0);
+            check(r.buttons() == 0, "double-tap off: nothing");
+        }
+        {
+            Rig r(s);
+            with(r, all);
+            const auto both = [&](double at) {
+                touch(r, 1, x, at, 0);
+                touch(r, 2, x + 200, at + 0.05, at + 0.15);
+                r.c.setTime(at + 0.2);
+                r.c.up(1, x, y);
+            };
+            both(1);
+            check(r.buttons() == BIT_R1, "two fingers: AIM held");
+            both(3);
+            check(r.buttons() == 0, "two fingers again: let go");
+            in(r, "car");
+            both(5);
+            check(r.buttons() == 0, "two fingers in a car: nothing");
+            in(r, "on_foot");
+            with(r, all & ~extraBit(Extra::TwoFingerAim));
+            both(7);
+            check(r.buttons() == 0, "two-finger aim off: nothing");
+        }
+        {
+            Rig r(s);
+            with(r, all);
+            r.c.setWeaponBox(Box{1700, 130, 2050, 330, true});
+            const auto swipe = [&](float to, double at) {
+                r.c.setTime(at);
+                const bool ours = r.c.down(1, 1850, 200);
+                r.c.move(1, 1850 + to, 200);
+                const float l = r.c.pad().axes[AXIS_LEFT_TRIGGER], rt = r.c.pad().axes[AXIS_RIGHT_TRIGGER];
+                r.c.setTime(at + 0.2);
+                r.c.tick(0.016f);
+                const bool over = r.c.pad().axes[AXIS_LEFT_TRIGGER] == 0.0f && r.c.pad().axes[AXIS_RIGHT_TRIGGER] == 0.0f;
+                r.c.up(1, 1850 + to, 200);
+                return !ours || !over ? 9 : rt > 0.5f ? 1 : l > 0.5f ? -1 : 0;
+            };
+            check(swipe(150, 1) == 1, "weapon swipe right: R2 for a moment");
+            check(swipe(-150, 2) == -1, "weapon swipe left: L2 for a moment");
+            check(swipe(20, 3) == 0, "weapon swipe: too short");
+            in(r, "car");
+            check(swipe(150, 4) == 0, "weapon swipe in a car: a camera drag");
+            in(r, "on_foot");
+            with(r, all & ~extraBit(Extra::WeaponSwipe));
+            check(swipe(150, 5) == 0, "weapon swipe off: a camera drag");
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2)
@@ -1226,6 +2061,27 @@ int main(int argc, char **argv)
             check(false, std::string(argv[a]) + ": " + error);
             continue;
         }
+        // what every layout of ours must have, and one with a car besides: without one of these the other checks mean nothing
+        {
+            std::vector<const char *> need = {"STICK", "DPAD", "CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "START", "SELECT", "WEAPON_NEXT"};
+            if (hasCar(s))
+                need.insert(need.end(), {"ACTION", "AIM", "CROSS_CAR", "SQUARE_CAR", "CIRCLE_CAR", "TRIANGLE_CAR", "LOOK_BACK_CAR"});
+            bool all = true;
+            for (const char *id : need)
+            {
+                check(s.control(id) >= 0, std::string(argv[a]) + ": no control " + id);
+                all = all && s.control(id) >= 0;
+            }
+            for (const char *id : {"hide", "settings", "trainer", "multiplayer"})
+            {
+                check(s.topButton(id) >= 0, std::string(argv[a]) + ": no top button " + id);
+                all = all && s.topButton(id) >= 0;
+            }
+            if (!all)
+                continue;
+        }
+        const int passedBefore = g_passed;
+        g_passedNames.clear();
         // schema sanity: every context but the settings menu and our own menus (panel: they take a finger directly) has
         // controls; groups and labels are used
         for (size_t c = 0; c < s.contexts.size(); ++c)
@@ -1243,6 +2099,22 @@ int main(int argc, char **argv)
         const size_t at = typo.find("\"when\": [");
         typo.replace(at, 6, "\"wehn\"");
         check(!bad.load(typo, error), "an unknown key is refused (" + error + ")");
+        // a button of the top row that is not there in one context
+        if (std::string rows = sa_util::readFile(argv[1]); rows.find("\"action\": \"trainer\"") != std::string::npos)
+        {
+            Schema with;
+            if (with.load(rows, error))
+            {
+                const std::string key = "\"action\": \"trainer\"";
+                rows.replace(rows.find(key), key.size(), key + ", \"not_in\": [\"" + with.contexts.back().id + "\"]");
+                Schema less;
+                check(less.load(rows, error), "not_in loads (" + error + ")");
+                Rig r(less);
+                const Layout &l = r.c.layout();
+                const int t = l.schema->topButton("trainer"), away = static_cast<int>(less.contexts.size()) - 1;
+                check(l.topShown(t, 0) && !l.topShown(t, away) && l.topHit(l.tops[t].cx, l.tops[t].cy, 0) == t && l.topHit(l.tops[t].cx, l.tops[t].cy, away) != t, "not_in: the button is gone there and nowhere else");
+            }
+        }
 
         const float none[4] = {0, 0, 0, 0};
         struct Scr
@@ -1296,6 +2168,40 @@ int main(int argc, char **argv)
                     }
                 }
         }
+        for (bool flat : {false, true}) // a fold down the middle: half open the top row stands on both sides of it, flat it stays together
+        {
+            Layout t;
+            Screen sc;
+            sc.w = 2172;
+            sc.h = 2352;
+            sc.u = 400 / 135.0f;
+            setFold(sc, true, 4.0f / 25.4f * 135.0f * sc.u);
+            sc.foldFlat = flat;
+            t.compute(s, sc, zero);
+            float least = 1e9f, most = 0.0f, last = -1.0f;
+            for (size_t i = 0; i < t.tops.size(); ++i)
+                if (t.topShown(static_cast<int>(i), -1))
+                {
+                    if (last >= 0.0f)
+                        least = std::min(least, t.tops[i].cx - last), most = std::max(most, t.tops[i].cx - last);
+                    last = t.tops[i].cx;
+                }
+            check(flat ? most - least < 1.0f : most > least * 1.2f, std::string("unfolded ") + (flat ? "flat: the top row's buttons stand evenly" : "half open: the top row is split at the fold"));
+        }
+        for (const Scr &sc : screens) // no hinge: the word "flat" changes nothing
+        {
+            Layout a, b;
+            Screen one;
+            one.w = sc.w, one.h = sc.h, one.u = sc.u;
+            Screen two = one;
+            two.foldFlat = true;
+            a.compute(s, one, zero);
+            b.compute(s, two, zero);
+            bool same = a.tops.size() == b.tops.size() && a.topY == b.topY;
+            for (size_t i = 0; same && i < a.tops.size(); ++i)
+                same = a.tops[i].cx == b.tops[i].cx;
+            check(same, std::string(sc.name) + ": without a hinge the top row is the same");
+        }
         const float cutL[4] = {110, 0, 0, 0}, cutR[4] = {0, 0, 110, 0}, cutB[4] = {90, 0, 0, 40}, ipad[4] = {0, 24, 0, 20};
         screenCheck(s, "cutout left", 2400, 1080, 400 / 135.0f, 1.0f, cutL, false, zero);
         screenCheck(s, "cutout right", 2400, 1080, 400 / 135.0f, 1.0f, cutR, false, zero);
@@ -1305,7 +2211,26 @@ int main(int argc, char **argv)
         Edits moved = zero;
         moved.groups[s.group("stick")] = Adjust{30, -20, 1.0f};
         moved.groups[s.group("actions")] = Adjust{-40, -30, 1.0f};
-        screenCheck(s, "moved groups", 2400, 1080, 400 / 135.0f, 1.0f, none, false, moved);
+        // [sa] Custom groups may deliberately overlap. Verify the requested moves, not stock collision freedom.
+        Screen customScreen;
+        customScreen.w = 2400, customScreen.h = 1080, customScreen.u = 400 / 135.0f;
+        customScreen.extras = s.extrasOn;
+        Layout stockLayout, customLayout;
+        stockLayout.compute(s, customScreen, zero);
+        customLayout.compute(s, customScreen, moved);
+        for (size_t i = 0; i < s.controls.size(); ++i)
+        {
+            const int group = s.controls[i].group;
+            if (group != s.group("stick") && group != s.group("actions"))
+                continue;
+            const Adjust &a = moved.groups[group];
+            check(std::fabs(customLayout.controls[i].cx - stockLayout.controls[i].cx - a.dx * customLayout.d) < 0.01f &&
+                      std::fabs(customLayout.controls[i].cy - stockLayout.controls[i].cy - a.dy * customLayout.d) < 0.01f &&
+                      customLayout.controls[i].r == stockLayout.controls[i].r,
+                  "custom groups: " + s.controls[i].id + " keeps its exact requested offset and size");
+        }
+        const Edits customRoundTrip = readEdits(writeEdits(moved, s), s);
+        check(customRoundTrip.groups == moved.groups, "custom groups: stored offsets remain unchanged");
         // dragged far off the screen, grown, single controls moved: clamped back into the safe area
         Edits far = zero;
         for (size_t g = 0; g < s.groups.size(); ++g)
@@ -1347,11 +2272,29 @@ int main(int argc, char **argv)
         machineChecks(s);
         edgeChecks(s);
         hugChecks(s);
+        rhythmChecks(s);
+        sceneChecks(s, "scene", "SKIP");
+        sceneChecks(s, "scene_fast", "SKIP_FAST");
+        sceneChecks(s, "scene_fast_active", "SKIP_FAST");
+        if (const int active = s.context("scene_fast_active"); active >= 0)
+        {
+            const auto &button = s.controls[s.control("SKIP_FAST")];
+            check(button.labelIn(active) == "Normal speed", "fast scene: the button restores normal speed");
+            check(button.labelIn(s.context("scene_fast")) == "Speed up scene", "next scene: the button speeds up again");
+        }
         editorChecks(s);
         lookChecks(s);
         panelChecks(s);
+        editorContextChecks(s);
+        savedHiddenChecks(s);
+        lostFingerChecks(s);
         undoChecks();
         slotChecks(s);
+        gestureChecks();
+        vehicleStuntChecks(s);
+        extrasChecks(s);
+        if (g_passed > passedBefore)
+            std::printf("passed over: %d checks, %s has no car or AIM: %s\n", g_passed - passedBefore, argv[a], g_passedNames.c_str());
     }
     std::printf("%s: %d of %d checks passed\n", g_failures == 0 ? "ok" : "FAILED", g_checks - g_failures, g_checks);
     return g_failures == 0 ? 0 : 1;

@@ -12,6 +12,8 @@
 
 #include "imgui.h"
 
+#include <cmath>
+
 namespace ui::menufit
 {
     namespace
@@ -25,6 +27,11 @@ namespace ui::menufit
         return v == 1 ? Style::Roomy : Style::Compact;
     }
     bool sheetOn() { return g_sheet >= 0 ? g_sheet != 0 : settings::value("ui.menu_sheet") != 0; }
+    bool responsiveOn()
+    {
+        static const bool on = sa_env::defaultOn("PS2X_UI_RESPONSIVE");
+        return on;
+    }
     bool helpPanelOn() { return g_help >= 0 ? g_help != 0 : settings::value("ui.help_panel") != 0; }
     bool tuneChipsOn() { return settings::value("ui.tune_chips") != 0; }
     bool railCloseOn()
@@ -79,6 +86,8 @@ namespace ui::menufit
         s.vpY0 = vp->Pos.y;
         s.topInset = touchmenu::topInset();
         s.touch = touchmenu::touchMode();
+        s.target = s.touch ? touchmenu::targetSize() : 0.0f;
+        s.responsive = responsiveOn();
         const float a = present::displayAspect(true);
         float px = 0.0f, py = 0.0f, pw = vp->Size.x, ph = vp->Size.y;
         present::fitRect(a, a, vp->Size.x, vp->Size.y, px, py, pw, ph);
@@ -88,5 +97,12 @@ namespace ui::menufit
         return s;
     }
 
-    Box placeNow(float fs) { return placeFor(screenNow(), fs, sheetOn() && !platform::second::inScope()); }
+    Box placeNow(float fs)
+    {
+        const Screen s = screenNow();
+        if (!platform::second::inScope())
+            return placeFor(s, fs, sheetOn());
+        const float margin = std::round(fs * 0.3f);
+        return {Place::Full, s.x0 + margin, s.y0 + margin, s.x1 - margin, s.y1 - margin};
+    }
 }

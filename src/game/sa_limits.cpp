@@ -9,7 +9,7 @@
 // - Streamed models live in the same heap; CStreaming's budget (ms_memoryAvailable, $gp-0x42E8) only caps them. The
 //   budget is the drawdist module's "model memory" setting (sa_drawdist.cpp).
 // - The main thread's stack is the top 16 KB of RAM (SetupThread(stack = -1)).
-// With SA_RAM_MB=64 (default) the runtime's RAM is 64 MB (ps2_memory.h, like the 128 MB of the DTL-T10000 tool, which
+// Everybody runs 256 MB and the high pools (0.1.3; no settings, SA_RAM_MB / SA_LIMITS for tests). The first step of it, SA_RAM_MB=64: the runtime's RAM is 64 MB (ps2_memory.h, like the 128 MB of the DTL-T10000 tool, which
 // the EE address space has room for): the heap's malloc and Init are given 32 MB more (hooked by their return
 // address in 0x100250), EndOfHeap reports the stack base below 64 MB. Nothing else moves: the ELF, the pools and
 // everything allocated early stay where they were, later allocations (streamed models, task / event objects) may land
@@ -17,11 +17,11 @@
 //
 // Pools: CPools::Initialise (0x265F10) creates 15 CPool<T> (+0 objects, +4 flag bytes, +8 size, +0xC top, +0x10 owns),
 // each with its own constructor (size in $a1) and stores them at $gp+0x81C..0x854. The constructor hooks scale the
-// size (game.limits / SA_LIMITS: 0 = the PS2's, 1 = raised (default), 2 = high). Every loop over a pool reads its
+// size (SA_LIMITS: 0 = the PS2's, 1 = raised (the default up to 0.1.2), 2 = high (default)). Every loop over a pool reads its
 // size (+8); one function compares a ped's slot with the constant 74: IsPedPointerValid (0x19CD00), replaced here by
 // the same test against the pool's size when the ped pool is larger. CPedIntelligence (0x294 B) is a heap object
 // (operator new in the CPed constructor), not pool slots. Saves taken with more peds / cars than the PS2 holds need
-// the same setting to load them.
+// at least that size to load.
 //
 // Events: each person's list takes up to 16 (CEventGroup::Add 0x3ED8xx copies an event into it and never asks whether there was room for the
 // copy: JALR to 0 at 0x3EDA10), and about 3 more are kept while he reacts. Something a whole street notices makes one each: with 100 people
@@ -56,8 +56,10 @@
 #include "game/sa_wideids.h" // [sa] wide ids: the model-info table's address
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "game/sa_limits.h"
+#include "core/limits/limits.h" // the neutral part: pools counted, full / heap-low reports, `limits`, game.ram_mb / game.limits
 #include "game/sa_addr.h" // [sa] game addresses (stage 4: the named constants of this file)
 #include "core/guest/hook.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_guest.h" // guest RAM readers (load)
 #include "game/sa_drawdist.h" // [sa] streamCapMb for the `limits` line
 #include "game/sa_texarena.h" // [sa] reserve upper 64 MB for texture pixel arena
@@ -69,11 +71,9 @@
 #include "game/sa_newids.h"
 #include "game/sa_rwcheck.h" // [sa] noteTxdRemoved
 #include "game/sa_trainer.h"
-#include "platform/memory.h" // [sa] total / free RAM for the 256 MB default and its fallback
-#include "runtime/ps2_write_watch.h" // [sa] usableBytes (Windows commit fallback)
+#include "platform/platform.h" // systemRamMb, handheld
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
-#include "runtime/ps2_control.h"
 #include "settings/settings.h"
 #include "ui/gametext.h"
 #include "util/settings_rows.h" // settings::Rows
@@ -83,7 +83,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -141,9 +140,8 @@ namespace gtasa::limits
         constexpr int kNumPools = static_cast<int>(sizeof(kPools) / sizeof(kPools[0]));
         constexpr int kEntryInfoPool = 2, kPedPool = 3, kVehPool = 4, kObjPool = 6;
 
-        std::atomic<int> g_ramMb{64};  // game.ram_mb / SA_RAM_MB
-        std::atomic<int> g_level{1};   // game.limits / SA_LIMITS
-        bool g_installed = false;
+        // SA_RAM_MB and SA_LIMITS, the pools' counts, the heap walk and `limits`: core/limits/limits.h
+        using core::limits::level;
         bool g_ramDecided = false;
         uint32_t g_top = 0x02000000u;
         // Every kind of vehicle that is loaded has a place here; the PS2's 20 are filled by the streets and some players in cars of their own,
@@ -152,19 +150,9 @@ namespace gtasa::limits
         std::atomic<uint32_t> g_vehKindsBlock{0};
         gtasa::RamPtr g_ram; // game/sa_ramview.h
 
-        std::atomic<uint32_t> g_heapStart{0}, g_heapEnd{0};
-        std::atomic<int> g_created[kNumPools];   // size the game asked for / was given
-        std::atomic<int> g_requested[kNumPools];
-        std::atomic<int> g_used[kNumPools], g_peak[kNumPools];
-        std::atomic<uint32_t> g_fullHits[kNumPools];
-        std::atomic<uint32_t> g_heapFree{0}, g_heapLargest{0}, g_heapMinFree{0xFFFFFFFFu}, g_heapFreeBlocks{0};
         std::atomic<uint32_t> g_smallFree{0};
-        std::atomic<uint64_t> g_frames{0};
-        std::atomic<bool> g_heapLowShown{false};
-        uint64_t g_lastToast[kNumPools] = {};
-
-        std::mutex g_replyMutex;
-        std::vector<std::pair<ps2control::Reply, std::string>> g_pendingReplies; // (reply, args) answered on the game thread (a consistent heap walk)
+        // CMemoryHeap's free list: the first block at +0x18, the list's end at +0x20; a block's size at +0, its next at +0x10
+        constexpr core::limits::FreeListShape kHeapShape{0x18u, 0x20u, 0x0u, 0x10u};
 
         constexpr uint32_t kMoreRefs = 12000u; // 220 people x (34 around them + what holds them) and the rest, with room to spare
         std::atomic<uint32_t> g_refsBlock{0};  // the extra places in guest RAM, 0: none
@@ -175,43 +163,16 @@ namespace gtasa::limits
         uint32_t rd32(uint32_t a) { return sa_guest::load<uint32_t>(g_ram, a & sa_guest::kKsegMask, inRam(a & sa_guest::kKsegMask, 4)); }
         uint8_t rd8(uint32_t a) { return sa_guest::load<uint8_t>(g_ram, a & sa_guest::kKsegMask, inRam(a & sa_guest::kKsegMask, 1)); }
 
-        // [sa] The default Game memory: 256 MB on a computer with 8 GB of RAM or more, else 128 MB (a phone: 128 MB)
-        // every device, phones too; decideRam() still goes down to 128 where the system cannot give 256
-        int defaultRamMb() { return PS2_RAM_SIZE >= 0x10000000u ? 256 : 128; }
-
+        // [sa] The default Game memory: 256 MB on every device, phones too (core::limits::defaultRamMb); decideRam() still goes down to
+        // 128 where the system cannot give 256
         void decideRam()
         {
             if (g_ramDecided)
                 return;
             g_ramDecided = true;
-            if (const auto e = sa_env::optInt("SA_RAM_MB"))
-                g_ramMb.store(*e);
-            const int want = g_ramMb.load();
-            // [sa] 256: the whole block of this build (PS2X_EE_RAM_MB 256, 0..0x0FFFFFFF: ends at the IO window, never beyond); 128 / 64 as before
-            int mb = want >= 256 && PS2_RAM_SIZE >= 0x10000000u ? 256 : want >= 128 && PS2_RAM_SIZE >= 0x08000000u ? 128 : want >= 64 && PS2_RAM_SIZE >= 0x04000000u ? 64 : 32;
-            // [sa] 256 needs the whole block: Windows commits it up front (MEM_COMMIT charges the system's commit limit), so a machine
-            // that could not give 256 MB (ps2writewatch::usableBytes) or has under 1.5 GB of free RAM runs the 128 MB heap instead.
-            // SA_RAM_FALLBACK=0: no such check.
-            if (mb == 256 && sa_env::defaultOn("SA_RAM_FALLBACK"))
-            {
-                const size_t usable = ps2writewatch::usableBytes();
-                const uint64_t avail = platform::memoryInfo().availableBytes;
-                if (usable && usable < 0x10000000u)
-                {
-                    std::fprintf(stderr, "[sa-limits] game memory 256 MB: only %zu MB of the RAM block could be committed, using 128 MB\n", usable >> 20);
-                    mb = 128;
-                }
-                else if (avail && avail < (1536ull << 20))
-                {
-                    std::fprintf(stderr, "[sa-limits] game memory 256 MB: only %llu MB of memory free, using 128 MB\n", (unsigned long long)(avail >> 20));
-                    mb = 128;
-                }
-            }
-            if (mb != want)
-                std::fprintf(stderr, "[sa-limits] game memory %d MB asked for, %d MB used\n", want, mb);
-            else if (mb == 128 && defaultRamMb() == 256)
-                std::fprintf(stderr, "[sa-limits] game memory 128 MB (set in sa.ini / SA_RAM_MB); the default on this computer is 256 MB: System > Memory and limits > Game memory\n");
-            g_ramMb.store(mb);
+            core::limits::RamRules rules;
+            rules.tag = "sa-limits", rules.env = "SA_RAM_MB", rules.file = "sa.ini", rules.where = "";
+            const int mb = core::limits::decideRamMb(rules);
             g_top = static_cast<uint32_t>(mb) * 1048576u;
             gtasa::texarena::setRamMb(mb); // [sa] the arena needs the 256 MB game memory
             if (gtasa::texarena::enabled() && g_top > gtasa::texarena::arenaBase())
@@ -225,11 +186,6 @@ namespace gtasa::limits
                              gtasa::wideids::kIdExtra, gtasa::wideids::kBlockBase, mb, PS2_RAM_SIZE >> 20);
             if (gtasa::wideids::relocated() && g_top > gtasa::wideids::kBlockBase)
                 g_top = gtasa::wideids::kBlockBase;
-        }
-
-        int level()
-        {
-            return std::clamp(g_level.load(), 0, 2);
         }
 
         // ---- heap set-up: CMemoryMgr::Init's malloc and CMemoryHeap::Init get the extra RAM ----
@@ -270,10 +226,9 @@ namespace gtasa::limits
             ps2GameFunction<kFnHeapInit>(rdram, ctx, runtime);
             if (main)
             {
-                g_heapStart.store(ptr);
-                g_heapEnd.store(ptr + size);
+                core::limits::setHeap(ptr, ptr + size);
                 std::fprintf(stderr, "[sa-limits] game heap 0x%08x-0x%08x (%.1f MB, EE RAM %d MB)\n", ptr, ptr + size,
-                             size / 1048576.0, g_ramMb.load());
+                             size / 1048576.0, core::limits::ramMb());
             }
         }
 
@@ -302,9 +257,11 @@ namespace gtasa::limits
         }
 
         // ---- references ----
+        core::hook::WholeSite g_refsSite{"reference places made"};
         PS2_GUEST_CC void refsInitHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
-            ps2GameFunction<kFnRefsInit>(rdram, ctx, runtime);
+            if (!core::hook::callWhole(g_refsSite, &ps2GameFunction<kFnRefsInit>, rdram, ctx, runtime))
+                return;
             const uint32_t block = g_refsBlock.load() & sa_guest::kKsegMask, first = rd32(kRefsFree);
             g_refsSize.store(static_cast<int>(kRefsPlaces));
             if (!block || !first || !inRam(block, kMoreRefs * kRefBytes))
@@ -368,12 +325,12 @@ namespace gtasa::limits
             return static_cast<int>(gtasa::newids::models().size());
         }
         // The heap the pools may take on top of the level's sizes: a quarter of the heap beyond the 44 MB the game and its streaming need
-        // (20 MB boot use + 24 MB kept free): 18.8 MB at game.ram_mb 128 (heap 119 MB), 26.6 MB at 256 (heap 150 MB).
+        // (20 MB boot use + 24 MB kept free): 18.8 MB with 128 MB of game memory (heap 119 MB), 26.6 MB at 256 (heap 150 MB).
         int64_t poolBudgetBytes()
         {
             if (const auto e = sa_env::optInt("SA_POOLS_BUDGET_MB"))
                 return static_cast<int64_t>(std::max(0, *e)) << 20;
-            const int64_t heap = static_cast<int64_t>(g_heapEnd.load()) - static_cast<int64_t>(g_heapStart.load());
+            const int64_t heap = static_cast<int64_t>(core::limits::heapEnd()) - static_cast<int64_t>(core::limits::heapStart());
             return std::max<int64_t>(0, (heap - (44ll << 20)) / 4);
         }
         template <int I>
@@ -440,8 +397,7 @@ namespace gtasa::limits
                 size = kPools[I].size[level()];
             if (asked == kPools[I].size[0])
                 size = std::max(size, modPoolSize<I>());
-            g_requested[I].store(asked);
-            g_created[I].store(size);
+            core::limits::noteCreated(I, asked, size);
             if (size != asked)
                 SET_GPR_U32(ctx, 5, static_cast<uint32_t>(size));
             ps2GameFunction<kPools[I].ctor>(rdram, ctx, runtime);
@@ -452,61 +408,14 @@ namespace gtasa::limits
             (runtime.replaceFunction(kPools[Is].ctor, &poolCtorHook<Is>), ...);
         }
 
-        struct PoolView
-        {
-            uint32_t objects = 0, flags = 0;
-            int size = 0;
-        };
-        PoolView poolAtGp(uint32_t gpOffset)
-        {
-            PoolView v;
-            const uint32_t p = rd32(kGp + gpOffset);
-            if (!p || !inRam(p & 0x1FFFFFFFu, 0x14))
-                return v;
-            v.objects = rd32(p);
-            v.flags = rd32(p + 4);
-            v.size = static_cast<int>(rd32(p + 8));
-            if (v.size < 0 || v.size > 1000000 || !inRam(v.flags & 0x1FFFFFFFu, static_cast<uint32_t>(v.size)))
-                v.size = 0;
-            return v;
-        }
-        PoolView pool(int i) { return poolAtGp(kPools[i].gpOffset); }
-        int countUsed(const PoolView &v)
-        {
-            int n = 0;
-            const uint8_t *f = g_ram + (v.flags & 0x1FFFFFFFu);
-            for (int i = 0; i < v.size; ++i)
-                n += (f[i] & 0x80u) == 0u;
-            return n;
-        }
+        using core::limits::PoolView, core::limits::countUsed, core::limits::reportFull;
+        PoolView poolAtGp(uint32_t gpOffset) { return core::limits::poolAt(kGp + gpOffset); }
+        PoolView pool(int i) { return core::limits::poolNow(i); }
 
-        // false: this refusal is only counted (fullHitLogged)
-        bool reportFull(int i, uint32_t caller, bool fromNew)
+        // a full pool's toast (core::limits::reportFull says when)
+        void fullToast(const char *name, int size)
         {
-            const uint32_t hit = g_fullHits[i].fetch_add(1) + 1;
-            const uint64_t now = g_frames.load();
-            const bool toast = fullToastDue(now, g_lastToast[i]);
-            if (!fullHitLogged(hit) && !toast)
-                return false;
-            const PoolView v = pool(i);
-            if (fullHitLogged(hit))
-            {
-                std::fprintf(stderr, "[sa-limits] %s pool full (%d of %d in use)%s caller 0x%08x: the game cannot create one more%s%s\n",
-                             kPools[i].name, v.size ? countUsed(v) : -1, v.size, fromNew ? "," : "", caller,
-                             level() < 2 ? " - F2 System > Memory and limits raises the pools (restart)" : "",
-                             hit == kFullLogLines ? " (further ones are counted, not logged: `limits`)" : "");
-                std::fflush(stderr);
-                gtasa::diag::health::error("limits", std::string(kPools[i].name) + " pool full: the game could not create one more");
-            }
-            if (toast)
-            {
-                g_lastToast[i] = now + 1u;
-                char t[160];
-                std::snprintf(t, sizeof(t), "Limit reached: %s pool full (%d)%s", kPools[i].name, v.size,
-                              level() < 2 ? " - raise F2 System > Memory and limits" : "");
-                trainer::showToast(t);
-            }
-            return fullHitLogged(hit);
+            trainer::showToast(ui::gametext::trf(TR_NOOP("Limit reached: {0} pool full ({1})."), {name, std::to_string(size)}).c_str());
         }
 
         // [sa] matrices (issue 49). CPlaceable::InitMatrixArray makes 900 CMatrixLinks; every tilted building and every physical
@@ -810,6 +719,7 @@ namespace gtasa::limits
         }
 
         // The game's function writes place 39 for us (it allocates the array), then the place gets its own array back.
+        core::hook::WholeSite g_iplArraySite{"IPL entity array made", core::hook::WholeSite::Kind::Watch};
         PS2_GUEST_CC void iplArrayNewHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             const uint32_t index = rd32(kIplArrayCount);
@@ -818,7 +728,7 @@ namespace gtasa::limits
             constexpr uint32_t last = kIplArrayPlaces - 1u, lastPlace = kIplArrays + 4u * last;
             const uint32_t kept = rd32(lastPlace);
             sa_guest::writeIn<uint32_t>(g_ram, kIplArrayCount, last);
-            ps2GameFunction<kFnIplArrayNew>(rdram, ctx, runtime);
+            core::hook::callWhole(g_iplArraySite, &ps2GameFunction<kFnIplArrayNew>, rdram, ctx, runtime);
             if (index == kIplArrayPlaces)
                 std::fprintf(stderr, "[sa-limits] more than %u IPL files with placements: the rest of their entity arrays kept outside the game's table (SA_IPL_FILES)\n", kIplArrayPlaces);
             g_moreIplArrays.resize(index - kIplArrayPlaces); // a new game starts again from 0
@@ -835,6 +745,33 @@ namespace gtasa::limits
                 return ps2GameFunction<kFnIplArrayGet>(rdram, ctx, runtime);
             SET_GPR_U32(ctx, 2, g_moreIplArrays[index - kIplArrayPlaces]);
             ctx->pc = GPR_U32(ctx, 31);
+        }
+
+        // [sa] IPLRANGE: a stream IPL slot keeps the pool places of its buildings and dummies as 16-bit numbers (first / last, +0x22..+0x28;
+        // CIplStore::IncludeEntity writes them, RemoveIpl walks them). A pool grown past 32767 places for the mods' content (buildings: cap
+        // 100000) hands a stream entity a place the range cannot hold: the slot's "last" turns negative, RemoveIpl walks nothing, and its
+        // entities stay in the world when the file is dropped (on the next load they come twice, their far versions count every copy).
+        // Before a stream file is read, a pool whose "last place given" (+0xC) is in the top part of that range starts its search for free
+        // places from the bottom again, so the file's entities take low places. SA_IPL_RANGE=0: the game's own order.
+        constexpr uint32_t kIplRangeTop = 32767u - 1024u; // a stream file has a few hundred entities
+        uint32_t g_iplRangeResets = 0;                     // game thread only
+        PS2_GUEST_CC void loadIplHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc == kFnLoadIpl)
+                for (const uint32_t off : {0x830u, 0x838u}) // buildings, dummies
+                {
+                    const uint32_t pool = rd32(kGp + off);
+                    if (!pool || rd32(pool + 8u) <= 32768u)
+                        continue;
+                    const uint32_t last = rd32(pool + 0xCu);
+                    if (last != 0xFFFFFFFFu && last >= kIplRangeTop)
+                    {
+                        sa_guest::writeIn<uint32_t>(g_ram, pool + 0xCu, 0xFFFFFFFFu);
+                        if (g_iplRangeResets++ == 0u)
+                            std::fprintf(stderr, "[sa-limits] a pool past 32767 places: stream IPL entities kept below it (SA_IPL_RANGE)\n");
+                    }
+                }
+            ps2GameFunction<kFnLoadIpl>(rdram, ctx, runtime);
         }
 
         // [sa] fn_003790D8 walks a circular list (head a0, sentinel a0+8, link at +0 of a node, the object 0x40 before the node)
@@ -916,30 +853,35 @@ namespace gtasa::limits
             ctx->pc = GPR_U32(ctx, 31);
         }
 
-        // ---- heap walk (game thread) ----
-        struct HeapStats
+        // [sa] The bones' array of an animated model whose root frame has no child: 0 bones, so 0 bytes. MallocAlign(0, 64) can answer
+        // with the END of its 64-byte block (one time in four), and RpAnimBlendClumpInit sets bit 3 in "bone 0" whatever the count (0x102328; 0x102C88 and
+        // 0x102E40 / 0x102E8C do it again every frame): into the size of the next heap block. A map mod makes such models: it lists a
+        // model as `anim` whose file, the disc's or its own, has a single frame. One bone's room is asked for instead, the count stays 0:
+        // the model stands still and the bits land in its own block. Nothing runs behind the game's call (a checkpoint may cut it).
+        // SA_ANIM_NOBONES=0: the game's own code.
+        PS2_GUEST_CC void mallocAlignHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
-            uint32_t free = 0, largest = 0, blocks = 0;
-            bool ok = false;
-        };
-        HeapStats freeList(uint32_t heap)
-        {
-            HeapStats s;
-            const uint32_t end = heap + 0x20u;
-            uint32_t p = rd32(heap + 0x18u);
-            for (int n = 0; n < 2000000 && p && p != end; ++n)
+            if (ctx->pc == kFnMallocAlign && GPR_U32(ctx, 4) == 0u && GPR_U32(ctx, 31) == kRaBonesAlloc)
             {
-                if (!inRam(p & 0x1FFFFFFFu, 0x18))
-                    return s;
-                const uint32_t size = rd32(p);
-                s.free += size;
-                s.largest = std::max(s.largest, size);
-                ++s.blocks;
-                p = rd32(p + 0x10u);
+                // SetNumberOfBones' frame (0x30) is on top, RpAnimBlendClumpInit's behind it: its $ra +0x20, its caller's $s1 +0x10
+                const uint32_t init = GPR_U32(ctx, 29) + 0x30u, from = rd32(init + 0x20u), info = rd32(init + 0x10u);
+                static std::vector<uint32_t> told; // (game thread) each model once
+                if (told.size() < 64u && std::find(told.begin(), told.end(), info) == told.end())
+                {
+                    told.push_back(info);
+                    int id = -1;
+                    for (uint32_t i = 0; from == kRaClumpInstanceInit && i < kModelSlots && id < 0; ++i)
+                        if (rd32(kModelInfoPtrs + 4u * i) == info)
+                            id = static_cast<int>(i);
+                    std::fprintf(stderr, "[sa-list] animated model %d has no moving part (from 0x%08x): it stands still\n", id, from);
+                }
+                SET_GPR_U32(ctx, 4, GPR_U32(ctx, 5));
             }
-            s.ok = p == end;
-            return s;
+            ps2GameFunction<kFnMallocAlign>(rdram, ctx, runtime);
         }
+
+        // ---- heap walk (game thread): core::limits::walkFreeList with kHeapShape ----
+        core::limits::HeapStats freeList(uint32_t heap) { return core::limits::walkFreeList(heap, kHeapShape); }
 
         // ---- [sa] census (game thread): which ids are in use, the streaming info's bit fields ----
         struct CensusRange
@@ -1045,51 +987,22 @@ namespace gtasa::limits
             return out;
         }
 
-        void pollPools()
+        // the pools themselves are counted by core::limits (every 30 frames); the texture dictionary store is San Andreas' own
+        void pollTxd()
         {
             if (const PoolView t = poolAtGp(kTxdPoolGp); t.size > 0)
             {
                 g_txdSize.store(t.size);
                 g_txdUsed.store(countUsed(t));
             }
-            for (int i = 0; i < kNumPools; ++i)
-            {
-                const PoolView v = pool(i);
-                if (!v.size)
-                    continue;
-                const int used = countUsed(v);
-                g_used[i].store(used);
-                if (used > g_peak[i].load())
-                    g_peak[i].store(used);
-                if (used >= v.size && !kPools[i].alloc) // the others report from their operator new
-                    reportFull(i, 0u, false);
-            }
         }
 
-        void pollHeap()
+        // the main heap is walked by core::limits (every 60 frames); the small blocks' heap carved from it here
+        void pollSmallHeap()
         {
-            const HeapStats s = freeList(kMainHeap);
-            if (!s.ok)
-                return;
-            g_heapFree.store(s.free);
-            g_heapLargest.store(s.largest);
-            g_heapFreeBlocks.store(s.blocks);
-            if (s.free < g_heapMinFree.load())
-                g_heapMinFree.store(s.free);
-            const HeapStats small = freeList(kSmallHeap);
+            const core::limits::HeapStats small = freeList(kSmallHeap);
             if (small.ok)
                 g_smallFree.store(small.free);
-            const bool low = s.free < 1048576u;
-            if (low && !g_heapLowShown.exchange(true))
-            {
-                std::fprintf(stderr, "[sa-limits] game heap low: %.2f MB free (largest block %.2f MB); the game frees streamed models to make room\n",
-                             s.free / 1048576.0, s.largest / 1048576.0);
-                if (extraHeapBytes() != 0u) // the PS2-size heap is this full by design: nothing to lower there
-                    trainer::showToast("Game memory low: lower F2 Graphics > Model memory or System > Memory and limits");
-                gtasa::diag::health::note("limits", "game heap low (under 1 MB free)");
-            }
-            else if (!low && s.free > 2u * 1048576u)
-                g_heapLowShown.store(false);
         }
 
         // ---- [sa] capacity rows: what is in use against what the game (or a store the mods layer enlarged) can hold ----
@@ -1123,7 +1036,7 @@ namespace gtasa::limits
             {"stream", "Model memory", "Streamed models and textures in memory against the budget (Graphics > Advanced > Model memory).", true},
             {"archives", "Archive table", "Game archives open.", false},
             {"coronas", "Coronas", "Light glows in use.", false},
-            {"heap", "Game heap", "The game's main memory (Game memory setting) in use, models and pools included.", true},
+            {"heap", "Game heap", "The game's main memory in use, models and pools included.", true},
             {"pools", "Fullest pool", "The fullest list of people, cars or objects right now.", false},
         };
         bool g_capsOn = true; // SA_LIMITS_CAPS=0: no capacity rows (the menu shows none, the limits command no caps)
@@ -1204,8 +1117,8 @@ namespace gtasa::limits
             const uint32_t dir = rd32(kGp + 0xD68u) & 0x1FFFFFFFu;
             if (dir && inRam(dir, 12))
                 setCap(kCapExtraDir, static_cast<long>(rd32(dir + 8u)), static_cast<long>(rd32(dir + 4u)));
-            setCap(kCapPtrSingle, g_used[0].load(), pool(0).size);
-            setCap(kCapPtrDouble, g_used[1].load(), pool(1).size);
+            setCap(kCapPtrSingle, core::limits::poolUsed(0), pool(0).size);
+            setCap(kCapPtrDouble, core::limits::poolUsed(1), pool(1).size);
             const int used1 = linkCount(kInstances, 0x0u, 0xCu), free1 = linkCount(kInstances, 0x18u, 0x24u);
             setCap(kCapInstances, used1, used1 + free1);
             setCap(kCapStream, static_cast<long>(rd32(kStreamingUsed) / 1024u), static_cast<long>(rd32(kStreamingAvailable) / 1024u));
@@ -1215,58 +1128,54 @@ namespace gtasa::limits
             setCap(kCapArchives, images, static_cast<long>(kImageCapacity));
             const auto cs = lodlights::coronaStats();
             setCap(kCapCoronas, cs.used, cs.cap);
-            const long heapKb = static_cast<long>((g_heapEnd.load() - g_heapStart.load()) / 1024u);
-            if (heapKb > 0 && g_heapFree.load() > 0)
-                setCap(kCapHeap, heapKb - static_cast<long>(g_heapFree.load() / 1024u), heapKb);
+            const long heapKb = static_cast<long>((core::limits::heapEnd() - core::limits::heapStart()) / 1024u);
+            if (heapKb > 0 && core::limits::heapFree() > 0)
+                setCap(kCapHeap, heapKb - static_cast<long>(core::limits::heapFree() / 1024u), heapKb);
             int worst = -1;
             long worstPct = -1;
             for (int i = 0; i < kNumPools; ++i)
             {
                 const int sz = pool(i).size;
-                if (sz > 0 && g_used[i].load() * 100L / sz > worstPct)
+                if (sz > 0 && core::limits::poolUsed(i) * 100L / sz > worstPct)
                 {
-                    worstPct = g_used[i].load() * 100L / sz;
+                    worstPct = core::limits::poolUsed(i) * 100L / sz;
                     worst = i;
                 }
             }
             if (worst >= 0)
             {
-                setCap(kCapPools, g_used[worst].load(), pool(worst).size);
+                setCap(kCapPools, core::limits::poolUsed(worst), pool(worst).size);
                 std::lock_guard<std::mutex> lock(g_capNameMutex);
                 g_fullestPool = kPools[worst].name;
             }
         }
 
-        std::string statusText()
+        // ---- the `limits` line's parts of San Andreas (core::limits writes the rest) ----
+        std::string afterBlocks()
+        {
+            char b[200];
+            std::snprintf(b, sizeof(b), " small_free=%.2fMB stream=%.2f/%.2fMB streamcap=%.2fMB", g_smallFree.load() / 1048576.0,
+                          rd32(kStreamingUsed) / 1048576.0, rd32(kStreamingAvailable) / 1048576.0, gtasa::drawdist::streamCapMb());
+            return b;
+        }
+
+        std::string afterFrames()
+        {
+            if (!gtasa::texarena::enabled())
+                return {};
+            // [sa] stream= above counts only main-heap bytes: texture pixels in the arena are not charged; real = both
+            uint32_t au = 0, af = 0, al = 0;
+            gtasa::texarena::stats(au, af, al);
+            char a[200];
+            std::snprintf(a, sizeof(a), " arena=%.2f/%.2fMB stream_real=%.2fMB", au / 1048576.0, (au + af) / 1048576.0,
+                          (rd32(kStreamingUsed) + au) / 1048576.0);
+            return a;
+        }
+
+        std::string limitsTail()
         {
             std::string out;
             char b[256];
-            std::snprintf(b, sizeof(b), "ok ram=%dMB level=%d heap=0x%08x-0x%08x (%.2fMB) free=%.2fMB largest=%.2fMB minfree=%.2fMB blocks=%u small_free=%.2fMB stream=%.2f/%.2fMB streamcap=%.2fMB frames=%llu",
-                          g_ramMb.load(), level(), g_heapStart.load(), g_heapEnd.load(), (g_heapEnd.load() - g_heapStart.load()) / 1048576.0,
-                          g_heapFree.load() / 1048576.0, g_heapLargest.load() / 1048576.0,
-                          g_heapMinFree.load() == 0xFFFFFFFFu ? 0.0 : g_heapMinFree.load() / 1048576.0, g_heapFreeBlocks.load(),
-                          g_smallFree.load() / 1048576.0, rd32(kStreamingUsed) / 1048576.0, rd32(kStreamingAvailable) / 1048576.0,
-                          gtasa::drawdist::streamCapMb(), static_cast<unsigned long long>(g_frames.load()));
-            out = b;
-            if (gtasa::texarena::enabled())
-            {
-                // [sa] stream= above counts only main-heap bytes: texture pixels in the arena are not charged; real = both
-                uint32_t au = 0, af = 0, al = 0;
-                gtasa::texarena::stats(au, af, al);
-                char a[200];
-                std::snprintf(a, sizeof(a), " arena=%.2f/%.2fMB stream_real=%.2fMB", au / 1048576.0, (au + af) / 1048576.0,
-                              (rd32(kStreamingUsed) + au) / 1048576.0);
-                out += a;
-            }
-            for (int i = 0; i < kNumPools; ++i)
-            {
-                const PoolView v = pool(i);
-                std::string name = kPools[i].name;
-                std::replace(name.begin(), name.end(), ' ', '_');
-                std::snprintf(b, sizeof(b), " %s=%d/%d/%d%s", name.c_str(), g_used[i].load(), g_peak[i].load(), v.size,
-                              g_fullHits[i].load() ? (" FULLx" + std::to_string(g_fullHits[i].load())).c_str() : "");
-                out += b;
-            }
             std::snprintf(b, sizeof(b), " txd_slots=%d/%d%s%s%s%s", g_txdUsed.load(), g_txdSize.load(),
                           g_txdDeduped.load() ? (" deduped=" + std::to_string(g_txdDeduped.load())).c_str() : "",
                           g_txdFullHits.load() ? (" FULLx" + std::to_string(g_txdFullHits.load())).c_str() : "",
@@ -1295,42 +1204,26 @@ namespace gtasa::limits
             return out;
         }
 
-        void frame()
+        // game thread, after core::limits counted the pools (every 30 frames) and walked the heap (every 60)
+        void limitsPoll(uint64_t f, bool forCommand)
         {
-            const uint64_t f = g_frames.fetch_add(1) + 1;
+            if (forCommand)
+            {
+                pollTxd(), pollRefs(), pollSmallHeap();
+                if (g_capsOn)
+                    pollCaps(true);
+                return;
+            }
             watchRefs();
             if (f % 30u == 0u)
-                pollPools(), pollRefs();
+                pollTxd(), pollRefs();
             if (g_capsOn)
                 pollCaps(f % 30u == 1u); // after the pools were counted in the frame before
             if (f % 60u == 0u)
-                pollHeap();
-            std::vector<std::pair<ps2control::Reply, std::string>> replies;
-            {
-                std::lock_guard<std::mutex> lock(g_replyMutex);
-                replies.swap(g_pendingReplies);
-            }
-            if (!replies.empty())
-            {
-                pollPools(), pollRefs();
-                pollHeap();
-                if (g_capsOn)
-                    pollCaps(true);
-                const std::string s = statusText();
-                std::string ids;
-                for (auto &r : replies)
-                {
-                    if (r.second == "ids")
-                    {
-                        if (ids.empty())
-                            ids = idCensus();
-                        r.first(ids);
-                    }
-                    else
-                        r.first(s);
-                }
-            }
+                pollSmallHeap();
         }
+
+        void frame() { core::limits::frame(); }
     }
 
     uint32_t guestRamTop()
@@ -1348,44 +1241,45 @@ namespace gtasa::limits
     uint32_t heapBytes()
     {
         decideRam();
-        const uint32_t start = g_heapStart.load(), end = g_heapEnd.load();
+        const uint32_t start = core::limits::heapStart(), end = core::limits::heapEnd();
         return end > start ? end - start : kPs2HeapSize + extraHeapBytes(); // before the game made its heap: what it will get
-    }
-
-    bool heapFreeNow(uint32_t &freeBytes, uint32_t &largestBytes)
-    {
-        if (!g_ram || !g_heapStart.load())
-            return false;
-        const HeapStats s = freeList(kMainHeap);
-        if (!s.ok)
-            return false;
-        freeBytes = s.free;
-        largestBytes = s.largest;
-        return true;
     }
 
     int defaultExtraModelMemoryMb()
     {
-        // called while the settings are registered, before sa.ini is read: the default RAM size decides
-        return PS2_RAM_SIZE >= 0x04000000u ? 24 : 0; // 13.2 -> 37.2 MB (x2.8); 8 MB of heap stayed free with it full
+        // Called while the settings are registered, before sa.ini is read. A computer with more than 8 GB: the most (+80), it is only
+        // filled where the player goes. A phone, a tablet and a small computer start at +24 (13.2 -> 37.2 MB, 2.8 times the PS2's), and
+        // autoRaiseFrame adds what a place needs (sa_drawdist.cpp).
+        constexpr uint64_t kSmallMb = 8u * 1024u + 512u; // (0: unknown, taken as small)
+        if (PS2_RAM_SIZE < 0x04000000u)
+            return 0;
+        return !platform::handheld() && platform::systemRamMb() > kSmallMb ? 80 : 24;
     }
 
     void install(PS2Runtime &runtime)
     {
-        gtasa::diag::health::add("limits", "64 MB EE RAM heap, raised pools, pool-full reports (SA_LIMITS=0, SA_RAM_MB=32)", true);
+        gtasa::diag::health::add("limits", "256 MB EE RAM, high pools, pool-full reports (SA_LIMITS=0, SA_RAM_MB=32: the PS2's)", true);
         g_ram = runtime.memory().getRDRAM();
         decideRam();
-        if (const auto e = sa_env::optInt("SA_LIMITS"))
-            g_level.store(*e);
-        for (int i = 0; i < kNumPools; ++i)
-        {
-            g_created[i].store(0);
-            g_requested[i].store(0);
-            g_used[i].store(0);
-            g_peak[i].store(0);
-            g_fullHits[i].store(0);
-        }
-        g_installed = true;
+        core::limits::Game game;
+        game.tag = "sa-limits";
+        for (const PoolDef &p : kPools)
+            game.pools.push_back({p.name, kGp + p.gpOffset, p.alloc != 0u});
+        game.mainHeap = kMainHeap, game.heapShape = kHeapShape;
+        game.fullToast = &fullToast;
+        game.heapLowWhy = "; the game frees streamed models to make room";
+        game.heapLowToast = [] { trainer::showToast(ui::gametext::trs(TR_NOOP("Game memory is running low. Fewer mods or a shorter draw distance help.")).c_str()); };
+        game.heapLowToastDue = [] { return extraHeapBytes() != 0u; }; // the PS2-size heap is this full by design: nothing to lower there
+        game.problem = [](const std::string &what, bool error) { error ? gtasa::diag::health::error("limits", what) : gtasa::diag::health::note("limits", what); };
+        game.ready = [] { return trainer::guestAvailable(); };
+        game.afterBlocks = &afterBlocks, game.afterFrames = &afterFrames, game.tail = &limitsTail, game.poll = &limitsPoll;
+        game.answer = [](const std::string &args) { return args == "ids" ? idCensus() : std::string(); };
+        game.reset = [] {
+            for (int c = 0; c < kNumCaps; ++c)
+                g_capPeak[c].store(0);
+            g_refsPeak.store(0), g_refsFullHits.store(0);
+        };
+        core::limits::install(runtime, std::move(game)); // `limits`, SA_LIMITS
         if (sa_env::off("SA_LIMITS_CAPS"))
             g_capsOn = false;
         if (extraHeapBytes())
@@ -1415,6 +1309,10 @@ namespace gtasa::limits
             runtime.replaceFunction(kFnLinkListForAll, &linkListForAllHook);
             runtime.replaceFunction(kFnAnimClumpInit, &animClumpInitHook);
         }
+        if (sa_env::defaultOn("SA_ANIM_NOBONES"))
+            runtime.replaceFunction(kFnMallocAlign, &mallocAlignHook);
+        if (sa_env::defaultOn("SA_IPL_RANGE"))
+            runtime.replaceFunction(kFnLoadIpl, &loadIplHook);
         if (sa_env::defaultOn("SA_IPL_FILES"))
         {
             runtime.replaceFunction(kFnIplFilePatches, &iplFilePatchesHook);
@@ -1437,66 +1335,22 @@ namespace gtasa::limits
         runtime.replaceFunction(kFnRefsInit, &refsInitHook);
         runtime.replaceFunction(kFnVehKindNew, &vehKindNewHook);
         std::fprintf(stderr, "[sa-limits] EE RAM %d MB (SA_RAM_MB), pools %s (SA_LIMITS=%d): peds %d, vehicles %d, objects %d, buildings %d\n",
-                     g_ramMb.load(), level() == 0 ? "as on the PS2" : level() == 1 ? "raised" : "high", level(),
+                     core::limits::ramMb(), level() == 0 ? "as on the PS2" : level() == 1 ? "raised" : "high", level(),
                      kPools[kPedPool].size[level()], kPools[kVehPool].size[level()], kPools[kObjPool].size[level()], kPools[5].size[level()]);
-
-        // limits [reset] -> ok ram=.. heap=.. free=.. stream=used/budget <pool>=used/peak/size ...
-        ps2control::addCommand("limits", [](const std::string &args, ps2control::Reply reply) {
-            if (args == "reset")
-            {
-                for (int i = 0; i < kNumPools; ++i)
-                {
-                    g_peak[i].store(0);
-                    g_fullHits[i].store(0);
-                }
-                for (int c = 0; c < kNumCaps; ++c)
-                    g_capPeak[c].store(0);
-                g_heapMinFree.store(0xFFFFFFFFu);
-                g_refsPeak.store(0), g_refsFullHits.store(0);
-            }
-            if (!trainer::guestAvailable() || g_frames.load() == 0)
-                return reply(args == "ids" ? std::string("error no game frame yet") : statusText()); // no game frame yet: the last numbers
-            std::lock_guard<std::mutex> lock(g_replyMutex);
-            g_pendingReplies.emplace_back(std::move(reply), args);
-        });
     }
 
     void registerSettings()
     {
         const settings::Rows gameLimits{"Game", "Limits"}, gameCapacityInUse{"Game", "Capacity in use"}; // util/settings_rows.h
-        // [sa] defaults.version 3: 128 MB on every platform (Model memory may grow to +80 MB; the extra memory is only used when
-        // the game fills it). An sa.ini from before keeps 64.
-        // [sa] The default is 256 MB on every device (the heap grows to ~247 MB and Model memory goes up to +160 MB; the block is
-        // lazily committed, so it only costs what the game fills). The sa.ini holds only values that differ from the default, so a file that has no game.ram_mb (the old default 128, or never
-        // chosen) follows the new default; a file with 32 / 64 / 256 keeps it, and so does one from before defaults.version 3 (64).
-        // System > Memory and limits > Game memory 128 MB (or SA_RAM_MB=128) is the old behaviour. The run's actual size is logged by decideRam().
-        // [sa] defaults.version 4: a file that pins 128 (the old desktop default, written by older builds) follows the new default
-        // (sa.ini.bak keeps it); a 128 chosen in the menu afterwards is kept.
-        settings::Spec s = gameLimits.spec("game.ram_mb", "Game memory",
-                                           "Memory for the game. Raise it for big mod sets.",
-                                           settings::Type::Choice, defaultRamMb(), "SA_RAM_MB");
-        s.choices = {{"32 MB (PS2)", 32}, {"64 MB", 64}, {"128 MB (more model memory)", 128}, {"256 MB (mod sets)", 256}};
-        s.legacyDefault = 64;
-        s.changedIn = 3;
-        s.staleDefault = 128;
-        s.staleIn = 4;
-        s.apply = settings::Apply::Restart;
-        s.onChange = [](int v) {
-            if (!g_ramDecided)
-                g_ramMb.store(v);
-        };
-        settings::add(s);
-
-        s = gameLimits.spec("game.limits", "Pool limits",
-                            "How many people, cars and objects fit at once. Saves need the same setting.",
-                            settings::Type::Choice, 1, "SA_LIMITS");
-        s.choices = {{"PS2 (original)", 0}, {"Raised", 1}, {"High", 2}};
-        s.apply = settings::Apply::Restart;
-        s.onChange = [](int v) {
-            if (!g_installed)
-                g_level.store(v);
-        };
-        settings::add(s);
+        // [sa] 0.1.3 (user, 2026-12-23): no rows for these two. Everybody runs 256 MB (the block is lazily committed, so it only costs
+        // what the game fills; decideRam() goes down to 128 by itself where the system cannot give it) and the high pools. What an older
+        // sa.ini says about them is dropped. SA_RAM_MB and SA_LIMITS stay for tests and reports.
+        core::limits::Rows rows; // core/limits/limits.h
+        rows.ram.env = "SA_RAM_MB", rows.ram.def = core::limits::defaultRamMb();
+        rows.level.env = "SA_LIMITS", rows.level.def = 2;
+        core::limits::registerSettings(rows);
+        settings::retireKeys({"game.ram_mb", "game.limits"});
+        settings::Spec s;
 
         // [sa] Read-only "Capacity in use" rows: live numbers, amber from 85 %, red when full (SA_LIMITS_CAPS=0: none)
         if (sa_env::off("SA_LIMITS_CAPS"))
@@ -1511,7 +1365,11 @@ namespace gtasa::limits
             s.helpExtra = [c] {
                 char b[96];
                 std::snprintf(b, sizeof(b), "%ld%s", g_capPeak[c].load(), kCaps[c].kb ? " KB" : "");
-                return ui::gametext::tagged("Most seen this run: {0}.", {b});
+                std::string t = ui::gametext::tagged("Most seen this run: {0}.", {b});
+                if (const int mb = core::limits::ramMb(); c == kCapHeap && mb < core::limits::defaultRamMb())
+                    t += " " + (sa_env::isNonEmpty("SA_RAM_MB") ? ui::gametext::tagged("SA_RAM_MB gives this run {0} MB of game memory.", {std::to_string(mb)})
+                                                                : ui::gametext::tagged("This device was short of memory at the start, so the game runs with {0} MB instead of 256.", {std::to_string(mb)}));
+                return t;
             };
             settings::add(s);
         }

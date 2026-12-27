@@ -1,8 +1,10 @@
 // The quick saves' files without a game (src/util/quicksave_file.h): what is written, what is refused, what stays of each kind.
+#include "game/sa_quicksave_car.h"
 #include "util/quicksave_file.h"
 
 #include "test_files.h"
 
+#include <cmath>
 #include <cstdio>
 
 namespace
@@ -18,23 +20,17 @@ namespace
             ++g_failed, std::printf("FAIL: %s\n", what);
     }
 
-    void setWord(std::string &s, size_t at, uint32_t v)
-    {
-        std::string word;
-        sa_util::putLe32(word, v);
-        s.replace(at, 4, word);
-    }
     std::string madeUpSave() // what the game checks, nothing else
     {
         std::string s(quick::kSaveSize, '\0');
         s.replace(0, 5, "BLOCK");
-        setWord(s, 5, quick::kGameVersion);
+        sa_test::setWord(s, 5, quick::kGameVersion);
         s[5 + 0x86] = 13, s[5 + 0x87] = 37;
-        setWord(s, 5 + 0x94, 90u * 60000u);
+        sa_test::setWord(s, 5 + 0x94, 90u * 60000u);
         uint32_t sum = 0;
         for (size_t i = 0; i < s.size() - 4; ++i)
             sum += static_cast<uint8_t>(s[i]);
-        setWord(s, s.size() - 4, sum);
+        sa_test::setWord(s, s.size() - 4, sum);
         return s;
     }
 
@@ -73,6 +69,21 @@ namespace
         check(sa_util::readFile(all.front().path, bytes) && bytes.compare(0, quick::kSaveSize, save) == 0, "the game's bytes are unchanged");
     }
 
+    void clockSetBack(const fs::path &folder)
+    {
+        const std::string save = madeUpSave();
+        quick::Info i;
+        for (int n = 0; n < 3; ++n)
+            i.time = 1700000000 + n * 60, quick::storeSave(folder, save, i);
+        i.time = 1600000000;
+        check(quick::storeSave(folder, save, i).empty() && fs::exists(i.path) && quick::listSaves(folder).size() == 3, "a save made after the clock was set back stays");
+        quick::Info m;
+        m.kind = quick::Kind::Mission, m.time = 1700000000, quick::storeSave(folder, save, m);
+        const fs::path before = m.path;
+        m.time = 1600000000;
+        check(quick::storeSave(folder, save, m).empty() && fs::exists(m.path) && !fs::exists(before), "the save before a mission as well");
+    }
+
     void refusals()
     {
         std::string s = madeUpSave();
@@ -80,7 +91,7 @@ namespace
         check(*quick::saveProblem(s.substr(0, 5000)), "half a save is refused");
         s[4000] = 1;
         check(*quick::saveProblem(s), "a changed byte is refused");
-        setWord(s = madeUpSave(), 5, 0x35DA8175u);
+        sa_test::setWord(s = madeUpSave(), 5, 0x35DA8175u);
         check(*quick::saveProblem(s), "a PC save is refused");
     }
 
@@ -104,6 +115,28 @@ namespace
         check(!quick::storeSlot(folder, madeUpSave(), 9, i).empty() && !quick::saveSlotOf("9  x.b") && !quick::saveSlotOf("12 x.b"), "there are eight slots");
     }
 
+    void theCar(const fs::path &folder)
+    {
+        namespace car = gtasa::quicksave::car;
+        car::Record r;
+        r.model = 411, r.type = 0, r.colours[0] = 3, r.colours[1] = 99, r.paintjob = 2, r.parts = {1010, 1080, 1087}, r.nitro = 7, r.health = 640.5f, r.dirt = 3.25f;
+        r.m[9] = 2488.1f, r.m[10] = -1666.25f, r.m[11] = 12.9f;
+        const std::string line = car::toLine(r);
+        car::Record back;
+        check(car::fromLine(line, back) && back.model == 411 && back.colours[1] == 99 && back.paintjob == 2 && back.parts.size() == 3 && back.parts[2] == 1087 && back.nitro == 7, "a car comes back from its line");
+        check(std::fabs(back.m[10] + 1666.25f) < 0.01f && std::fabs(back.health - 640.5f) < 0.1f && std::fabs(back.dirt - 3.25f) < 0.01f, "its place, health and dirt too");
+        check(!car::fromLine("v1 model=411", back) && !car::fromLine("v2 model=411 m=0,1,0,0,0,1,0,0,0,1,0,0", back) && !car::fromLine("v1 model=3 m=0,1,0,0,0,1,0,0,0,1,0,0", back), "a line without a matrix, of another version or with no vehicle is refused");
+        quick::Info i;
+        i.kind = quick::Kind::Quick, i.time = 1700001000, i.car = line;
+        check(quick::storeSave(folder, madeUpSave(), i).empty(), "a save with a car is stored");
+        std::string bytes;
+        quick::Info read;
+        check(sa_util::readFile(i.path, bytes) && quick::readSaveInfo(bytes, read) && read.car == line, "the car is in the file's trailer");
+        i.car.clear(), i.time += 1;
+        quick::storeSave(folder, madeUpSave(), i);
+        check(sa_util::readFile(i.path, bytes) && quick::readSaveInfo(bytes, read = {}) && read.car.empty(), "a save on foot has none");
+    }
+
     void cannotWrite(const fs::path &folder)
     {
         sa_test::writeFile(folder / "file", "x"); // a file where the folder should be
@@ -116,8 +149,10 @@ int main(int argc, char **argv)
 {
     const fs::path folder = fs::path(argc > 1 ? argv[1] : ".") / "quicksaves";
     files(folder);
+    clockSetBack(folder.parent_path() / "clock");
     refusals();
     ownSlots(folder.parent_path());
+    theCar(folder);
     cannotWrite(folder);
     std::printf("quicksave: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

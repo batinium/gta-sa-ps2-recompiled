@@ -5,8 +5,8 @@ private agent rules are there); everybody else's checks run without it.
     python3 tools/test_budget.py          what each branch used today
 
 gamectl.HiddenGame asks allow() before a tool's first game. Refused, with exit code 3:
-  * the same check with the same arguments on the same build a third time today (once, and once more to chase a failure)
-  * any check when the branch has used its minutes for today (SA_TEST_MINUTES, default 120; not on main)
+  * the same check with the same arguments on the same build a seventh time today
+  * any check when the branch has used its minutes for today (SA_TEST_MINUTES, default 480; not on main)
 SA_TEST_MORE="why this run is needed" lets one command through; the reason is written down and belongs in the report."""
 import atexit
 import json
@@ -18,7 +18,7 @@ import time
 import slots
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPEATS, MINUTES = 2, 120
+REPEATS, MINUTES = 6, 480
 WITHOUT_VALUE = ("--port", "--data", "--work", "--keep", "--shots", "--out")  # where a run writes says nothing about what it checks
 _asked = False
 

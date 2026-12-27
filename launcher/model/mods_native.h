@@ -7,6 +7,8 @@
 // Nothing here uses the launcher's types, so the parity test builds it on its own (tests/mods_native/).
 #pragma once
 
+#include "core/mods/mod_install.h" // PackOptions
+
 #include <atomic>
 #include <filesystem>
 #include <functional>
@@ -40,5 +42,21 @@ namespace launcher::modsnative
     // {"disable-all"}, {"enable", NAME}, {"disable", NAME}, {"earlier", NAME}, {"later", NAME}, {"order", NAME...} (the named mods in this order, in the places they hold), {"allow", NAME}, {"revoke", NAME}, {"remove", NAME}, {"remove-inbox", NAME} (not in tools/mods.py: phones), {"remove-pack", ID_OR_NAME}, {"cleanup"};
     // install also takes tools/mods.py's --pack-id ID --pack-name N --pack-version V --leave-off PART --priority PART=N.
     // Blocking: call it off the UI thread. Never throws.
+    // What an inbox item installs as: the recipe (docs/MOD_PACKS.md) of a mod the item surely is, so its parts to leave off are switched off,
+    // as when the same file is installed from its card. Set once by whoever has the recipes (launcher/model/mod_packs.cpp registers itself);
+    // false: no recipe, the item installs as it is. Without a resolver (a build without recipes) the inbox installs as it always did.
+    using PackResolver = std::function<bool(const std::filesystem::path &item, core::modinstall::PackOptions &pack)>;
+    void setPackResolver(PackResolver resolver);
+    // [bully] An inbox item that is the game's own content, not a mod (a pack the game reads from its data folder): `claims` says it
+    // is one (quick: the archive's directory), `take` puts it in its place, with `done` the sentence for the player. The item then
+    // leaves the inbox as an installed mod does; a failure keeps it there. Set by the game's part (launcher and game); none: every
+    // item is a mod. inboxClaimed: an item waiting now is one, so the native installer (this file) runs the inbox, not tools/mods.py.
+    struct InboxTaker
+    {
+        std::function<bool(const std::filesystem::path &item)> claims;
+        std::function<bool(const std::filesystem::path &item, std::string &done, std::string &error)> take;
+    };
+    void setInboxTaker(InboxTaker taker);
+    bool inboxClaimed(const std::filesystem::path &modsRoot);
     Outcome run(const std::filesystem::path &modsRoot, const std::vector<std::string> &args, const Sink *sink = nullptr);
 }

@@ -142,7 +142,7 @@ namespace gtasa::upscale
         }
         [[maybe_unused]] const char *const kBigOutputHint =
             "At this window size frame generation costs a lot of GPU (it works at the window's size). If the screen shows fewer frames than "
-            "without it: Render resolution 67 % makes the game itself faster (the row \"Match window and 67 %\" in F2 > Display > Upscaling "
+            "without it: Render resolution 67 % makes the game itself faster (the row \"Render at 67 % of the window\" in F2 > Display > Upscaling "
             "sets it), a smaller window makes frame generation cheaper.";
     }
 
@@ -254,7 +254,7 @@ namespace gtasa::upscale
             s.onChange = [](int v) { present::setReflexMode(v); };
             s.locked = [] { return !present::backendNeedsVulkanWindow(); };
             s.lockedValue = 0;
-            s.lockedNote = "Needs the Vulkan renderer (Graphics > Renderer) on an NVIDIA card.";
+            s.lockedNote = "Needs the Vulkan renderer (Graphics > Advanced > Renderer) on an NVIDIA card.";
             s.helpExtra = [] {
                 if (settings::value("display.reflex") > 0 && !present::latencyAvailable() && present::device())
                     return std::string(TR_NOOP("Not running: Reflex loads when the game starts (restart), and needs an NVIDIA RTX card and the DLSS files."));
@@ -309,7 +309,7 @@ namespace gtasa::upscale
             // [sa] any upscaler (Off, FSR 1, DLSS); the Vulkan renderer only (the one this run starts with: Renderer row or SA_RHI)
             fg.locked = [] { return !present::backendNeedsVulkanWindow(); };
             fg.lockedValue = 0;
-            fg.lockedNote = "Needs the Vulkan renderer (Graphics > Renderer), then a restart.";
+            fg.lockedNote = "Needs the Vulkan renderer (Graphics > Advanced > Renderer), then a restart.";
 #else
             // [sa] M1: MetalFX frame interpolation (macOS 26 / iOS 26 or later, the Metal renderer): one picture between each two the game drew
             settings::Spec fg = displayPacing.spec(

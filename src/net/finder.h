@@ -1,5 +1,8 @@
 // [sa] Finding games in the home network (docs/MULTIPLAYER.md): asks "is there a game?" about once a second while somebody looks at the
-// Multiplayer page, and lists who answered. The socket exists only between start() and stop(). Knows nothing about the game.
+// Multiplayer page, and lists who answered. It asks everybody at once, and beside that each address of the home network, a few at a time:
+// an iPhone or iPad may neither send nor get a question to everybody (Apple gives a permit for that), some Wi-Fi routers and phones drop
+// it, and a firewall on Linux lets an answer in only from an address that was asked. SA_NET_SWEEP=0: only everybody at once.
+// The socket exists only between start() and stop(). Knows nothing about the game.
 #pragma once
 
 #include "net/udp.h"
@@ -26,6 +29,7 @@ namespace sa_net
     {
     public:
         static constexpr double kAskEveryMs = 1000.0, kForgetMs = 3500.0;
+        static constexpr double kRoundMs = 2000.0; // once through all addresses. Linux keeps what goes to an address nobody has for 3 s, and its socket holds some 500 datagrams
         static constexpr size_t kMaxGames = 16;
 
         explicit Finder(uint32_t gameVersion) : Finder(gameVersion, searchPort()) {}
@@ -39,11 +43,16 @@ namespace sa_net
 
     private:
         void ask(double nowMs);
+        void askEach(double nowMs); // the next few addresses
 
         uint32_t m_gameVersion, m_nonce = 0;
         uint16_t m_firstPort;
         Udp m_udp;
         double m_nextAsk = 0;
+        std::vector<uint32_t> m_each; // the addresses of this round
+        size_t m_eachAt = 0;
+        int m_round = 0;
+        double m_roundAt = 0;
         std::vector<Network> m_own; // asked of the system with every question
         std::vector<Address> m_extra;
         std::vector<FoundGame> m_games;

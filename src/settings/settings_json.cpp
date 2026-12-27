@@ -48,6 +48,16 @@ namespace settings
             }
             return "toggle";
         }
+
+        // the second places of a row in the menu: [{"category": ..., "sub": ...}]
+        std::string alsoJson(const Spec &s)
+        {
+            const std::vector<layout::Place> places = layout::settingPlaces(s);
+            std::string out = "[";
+            for (size_t i = 1; i < places.size(); ++i)
+                out += std::string(i > 1 ? ", " : "") + "{\"category\": " + quoted(places[i].cat) + ", \"sub\": " + quoted(places[i].sub) + "}";
+            return out + "]";
+        }
     }
 
     void writeJson(std::ostream &out, const std::vector<std::pair<std::string, std::string>> &header)
@@ -66,6 +76,7 @@ namespace settings
             out << "\"key\": " << quoted(s.key) << ", \"page\": " << quoted(s.page) << ", \"section\": " << quoted(s.section)
                 << ", \"f2Category\": " << quoted(layout::placeOf(s).cat) << ", \"f2Sub\": " << quoted(layout::placeOf(s).sub) << ", \"f2Group\": " << quoted(layout::placeOf(s).group)
                 << ", \"f2Label\": " << quoted(layout::placeOf(s).label) << ", \"f2Mapped\": " << (layout::placeOf(s).mapped ? "true" : "false")
+                << ", \"f2Device\": " << quoted(layout::deviceTag(layout::deviceOf(layout::placeOf(s)))) << ", \"f2Also\": " << alsoJson(s)
                 << ", \"label\": " << quoted(s.label) << ", \"help\": " << quoted(s.help) << ", \"type\": \"" << typeName(s.type)
                 << "\", \"default\": " << s.defaultValue << ", \"legacyDefault\": " << s.legacyDefault << ", \"changedIn\": " << s.changedIn << ", \"value\": " << value(s.key) << ", \"min\": " << s.min
                 << ", \"max\": " << s.max << ", \"format\": " << quoted(s.format) << ", \"apply\": \""

@@ -183,14 +183,23 @@ namespace core::ach
     {
         {
             std::lock_guard<std::mutex> lk(mutex_);
-            jobs_.push_back({request, std::move(done)});
+            jobs_.push_back({generation_, current_, request, std::move(done)});
         }
         wake_.notify_one();
+    }
+
+    void HttpServer::restrictSession(std::function<bool()> current)
+    {
+        std::lock_guard<std::mutex> lk(mutex_);
+        current_ = std::move(current);
     }
 
     void HttpServer::cancelPending()
     {
         std::lock_guard<std::mutex> lk(mutex_);
+        ++generation_;
+        for (auto &job : jobs_)
+            sa_https::wipe(job.request.postData);
         jobs_.clear();
         finished_.clear(); // answers not handed over yet are dropped too (a sign-out: nothing of the old session is wanted)
     }
@@ -207,6 +216,11 @@ namespace core::ach
                     return;
                 job = std::move(jobs_.front());
                 jobs_.pop_front();
+            }
+            if (job.current && !job.current())
+            {
+                sa_https::wipe(job.request.postData);
+                continue;
             }
             sa_https::Request r = base(kApiTimeoutSeconds, kMaxApiBytes);
             r.url = job.request.url;
@@ -239,7 +253,9 @@ namespace core::ach
                 return; // quitting: the answer is not delivered
             {
                 std::lock_guard<std::mutex> lk(mutex_);
-                finished_.push_back({std::move(job.done), std::move(resp)});
+                if (job.generation != generation_)
+                    continue;
+                finished_.push_back({job.generation, std::move(job.current), std::move(job.done), std::move(resp)});
             }
         }
     }
@@ -257,7 +273,7 @@ namespace core::ach
                 d = std::move(finished_.front());
                 finished_.pop_front();
             }
-            if (d.done)
+            if (d.done && d.generation == generation_ && (!d.current || d.current()))
                 d.done(d.response);
         }
     }

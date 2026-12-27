@@ -4,6 +4,7 @@
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "game/sa_wideids.h" // [sa] wide ids
 #include "game/sa_keygen.h"
+#include "util/bytes.h" // sa_util::le32, putLe32
 
 #include <algorithm>
 #include <atomic>
@@ -168,6 +169,30 @@ namespace gtasa::mapmods
         return on;
     }
 
+    bool animEnabled()
+    {
+        static const bool on = objectsEnabled() && sa_env::defaultOn("SA_MAPMODS_ANIM");
+        return on;
+    }
+
+    std::vector<uint8_t> Remapper::checkAnimFiles(const std::vector<uint8_t> &bytes, const std::function<bool(const std::string &)> &hasAnim, std::map<std::string, size_t> &missing) const
+    {
+        std::vector<Line> lines = linesOf(bytes);
+        bool changed = false;
+        eachLine(lines, [&](const std::string &sec, size_t i, const std::string &c) {
+            const auto f = fieldsOf(c);
+            if (sec != "anim" || f.size() < 4 || !isInt(f[0]) || lower(f[3]) == "null" || hasAnim(lower(f[3])))
+                return;
+            ++missing[lower(f[3])];
+            std::string text;
+            for (size_t k = 0; k < f.size(); ++k)
+                text += (k ? ", " : "") + (k == 3 ? std::string("null") : f[k]);
+            lines[i].text = text;
+            changed = true;
+        });
+        return changed ? bytesOf(lines) : bytes;
+    }
+
     void Remapper::addDiscIde(const std::vector<uint8_t> &bytes)
     {
         if (m_taken.empty())
@@ -203,6 +228,12 @@ namespace gtasa::mapmods
     void Remapper::addModIde(const std::string &mod, const std::vector<uint8_t> &bytes)
     {
         eachLine(linesOf(bytes), [&](const std::string &sec, size_t, const std::string &c) {
+            if (sec == "txdp")
+            {
+                if (const auto p = fieldsOf(c); p.size() >= 2)
+                    m_modTxdParent[lower(p[0])] = lower(p[1]);
+                return;
+            }
             if (!objSection(sec))
                 return;
             const auto f = fieldsOf(c);
@@ -210,6 +241,25 @@ namespace gtasa::mapmods
                 return;
             m_defs.push_back(Def{std::atoi(f[0].c_str()), lower(f[1]), lower(f[2]), mod, sec});
         });
+    }
+
+    void Remapper::modDictionaries(std::unordered_map<std::string, std::string> &ofModel, std::unordered_map<std::string, std::string> &parents) const
+    {
+        for (const Def &d : m_defs)
+            ofModel[d.name] = ofModel[d.name + "\n" + d.mod] = d.txd;
+        for (const auto &[child, parent] : m_modTxdParent)
+            parents[child] = parent;
+    }
+
+    std::vector<std::string> Remapper::dictionaryChain(std::string first, const std::function<std::string(const std::string &)> &parentOf)
+    {
+        std::vector<std::string> out;
+        while (!first.empty() && out.size() < 16 && std::find(out.begin(), out.end(), first) == out.end())
+        {
+            out.push_back(first);
+            first = parentOf(first);
+        }
+        return out;
     }
 
     void Remapper::assign(int slots, const std::function<bool(const std::string &, const std::string &)> &newModelOk,
@@ -234,9 +284,12 @@ namespace gtasa::mapmods
         {
             if (m_disc.count(d.name) || m_newId.count(d.name))
                 continue;
-            if (newModelOk && d.sec != "objs") // (without a callback every kind gets a slot: the pure-text tests)
+            // [sa] timed objects (tobj) take a slot too: AddTimedModel runs through the enlarged store (sa_newids.cpp, 512 more entries);
+            // SA_MAPMODS_TOBJ=0 leaves them out as before. Animated objects (anim) the same way through AddClumpModel; SA_MAPMODS_ANIM=0: left out.
+            // (without a callback every kind gets a slot: the pure-text tests)
+            if (newModelOk && d.sec != "objs" && !(d.sec == "tobj" ? sa_env::defaultOn("SA_MAPMODS_TOBJ") : animEnabled()))
             {
-                notes.push_back("object " + d.name + " (" + d.mod + ", " + d.sec + " line): timed and animated objects are not supported (the PS2's stores for them are full): its IDE line and placements are left out");
+                notes.push_back("object " + d.name + " (" + d.mod + ", " + d.sec + " line): " + (d.sec == "tobj" ? "timed objects are switched off (SA_MAPMODS_TOBJ=0)" : "animated objects are switched off (SA_MAPMODS_ANIM=0)") + ": its IDE line and placements are left out");
                 continue;
             }
             if (newModelOk && !newModelOk(d.name, d.txd))
@@ -349,7 +402,7 @@ namespace gtasa::mapmods
         std::vector<Line> lines = linesOf(bytes);
         size_t n = 0;
         eachLine(lines, [&](const std::string &sec, size_t i, const std::string &c) {
-            if (sec != "objs")
+            if (!objSection(sec)) // [sa] tobj, anim: timed and animated new objects share the donor's dictionary like the others
                 return;
             const auto f = fieldsOf(c);
             if (f.size() < 3 || !isInt(f[0]) || !m_newId.count(lower(f[1])))
@@ -402,8 +455,10 @@ namespace gtasa::mapmods
         return bytesOf(kept);
     }
 
-    std::vector<uint8_t> Remapper::rewriteIpl(const std::string &mod, const std::vector<uint8_t> &bytes)
+    std::vector<uint8_t> Remapper::rewriteIpl(const std::string &mod, const std::vector<uint8_t> &bytes, std::vector<int> *indexMap)
     {
+        if (indexMap)
+            indexMap->clear();
         if (bytes.size() >= 4 && std::memcmp(bytes.data(), "bnry", 4) == 0)
             return bytes;
         std::vector<Line> lines = linesOf(bytes);
@@ -490,6 +545,8 @@ namespace gtasa::mapmods
         for (size_t i = 0; i < lines.size(); ++i)
             if (!drop[i])
                 kept.push_back(lines[i]);
+        if (indexMap)
+            *indexMap = std::move(newIndex);
         return bytesOf(kept);
     }
 
@@ -499,9 +556,12 @@ namespace gtasa::mapmods
         return on;
     }
 
-    std::vector<uint8_t> Remapper::alignIplToDisc(const std::vector<uint8_t> &modBytes, const std::vector<uint8_t> &discBytes, size_t &kept, size_t &moved)
+    std::vector<uint8_t> Remapper::alignIplToDisc(const std::vector<uint8_t> &modBytes, const std::vector<uint8_t> &discBytes, size_t &kept, size_t &moved,
+                                                  std::vector<int> *indexMap)
     {
         kept = moved = 0;
+        if (indexMap)
+            indexMap->clear();
         if ((modBytes.size() >= 4 && std::memcmp(modBytes.data(), "bnry", 4) == 0) || (discBytes.size() >= 4 && std::memcmp(discBytes.data(), "bnry", 4) == 0))
             return modBytes;
         struct Inst
@@ -646,7 +706,189 @@ namespace gtasa::mapmods
             for (const std::string &t : order)
                 out.push_back({t, eol});
         }
+        if (indexMap)
+            *indexMap = std::move(newIndex);
         return bytesOf(out);
+    }
+
+    std::unordered_map<int, std::string> Remapper::pcNames(const std::string &mod) const
+    {
+        std::unordered_map<int, std::string> out;
+        for (const Def &d : m_defs) // the other mods' lines, the later one wins (the PC game's id table)
+            if (d.mod != mod)
+                out[d.pcId] = d.name;
+        for (const Def &d : m_defs) // this mod's own lines over them
+            if (d.mod == mod)
+                out[d.pcId] = d.name;
+        return out;
+    }
+
+    namespace
+    {
+        constexpr size_t kBnryHeader = 76, kBnryInst = 40;
+        using sa_util::le32;
+    }
+
+    bool Remapper::readBinaryIpl(const std::vector<uint8_t> &bytes, std::vector<BinInst> &out, size_t *cars)
+    {
+        out.clear();
+        if (cars)
+            *cars = 0;
+        if (bytes.size() < kBnryHeader || std::memcmp(bytes.data(), "bnry", 4) != 0)
+            return false;
+        // header: "bnry", then counts of instances, three unused sections, parked cars, one more; then {offset, size} pairs from 0x1C
+        const uint32_t n = le32(bytes.data() + 4), off = le32(bytes.data() + 0x1C);
+        if (cars)
+            *cars = le32(bytes.data() + 0x14);
+        if (off < kBnryHeader || off > bytes.size() || n > (bytes.size() - off) / kBnryInst)
+            return false;
+        out.resize(n);
+        for (uint32_t i = 0; i < n; ++i)
+        {
+            const uint8_t *p = bytes.data() + off + size_t(i) * kBnryInst;
+            BinInst &b = out[i];
+            std::memcpy(b.pos, p, 12);
+            std::memcpy(b.rot, p + 12, 16);
+            b.id = static_cast<int32_t>(le32(p + 28));
+            b.area = static_cast<int32_t>(le32(p + 32));
+            b.lod = static_cast<int32_t>(le32(p + 36));
+        }
+        return true;
+    }
+
+    std::vector<uint8_t> Remapper::writeBinaryIpl(const std::vector<BinInst> &in)
+    {
+        std::vector<uint8_t> out{'b', 'n', 'r', 'y'};
+        out.reserve(kBnryHeader + in.size() * kBnryInst);
+        sa_util::putLe32(out, static_cast<uint32_t>(in.size()));
+        while (out.size() < 0x1C)
+            sa_util::putLe32(out, 0u); // the other sections: none
+        sa_util::putLe32(out, static_cast<uint32_t>(kBnryHeader));
+        out.resize(kBnryHeader, 0);
+        for (const BinInst &b : in)
+        {
+            for (float v : b.pos)
+                sa_util::putLeF32(out, v);
+            for (float v : b.rot)
+                sa_util::putLeF32(out, v);
+            sa_util::putLe32(out, static_cast<uint32_t>(b.id));
+            sa_util::putLe32(out, static_cast<uint32_t>(b.area));
+            sa_util::putLe32(out, static_cast<uint32_t>(b.lod));
+        }
+        return out;
+    }
+
+    std::vector<std::vector<Remapper::BinInst>> Remapper::splitLikeDisc(const std::vector<BinInst> &placed, const std::vector<std::vector<BinInst>> &disc, size_t &outside)
+    {
+        outside = 0;
+        std::vector<std::vector<BinInst>> out(disc.size());
+        if (disc.empty())
+            return out;
+        struct Box
+        {
+            float x0 = 1e30f, y0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
+            bool empty() const { return x0 > x1; }
+        };
+        std::vector<Box> box(disc.size());
+        for (size_t f = 0; f < disc.size(); ++f)
+            for (const BinInst &b : disc[f])
+                if (std::isfinite(b.pos[0]) && std::isfinite(b.pos[1]))
+                {
+                    box[f].x0 = std::min(box[f].x0, b.pos[0]), box[f].x1 = std::max(box[f].x1, b.pos[0]);
+                    box[f].y0 = std::min(box[f].y0, b.pos[1]), box[f].y1 = std::max(box[f].y1, b.pos[1]);
+                }
+        for (const BinInst &p : placed)
+        {
+            size_t best = disc.size();
+            float bestArea = 0, bestDist = 0;
+            bool inside = false;
+            for (size_t f = 0; f < disc.size(); ++f)
+            {
+                const Box &b = box[f];
+                if (b.empty())
+                    continue;
+                const float dx = std::max({b.x0 - p.pos[0], 0.0f, p.pos[0] - b.x1}), dy = std::max({b.y0 - p.pos[1], 0.0f, p.pos[1] - b.y1});
+                const float dist = dx * dx + dy * dy, area = (b.x1 - b.x0) * (b.y1 - b.y0);
+                const bool in = dist == 0.0f;
+                if (best == disc.size() || (in && (!inside || area < bestArea)) || (!in && !inside && dist < bestDist))
+                {
+                    best = f, bestArea = area, bestDist = dist;
+                    inside = in;
+                }
+            }
+            if (best == disc.size())
+                best = 0; // (no disc file has a placement: the first one)
+            outside += inside ? 0 : 1;
+            out[best].push_back(p);
+        }
+        return out;
+    }
+
+    std::vector<std::array<float, 3>> Remapper::instPositions(const std::vector<uint8_t> &textIpl)
+    {
+        std::vector<std::array<float, 3>> out;
+        if (textIpl.size() >= 4 && std::memcmp(textIpl.data(), "bnry", 4) == 0)
+            return out;
+        eachLine(linesOf(textIpl), [&](const std::string &sec, size_t, const std::string &c) {
+            if (sec != "inst")
+                return;
+            const auto f = fieldsOf(c);
+            std::array<float, 3> p{0, 0, 0};
+            if (f.size() >= 6)
+                for (size_t k = 0; k < 3; ++k)
+                    p[k] = static_cast<float>(std::atof(f[3 + k].c_str()));
+            out.push_back(p);
+        });
+        return out;
+    }
+
+    std::vector<Remapper::BinInst> Remapper::translateBinary(const std::unordered_map<int, std::string> &pcName, const std::vector<BinInst> &in,
+                                                             const std::vector<int> *lodMap, const std::vector<std::array<float, 3>> *lodPos, BinStats &st) const
+    {
+        std::vector<BinInst> out;
+        out.reserve(in.size());
+        for (const BinInst &b : in)
+        {
+            ++st.in;
+            const auto n = pcName.find(b.id);
+            if (n == pcName.end())
+            {
+                ++st.unknownId;
+                ++st.unknownIds[b.id];
+                continue;
+            }
+            const int id = idOf(n->second);
+            if (id < 0)
+            {
+                ++st.noSlot;
+                continue;
+            }
+            BinInst t = b;
+            t.id = id;
+            if (b.lod >= 0)
+            {
+                int l = b.lod;
+                if (lodMap)
+                    l = static_cast<size_t>(b.lod) < lodMap->size() ? (*lodMap)[static_cast<size_t>(b.lod)] : -1;
+                if (l >= 0 && lodPos)
+                {
+                    if (static_cast<size_t>(l) >= lodPos->size())
+                        l = -1;
+                    else
+                    {
+                        const auto &q = (*lodPos)[static_cast<size_t>(l)];
+                        const float dx = q[0] - b.pos[0], dy = q[1] - b.pos[1];
+                        if (!(dx * dx + dy * dy <= kBinLodMax * kBinLodMax))
+                            l = -1;
+                    }
+                }
+                t.lod = l;
+                ++(l >= 0 ? st.lodKept : st.lodLost);
+            }
+            out.push_back(t);
+            ++st.placed;
+        }
+        return out;
     }
 
     bool saveOrderEnabled()

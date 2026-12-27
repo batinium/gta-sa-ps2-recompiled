@@ -8,6 +8,7 @@
 // draw. The clock is the one the light itself uses. SA_TIMING_RADAR=0: as is. `timing radar [0|1|reset]`: switch live / the numbers.
 // (The runway's blip does not blink: 0x26BE90 looks for the nearest runway only while m_FrameCounter & 4, and keeps the blip.)
 #include "game/sa_timing.h"
+#include "core/guest/whole_call.h"
 #include "game/sa_addr.h" // game addresses (SLUS_209.46)
 #include "game/sa_guest.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
@@ -33,12 +34,13 @@ namespace gtasa::timing
             return static_cast<uint32_t>(static_cast<uint64_t>(sa_guest::rd32(addr::kTimerTimeMsNonClipped)) * 3u / 100u);
         }
 
+        core::hook::WholeSite g_blipSite{"radar blip", core::hook::WholeSite::Kind::Watch};
         // 0x2689C0 (blip, ..)
         PS2_GUEST_CC void radarBlip(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         {
             std::array<uint8_t, 24> before;
             std::memcpy(before.data(), rdram + addr::kRunwayLight, before.size());
-            g_origBlip(rdram, ctx, runtime);
+            core::hook::callWhole(g_blipSite, g_origBlip, rdram, ctx, runtime);
             if (!std::memcmp(before.data() + 4, rdram + addr::kRunwayLight + 4, 2)) // any other blip, or no step
                 return;
             const uint32_t tick = ps2Frames();
@@ -65,6 +67,7 @@ namespace gtasa::timing
         return buf;
     }
 
+    // dup-ok: each repair reads its own switch and names its own hook, two calls and a line in the log
     void installRadarFix(PS2Runtime &runtime)
     {
         g_on = sa_env::defaultOn("SA_TIMING_RADAR");

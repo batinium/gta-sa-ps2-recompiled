@@ -13,6 +13,8 @@
 // SA_MAPMENU=0: none of this (the pad passes through as before).
 #pragma once
 
+#include "core/input/picture_mouse.h"
+
 #include <cstdint>
 
 namespace gtasa::mapmenu
@@ -26,6 +28,10 @@ namespace gtasa::mapmenu
     // menu. `held` is the key this pad poll, `canOpen` false while the menu may not be opened (a boot movie). Call once per
     // pad poll after the menu keys; it presses Start / Cross / Triangle in `btns` (active low).
     void hotkey(const uint8_t *ram, uint16_t &btns, bool held, bool canOpen);
+
+    // Where the mouse is in the game's 640 x 448 menu picture: the real one, or what `mapmouse` pretends (hidden runs). The map
+    // screen and the other pages of the menu (sa_menumouse.h) both ask it.
+    core::picturemouse::Pointer pointer();
 
     // The marker the player set on the map (a coordinate blip with the waypoint sprite): its x, y in world units.
     bool waypoint(const uint8_t *ram, float &x, float &y);

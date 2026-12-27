@@ -3,18 +3,31 @@
 #include "game/sa_ramview.h"
 #include "game/sa_controls.h"
 #include "core/guest/hook.h" // [sa] core::hook::tryReplace / replace
-#include "game/sa_ask_card.h"
+#include "ui/ask_card.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 #include "game/sa_addr.h"
 #include "core/mods/control_keys.h" // [sa] the table of the keys: the launcher reads it too
 
+#include "core/input/tool_keys.h"
+#include "game/sa_keymap_core.h"
 #include "game/sa_mapmenu.h"
+#include "game/sa_menumouse.h"
 #include "game/sa_padchord.h" // [sa] Select + Start opens the F5 menu
-#include "game/sa_padlayout_core.h" // [sa] PADLAYOUT: gas and brake on the triggers
+#include "game/sa_padlayout_core.h" // [sa] PADLAYOUT: the Modern gamepad layout
+#include "game/sa_glyphs.h"         // [sa] PADLAYOUT: the buttons a text names
+#include "game/sa_bikestick_core.h" // [sa] BIKESTICK
+#include "game/sa_gang.h"
+#include "game/sa_sceneskip.h"
+#include "game/sa_sprint.h" // [sa] SPRINTHOLD
+#include "game/sa_stickwalk.h"
 #include "core/input/pad_lock.h" // [sa] ui.menu_locks_input
+#include "core/input/hold_toggle.h"
+#include "core/input/stick_sprint.h" // [sa] STICKSPRINT: the left stick's click sprints
+#include "core/input/steady_camera.h" // [sa] STEADYCAM: the setting
 #include "core/input/mouse_capture.h" // [sa] MOUSESTUCK: the capture's state machine
 #include "platform/gyro_aim.h" // [sa] GYRO
-#include "game/sa_timing.h" // [sa] `timing script`: the pad of a test run
+#include "game/sa_timing.h"
+#include "game/sa_timing_rhythm_core.h" // [sa] `timing script`: the pad of a test run
 #include "game/sa_trainer.h"
 #include "game/sa_net_watch.h" // [sa] multiplayer: the buttons of who watches
 #include "game/sa_hotreload.h" // [sa] data mods read again while playing
@@ -30,6 +43,8 @@
 #include "settings/settings.h"
 #include "util/settings_rows.h"
 #include "game/sa_guest.h"
+#include "game/sa_yesno.h" // [sa] YESNO: Y / N answer the game's yes / no questions
+#include "game/sa_typedcheats.h"
 #include "util/clock.h"
 
 #include <algorithm>
@@ -67,7 +82,7 @@ namespace gtasa::controls
         // control away (SET_PLAYER_CONTROL off: the intro's drop-off scene, mission set-pieces). The game's stick readers
         // (e.g. 0x24AFB0) return 0 while it is non-zero, so its own camera never follows the right stick then
         using addr::kPad0DisableControls;
-        using addr::kCamShakeForce, addr::kPad0, addr::kPadL2, addr::kPadR2, addr::kPadRightStickX, addr::kPadRightStickY;
+        using addr::kCamShakeForce, addr::kPad0, addr::kPadL2, addr::kPadR2, addr::kPadR3, addr::kPadRightStickX, addr::kPadRightStickY;
         using addr::kMenuActive; // front end / pause menu up (byte, 0 -> 1 when the pause menu opens)
 
         gtasa::RamPtr g_ram; // game/sa_ramview.h
@@ -132,6 +147,12 @@ namespace gtasa::controls
         std::atomic<int64_t> g_lastKbmNs{0}, g_lastPadNs{0}; // stamped by the mapper (steady_clock ns): keyboard / mouse, pad / touch
         bool autoLockWanted()
         {
+            // [sa] KBMAIM: a keyboard and mouse that are the way of playing on a phone or tablet (platform::keyboardMouseActive)
+            // aim as on a computer, free aim with the mouse, whatever the setting says for touch and pad; a finger (touch controls
+            // back) or a pad used after them brings the setting's own aim back. Nothing saved changes. SA_KBM_AIM=0: the setting only.
+            static const bool kbmAim = sa_env::defaultOn("SA_KBM_AIM");
+            if (kbmAim && platform::keyboardMouseActive() && !padUsedLast())
+                return false;
             const int v = settings::value("controls.auto_lock");
             return v != 2 ? v == 1 : padUsedLast();
         }
@@ -262,10 +283,7 @@ namespace gtasa::controls
             g_weaponInHand.store(static_cast<int>(weapon), std::memory_order_relaxed);
 
             // Triangle also leaves shops and minigames and answers the tutorial boxes: the button stays then
-            uint8_t help = 0;
-            if (inRam(addr::kHelpMessage, 1))
-                help = g_ram[addr::kHelpMessage];
-            if (help || controlsDisabledByPad())
+            if (helpTextUp() || controlsDisabledByPad())
             {
                 g_vehicleNear.store(true, std::memory_order_relaxed);
                 return;
@@ -298,7 +316,11 @@ namespace gtasa::controls
         {
             A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_SPRINT, A_JUMP, A_CROUCH,
             A_USE, A_FIRE, A_AIM, A_L1, A_BEHIND, A_LOOKL, A_LOOKR, A_HANDBRAKE, A_HORN, A_SUBMISSION, A_CAMERA,
-            A_VEHW_PREV, A_VEHW_NEXT,
+            A_VEHW_PREV, A_VEHW_NEXT, A_WALK,
+            A_GROUP_FORWARD, A_GROUP_BACK,
+            A_VEH_STICK_UP, A_VEH_STICK_LEFT, A_VEH_STICK_DOWN, A_VEH_STICK_RIGHT,
+            A_CAM_UP, A_CAM_LEFT, A_CAM_DOWN, A_CAM_RIGHT, A_LEAN_FORWARD, A_LEAN_BACK,
+            A_AIR_PRIMARY, A_AIR_SECONDARY,
             A_COUNT
         };
         using platform::Key;
@@ -444,11 +466,12 @@ namespace gtasa::controls
             return t;
         }
         using addr::kFnCamProcess; // CCam::Process(CCam *)
-        bool g_aimLatched = false, g_aimPrev = false; // aim toggle
-        std::atomic<bool> g_freeAimFirearm{false};     // [sa] ... and the weapon in hand is a firearm (the aim health bar)
+        core::input::HoldToggle g_aimKey, g_walkKey; // the pad poll's thread
+        std::atomic<bool> g_aimHeldFoot{false};       // [sa] aim held on foot, including empty hands
+        std::atomic<bool> g_freeAimFirearm{false};    // [sa] original firearm free aim path
         std::atomic<bool> g_clearLock{false};          // aim held on foot with free aim on: the camera hook clears the lock-on as well
         void clearLockOn();
-        bool firearmInHand(uint32_t ped);
+        bool lockClearAllowed(uint32_t ped);
 
         // [sa] A2/C3: the player's lock-on target search (a0 = ped; the callers in the on-foot weapon task ignore v0):
         // 0x1A4260 picks the first target when the aim button goes down, 0x1A4E30 the next one (L2 / R2 / the wheel while
@@ -462,11 +485,9 @@ namespace gtasa::controls
         {
             uint32_t player = 0;
             const uint32_t ped = getRegU32(ctx, 4);
-            if (!g_clearLock.load(std::memory_order_relaxed) || !rd32(kPlayersPed, player) || ped != player || !firearmInHand(ped))
+            if (!g_clearLock.load(std::memory_order_relaxed) || !rd32(kPlayersPed, player) || ped != player || !lockClearAllowed(ped))
                 return false;
-            uint32_t t = 0;
-            if (rd32(ped + kPedLockTarget, t) && t)
-                wr32(ped + kPedLockTarget, 0);
+            clearLockOn();
             g_lockRefused.fetch_add(1, std::memory_order_relaxed);
             setReturnU32(ctx, 0);
             ctx->pc = getRegU32(ctx, 31);
@@ -586,7 +607,7 @@ namespace gtasa::controls
         // after aiming, a teleport) is the game's for kSteadySettleMs so it can frame itself. Cutscenes and scripted scenes
         // (controls disabled, other modes) are untouched.
         constexpr int16_t kModeFollowPed = 4;
-        constexpr int kSteadySettleMs = 1000;
+        constexpr int kSteadySettleMs = core::steadycam::kSettleMs;
         bool followCamMode(int16_t m) { return m == kModeFollowPed || vehicleCamMode(m); }
         // the pad as the game reads it (CPad::Pads[0], dead zone applied)
         int16_t padWord(uint32_t offset)
@@ -1396,6 +1417,28 @@ namespace gtasa::controls
                 mine = g_dl.veh = true;
                 g_dl.lastMove = std::chrono::steady_clock::now();
             }
+            // [sa] FOOTBEHIND: on foot R3 looks behind CJ, also while the mouse, a finger or the steady camera holds the view: the game has the
+            // camera as long as the button is down, and the held view comes back when it is let go. SA_FOOT_BEHIND=0: the held view stays
+            static const bool footBehind = sa_env::defaultOn("SA_FOOT_BEHIND");
+            bool behind = false;
+            if (isActive && footBehind)
+            {
+                static bool wasBehind = false;
+                int16_t m = 0;
+                std::memcpy(&m, g_ram + cam + kCamMode, 2);
+                behind = m == kModeFollowPed && padWord(kPadR3) != 0;
+                if (behind)
+                {
+                    mine = g_ho.on = false;
+                    g_dl.px = g_dl.py = 0.0f;
+                }
+                else if (wasBehind && g_dl.valid && m == g_dl.mode)
+                {
+                    rdf(cam + kCamAlpha, g_dl.outAlpha); // the game's angles of the look are not a new camera to follow
+                    rdf(cam + kCamBeta, g_dl.outBeta);
+                }
+                wasBehind = behind;
+            }
             // [sa] STEADYCAM: holds the follow camera when neither mouse nor touch does
             bool steady = false, synth = false, freeA = false, freeB = false;
             if (isActive && steadyCameraOn() && !controlsDisabledByGame() && !gtasa::trainer::freecamActive() && !gtasa::tuning::inputActive())
@@ -1420,7 +1463,7 @@ namespace gtasa::controls
                         rdf(cam + kCamBeta, g_dl.outBeta);
                         lookedAway = false;
                     }
-                    if (!lookedAway && !mine)
+                    if (!lookedAway && !mine && !behind)
                     {
                         mine = synth = true;
                         g_dl.veh = vehicleCamMode(m);
@@ -1762,7 +1805,7 @@ namespace gtasa::controls
 
         // [sa] A3: aim held with a firearm: forget the ped the game locked on to, so the aim stays where the mouse points.
         // (Rifle / rocket launcher / sniper already aim freely; pistols, SMGs, shotguns, assault rifles, flamethrower
-        // and minigun auto-lock.) Fists, thrown weapons, spray, extinguisher and camera keep their lock-on.
+        // and minigun auto-lock.) Other weapons keep their native lock behaviour.
         bool firearmInHand(uint32_t ped)
         {
             if (!inRam(ped, 0x800))
@@ -1773,11 +1816,30 @@ namespace gtasa::controls
                 return false;
             return (type >= 22 && type <= 34) || type == 37 || type == 38;
         }
+        bool lockClearAllowed(uint32_t ped)
+        {
+            if (firearmInHand(ped))
+                return true;
+            static const bool unarmed = sa_env::defaultOn("SA_GANG_RECRUIT");
+            if (!unarmed || !inRam(ped, 0x800))
+                return false;
+            const uint8_t slot = g_ram[ped + kPedWeaponSlot];
+            uint32_t type = 0;
+            return slot <= 12 && rd32(ped + kPedWeapons + 0x1Cu * slot, type) && type == 0;
+        }
         void clearLockOn()
         {
             uint32_t ped = 0, target = 0;
-            if (!rd32(kPlayersPed, ped) || !firearmInHand(ped))
+            if (!rd32(kPlayersPed, ped) || !lockClearAllowed(ped))
                 return;
+            if (rd32(ped + kPedLockTarget, target) && gtasa::gang::ownsTarget(ped, target))
+                return; // the group call can still be using this target after a scheduler yield
+            // ClearCrossHair gives an indefinite native target marker 400 ms to expire. Without this,
+            // clearing only the ped pointer leaves the native marker alive under our free aim indicator.
+            uint32_t active = 0, until = 0, now = 0;
+            if (rd32(addr::kTargetMarkActive, active) && (active & 0xFFu) &&
+                rd32(addr::kTargetMarkUntil, until) && until == UINT32_MAX && rd32(addr::kTimerMs, now))
+                wr32(addr::kTargetMarkUntil, now + 400u);
             if (rd32(ped + kPedLockTarget, target) && target)
             {
                 wr32(ped + kPedLockTarget, 0);
@@ -1842,19 +1904,20 @@ namespace gtasa::controls
         uint8_t g_dbSaved[kWeaponSize] = {};
         bool g_dbFake = false; // the SMG slot holds the placeholder
         std::atomic<int> g_dbFakes{0};
-        bool driveByTaskRunning()
+        uint32_t playerTask(uint32_t vtable) // the player's running task of this class, 0: none
         {
             uint32_t ped = 0, intel = 0;
             if (!rd32(kPlayersPed, ped) || !inRam(ped, 0x800) || !rd32(ped + kPedIntel, intel) || !inRam(intel, 0x40))
-                return false;
+                return 0;
             for (int i = 0; i < 11; ++i)
             {
                 uint32_t t = 0, vt = 0;
-                if (rd32(intel + 4 + 4 * i, t) && inRam(t, 0x44) && rd32(t, vt) && vt == kDriveByVtbl)
-                    return true;
+                if (rd32(intel + 4 + 4 * i, t) && inRam(t, 0x44) && rd32(t, vt) && vt == vtable)
+                    return t;
             }
-            return false;
+            return 0;
         }
+        bool driveByTaskRunning() { return playerTask(kDriveByVtbl) != 0; }
         void driveByRestoreSlot()
         {
             uint32_t ped = 0;
@@ -2067,11 +2130,15 @@ namespace gtasa::controls
                 return platform::realGamepadButton(static_cast<platform::GamepadButton>(i));
             return platform::realGamepadAxis(i == 14 ? platform::AXIS_LEFT_TRIGGER : platform::AXIS_RIGHT_TRIGGER) > 0.3f;
         }
+        bool padMapOn()
+        {
+            static const bool on = sa_env::defaultOn("SA_PADMAP");
+            return on;
+        }
         // the report rebuilt from the touch controls' pad and the real pad through the remap (btns: active low)
         void applyPadMap(uint16_t &btns)
         {
-            static const bool on = sa_env::defaultOn("SA_PADMAP");
-            if (!on || !(ps2control::physicalInputOn() || platform::testGamepadOn()) || !platform::gamepadConnected())
+            if (!padMapOn() || !(ps2control::physicalInputOn() || platform::testGamepadOn()) || !platform::gamepadConnected())
                 return;
             int map[16];
             bool any = false;
@@ -2097,14 +2164,32 @@ namespace gtasa::controls
                 press(map[i] < 16 && realPadSource(map[i]), kPadMap[i].mask);
         }
 
-        // [sa] PADLAYOUT: controls.pad_layout Modern: gas and brake on the triggers, in a car or on a motorbike (a bicycle
-        // is pedalled with Cross, as in newer GTA games; not while a script
-        // holds the controls: the garage menus choose with Cross). After the remap and the menus, so those keep their buttons.
-        bool modernPad(Context ctx)
+        // [sa] PADLAYOUT: controls.pad_layout Modern (sa_padlayout_core.h has the table). After the remap and the menus, so those keep their
+        // buttons; before everything that reads the PS2 buttons (aiming, the gyroscope, the sprint click). Classic while a script holds the
+        // controls: garages, shops and most minigames choose with Cross and name the PS2's buttons. A bicycle is pedalled with Cross.
+        std::atomic<padlayout::Kind> g_padKind{padlayout::Kind::Classic}; // of the last pad poll
+        padlayout::Kind padKind(Context ctx)
         {
-            const bool motor = ctx == Context::Car || (ctx == Context::Bike && !g_bicycle.load(std::memory_order_relaxed));
-            return motor && settings::value("controls.pad_layout") == 1 && !controlsDisabledByGame() &&
-                   !gtasa::tuning::inputActive() && !gtasa::trainer::freecamActive();
+            using padlayout::Kind;
+            if (settings::value("controls.pad_layout") != 1 || controlsDisabledByGame() || gtasa::tuning::inputActive() || gtasa::trainer::freecamActive())
+                return Kind::Classic;
+            switch (ctx)
+            {
+            case Context::OnFoot:
+            {
+                if (playerTask(addr::kJetPackVtbl))
+                    return Kind::Fly;
+                uint32_t veh = 0, type = 0;
+                const uint32_t in = playerTask(addr::net::kEnterAsDriverVtbl);
+                const bool drives = in && rd32(in + addr::net::kEnterVehicle, veh) && inRam(veh, 0x700) && rd32(veh + kVehSubClass, type) && (type & 0xFFu) != 10u;
+                return drives ? Kind::GettingIn : Kind::Foot;
+            }
+            case Context::Car: case Context::Boat: return Kind::Drive;
+            case Context::Bike: return g_bicycle.load(std::memory_order_relaxed) ? Kind::Classic : Kind::Drive;
+            case Context::Aircraft: return Kind::Fly;
+            case Context::Menu: break;
+            }
+            return Kind::Classic;
         }
         void applyPadLayout(uint16_t &btns, Context ctx)
         {
@@ -2112,22 +2197,109 @@ namespace gtasa::controls
             uint16_t touch = 0;
             if (const input::VirtualPad vp = input::virtualPad(); vp.on)
             {
-                if (vp.buttons >> platform::GAMEPAD_SOUTH & 1u)
-                    touch |= PAD_CROSS;
-                if (vp.buttons >> platform::GAMEPAD_WEST & 1u)
-                    touch |= PAD_SQUARE;
+                for (const auto &[button, mask] : {std::pair{platform::GAMEPAD_SOUTH, PAD_CROSS}, {platform::GAMEPAD_EAST, PAD_CIRCLE}, {platform::GAMEPAD_WEST, PAD_SQUARE},
+                                                   {platform::GAMEPAD_LEFT_SHOULDER, PAD_L1}, {platform::GAMEPAD_RIGHT_SHOULDER, PAD_R1}})
+                    if (vp.buttons >> button & 1u)
+                        touch |= mask;
                 if (vp.axes[platform::AXIS_LEFT_TRIGGER] > 0.3f)
                     touch |= PAD_L2;
                 if (vp.axes[platform::AXIS_RIGHT_TRIGGER] > 0.3f)
                     touch |= PAD_R2;
             }
-            btns = layout.apply(btns, modernPad(ctx), touch);
+            const padlayout::Kind kind = padKind(ctx);
+            g_padKind.store(kind, std::memory_order_relaxed);
+            btns = layout.apply(btns, kind, touch, sa_clock::nowMs(), kind == padlayout::Kind::Classic ? uint16_t{0} : gtasa::glyphs::namedBumpers());
+        }
+
+        // [sa] STICKSPRINT: controls.pad_l3 Sprint: a click of the left stick while CJ moves sprints (Cross held for the game, at full speed:
+        // sa_sprint.h) until the stick comes back or he aims. Standing still, in a vehicle and with other buttons down L3 is the game's.
+        // After the menu chord (Select + L3 is a quick save) and the menus, so those keep it. The touch controls' L3 always crouches.
+        void applyStickSprint(uint16_t &btns, float lx, float ly, Context ctx, bool blocked)
+        {
+            static core::input::StickSprint stick; // the pad poll's thread
+            const input::VirtualPad vp = input::virtualPad();
+            const uint16_t touch = vp.on && (vp.buttons >> platform::GAMEPAD_LEFT_STICK & 1u) ? PAD_L3 : 0;
+            const bool usable = settings::value("controls.pad_l3") == 1 && ctx == Context::OnFoot && !blocked && !controlsDisabledByGame() &&
+                                (btns & PAD_R1) != 0 && !gtasa::tuning::inputActive() && !gtasa::trainer::freecamActive() &&
+                                !gtasa::trainer::noclipActive();
+            const bool sprint = stick.step(btns, lx, ly, usable, touch);
+            gtasa::sprint::stickSprint(sprint);
+            if (sprint)
+                btns &= static_cast<uint16_t>(~PAD_CROSS);
+        }
+
+        // [sa] WALKKEY: controls.k_walk (Left Alt as on the PC), controls.walk_mode Hold / Toggle: the movement keys push the stick halfway, so
+        // CJ walks. The game sees nothing up to 33 % of the stick, walks up to 65 % and runs above; 50 % on both axes is still a walk.
+        // Sprint wins, aiming keeps its own pace, and a jetpack or a script that holds the controls gets the whole stick.
+        constexpr float kWalkStick = 0.5f;
+        bool walkKeyHeld(bool down, bool blocked)
+        {
+            const bool toggles = !blocked && settings::value("controls.walk_mode") == 1;
+            return g_walkKey.step(down, toggles) && !blocked && !controlsDisabledByGame() && playerTask(addr::kJetPackVtbl) == 0;
+        }
+
+        // [sa] BIKESTICK: controls.bike_stick: pedalling along with the stick pushed forward (sa_bikestick_core.h). The pad's and the touch
+        // controls' stick; the keys that lean (Arrow up, keypad 8) come after it and stay whole.
+        float bikeStick(float ly, uint16_t btns, Context ctx)
+        {
+            static bikestick::Stick stick; // the pad poll's thread
+            const auto down = [btns](uint16_t mask) { return (btns & mask) == 0; };
+            uint32_t ped = 0, veh = 0;
+            bool ground = ctx == Context::Bike && g_bicycle.load(std::memory_order_relaxed) && settings::value("controls.bike_stick") != 0 &&
+                          rd32(kPlayersPed, ped) && inRam(ped, 0x600) && rd32(ped + kPedVehicle, veh) && inRam(veh, 0x800);
+            for (uint32_t wheel = 0; ground && wheel < 4; ++wheel) // four contacts: two of the front wheel, two of the rear
+            {
+                uint32_t bits = 0;
+                ground = rd32(veh + addr::kBikeContacts + 4u * wheel, bits) && std::bit_cast<float>(bits) > 0.0f;
+            }
+            return stick.step(ly, ground, down(PAD_CROSS), down(PAD_SQUARE) || down(PAD_L1), sa_clock::nowNs() / 1000000);
+        }
+
+        // [sa] DANCEKEYS: while a dance reads its beats the D-pad, the arrow keys and (`moves`: the PC layout) the movement keys press the
+        // button that stands in the arrow's direction on the pad: up Triangle, down Cross, left Square, right Circle. The dance shows arrows
+        // then (timing::danceShowsArrows). True: the keys are the dance's.
+        bool danceArrows(uint16_t &btns, Context ctx, bool keys, bool moves)
+        {
+            if (ctx == Context::Menu || !timing::danceTakesArrows()) // the pause menu stops the game with the dance's last frame still fresh
+                return false;
+            constexpr struct
+            {
+                uint16_t from, to;
+                int arrow, move;
+            } kSteps[4] = {{PAD_UP, PAD_TRIANGLE, platform::KEY_UP, A_FORWARD}, {PAD_DOWN, PAD_CROSS, platform::KEY_DOWN, A_BACK},
+                           {PAD_LEFT, PAD_SQUARE, platform::KEY_LEFT, A_LEFT}, {PAD_RIGHT, PAD_CIRCLE, platform::KEY_RIGHT, A_RIGHT}};
+            const uint16_t was = btns;
+            for (const auto &s : kSteps)
+            {
+                const auto held = [&](int k) { return k != 0 && keys && !gtasa::trainer::menuTakesKey(k) && !ui::askcard::takesKey(k) && ps2control::keyDown(k); };
+                if (!(was & s.from) || held(s.arrow) || (moves && held(settings::value(settingKey(s.move)))))
+                    btns = static_cast<uint16_t>((btns | s.from) & ~s.to);
+            }
+            return true;
         }
 
         bool mapper(uint16_t &btns, float &lx, float &ly, float &rx, float &ry)
         {
             if (legacyKeymap())
+            {
+                const Context ctx = readContext();
+                const bool blocked = ps2control::gameInputBlocked() || gtasa::trainer::locksGame();
+                danceArrows(btns, ctx, !blocked, false); // [sa] DANCEKEYS
+                const auto key = [blocked](int k) {
+                    return !blocked && !gtasa::trainer::menuTakesKey(k) && !ui::askcard::takesKey(k) && ps2control::keyDown(k);
+                };
+                const bool alt = key(platform::KEY_LEFT_ALT) || key(platform::KEY_RIGHT_ALT);
+                const bool enter = !alt && (key(platform::KEY_ENTER) || key(platform::KEY_KP_ENTER));
+                const bool shift = key(platform::KEY_LEFT_SHIFT) || key(platform::KEY_RIGHT_SHIFT);
+                const bool scene = ctx != Context::Menu && sceneskip::sceneKind() != sceneskip::Kind::None;
+                if (scene && (enter || shift))
+                    btns &= static_cast<uint16_t>(~PAD_CROSS);
+                sceneskip::padPolled(!(btns & PAD_CROSS) || (!blocked && shift));
+                gtasa::stickwalk::noteStick(lx, ly); // [sa] STICKWALK
+                if (scene && enter)
+                    return true; // the built-in Enter is Start; during a scene it is Cross instead
                 return false;
+            }
             applyPadMap(btns); // [sa] PADMAP, before the chord layer and the menus read the pad
             gtasa::padchord::apply(btns); // [sa] the pad's menu chord (Select + Start), before any menu reads the pad
             ui::askcard::takePad(btns); // [sa] a question over the game: D-pad right / left answer it
@@ -2136,12 +2308,14 @@ namespace gtasa::controls
             const Context ctx = readContext();
             g_context.store(static_cast<int>(ctx), std::memory_order_relaxed);
             applyPadLayout(btns, ctx); // [sa] PADLAYOUT
+            applyStickSprint(btns, lx, ly, ctx, blocked); // [sa] STICKSPRINT
             readOnFoot(ctx); // [sa] TOUCHICONS
             // physical mouse buttons only count while the mouse is captured (the click that captures is not a shot);
             // in hidden / injected-input runs the injected ones do
             const bool mouseOn = platform::mouseCaptured() || !ps2control::physicalInputOn();
+            gtasa::yesno::apply(g_ram, btns, ctx == Context::Menu, blocked); // [sa] YESNO: Y / N answer the game's own yes / no questions
             auto key = [&](int k) {
-                if (blocked || gtasa::trainer::menuTakesKey(k)) // [sa] the trainer's menu keeps its navigation keys
+                if (blocked || gtasa::trainer::menuTakesKey(k) || ui::askcard::takesKey(k) || gtasa::yesno::answersKey(k)) // [sa] the trainer's menu keeps its navigation keys; a question's answers are its own
                     return false;
                 if (k >= platform::KEY_MOUSE_LEFT && k <= platform::KEY_WHEEL_DOWN && !mouseOn)
                     return false;
@@ -2176,30 +2350,41 @@ namespace gtasa::controls
             // "Aim: toggle" (controls.aim_mode 1): one press on, the next off, for mice / trackpads that cannot hold the right
             // button while the left one is pressed. The toggle forgets itself whenever aiming cannot go on (a menu, another
             // context, the player not under control), so it never comes back by itself.
-            bool aimEff = a[A_AIM];
-            if (ctx == Context::OnFoot && !blocked && aimToggleOn())
-            {
-                if (aimEff && !g_aimPrev)
-                    g_aimLatched = !g_aimLatched;
-                g_aimPrev = aimEff;
-                aimEff = g_aimLatched;
-            }
-            else
-                g_aimLatched = g_aimPrev = false;
+            const bool aimEff = g_aimKey.step(a[A_AIM], ctx == Context::OnFoot && !blocked && aimToggleOn());
             auto press = [&](bool down, uint16_t mask) {
                 if (down)
                     btns &= ~mask;
             };
             auto axis = [](float current, bool neg, bool pos) { return neg != pos ? (neg ? -1.0f : 1.0f) : current; };
-            const bool up = key(platform::KEY_UP), down = key(platform::KEY_DOWN), left = key(platform::KEY_LEFT),
-                       right = key(platform::KEY_RIGHT);
+            bool up = key(platform::KEY_UP), down = key(platform::KEY_DOWN), left = key(platform::KEY_LEFT), right = key(platform::KEY_RIGHT);
             const bool esc = key(platform::KEY_ESCAPE);
             const bool enter = key(platform::KEY_ENTER) || key(platform::KEY_KP_ENTER);
             const bool altHeld = key(platform::KEY_LEFT_ALT) || key(platform::KEY_RIGHT_ALT); // Alt+Enter: full screen
             const bool wheelUp = key(platform::KEY_WHEEL_UP), wheelDown = key(platform::KEY_WHEEL_DOWN);
             const bool mmb = key(platform::KEY_MOUSE_MIDDLE);
             const bool ctrl = key(platform::KEY_LEFT_CONTROL) || key(platform::KEY_RIGHT_CONTROL);
-            const bool lookIJKL[4] = {key(platform::KEY_J), key(platform::KEY_L), key(platform::KEY_I), key(platform::KEY_K)};
+            // [sa] Vehicle equipment uses the right stick. Its keyboard directions can be rebound in Vehicles.
+            // On foot the camera directions have their own bindings. Contests also accept the arrows below.
+            const bool vehicleStick = ctx == Context::Car || ctx == Context::Bike || ctx == Context::Boat || ctx == Context::Aircraft;
+            static const bool bindableKeys = sa_env::defaultOn("SA_BINDABLE_GAMEPLAY_KEYS"); // [sa] 0: fixed camera and tilt keys
+            bool lookIJKL[4] = {vehicleStick ? a[A_VEH_STICK_LEFT] : (bindableKeys ? a[A_CAM_LEFT] : key(platform::KEY_J)),
+                                vehicleStick ? a[A_VEH_STICK_RIGHT] : (bindableKeys ? a[A_CAM_RIGHT] : key(platform::KEY_L)),
+                                vehicleStick ? a[A_VEH_STICK_UP] : (bindableKeys ? a[A_CAM_UP] : key(platform::KEY_I)),
+                                vehicleStick ? a[A_VEH_STICK_DOWN] : (bindableKeys ? a[A_CAM_DOWN] : key(platform::KEY_K))};
+            bool leanForward = bindableKeys ? a[A_LEAN_FORWARD] : up, leanBack = bindableKeys ? a[A_LEAN_BACK] : down;
+            if (danceArrows(btns, ctx, !blocked, true)) // [sa] DANCEKEYS: the arrow keys and the movement keys are the four steps
+            {
+                up = down = left = right = a[A_FORWARD] = a[A_BACK] = a[A_LEFT] = a[A_RIGHT] = false;
+                leanForward = leanBack = false;
+            }
+            else if (ctx != Context::Menu && timing::hopWantsStick()) // [sa] the lowrider contest shows arrows: the arrow keys are its right stick, not the radio
+            {
+                const bool arrows[4] = {left, right, up, down};
+                for (int i = 0; i < 4; ++i)
+                    lookIJKL[i] = lookIJKL[i] || arrows[i];
+                up = down = left = right = false;
+                leanForward = leanBack = false;
+            }
 
             bool radioNext = false, radioPrev = false;
             const bool carOrBike = (ctx == Context::Car || ctx == Context::Bike) && !remoteVehicle(); // a toy car has no drive-by
@@ -2253,13 +2438,17 @@ namespace gtasa::controls
                     ly = vp.axes[platform::AXIS_LEFT_Y];
             }
             press(esc, PAD_START); // pause / back out, in every context
+            if (ctx != Context::Menu && sceneskip::sceneKind() != sceneskip::Kind::None) // [sa] a scene: Enter, Space and Shift are Cross, in a vehicle too
+                press((enter && !altHeld) || a[A_JUMP] || a[A_SPRINT], PAD_CROSS);
             {
                 // [sa] the map key: a game action bound to the same key keeps it
                 const int mk = settings::value("controls.map_key");
                 bool taken = false;
                 for (int i = 0; i < A_COUNT && !taken; ++i)
                     taken = settings::value(settingKey(i)) == mk;
-                gtasa::mapmenu::hotkey(g_ram, btns, mk > 0 && !taken && key(mk), !gtasa::bootMovieActive());
+                const bool held = mk > 0 && !taken && key(mk);
+                const bool letter = gtasa::typedcheats::takesMapKey(mk, held); // [sa] TYPEDCHEATS: the M of a word being typed
+                gtasa::mapmenu::hotkey(g_ram, btns, held && !letter, !gtasa::bootMovieActive());
             }
             switch (ctx)
             {
@@ -2272,12 +2461,31 @@ namespace gtasa::controls
                 press((enter && !altHeld) || a[A_JUMP] || a[A_SPRINT], PAD_CROSS);
                 press(key(platform::KEY_BACKSPACE) || a[A_USE], PAD_TRIANGLE);
                 press(a[A_CAMERA], PAD_SELECT);
-                if (!blocked) // [sa] the map screen: zoom, marker, blip menu, mouse pointing (sa_mapmenu.h)
-                    gtasa::mapmenu::apply(g_ram, btns, lx, ly, &ps2control::keyDown);
+                if (!blocked) // [sa] the map screen: zoom, marker, blip menu, mouse pointing (sa_mapmenu.h); every other page: the mouse (sa_menumouse.h)
+                {
+                    // the map page entered is the zoomed map (the entered flag is the same byte the map reads)
+                    const bool onMap = g_ram && g_ram[addr::kMenuPage] == 5u;
+                    if (!(onMap && gtasa::mapmenu::apply(g_ram, btns, lx, ly, &ps2control::keyDown)))
+                        gtasa::menumouse::apply(g_ram, btns, settings::value("controls.menu_mouse") != 0, &ps2control::keyDown);
+                }
                 break;
             case Context::OnFoot:
+                {
+                    // [sa] STICKWALK: a movement key takes its axis over, so the keys walk him
+                    const bool keys = a[A_LEFT] || a[A_RIGHT] || a[A_FORWARD] || a[A_BACK];
+                    const input::VirtualPad vp = input::virtualPad();
+                    const bool touch = vp.on && (vp.axes[platform::AXIS_LEFT_X] != 0.0f || vp.axes[platform::AXIS_LEFT_Y] != 0.0f);
+                    gtasa::stickwalk::noteStick(keys ? 0.0f : lx, keys ? 0.0f : ly, touch);
+                }
                 lx = axis(lx, a[A_LEFT], a[A_RIGHT]);
                 ly = axis(ly, a[A_FORWARD], a[A_BACK]); // up is negative
+                if (walkKeyHeld(a[A_WALK], blocked) && !a[A_SPRINT] && !aimEff && (btns & PAD_R1) != 0)
+                {
+                    if (a[A_LEFT] != a[A_RIGHT])
+                        lx *= kWalkStick;
+                    if (a[A_FORWARD] != a[A_BACK])
+                        ly *= kWalkStick;
+                }
                 press(a[A_SPRINT], PAD_CROSS);
                 press(a[A_JUMP], PAD_SQUARE);
                 press(a[A_USE], PAD_TRIANGLE);
@@ -2289,8 +2497,8 @@ namespace gtasa::controls
                 press(a[A_CROUCH], PAD_L3);
                 press(a[A_BEHIND] || mmb, PAD_R3);
                 press(a[A_CAMERA], PAD_SELECT);
-                press(up, PAD_UP);
-                press(down, PAD_DOWN);
+                press(up || a[A_GROUP_FORWARD], PAD_UP); // [sa] GANGKEYS
+                press(down || a[A_GROUP_BACK], PAD_DOWN);
                 press(left, PAD_LEFT);
                 press(right, PAD_RIGHT);
                 break;
@@ -2302,18 +2510,52 @@ namespace gtasa::controls
                 press(a[A_HORN], PAD_L3);
                 press(a[A_SUBMISSION], PAD_R3);   // taxi / vigilante / paramedic / firefighter ...
                 press(a[A_USE], PAD_TRIANGLE);    // exit
-                const bool toyGuns = (a[A_FIRE] || ctrl) && remoteBaronFlies();
-                press((a[A_FIRE] || ctrl) && !toyGuns, PAD_CIRCLE);
-                press((a[A_AIM] && !driveByAim) || toyGuns, PAD_L1); // held for the mouse drive-by: the game's L1 stays up
-                press(a[A_LOOKL] || a[A_BEHIND] || mmb, PAD_L2);
-                press(a[A_LOOKR] || a[A_BEHIND] || mmb, PAD_R2);
+                const bool aircraft = ctx == Context::Aircraft;
+                const bool airPrimary = aircraft && settings::value(settingKey(A_AIR_PRIMARY)) != 0;
+                const bool airSecondary = aircraft && settings::value(settingKey(A_AIR_SECONDARY)) != 0;
+                bool primaryAlias = aircraft && !airPrimary && key(platform::KEY_X);
+                bool secondaryAlias = aircraft && !airSecondary && shiftHeld;
+                if (primaryAlias || secondaryAlias)
+                {
+                    const int aircraftActions[] = {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_HANDBRAKE, A_HORN, A_SUBMISSION,
+                        A_USE, A_BEHIND, A_LOOKL, A_LOOKR, A_CAMERA, A_LEAN_FORWARD, A_LEAN_BACK, A_VEH_STICK_UP,
+                        A_VEH_STICK_LEFT, A_VEH_STICK_DOWN, A_VEH_STICK_RIGHT,
+                        airPrimary ? A_AIR_PRIMARY : A_FIRE, airSecondary ? A_AIR_SECONDARY : A_AIM};
+                    using namespace core::toolkeys;
+                    const Mode mode = toolMode();
+                    const bool toolsActive = fires(mode, chord(), {ctrl, shiftHeld, altHeld}, true, true);
+                    const auto aliasFree = [&](int code) {
+                        if (portKey(code, settings::value("controls.menu_key"), settings::value("controls.trainer_key")))
+                            return false;
+                        if (toolsActive)
+                            for (int i = 0; i < kToolCount; ++i)
+                                if (toolKey(static_cast<Tool>(i)) == code)
+                                    return false;
+                        return std::none_of(std::begin(aircraftActions), std::end(aircraftActions), [&](int action) {
+                            return settings::value(settingKey(action)) == code;
+                        });
+                    };
+                    primaryAlias = primaryAlias && aliasFree(platform::KEY_X);
+                    secondaryAlias = secondaryAlias && ((key(platform::KEY_LEFT_SHIFT) && aliasFree(platform::KEY_LEFT_SHIFT)) ||
+                                                        (key(platform::KEY_RIGHT_SHIFT) && aliasFree(platform::KEY_RIGHT_SHIFT)));
+                }
+                const bool primary = keymap::aircraftWeapon(aircraft, airPrimary, a[A_AIR_PRIMARY], a[A_FIRE] || ctrl, primaryAlias);
+                const bool secondary = keymap::aircraftWeapon(aircraft, airSecondary, a[A_AIR_SECONDARY], a[A_AIM], secondaryAlias);
+                const bool toyGuns = primary && remoteBaronFlies();
+                press(primary && !toyGuns, PAD_CIRCLE);
+                press((secondary && !driveByAim) || toyGuns, PAD_L1); // the free drive-by keeps L1 up
+                // [sa] In mouse-flight mode Look behind frees the camera without also yawing the aircraft.
+                const bool flyCamera = ctx == Context::Aircraft && settings::value("controls.fly_mouse") != 0;
+                press(a[A_LOOKL] || (!flyCamera && (a[A_BEHIND] || mmb)), PAD_L2);
+                press(a[A_LOOKR] || (!flyCamera && (a[A_BEHIND] || mmb)), PAD_R2);
                 press(a[A_CAMERA], PAD_SELECT);
                 press(radioNext, PAD_UP); // the wheel: radio station (debounced, radioWheel)
                 press(radioPrev, PAD_DOWN);
                 // [sa] the left stick's up and down: an aircraft's nose, the weight of who rides a bike (wheelie, stoppie), a car's nose in the
-                // air. The arrows, and the PC game's keys (keypad 8 / 2). A car on its wheels keeps the radio on the arrows; the wheel has it always
+                // air. The lean bindings and keypad 8 / 2. A car on its wheels keeps the radio on the arrows; the wheel has it always
                 const bool arrowsTilt = ctx == Context::Aircraft || ctx == Context::Bike || (ctx == Context::Car && carInAir());
-                ly = axis(ly, (arrowsTilt && up) || key(platform::KEY_KP_8), (arrowsTilt && down) || key(platform::KEY_KP_2));
+                ly = bikeStick(ly, btns, ctx); // [sa] BIKESTICK
+                ly = axis(ly, (arrowsTilt && leanForward) || key(platform::KEY_KP_8), (arrowsTilt && leanBack) || key(platform::KEY_KP_2));
                 if (!arrowsTilt)
                 {
                     press(up, PAD_UP); // next radio station
@@ -2354,7 +2596,17 @@ namespace gtasa::controls
                                        0.0005f * static_cast<float>(std::clamp(settings::value("controls.mouse_sens"), 1, 20)), gyroDx, gyroDy);
                 }
             }
-            if (ctx != Context::Menu && !blocked && !gameLocked && settings::value("controls.mouse_look") != 0)
+            const bool hopFlick = !gameLocked && ctx != Context::Menu && !blocked && !gtasa::tuning::inputActive() && gtasa::timing::hopWantsStick();
+            static float flyX = 0.0f, flyY = 0.0f;
+            static uint32_t flyVehicle = 0;
+            const bool flyMouse = ctx == Context::Aircraft && !blocked && !gameLocked && platform::mouseCaptured() &&
+                                  settings::value("controls.fly_mouse") != 0;
+            bool flyHeli = false, flyRemote = false;
+            const uint32_t vehicle = flyMouse ? flying(flyHeli, flyRemote) : 0;
+            if (vehicle != flyVehicle || !vehicle || !platform::mouseCaptured() || a[A_BEHIND] || mmb)
+                flyX = flyY = 0.0f;
+            flyVehicle = vehicle;
+            if (ctx != Context::Menu && !blocked && !gameLocked && !hopFlick && (settings::value("controls.mouse_look") != 0 || flyMouse))
             {
                 float dx = 0.0f, dy = 0.0f;
                 bool touchLook = false; // the touch controls' camera drag (input_router.h)
@@ -2368,6 +2620,28 @@ namespace gtasa::controls
                         g_lastPadNs.store(sa_clock::nowNs(), std::memory_order_relaxed);
                         g_lastTouchNs.store(sa_clock::nowNs(), std::memory_order_relaxed);
                     }
+                }
+                // [sa] FLYMOUSE: captured relative motion moves a bounded virtual left stick. Mouse-look
+                // remains available while Look behind is held. Never consume a touch or gyro camera drag.
+                if (vehicle && platform::mouseCaptured() && !touchLook && !gtasa::trainer::freecamActive() &&
+                    !gtasa::tuning::inputActive())
+                {
+                    if (!a[A_BEHIND] && !mmb)
+                    {
+                        const float gain = 0.006f * static_cast<float>(std::clamp(settings::value("controls.mouse_sens"), 1, 20)) / 5.0f;
+                        flyX = std::clamp(flyX + dx * gain, -1.0f, 1.0f);
+                        flyY = std::clamp(flyY + dy * gain * (settings::value("controls.mouse_invert_y") ? -1.0f : 1.0f), -1.0f, 1.0f);
+                        dx = dy = 0.0f;
+                    }
+                    // Direct keyboard or physical stick input takes over that axis and recenters the yoke.
+                    if (a[A_LEFT] || a[A_RIGHT] || std::fabs(lx) > 0.1f)
+                        flyX = 0.0f;
+                    else
+                        lx = flyX;
+                    if (leanForward || leanBack || std::fabs(ly) > 0.1f)
+                        flyY = 0.0f;
+                    else
+                        ly = flyY;
                 }
                 // [sa] GYRO: the turn joins the mouse's counts; the camera stays held for a moment after it, as after a touch drag
                 static int64_t lastGyroNs = 0;
@@ -2468,6 +2742,25 @@ namespace gtasa::controls
                 dropLook();
                 camLog(0.0f, 0.0f);
             }
+            // [sa] the lowrider contest: a flick of the mouse or of a finger is a push of the right stick that way (sa_timing_rhythm.cpp)
+            static gtasa::timing::rhythm::Flick flick;
+            if (hopFlick)
+            {
+                float dx = 0.0f, dy = 0.0f;
+                if (platform::mouseCaptured())
+                    platform::takeMouseMotion(dx, dy);
+                else if (input::takeLook(dx, dy))
+                {
+                    g_lastPadNs.store(sa_clock::nowNs(), std::memory_order_relaxed);
+                    g_lastTouchNs.store(sa_clock::nowNs(), std::memory_order_relaxed);
+                }
+                injectRate(dx, dy);
+                flick.move(dx, dy, 300.0f / static_cast<float>(std::clamp(settings::value("controls.mouse_sens"), 1, 20)), sa_clock::nowNs());
+                rx = std::fabs(flick.x) > std::fabs(rx) ? flick.x : rx;
+                ry = std::fabs(flick.y) > std::fabs(ry) ? flick.y : ry;
+            }
+            else
+                flick = {};
             // [sa] a script holds the controls: the mouse is its right stick (pool: pull back, push forward)
             if (gameLocked && ctx != Context::Menu && !blocked && !gtasa::tuning::inputActive() && settings::value("controls.mouse_look") != 0)
             {
@@ -2485,12 +2778,12 @@ namespace gtasa::controls
                 g_scriptStick = {};
             // [sa] A3: aim held on foot with a firearm: no auto lock-on, the mouse aims (the lock is cleared before the game's own
             // ped update of this frame reads the pad)
+            const bool aimOnFoot = ctx == Context::OnFoot && (aimEff || (btns & PAD_R1) == 0) && !blocked;
+            g_aimHeldFoot.store(aimOnFoot, std::memory_order_relaxed);
             const bool freeAimNow = ctx == Context::OnFoot && aimEff && !blocked && freeAimOn();
             g_clearLock.store(freeAimNow, std::memory_order_relaxed);
-            {
-                uint32_t me = 0;
-                g_freeAimFirearm.store(freeAimNow && rd32(kPlayersPed, me) && firearmInHand(me), std::memory_order_relaxed);
-            }
+            uint32_t me = 0;
+            g_freeAimFirearm.store(freeAimNow && rd32(kPlayersPed, me) && firearmInHand(me), std::memory_order_relaxed);
             if (freeAimNow)
                 clearLockOn();
             if (g_keep.on) // [sa] CARAIM3: taken above
@@ -2524,6 +2817,8 @@ namespace gtasa::controls
             btns &= static_cast<uint16_t>(~g_forceBtns.load(std::memory_order_relaxed));
             if (uint32_t held = 0; gtasa::timing::padScript(held, lx, ly))
                 btns &= static_cast<uint16_t>(~held);
+            if (uint32_t held = 0; gtasa::timing::rhythmPad(held, rx, ry))
+                btns &= static_cast<uint16_t>(~held);
             gtasa::net::watch::noteGetOut(!(btns & PAD_TRIANGLE));
             if (gtasa::net::watch::holdsPad()) // [sa] multiplayer: another player is watched, the buttons are the script's
             {
@@ -2541,6 +2836,7 @@ namespace gtasa::controls
                 if (!(btns & PAD_START) || enter)
                     btns &= static_cast<uint16_t>(~PAD_CROSS);
             }
+            sceneskip::padPolled(!(btns & PAD_CROSS));
             steerLog(lx);
             // [sa] Reflex / PCL: the input sample marker, where the pad / keyboard / mouse is read (the first read of a game frame counts)
             present::latencyMark(platform::gamepadConnected() ? rhi::LatencyMark::InputSampleController : rhi::LatencyMark::InputSample);
@@ -2556,9 +2852,27 @@ namespace gtasa::controls
         std::mutex g_capMutex; // `mouse capture` reads it from the control channel's thread
     }
 
+    bool bicycle() { return g_bicycle.load(std::memory_order_relaxed); }
+
     Context context() { return static_cast<Context>(g_context.load(std::memory_order_relaxed)); }
-    bool modernPadNow() { return modernPad(context()); }
+    padlayout::Kind padKindNow() { return legacyKeymap() ? padlayout::Kind::Classic : g_padKind.load(std::memory_order_relaxed); }
+    bool modernLayout() { return !legacyKeymap() && settings::value("controls.pad_layout") == 1; }
+    uint16_t remappedFrom(uint16_t mask)
+    {
+        if (!padMapOn() || legacyKeymap()) // [sa] same bypasses as mapper and applyPadMap
+            return mask;
+        for (const PadMapEntry &e : kPadMap)
+            if (e.mask == mask)
+                if (const int v = settings::value(e.key); v >= 1 && v <= 16)
+                    return kPadMap[v - 1].mask;
+        return mask;
+    }
     int weaponInHand() { return g_weaponInHand.load(std::memory_order_relaxed); }
+    bool helpTextUp()
+    {
+        uint32_t state = 0;
+        return g_ram && inRam(addr::kHelpMessage, 1) && g_ram[addr::kHelpMessage] != 0 && rd32(addr::kHelpMessageState, state) && state != 0;
+    }
     bool vehicleNear() { return g_vehicleNear.load(std::memory_order_relaxed); }
     int mouseLookState() { return g_camState.load(std::memory_order_relaxed); }
     void setTouchDragLook(bool on) { g_touchDragLook.store(on, std::memory_order_relaxed); }
@@ -2569,6 +2883,36 @@ namespace gtasa::controls
         cutMouse = g_camCutMine.load(std::memory_order_relaxed);
     }
     bool heldByScene() { return controlsDisabledByGame(); }
+    bool sceneSkippable()
+    {
+        namespace a = gtasa::addr;
+        if (gtasa::bootMovieActive())
+            return true;
+        if (!g_ram || g_ram[kMenuActive] != 0)
+            return false;
+        uint32_t v = 0;
+        if (rd32(a::kCutsceneLoadStatus, v) && v == 2u && g_ram[a::kCutsceneRunning] && g_ram[a::kCutsceneCamLoaded])
+        {
+            const uint8_t cam = g_ram[a::kActiveCamIndex];
+            int16_t mode = 0;
+            if (cam < 3)
+                std::memcpy(&mode, g_ram + a::kActiveCamModes + a::kActiveCamStride * cam, 2);
+            const auto text = [](uint32_t at) { return reinterpret_cast<const char *>(g_ram + at); };
+            return mode == a::kCamModeScene && std::strncmp(text(a::kCutsceneName), text(a::kCutsceneNoSkipName), 8) != 0;
+        }
+        if (!controlsDisabledByPad()) // a scene has taken the controls; a script that can be skipped while CJ plays keeps the buttons he plays with
+            return false;
+        uint32_t s = 0;
+        rd32(a::kActiveScripts, s);
+        for (int n = 0; s && n < 256 && inRam(s, 0xE0); ++n)
+        {
+            if (rd32(s + a::kScriptSceneSkipIp, v) && v)
+                return true;
+            if (!rd32(s, s)) // the next one
+                break;
+        }
+        return false;
+    }
     uint32_t flying(bool &helicopter, bool &remote)
     {
         uint32_t veh = remoteVehicle(), ped = 0, type = 0;
@@ -2588,7 +2932,14 @@ namespace gtasa::controls
     }
     bool driveByHeld() { return g_dbState.load(std::memory_order_relaxed) != 0; }
     bool driveByRunning() { return driveByTaskRunning(); }
-    bool freeAimActive() { return g_clearLock.load(std::memory_order_relaxed) && g_freeAimFirearm.load(std::memory_order_relaxed); }
+    bool aimHeldOnFoot() { return g_aimHeldFoot.load(std::memory_order_relaxed); }
+    bool freeAimHeld() { return g_clearLock.load(std::memory_order_relaxed); }
+    bool freeAimActive() { return freeAimHeld() && g_freeAimFirearm.load(std::memory_order_relaxed); }
+    bool freeAimTargetHeld()
+    {
+        uint32_t ped = 0;
+        return freeAimHeld() && rd32(kPlayersPed, ped) && lockClearAllowed(ped);
+    }
     bool legacyKeymap()
     {
         static const auto v = sa_env::equalsAny("SA_KEYMAP", {"legacy", "ps2", "1"}); // asked many times a frame
@@ -2629,22 +2980,66 @@ namespace gtasa::controls
             s.lockedValueFn = [i] { return legacyKeyOf(i); };
             s.lockedNote = "The PS2 layout is on (Key layout above): this action uses the key shown and cannot be rebound; "
                            "switch Key layout to Modern PC to bind your own.";
-            if (i == A_SUBMISSION) // newer than players' sa.ini files: a '2' they already bound keeps its one job
+            s.yieldsDefault = i == A_WALK || i >= A_VEH_STICK_UP; // newer than players' sa.ini files
+            // [sa] Camera and vehicle-stick directions occupy different contexts. Keep their shared defaults.
+            if (i >= A_VEH_STICK_UP && i <= A_VEH_STICK_RIGHT)
+                s.sharesWith.push_back(settingKey(A_CAM_UP + (i - A_VEH_STICK_UP)));
+            if (i >= A_CAM_UP && i <= A_CAM_RIGHT)
+                s.sharesWith.push_back(settingKey(A_VEH_STICK_UP + (i - A_CAM_UP)));
+            if (i == A_AIR_PRIMARY || i == A_AIR_SECONDARY)
+            {
+                s.displayValue = [](int v) { return std::string(v == 0 && !legacyKeymap() ? TR_NOOP("Default") : ""); };
+                for (int on : {A_FIRE, A_AIM, A_L1, A_BEHIND, A_LOOKL, A_LOOKR, A_HANDBRAKE, A_HORN, A_SUBMISSION})
+                    s.sharesWith.push_back(settingKey(on)); // aircraft overrides share keys with other contexts
+            }
+            if (i == A_LEAN_FORWARD || i == A_LEAN_BACK)
+                for (int on : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_SPRINT, A_JUMP, A_CROUCH, A_WALK, A_GROUP_FORWARD, A_GROUP_BACK})
+                    s.sharesWith.push_back(settingKey(on)); // on-foot movement is separate
+            if (i == A_SUBMISSION) // the same: a '2' they already bound keeps its one job
             {
                 s.yieldsDefault = true;
                 for (int on : {A_SPRINT, A_JUMP, A_CROUCH, A_L1, A_BEHIND}) // on-foot only: no clash in a vehicle
                     s.sharesWith.push_back(settingKey(on));
             }
+            if (i == A_GROUP_FORWARD || i == A_GROUP_BACK) // [sa] GANGKEYS: newer as well; on foot only, so the horn's H is no clash
+            {
+                s.yieldsDefault = true;
+                for (int on : {A_HANDBRAKE, A_HORN, A_SUBMISSION, A_VEHW_PREV, A_VEHW_NEXT})
+                    s.sharesWith.push_back(settingKey(on));
+                for (const char *signal : {"controls.k_signal_left", "controls.k_signal_right", "controls.k_hazard"})
+                    s.sharesWith.push_back(signal);
+            }
             settings::add(s);
         }
+
+        // [sa] WALKKEY
+        Rows{page, "Movement"}.choice("controls.walk_mode", "Walk key", "Hold the walk key, or press once to walk and again to run.",
+                                      {{"Hold", 0}, {"Toggle", 1}}, 0, "SA_WALK_TOGGLE");
 
         // [sa] controls.pad_roles (Controller mode) lives on the Controllers page now: sa_coop.cpp
 
         // [sa] PADLAYOUT
+        // New installs use Modern. Existing settings files without an explicit layout keep Classic.
+        {
+            Spec s = Rows{page, "Gamepad"}.spec("controls.pad_layout", "Gamepad layout",
+                                                "Modern: the triggers aim and fire on foot, and are gas and brake in vehicles. LB and RB change the weapon.",
+                                                Type::Choice, 1, "SA_PAD_LAYOUT");
+            s.choices = {{"Classic", 0}, {"Modern", 1}};
+            s.legacyDefault = 0, s.changedIn = 7;
+            settings::add(s);
+        }
+
+        gtasa::sprint::registerSettings(page); // [sa] SPRINTHOLD
+        gtasa::stickwalk::registerSettings(page); // [sa] STICKWALK
+        // [sa] STICKSPRINT
         Rows{page, "Gamepad"}.choice(
-            "controls.pad_layout", "Gamepad layout",
-            "Modern: the triggers are gas and brake in cars and on motorbikes.",
-            {{"Classic", 0}, {"Modern", 1}}, 0, "SA_PAD_LAYOUT");
+            "controls.pad_l3", "Left stick click on foot",
+            "Sprint: click while CJ moves. Standing still, the click still crouches.",
+            {{"Crouch", 0}, {"Sprint", 1}}, 0, "SA_PAD_L3");
+
+        // [sa] BIKESTICK
+        Rows{page, "Vehicles"}.toggle("controls.bike_stick", "Easier bicycles",
+                                      "On: CJ keeps pedalling with the stick pushed forward. Off: he stops, as on the PS2.", true, "SA_BIKE_STICK");
 
         // [sa] PADMAP: one row per PS2 button: which button of your pad presses it (Default: the pad as it is)
         {
@@ -2669,6 +3064,11 @@ namespace gtasa::controls
         mouse.toggle("controls.mouse_look", "Mouse looks around",
                      "Click the window to capture the mouse. Esc lets it go.",
                      1);
+
+        // [sa] Optional aircraft yoke. Other vehicles, on-foot aim and touch camera drags are unchanged.
+        mouse.toggle("controls.fly_mouse", "Fly with mouse",
+                     "Move the captured mouse to roll and pitch an aircraft. Hold Look behind to move the camera instead. "
+                     "Keyboard and gamepad flight controls still work.", 0);
 
         Spec s = mouse.spec("controls.mouse_sens", "Mouse sensitivity",
                             "How fast the camera turns with the mouse.",
@@ -2705,8 +3105,8 @@ namespace gtasa::controls
 
         // [sa] AIMSTYLE. Arrow since 2026-12-22, also for a player whose sa.ini names no style (no legacyDefault on purpose)
         mouse.choice("controls.aim_bar_style", "Aimed ped's health",
-                     "Bar: a health bar over the person you aim at. Arrow: a small arrow, green to red with their health.",
-                     {{"Bar", 0}, {"Arrow", 1}}, 1, "SA_AIM_BAR_STYLE");
+                     "Choose the health indicator shown while free aiming.",
+                     {{"Bar", 0}, {"Arrow", 1}, {"PS2 arrows", 2}}, 1, "SA_AIM_BAR_STYLE");
         mouse.toggle("controls.mouse_driveby", "Free drive-by aiming",
                      "Aim drive-bys with the mouse or right stick. Off is the PS2 way.",
                      1, "SA_MOUSE_DRIVEBY");
@@ -2719,6 +3119,9 @@ namespace gtasa::controls
         mouse.toggle("controls.mouse_recapture", "Take the mouse back after menus", // [sa] MOUSESTUCK (mouse_capture.h)
                      "Take the mouse back by itself after a menu or another window.",
                      1, "SA_MOUSE_RECAPTURE");
+        mouse.toggle("controls.menu_mouse", "Mouse in the game's menus", // [sa] MENUMOUSE (sa_menumouse.h)
+                     "Point and click in the pause menu, the start menu and the lists of the game. Right click goes back.",
+                     1, "SA_MENU_MOUSE");
         mouse.toggle("controls.camera_centre", "Camera centres behind CJ", // [sa] CAMCENTRE
                      "On foot the camera swings back behind CJ as he runs, a moment after you stop moving the mouse or touch.",
                      0, "SA_CAMERA_CENTRE");
@@ -2736,12 +3139,10 @@ namespace gtasa::controls
             settings::add(g);
             gyroRows.toggle("controls.gyro_invert_y", "Invert gyro vertical", "Tilting the controller up looks down.", 0, "SA_GYRO_INVERT_Y");
         }
-        Rows{page, "Camera"}.toggle("controls.steady_camera", "Steady camera", // [sa] STEADYCAM
-                                    "For motion sickness: the camera turns only when you turn it. Cutscenes are unchanged.",
-                                    0, "SA_STEADY_CAMERA");
+        core::steadycam::registerSettings(page); // [sa] STEADYCAM: the row every game shares
     }
 
-    bool steadyCameraOn() { return settings::value("controls.steady_camera") != 0; }
+    bool steadyCameraOn() { return core::steadycam::holdsView(); }
 
     void install(PS2Runtime &runtime)
     {
@@ -2766,6 +3167,9 @@ namespace gtasa::controls
                 !runtime.replaceFunction(kFnFindNextLockOn, &findNextLockHook))
                 std::fprintf(stderr, "[sa-controls] cannot hook the lock-on search\n");
         }
+        gtasa::stickwalk::install(runtime); // [sa] STICKWALK
+        gtasa::sprint::install(runtime); // [sa] SPRINTHOLD
+        gtasa::gang::install(runtime); // [sa] GANGKEYS
         gtasa::trainer::install(runtime); // [sa] G2 trainer (F5)
         gtasa::hotreload::install(runtime); // [sa] data mods read again while playing (needs the trainer's game-thread jobs)
         PSPadBackend::setKeyboardMapper(&mapper);
@@ -2781,6 +3185,7 @@ namespace gtasa::controls
                           g_ram ? static_cast<unsigned>(g_ram[kMenuActive]) : 0u);
             reply(buf);
         });
+        gtasa::yesno::install(); // [sa] YESNO: the `yesno` command
         // pad -> ok <context> <buttons hex, active low> <lx> <ly> <rx> <ry in percent>: the last report the game read
         ps2control::addCommand("pad", [](const std::string &, ps2control::Reply reply) {
             char buf[128];
@@ -3084,7 +3489,8 @@ namespace gtasa::controls
         in.hidden = ps2control::hiddenMode();
         in.focused = platform::windowFocused();
         in.menu = ps2control::gameInputBlocked() || context() == Context::Menu;
-        in.allowed = !legacyKeymap() && settings::value("controls.mouse_look") != 0;
+        in.allowed = !legacyKeymap() && (settings::value("controls.mouse_look") != 0 ||
+                                        (context() == Context::Aircraft && settings::value("controls.fly_mouse") != 0));
         in.escPressed = platform::keyPressed(platform::KEY_ESCAPE);
         in.leftPressed = platform::keyPressed(platform::KEY_MOUSE_LEFT);
         in.buttonsHeld = platform::mouseDown(platform::MOUSE_LEFT) || platform::mouseDown(platform::MOUSE_RIGHT);

@@ -66,6 +66,9 @@ namespace core::vk
         case 0xDC: return KEY_BACKSLASH;
         case 0xDD: return KEY_RIGHT_BRACKET;
         case 0xDE: return KEY_APOSTROPHE;
+        case 0xE2: return KEY_NON_US_BACKSLASH; // VK_OEM_102, the ISO key
+        case 0x1C: return KEY_INTL_HENKAN; // VK_CONVERT
+        case 0x1D: return KEY_INTL_MUHENKAN; // VK_NONCONVERT
         default: return 0;
         }
     }

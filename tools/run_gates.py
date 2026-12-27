@@ -22,6 +22,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -39,7 +40,7 @@ VERY_SLOW = 600
 
 # The commands run in the system's shell, on Windows cmd.exe: no NAME=value in front, no single quotes, no Unix tools.
 # name, command ({py} = this python, {oldpy} = the oldest python at hand), sets, timeout (s), files the gate needs in the tree
-# ("game" = the built game). Keep the commit set as fast as it is: a gate that is slow or needs a build goes to merge only.
+# ("game" = the built game, "launcher" = the launcher built from this very tree). Keep the commit set as fast as it is: a gate that is slow or needs a build goes to merge only.
 GATES = [
     ("duplicates", "{py} tools/check_duplicates.py", ALL, SLOW, ["tools/check_duplicates.py"]),
     # one copy of game-neutral code for both games (docs/SHARED_CODE.md): copies between games/<g>/ and the rest, a game using
@@ -49,6 +50,8 @@ GATES = [
     ("parked", "{py} tools/parked.py", ALL, SLOW, ["tools/parked.py", "tools/parked_paths.txt"]),
     ("platform_rules", "{py} tools/check_platform_rules.py --no-duplicates", ALL, SLOW, ["tools/check_platform_rules.py"]),
     ("docs", "{py} tools/check_docs.py", ALL, SLOW, ["tools/check_docs.py"]),
+    # where the private notes go (nothing to check in a public repository)
+    ("internal_docs", "{py} tools/check_internal_docs.py", ALL, SLOW, ["tools/check_internal_docs.py"]),
     ("offline_setup", "{py} tools/gen_offline_setup.py --check", ALL, SLOW, ["tools/gen_offline_setup.py"]),
     ("features", "{py} tools/gen_features.py --check", ALL, SLOW, ["tools/gen_features.py"]),
     ("i18n", "{py} tools/i18n.py check-all", ALL, SLOW, ["tools/i18n.py", "tools/i18n_game.py"]),
@@ -58,8 +61,12 @@ GATES = [
     ("old_python", "{oldpy} -I tools/py_compat_check.py && {oldpy} -m unittest discover -s tests/tools -p test_py_compat.py -q",
      ALL, SLOW, ["tools/py_compat_check.py"]),
     ("env_switches", "{py} tools/env_switch_check.py", ALL, SLOW, ["tools/env_switch_check.py"]),
+    # no file is read straight into guest RAM, which can be write protected ("Load Failed!" by chance), and our own way to read there works
+    ("guest_reads", "{py} tools/guest_read_check.py", ALL, SLOW, ["tools/guest_read_check.py"]),
     ("new_functions", "{py} tools/new_function_check.py --quiet", ("merge",),  # compares with all of main: as slow as unittest
      SLOW, ["tools/new_function_check.py"]),
+    # no hook holds the checkpoints back around a game function that can wait for an interrupt, without a reason in the source
+    ("held_calls", "{py} tools/hookcut.py --whole", ("merge",), SLOW, ["tools/hookcut.py"]),
     ("shaders", "{py} tools/shaderc.py --check --quiet", ALL, SLOW, ["tools/shaderc.py"]),  # passes as "skipped" without compilers
     ("privacy_hosts", "{py} tools/privacy_hosts_check.py", ALL, SLOW, ["tools/privacy_hosts_check.py"]),
     ("pack_abi", "{py} tools/pack_abi_check.py", ALL, SLOW, ["tools/pack_abi_check.py"]),
@@ -68,10 +75,17 @@ GATES = [
     ("package_paths", "{py} tools/package_paths_check.py", ALL, SLOW, ["tools/package_paths_check.py"]),
     # every folder of modes/ played by made-up players: two small test programs, then seconds
     ("modes", "{py} tools/mode_check.py", ("merge",), SLOW, ["tools/mode_check.py", "modes/lib/mode.lua"]),
+    ("stories_net", "{py} tools/stories_net_check.py", ("merge",), SLOW, ["tools/stories_net_check.py"]),  # GTA Stories' script calls and reads
+    ("net_create", "{py} tools/net_create_check.py", ("merge",), SLOW, ["tools/net_create_check.py"]),  # free roam: "Create your CJ"
+    ("net_match", "{py} tools/net_match_check.py", ("merge",), SLOW, ["tools/net_match_check.py"]),  # races and fights in a game without mod scripts
     ("race_mod", "{py} tools/race_mod_check.py", ("merge",), SLOW, ["tools/race_mod_check.py"]),
     # merge only: they look, measure or list; none needs a disc. f2_layout needs the built game.
     ("claims", "{py} tools/claims_check.py", ("merge",), SLOW, ["tools/claims_check.py", "docs/compat_claims.json"]),
     ("f2_layout", "{py} tools/f2_layout_check.py", ("merge",), SLOW, ["tools/f2_layout_check.py", "game"]),
+    ("settings_search", "{py} tools/settings_search_check.py", ("merge",), SLOW, ["tools/settings_search_check.py", "game"]),  # what a player types finds the setting
+    ("settings_reset", "{py} tools/settings_reset_check.py", ("merge",), SLOW, ["tools/settings_reset_check.py"]),  # shared reset callbacks and settings
+    ("bugshot_readback", "{py} tools/bugshot_readback_check.py", ("merge",), SLOW, ["tools/bugshot_readback_check.py"]),  # F9 readback ordering and errors
+    ("sa_marker_handover", "{py} tools/sa_marker_handover_check.py", ("merge",), SLOW, ["tools/sa_marker_handover_check.py"]),  # checkpoint ownership during parallel drawing
     ("pack_status", "{py} tools/pack_status_check.py --no-launcher", ("merge",), SLOW, ["tools/pack_status_check.py"]),
     ("device_pack", "{py} tools/device_pack_check.py", ("merge",), SLOW, ["tools/device_pack_check.py"]),
     ("vu1_lean", "{py} tools/vu1_lean_check.py", ("merge",), SLOW, ["tools/vu1_lean_check.py"]),
@@ -81,33 +95,58 @@ GATES = [
     ("modkeys", "{py} tools/modkeys_check.py", ("merge",), SLOW, ["tools/modkeys_check.py"]),
     ("modkeymap", "{py} tools/modkeymap_check.py", ("merge",), SLOW, ["tools/modkeymap_check.py"]),
     ("mod_order", "{py} tools/mod_order_check.py", ("merge",), SLOW, ["tools/mod_order_check.py"]),
+    ("catalogue_view", "{py} tools/catalogue_view_check.py", ("merge",), SLOW, ["tools/catalogue_view_check.py"]),
     ("mod_meta", "{py} tools/mod_meta_check.py", ("merge",), SLOW, ["tools/mod_meta_check.py"]),
     ("modprofiles", "{py} tools/modprofiles_check.py", ("merge",), SLOW, ["tools/modprofiles_check.py"]),
     ("update_check", "{py} tools/update_check.py", ("merge",), SLOW, ["tools/update_check.py"]),
     ("overlay_exits", "{py} tools/overlay_exits_check.py", ("merge",), SLOW, ["tools/overlay_exits_check.py"]),
     ("debug_platform", "{py} tools/debug_platform_check.py", ("merge",), SLOW, ["tools/debug_platform_check.py"]),
     ("net", "{py} tools/net_check.py", ("merge",), SLOW, ["tools/net_check.py"]),  # packets and sessions on 127.0.0.1
+    ("net_keep", "{py} tools/net_keep_check.py", ("merge",), SLOW, ["tools/net_keep_check.py"]),  # San Andreas: what waited while a player stood in the pause menu
+    ("net_stats", "{py} tools/net_stats_check.py", ("merge",), SLOW, ["tools/net_stats_check.py"]),  # free roam: stats lent and given back
     ("net_meet", "{py} tools/net_meet_check.py", ("merge",), SLOW, ["tools/net_meet_check.py"]),  # the meeting point: the server's own tests, then the game's side with it
     ("look", "{py} tools/look_check.py", ("merge",), SLOW, ["tools/look_check.py"]),
+    ("hold_bound", "{py} tools/hold_bound_check.py", ("merge",), SLOW, ["tools/hold_bound_check.py"]),
+    ("big_angle", "{py} tools/big_angle_check.py", ("merge",), SLOW, ["tools/big_angle_check.py"]),
     ("frame_limit", "{py} tools/frame_limit_check.py", ("merge",), SLOW, ["tools/frame_limit_check.py"]),
+    # the launcher itself, clicked without a window: only after a change to it (INPUTS), and then it has to be built
+    ("launcher_saves", "{py} tools/saves_launcher_check.py", ("merge",), VERY_SLOW, ["tools/saves_launcher_check.py", "launcher"]),
+    ("launcher_packs", "{py} tools/launcher_packs_check.py", ("merge",), VERY_SLOW, ["tools/launcher_packs_check.py", "launcher"]),
+    ("launcher_extras", "{py} tools/launcher_extras_check.py", ("merge",), VERY_SLOW, ["tools/launcher_extras_check.py", "launcher"]),
+    ("launcher_net", "{py} tools/launcher_multiplayer_check.py", ("merge",), VERY_SLOW, ["tools/launcher_multiplayer_check.py", "launcher"]),
 ]
 
 # gates that may be SKIP in the merge set without failing it: name -> why
 ALLOWED_SKIPS = {
     "shaders": "needs shader compilers (Metal / DXC / glslang) that not every machine has; docs/SHADERS.md names the machine that checks them",
+    "net_create": ["tools/net_create_check.py"],
     "net_meet": "needs Node for the server; docs/MULTIPLAYER.md names it as a check to run after a change there",
 }
+
+# Checks of the private notes: their tool is in no public repository, so a tree without that folder does not have the gate at all. Where the
+# folder is, a missing tool is a FAIL, never a skip.
+PRIVATE = {"internal_docs"}
 
 # The slow gates and where their input starts (tools/gate_inputs.py follows includes, imports and named files from there; "=x": x alone,
 # "*" also matches "/"). A gate that is not here runs every time. A gate that reads a folder by walking it must name the folder here.
 # `python3 tools/gate_inputs.py GATE` prints the whole list of one.
+LAUNCHER = ["=launcher/*", "=src/util/*", "=VERSION"]  # what tools/freshness.py calls the launcher's own (LAUNCHER_INPUTS)
 GAME_TEXTS = ["=src/*.cpp", "=src/*.h", "=src/*.inc", "=src/*.mm", "=src/ui/lang/*"]
 INPUTS = {
     "duplicates": ["tools/check_duplicates.py", "=tools/*", "=src/*", "=launcher/*", "=tests/*"],
     "old_python": ["tools/py_compat_check.py", "tests/tools/test_py_compat.py", "=*.py", "=tools/parked_paths.txt"],
-    "modes": ["tools/mode_check.py", "tests/race_mod/lua_main.cpp", "=tests/race_mod/*", "=modes/*", "=src/ui/lang/*", "=third_party/lua/*"],
-    "race_mod": ["tools/race_mod_check.py", "tests/race_mod/lua_main.cpp", "=tests/race_mod/*", "=modes/lib/*", "=src/ui/lang/*", "=third_party/lua/*"],
+    "guest_reads": ["tools/guest_read_check.py", "tests/guest_read/guest_read_check.cpp", "=tests/guest_read/*", "=src/*", "=third_party/PS2Recomp/ps2xRuntime/*",
+                    "=third_party/PS2Recomp/ps2xIOP/src/*"],
+    "modes": ["tools/mode_check.py", "tests/race_mod/lua_main.cpp", "=tests/race_mod/*", "=modes/*", "=src/core/net/rules/*", "=src/ui/lang/*", "=third_party/lua/*"],
+    "race_mod": ["tools/race_mod_check.py", "tests/race_mod/lua_main.cpp", "=tests/race_mod/*", "=modes/lib/*", "=src/core/net/rules/*", "=src/ui/lang/*", "=third_party/lua/*"],
     "f2_layout": ["tools/f2_layout_check.py", *GAME_TEXTS],
+    "settings_search": ["tools/settings_search_check.py", "tests/settings_search/settings_search_check.cpp", *GAME_TEXTS],
+    "settings_reset": ["tools/settings_reset_check.py", "tests/settings_reset/settings_reset_check.cpp", "src/settings/settings.cpp",
+                       "src/settings/profiles.cpp", "src/platform/touch/touch_json.cpp", "=tools/headless.py"],
+    "bugshot_readback": ["tools/bugshot_readback_check.py", "=tools/headless.py", "tests/bugshot_readback",
+                         "src/core/capture/problem_frames.h", "src/rhi/rhi.h", "src/rhi/upscale.h"],
+    "sa_marker_handover": ["tools/sa_marker_handover_check.py", "=tools/headless.py", "tests/sa_marker_handover",
+                           "src/game/sa_pardraw_marker.h", "src/game/sa_addr.h"],
     "pack_status": ["tools/pack_status_check.py", *GAME_TEXTS],
     "device_pack": ["tools/device_pack_check.py", "=src/*", "=VERSION"],
     "mods_parity": ["tools/mods_parity_check.py"],
@@ -117,8 +156,16 @@ INPUTS = {
     "update_check": ["tools/update_check.py", "=VERSION", "=NEWS"],
     "debug_platform": ["tools/debug_platform_check.py"],
     "net": ["tools/net_check.py"],
+    "stories_net": ["tools/stories_net_check.py"],
+    "net_keep": ["tools/net_keep_check.py"],
+    "net_match": ["tools/net_match_check.py", "tests/net/match_test.cpp", "=src/core/net/rules/*", "=third_party/lua/*"],
+    "net_stats": ["tools/net_stats_check.py"],
     "net_meet": ["tools/net_meet_check.py"],
     "look": ["tools/look_check.py"],
+    "launcher_saves": ["=tools/saves_launcher_check.py", "=tools/launcher_hits.py", "=tools/backup.py", *LAUNCHER],
+    "launcher_packs": ["=tools/launcher_packs_check.py", "=tools/launcher_hits.py", "=tools/mods*.py", "=src/core/mods/*", *LAUNCHER],
+    "launcher_extras": ["=tools/launcher_extras_check.py", "=tools/launcher_hits.py", "=tools/game_backup.py", "=tools/file_swap.py", "=tools/program_libraries.py", *LAUNCHER],
+    "launcher_net": ["=tools/launcher_multiplayer_check.py", "=tools/launcher_hits.py", "=src/net/*", *LAUNCHER],
 }
 # tests/tools/test_<name>.py is a gate of its own, "unittest:<name>"; the slow ones have their input here
 INPUTS.update({
@@ -199,6 +246,17 @@ def passed_before(root, py, oldpy):
         return None
 
 
+def launcher_missing(root):
+    """Why the launcher's own checks cannot run here: not built, or built from other files. None: it is there."""
+    try:
+        import freshness
+        state = freshness.check("launcher", root=root)["status"]
+    except Exception as e:  # a tree without the build tools
+        return "the launcher's state is not known (%s)" % e
+    return None if state == "current" else "the launcher of this tree is %s: python3 tools/build.py --launcher" % (
+        "not built" if state == "missing" else "older than its source")
+
+
 def skip_reason(gate, root):
     """-> (kind, reason) when the gate cannot run in this tree ("absent": the branch lacks the tool; "needs": a build is missing)."""
     for f in gate[4]:
@@ -206,7 +264,13 @@ def skip_reason(gate, root):
             exe = game_exe()
             if not os.path.isfile(exe):
                 return "needs", "the game is not built (%s): python3 tools/build.py" % exe
+        elif f == "launcher":
+            why = launcher_missing(root)
+            if why:
+                return "needs", why
         elif not os.path.exists(os.path.join(root, f)):
+            if gate[0] in PRIVATE:
+                return None  # it runs, and fails: the file is gone
             if f.startswith("build/"):
                 return "needs", "this tree has no %s: it is built or made by a tool (the build, a pack ...), not a missing branch file" % f
             return "absent", "this tree has no %s (an older branch?)" % f
@@ -231,6 +295,15 @@ def stop_all(p):
         p.kill()
 
 
+def shown_output(lines, last=40, most=30):
+    """What a failed gate shows: its last lines, and before them the ones further up that say FAIL (a long check goes on after a failure)."""
+    above = [ln[:300] for ln in lines[:-last] if re.search(r"\bFAIL|^(ERROR|error|Traceback)\b", ln)]
+    if not above:
+        return "\n".join(lines[-last:])
+    more = ["... and %d more" % (len(above) - most)] if len(above) > most else []
+    return "\n".join(["further up:"] + above[:most] + more + ["the last %d lines:" % last] + lines[-last:])
+
+
 def run_one(gate, root, py, oldpy, env):
     name, cmd, _sets, timeout, _files = gate
     cmd = cmd.format(py=quoted(py), oldpy=quoted(oldpy))
@@ -251,12 +324,12 @@ def run_one(gate, root, py, oldpy, env):
     secs = int(time.time() - start)
     if timed_out:
         return {"name": name, "status": "FAIL", "rc": rc, "secs": secs, "reason": "TIMEOUT after %ds" % timeout, "command": cmd,
-                "tail": "\n".join(lines[-40:])}
+                "tail": shown_output(lines)}
     if rc == SKIP_EXIT:
         return {"name": name, "status": "SKIP", "kind": "needs", "rc": rc, "secs": secs, "reason": last or "the gate could not run",
                 "command": cmd, "tail": ""}
     return {"name": name, "status": "ok" if rc == 0 else "FAIL", "rc": rc, "secs": secs, "reason": last, "command": cmd,
-            "tail": "\n".join(lines[-40:])}
+            "tail": shown_output(lines)}
 
 
 def run_all(root, which="commit", hook=None, gates=None, env=None, only="", skip="", allow="", jobs=8, out=print, reuse=False):
@@ -271,6 +344,8 @@ def run_all(root, which="commit", hook=None, gates=None, env=None, only="", skip
                 env["PATH"] = bins[-1] + os.pathsep + env.get("PATH", "")
     py, oldpy = python_cmds(env)
     chosen = split_unit_tests(select(gates if gates is not None else GATES, which), root)
+    if not os.path.isdir(os.path.join(root, "internal")):
+        chosen = [g for g in chosen if g[0] not in PRIVATE]
     only_l, skip_l, allow_l = only.split(), skip.split(), allow.split()
     results = [None] * len(chosen)
     todo, marks = [], {}
@@ -283,7 +358,7 @@ def run_all(root, which="commit", hook=None, gates=None, env=None, only="", skip
                           "reason": "left out by SA_GATES_ONLY / SA_GATES_SKIP", "command": g[1]}
             continue
         why = skip_reason(g, root)
-        if why:
+        if why and not ("launcher" in g[4] and passed and os.path.exists(passed.file(g) or "")):  # (passed on these files elsewhere: no build needed)
             results[i] = {"name": name, "status": "SKIP", "kind": why[0], "rc": None, "secs": 0, "reason": why[1], "command": g[1]}
             continue
         marks[i] = passed.file(g) if passed else None
@@ -325,7 +400,7 @@ def run_all(root, which="commit", hook=None, gates=None, env=None, only="", skip
             out("  skip  %-16s (asked)" % r["name"])
     for r in results:
         if r["status"] == "FAIL":
-            out("\n---- %s: %s (last 40 lines) ----\n%s" % (r["name"], r["command"], r.get("tail", "")))
+            out("\n---- %s: %s ----\n%s" % (r["name"], r["command"], r.get("tail", "")))
     total = int(time.time() - started)
     if failed or not_passed:
         if failed:

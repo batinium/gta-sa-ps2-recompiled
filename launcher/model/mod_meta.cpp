@@ -332,7 +332,7 @@ namespace launcher::modmeta
 
         bool saveManagerIni(const fs::path &root, const mi::ManagerIni &st)
         {
-            return sa_util::writeFileAtomic(root / kState, mi::managerIniText(st.enabled, st.priority, st.allow));
+            return sa_util::writeFileAtomic(root / kState, mi::managerIniText(st.enabled, st.priority, st.allow, st.wins));
         }
 
         // modmanager.ini with each folder of `state` on when its lower-case name is in `on`, and the `prio` priorities; [allow]

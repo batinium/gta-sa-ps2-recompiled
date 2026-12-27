@@ -8,6 +8,12 @@
 
 struct SDL_Window; // SDL3's window (SDL_video.h)
 
+namespace platform
+{
+    // Current launcher pad.h mask across connected SDL controllers. Called after pumping events.
+    unsigned gamepadButtons();
+}
+
 namespace platform::sdl3
 {
     // A host that embeds the launcher (the iOS app: SDL has no file dialog there) answers the open-file and open-folder

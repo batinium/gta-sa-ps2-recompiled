@@ -3,6 +3,7 @@
   "id": "urbanize",
   "needs_launcher": "0.1.3",
   "name": "Urbanize",
+  "category": "maps",
   "version": "12-25",
   "authors": [
     "Junior_Djjr"
@@ -24,10 +25,10 @@
   },
   "platforms": {
     "windows": "works_in_part",
-    "macos": "untested",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "macos": "works_in_part",
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
   },
   "parts": [
     {
@@ -39,8 +40,7 @@
   ],
   "never_installed": [],
   "known_issues": [
-    "Things people hold, such as phones, cigarettes and umbrellas, do not show.",
-    "A few scenes do not appear: gas stations and broken-down cars.",
+    "Phones, cigarettes, boxes and bottles show in people's hands, and so do things from the mod's own files, such as watering cans.",
     "For fewer or more people, copy Urbanize.ini from a folder in (settings) into CLEO/Urbanize of the installed mod."
   ],
   "source": "docs/MOD_INDEX.md#map-mods"

@@ -70,5 +70,18 @@ class AppRunGlibc(unittest.TestCase):
                 self.assertIn(message, r.stderr)
 
 
+class AppImageSource(unittest.TestCase):
+    def test_nothing_the_packaging_writes_may_lie_in_the_source_it_packs(self):
+        import sys
+        sys.path.insert(0, os.path.join(REPO, "tools"))
+        import package_appimage as pa
+        with tempfile.TemporaryDirectory() as tmp:
+            source = os.path.join(tmp, "source")
+            cache = os.path.join(source, "build", "appimage-cache")
+            self.assertEqual(pa.inside_source(source, (os.path.join(tmp, "out"), cache)), cache)
+            self.assertEqual(pa.inside_source(source, (source,)), source)
+            self.assertIsNone(pa.inside_source(source, (os.path.join(tmp, "source-cache"), None)))
+
+
 if __name__ == "__main__":
     unittest.main()

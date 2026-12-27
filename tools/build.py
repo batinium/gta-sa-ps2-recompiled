@@ -26,6 +26,7 @@ import argparse
 import filecmp
 import json
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -35,12 +36,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 import bundled  # noqa: E402
+import games  # noqa: E402
 import progress  # noqa: E402
 
-if __name__ == "__main__" and "--launcher" in sys.argv[1:]:
-    import games  # noqa: E402  the launcher of the game this source is for (tools/games/*.json): another one's own script builds it
-    if games.load()["id"] != "sa":
-        sys.exit(subprocess.call([sys.executable, "-I", "-X", "utf8"] + games.load()["launcher_command"], cwd=games.ROOT))
+if __name__ == "__main__":
+    import games  # noqa: E402  a source that is for another game (tools/games/*.json): its own script does it, as it was asked for here
+    games.hand_to_own_script("build.py")
 if __name__ == "__main__":
     progress.apply_game_arg()  # --game NAME -> SA_TOOLS_GAME before toolchain reads it
 import toolchain as tc  # noqa: E402
@@ -56,7 +57,7 @@ def main():
     ap.add_argument("--target", default="ps2EntryRunner", help="CMake target (default: the game, ps2EntryRunner)")
     ap.add_argument("--reconfigure", action="store_true", help="run CMake configure again")
     ap.add_argument("-v", "--verbose", action="store_true", help="show all build output")
-    ap.add_argument("--iop-tests", action="store_true", help="build and run the ps2xIOP unit tests (SPU2) instead")
+    ap.add_argument("--iop-tests", action="store_true", help="build and run the ps2xIOP unit tests (SPU2 and imports) instead")
     ap.add_argument("--launcher", action="store_true", help="build the launcher (docs/LAUNCHER.md) instead of the game")
     ap.add_argument("--bundle-source", action="store_true",
                     help="with --launcher: put this source (git-tracked files: no game data) into the app, so it builds "
@@ -92,6 +93,9 @@ def main():
     if a.recompile is not None and a.recompile_if_needed is not None:
         ap.error("--recompile and --recompile-if-needed: one or the other")
 
+    sign = "" if a.check_deps or a.install_deps else tc.path_sign_message(tc.ROOT, tc.BUILD)
+    if sign and (not a.launcher or ";" in tc.ROOT + tc.BUILD):  # the launcher builds beside & and ^: its Folder step can change the folder
+        tc.fail(sign, "path_sign")
     if tc.IS_WINDOWS and not (a.check_deps or a.install_deps or a.launcher):
         check_path_room()  # before anything is downloaded (llvm-mingw, CMake, the dependencies)
     env = tc.build_env()
@@ -104,11 +108,9 @@ def main():
     import source_times
     source_times.date_files()  # an updated source: what changed is compiled, the rest not
     if a.launcher:  # its own CMake project: no generated code, no disc
-        if a.bundle_source:
-            os.environ["SA_NEUTRAL_ICON"] = "1"  # tools/make_icon.py: a package to hand on carries nothing from the disc
         ok = build_launcher(env, a.verbose)
         if ok and a.bundle_source:
-            bundle_source(docs=not a.no_docs)
+            bundle_source(docs=not a.no_docs, game=tc.GAME)
         sys.exit(0 if ok else 1)
     tc.fix_future_files()  # else Ninja re-runs CMake until it gives up (a release zip from another time zone)
     if not tc.IS_WINDOWS and not os.path.isfile(os.path.join(tc.BUILD_DIR, "build.ninja")) and not tc.check_linux_deps(env):
@@ -117,17 +119,10 @@ def main():
         sys.exit(iop_tests(env))
     import recompile
     gen = recompile.generated_root(a.game, a.generated)
-    if a.recompile_if_needed is not None:
-        why = recompile.why_recompile(a.game, gen)
-        if why:
-            print("[build] recompiling: " + why)
-            recompile.recompile(a.recompile_if_needed or None, env, a.verbose, game=a.game, out_dir=gen)
-        else:
-            print("[build] generated code is current: no recompile")
-            tc.find_iso(a.recompile_if_needed or None)  # the disc is still checked (and remembered below)
-    elif a.recompile is not None:
-        recompile.recompile(a.recompile or None, env, a.verbose, game=a.game, out_dir=gen)
-    elif not os.path.isdir(os.path.join(gen, "ee")):
+    import local_codepack
+    iso = local_codepack.ensure_generated(tc, recompile, a.game, gen, a.recompile, a.recompile_if_needed,
+                                          lambda path: recompile.recompile(path, env, a.verbose, game=a.game, out_dir=gen))
+    if not os.path.isdir(os.path.join(gen, "ee")):
         if a.target == "ps2EntryRunner":
             tc.fail("no generated code in " + tc.show(gen) + ": the game's code is translated from your own disc. Run "
                     "`python3 tools/build.py --game sa --recompile /path/to/your/sa.iso` (USA, v1.03)", "no_generated_code")
@@ -166,7 +161,8 @@ def main():
         if not os.path.isfile(GAME_EXE):
             tc.fail("build finished but " + tc.show(GAME_EXE) + " is missing", "build_failed")
         move_from_old_place()
-        iso = remember_iso(iso_arg := (a.recompile if a.recompile is not None else a.recompile_if_needed) or None)
+        if iso:
+            iso = remember_iso(iso)
         write_build_info(iso, a.game, gen)
         print("[build] ok: " + tc.show(GAME_EXE) + " (" + built_opt() + ")")
         if stale:
@@ -183,10 +179,11 @@ BUILD_INFO = os.path.join(tc.BUILD, "build_info.json")
 def write_build_info(iso, game="sa", gen=None):
     """build/build_info.json: what the game in build/ was built from."""
     import recompile
+    import local_codepack
     gen = gen or recompile.generated_root(game)
     stamp = recompile.read_stamp(gen) or {}
     info = {"source": tc.source_version(), "inputs_hash": tc.game_inputs_hash(), "generated_inputs": stamp.get("inputs", ""),
-            "generated_revision": int(stamp.get("revision") or 0), "opt": built_opt(),
+            "generated_revision": local_codepack.stamp_revision(stamp), "opt": built_opt(),
             "cpu": tc.cached_value(tc.BUILD_DIR, "PS2X_CPU") or "AVX2", "iso": iso or "", "time": int(time.time()),
             "game": game, "generated": gen}
     # [sa] what the launcher's Graphics block offers (launcher/model/graphics.h): the Vulkan renderer next to D3D11 and
@@ -212,9 +209,13 @@ def check_path_room(build=None):
     room = WINDOWS_PATH_LIMIT - 1 - DEEPEST_BELOW_BUILD
     if len(build) <= room:
         return
-    tc.fail("the build folder is too deep for Windows' 260-character path limit: %s (%d characters; at most about %d). "
-            "Choose a shorter data home in the launcher (Settings > Your data > Choose another place), for example "
-            "C:\\GTASA, or set SA_HOME=C:\\GTASA" % (build, len(build), room), "path_too_long")
+    import games
+    game = games.load()
+    advice = "Choose a shorter data home in the launcher (Settings > Your data > Change folder), for example C:\\GTASA, or set SA_HOME=C:\\GTASA"
+    if not game["data_home"]:  # built in this folder, or in the one chosen in Setup
+        advice = "Move this folder to a short path, for example C:\\%s, or choose another build folder in the launcher" % game["id"]
+    tc.fail("the build folder is too deep for Windows' 260-character path limit: %s (%d characters; at most about %d). %s" % (
+        build, len(build), room, advice), "path_too_long")
 
 
 LAUNCHER_BUILD = os.path.join(tc.BUILD, "launcher")
@@ -226,12 +227,10 @@ def build_launcher(env, verbose, game="sa", program=LAUNCHER_NAME):
     repository root (next to tools/, which it runs). Another game than San Andreas (games/bully/bully.py launcher) gives its
     LAUNCHER_GAME and the launcher's file name."""
     tc.stage("launcher", "Building the launcher")
-    if game == "sa":
-        subprocess.run(tc.PY + [tool("make_icon.py")], check=False)  # the player's own disc's picture, when there is a disc
     if not tc.IS_WINDOWS and not tc.IS_MACOS and not tc.check_linux_deps(env, tc.LAUNCHER_LINUX_DEPS):
         tc.fail("missing packages for the launcher (above)", "missing_packages")
-    # CMake decides at configure time which icon the .icns depends on: when that changes, configure and draw it again
-    icon = "disc" if game == "sa" and os.path.isfile(os.path.join(tc.ROOT, "build", "icon", "icon_1024.png")) else "drawn"
+    # Refresh existing builds once, even if they cached an icon from a player's disc.
+    icon = "disctailor" if game == "sa" else game
     mark = os.path.join(LAUNCHER_BUILD, "icon_source")
     was = ""
     if os.path.isfile(mark):
@@ -241,11 +240,10 @@ def build_launcher(env, verbose, game="sa", program=LAUNCHER_NAME):
         for name in ("build.ninja", os.path.join("shaders", "launcher.icns"), os.path.join("shaders", "launcher_icon.h")):
             if os.path.isfile(os.path.join(LAUNCHER_BUILD, name)):
                 os.remove(os.path.join(LAUNCHER_BUILD, name))
-    if tc.drop_foreign_cache(LAUNCHER_BUILD, os.path.join(tc.ROOT, "launcher")) or tc.foreign_paths_dropped(LAUNCHER_BUILD, env) or \
+    if tc.drop_foreign_cache(LAUNCHER_BUILD, os.path.join(tc.ROOT, "launcher")) or tc.foreign_paths_dropped(LAUNCHER_BUILD, env) is not None or \
             tc.stale_tools(LAUNCHER_BUILD) or \
             tc.drop_other_compiler(LAUNCHER_BUILD, env) is not None or tc.python_changed(LAUNCHER_BUILD) or \
-            bundled.outdated(LAUNCHER_BUILD, tc.LIBS_DIR) or \
-            not os.path.isfile(os.path.join(LAUNCHER_BUILD, "build.ninja")):
+            bundled.outdated(LAUNCHER_BUILD, tc.LIBS_DIR) or not tc.is_set_up(LAUNCHER_BUILD):
         cmd = ["cmake", "-S", os.path.join(tc.ROOT, "launcher"), "-B", LAUNCHER_BUILD, "-G", "Ninja",
                "-DCMAKE_BUILD_TYPE=Release", "-DLAUNCHER_GAME=" + game] + tc.launcher_compiler_defines(env) + tc.ccache_defines() + tc.python_defines()
         cmd += tc.deps_defines(build_dir=LAUNCHER_BUILD)  # a release's deps/ or bundled/ (rcheevos, SDL3, ...): the launcher needs no git and no network either
@@ -255,7 +253,13 @@ def build_launcher(env, verbose, game="sa", program=LAUNCHER_NAME):
         if os.environ.get("SA_WAYLAND_PROTOCOLS_DIR"):
             cmd.append("-DSA_WAYLAND_PROTOCOLS_DIR=" + os.environ["SA_WAYLAND_PROTOCOLS_DIR"])
         log = os.path.join(tc.BUILD, "configure_launcher.log")
-        if tc.run_with_progress(cmd, log, "[build] configure launcher", env=env) != 0:
+        before = os.path.isfile(os.path.join(LAUNCHER_BUILD, "CMakeCache.txt"))
+        failed = tc.run_with_progress(cmd, log, "[build] configure launcher", env=env) != 0
+        if failed and before:  # an old or half-made one can be the reason
+            print("[build] setting the launcher up once more without its old CMake cache")
+            tc.reset_cache(LAUNCHER_BUILD)
+            failed = tc.run_with_progress(cmd, log, "[build] configure launcher", env=env) != 0
+        if failed:
             print(tc.tail(log, 30))
             tc.fail("CMake configure of the launcher failed (build/configure_launcher.log)", tc.configure_failure(log), log)
     if not tc.cmake_build(env, program, "build_launcher.log", verbose, build_dir=LAUNCHER_BUILD):
@@ -264,7 +268,8 @@ def build_launcher(env, verbose, game="sa", program=LAUNCHER_NAME):
         f.write(icon)
     exe = program + ".app" if tc.IS_MACOS else tc.exe(program)
     import freshness  # the stamp tools/release_check.py and the live checks compare with the tree
-    freshness.record_stamp(os.path.join(LAUNCHER_BUILD, "launcher_info.json"), "launcher", tc.ROOT, freshness.LAUNCHER_INPUTS)
+    freshness.record_stamp(os.path.join(LAUNCHER_BUILD, "launcher_info.json"), "launcher", tc.ROOT, freshness.LAUNCHER_INPUTS,
+                           extra=freshness.launcher_stamp_extra(game, tc.ROOT))
     print("[build] ok: " + exe)
     tc.event(result="ok", exe=exe)
     return True
@@ -298,7 +303,11 @@ def source_files():
         return files
 
 
-LAUNCHER_BUNDLE_ID = "io.github.gta-sa-recomp.launcher"  # launcher/Info.plist.in
+def app_identity(app):
+    """The identifier and executable from this game's built bundle."""
+    with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+        info = plistlib.load(f)
+    return info["CFBundleIdentifier"], info["CFBundleExecutable"]
 
 
 def sign_app(app, identity=None, entitlements=None):
@@ -309,13 +318,14 @@ def sign_app(app, identity=None, entitlements=None):
     entitlements: a plist path (SA_ENTITLEMENTS) for the hardened runtime; the launcher needs none by itself."""
     identity = identity if identity is not None else os.environ.get("SA_CODESIGN_IDENTITY", "")
     entitlements = entitlements or os.environ.get("SA_ENTITLEMENTS", "")
-    cmd = ["codesign", "--force", "--sign", identity or "-", "--identifier", LAUNCHER_BUNDLE_ID]
+    bundle_id, program = app_identity(app)
+    cmd = ["codesign", "--force", "--sign", identity or "-", "--identifier", bundle_id]
     if identity:
         cmd += ["--options", "runtime", "--timestamp"]
         if entitlements:
             cmd += ["--entitlements", entitlements]
     # the main executable first, then the bundle (Resources/source holds scripts, no code to sign separately)
-    exe = os.path.join(app, "Contents", "MacOS", LAUNCHER_NAME)
+    exe = os.path.join(app, "Contents", "MacOS", program)
     for target in (exe, app):
         r = subprocess.run(cmd + [target], capture_output=True, text=True, errors="replace")
         if r.returncode != 0:
@@ -328,17 +338,18 @@ def sign_app(app, identity=None, entitlements=None):
     return label
 
 
-def bundle_source(docs=True):
+def bundle_source(docs=True, game="sa"):
     """The source the launcher builds the game from, inside the app (Resources/source on macOS, source/ next to the
     exe elsewhere): the app then needs no clone. At its first start it copies it to <data home>/source."""
-    app = os.path.join(tc.ROOT, LAUNCHER_NAME + ".app") if tc.IS_MACOS else None
+    program = games.load(game, tc.ROOT)["launcher"]
+    app = os.path.join(tc.ROOT, program + ".app") if tc.IS_MACOS else None
     # Windows / Linux: build/launcher-dist/ with the exe and source/ next to it - zip that folder to hand it on
     dist = os.path.join(tc.ROOT, "build", "launcher-dist")
     dest = os.path.join(app, "Contents", "Resources", "source") if app else os.path.join(dist, "source")
     shutil.rmtree(dest, ignore_errors=True)
     if not app:
         os.makedirs(dist, exist_ok=True)
-        shutil.copy2(os.path.join(tc.ROOT, tc.exe(LAUNCHER_NAME)), os.path.join(dist, tc.exe(LAUNCHER_NAME)))
+        shutil.copy2(os.path.join(tc.ROOT, tc.exe(program)), os.path.join(dist, tc.exe(program)))
     count = size = 0
     for rel in source_files():
         low = rel.lower()
@@ -364,6 +375,7 @@ def bundle_source(docs=True):
         size += os.path.getsize(src)
     # the licences where somebody finds them without opening source/: in the app's Resources, or next to the launcher
     licences = os.path.join(app, "Contents", "Resources") if app else dist
+    shutil.copy2(os.path.join(LAUNCHER_BUILD, "launcher_info.json"), os.path.join(licences, "launcher_info.json"))
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copy2(os.path.join(tc.ROOT, name), os.path.join(licences, name))
     if tc.IS_MACOS:  # the bundle changed after the link: sign it again (ad hoc), as the link step does
@@ -375,7 +387,7 @@ def bundle_source(docs=True):
 def install_deps(env):
     """Linux: the packages the game's build lacks, installed through pkexec."""
     if tc.IS_WINDOWS:
-        tc.fail("--install-deps is for Linux (Windows: tools/setup_vs.py install)", "unsupported")
+        tc.fail("--install-deps is for Linux (on Windows the build downloads its tools by itself)", "unsupported")
     if tc.IS_MACOS:
         return install_clt()
     tc.stage("packages", "Installing the packages the build needs")
@@ -469,9 +481,11 @@ def remember_iso(given):
     click) finds the disc the build used. An iso= already there is the player's and stays. Returns the disc (None when
     none is known)."""
     try:
-        iso = tc.find_iso(given)
+        iso = tc.find_iso(given, required=bool(given))
     except SystemExit:
         return None  # no disc known here: sa.exe looks next to itself, or is given one
+    if not iso:
+        return None
     ini = os.path.join(os.path.dirname(GAME_EXE), "sa.ini")
     lines = []
     if os.path.isfile(ini):
@@ -561,7 +575,7 @@ def tool(name):
 
 
 def iop_tests(env):
-    """ps2xIOP on its own with PS2X_IOP_BUILD_TESTS=ON in build/iop_tests; runs the SPU2 checks."""
+    """ps2xIOP on its own with PS2X_IOP_BUILD_TESTS=ON in build/iop_tests; runs the SPU2 and import checks."""
     out = os.path.join(tc.BUILD, "iop_tests")
     if not os.path.isfile(os.path.join(out, "build.ninja")) or tc.stale_tools(out) or \
             tc.drop_other_compiler(out, env) is not None:
@@ -569,9 +583,13 @@ def iop_tests(env):
                                           "-B", out, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
                                           "-DPS2X_IOP_BUILD_TESTS=ON", "-DPS2X_CPU=" + tc.check_cpu()] +
                                          tc.compiler_defines(env), env), env=env)
-    if not tc.cmake_build(env, "ps2_iop_spu2_tests", "build_iop_tests.log", build_dir=out):
-        return 1
-    return subprocess.call([tc.exe(os.path.join(out, "ps2_iop_spu2_tests"))])
+    for target in ("ps2_iop_spu2_tests", "ps2_iop_import_tests"):
+        if not tc.cmake_build(env, target, "build_iop_tests.log", build_dir=out):
+            return 1
+        result = subprocess.call([tc.exe(os.path.join(out, target))])
+        if result:
+            return result
+    return 0
 
 
 if __name__ == "__main__":

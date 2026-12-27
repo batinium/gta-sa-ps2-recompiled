@@ -106,7 +106,8 @@ namespace core::ach
                 return;
             reason_ = reason && *reason ? reason : "unspecified";
             first = reason_;
-            observer = observer_;
+            if (strict_.load(std::memory_order_acquire))
+                observer = observer_;
             locked_.store(true, std::memory_order_release);
         }
         if (observer)

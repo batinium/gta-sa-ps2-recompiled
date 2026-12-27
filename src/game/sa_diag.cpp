@@ -13,9 +13,11 @@
 // through a pipe, waited for at most a few seconds. Freezes and guest faults are found by the watchdog thread, which
 // writes the whole bundle itself.
 #include "core/guest/hook.h" // core::hook::setFailureReporter (end of this file)
+#include "core/guest/whole_call.h"
 #include "game/sa_diag.h"
 #include "game/sa_screen2.h"
 #include "platform/second_screen.h"
+#include "runtime/ps2_deferred_leave.h"
 #include "util/file_io.h" // treeBytes
 #include "util/str.h" // sa_util string helpers (trimChars, splitVerb)
 #include "game/sa_addr.h"
@@ -25,6 +27,7 @@
 #include "util/clock.h"
 #include "util/env.h" // environment switches: the one parser (docs/HELPERS.md)
 
+#include "debug/crash_folder.h" // awayFromScreen
 #include "debug/device_info.h"
 
 #include "core/capture/problem_capture.h"
@@ -1105,8 +1108,10 @@ namespace gtasa::diag
                 for (const EeThreadSnapshot &t : snap.threads)
                 {
                     const int st = static_cast<int>(t.status);
-                    s += fmt<2048>("  thread %2d prio %3d %-17s wait %d/%d pc=0x%08x ra=0x%08x sp=0x%08x entry=0x%08x\n", t.id, t.currentPriority,
-                             st >= 0 && st < 6 ? status[st] : "?", static_cast<int>(t.waitReason), t.waitId, t.pc, t.ra, t.sp, t.entry);
+                    static const char *const reason[] = {"nothing", "sleep", "semaphore", "event flag", "vsync", "outside", "film"};
+                    const size_t why = static_cast<size_t>(t.waitReason);
+                    s += fmt<2048>("  thread %2d prio %3d %-17s wait %s/%d wakeups %u interrupts %u pc=0x%08x ra=0x%08x sp=0x%08x entry=0x%08x\n", t.id, t.currentPriority, st >= 0 && st < 6 ? status[st] : "?",
+                                   why < std::size(reason) ? reason[why] : "?", t.waitId, t.wakeupCount, t.invocationDepth, t.pc, t.ra, t.sp, t.entry);
                 }
                 // [sa] FREEZE: the semaphores (a thread waiting on one whose count stays 0 names what it waits for) and, per thread, the
                 // words on its guest stack that look like return addresses (code range, aligned): its callers, newest first
@@ -1114,17 +1119,17 @@ namespace gtasa::diag
                 s += "  semaphores (id count/max waiters):";
                 for (const EeSemaphoreSnapshot &m : snap.semaphores)
                     s += fmt<64>(" %d:%d/%d%s", m.id, m.count, m.maxCount, m.waiters ? fmt<32>(" w%u", m.waiters).c_str() : "");
-                s += "\n";
+                s += fmt<160>("\n  held calls left by a wait %u, cut %u, longest %u ms\n", g_ps2DeferredLeaves.load(), g_ps2HoldsCut.load(), g_ps2LongestHoldMs.load());
                 if (const uint8_t *ram = rt->memory().getRDRAM())
                     for (const EeThreadSnapshot &t : snap.threads)
                     {
                         const uint32_t sp = t.sp & 0x1FFFFFFFu;
                         if (sp < gtasa::addr::kGuestRamLow || !sa_guest::inSpan(sp, 4u))
                             continue;
-                        const uint32_t end = sa_guest::inSpan(sp, 0x400u) ? sp + 0x400u : static_cast<uint32_t>(PS2_RAM_SIZE); // the main stack tops out at the RAM end
+                        const uint32_t end = sa_guest::inSpan(sp, 0x1000u) ? sp + 0x1000u : static_cast<uint32_t>(PS2_RAM_SIZE); // the main stack tops out at the RAM end
                         s += fmt<64>("  thread %2d stack callers:", t.id);
                         int n = 0;
-                        for (uint32_t a = sp; a + 4u <= end && n < 24; a += 4u)
+                        for (uint32_t a = sp; a + 4u <= end && n < 48; a += 4u)
                         {
                             uint32_t w;
                             std::memcpy(&w, ram + a, 4);
@@ -1334,6 +1339,7 @@ namespace gtasa::diag
             Clock::time_point lastProgress = Clock::now();
             bool fired = false;
             int faultBundles = 0, freezeBundles = 0;
+            Clock::time_point lastLook = Clock::now();
             while (!g_watchStop.load())
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(250));
@@ -1351,7 +1357,12 @@ namespace gtasa::diag
                 }
                 const uint32_t ticks = g_gameTicks.load(), guest = guestFrameCounter();
                 const unsigned long long frames = core::capture::presentedFrames();
-                const bool loading = loading::screenUp() || unfocused::holding(); // paused behind another window: no frames either
+                const bool loading = loading::screenUp() || unfocused::holding() || // paused behind another window: no frames either
+                                     sa_debug::crashfolder::awayFromScreen();       // a phone's app in the background, a minimised window
+                const Clock::time_point look = Clock::now();
+                if (look - lastLook > std::chrono::seconds(3) && !fired) // this thread slept too (the computer, a phone's app): left out
+                    lastProgress += look - lastLook;
+                lastLook = look;
                 const bool gameMoved = ticks != lastTicks || guest != lastGuest;
                 if (gameMoved || (presentedCounts && frames != lastFrames) || loading || ticks == 0)
                 {
@@ -1571,7 +1582,7 @@ namespace gtasa::diag
             if (g_pageOpen && !wasOpen)
                 ui::overlay::swallow(); // the press that opened it is not its close
             wasOpen = g_pageOpen;
-            if (!g_pageOpen || ui::settingsMenuOpen())
+            if (!g_pageOpen || ui::pagesCovered())
             {
                 if (wasOpenForNav)
                     ui::padnav::feedImGuiOff();
@@ -2263,6 +2274,9 @@ namespace gtasa::diag
         });
         std::thread(watchdogLoop).detach();
 
+        // [sa] hooks that go on after a game function (core/guest/whole_call.h): calls, cut short, left by a wait
+        ps2control::addCommand("hookcalls", [](const std::string &, ps2control::Reply reply) { reply(core::hook::wholeCallReport()); });
+
         // report [log N | safenext 0|1 | page 0|1 | bundle | error NAME MSG | limit N] -> the health table and run state
         ps2control::addCommand("report", [](const std::string &args, ps2control::Reply reply) {
             std::string verb, rest;
@@ -2324,7 +2338,7 @@ namespace gtasa::diag
             }
             else if (args == "abort")
                 std::abort();
-            else if (args == "guestend" && g_runtime) // the EE scheduler stops with no stop request: the unexpected-exit report, exit code 3
+            else if (args == "guestend" && g_runtime) // the EE scheduler stops with no stop request: the unexpected-exit report, exit code 1
             {
                 std::fprintf(stderr, "[diag] crashtest: the EE scheduler stops by itself\n");
                 g_runtime->eeScheduler().requestStop();
@@ -2336,6 +2350,11 @@ namespace gtasa::diag
                 g_crashReq = 1;
             else
                 raise(SIGSEGV);
+        });
+        // appaway on|off: as if the app went to the background and came back (tests of the watchdog)
+        ps2control::addCommand("appaway", [](const std::string &args, ps2control::Reply reply) {
+            platform::injectAway(args == "on");
+            reply(std::string("ok away=") + (platform::windowAway() ? "1" : "0"));
         });
         // freezetest [seconds=12]: the game thread sleeps at its next frame (the freeze watchdog's test)
         ps2control::addCommand("freezetest", [](const std::string &args, ps2control::Reply reply) {

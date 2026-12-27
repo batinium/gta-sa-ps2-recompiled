@@ -81,6 +81,19 @@ def handoff_checks(apply_exe):
         if code != 1 or n.get("ok") is not False or n.get("stage") != "build" or text(os.path.join(install, "VERSION")) != "0.1.0\n":
             fail("a failed build was not rolled back: %r" % n)
 
+        # A failed rollback must not announce that the old version is back.
+        d, install = fixture("unsafe")
+        note = os.path.join(d, "note.json")
+        path = os.path.join(install + ".prev", ".sa-update-journal.json")
+        journal = json.loads(text(path))
+        journal["installed"] = ["../outside"]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(journal, f)
+        code = subprocess.run([py, helper, "--root", install, "--note", note, "--no-launch", "--build-cmd", "%s -c \"raise SystemExit(3)\"" % py],
+                              stdout=subprocess.DEVNULL).returncode
+        if code != 1 or json.loads(text(note)).get("stage") != "recovery" or not os.path.isfile(path) or text(os.path.join(install + ".prev", "VERSION")) != "0.1.0\n":
+            fail("failed recovery did not keep the previous source and report the problem")
+
         # build works: the new source stays, prev is kept, the note says ok
         d, install = fixture("c")
         note = os.path.join(d, "note.json")
@@ -89,6 +102,24 @@ def handoff_checks(apply_exe):
         n = json.loads(text(note)) if os.path.exists(note) else {}
         if code != 0 or n.get("ok") is not True or text(os.path.join(install, "VERSION")) != "0.2.0\n" or not os.path.isdir(install + ".prev"):
             fail("a good build did not keep the new source and prev: %r" % n)
+
+        # started with a pipe to a launcher that is gone (what every launcher up to 0.1.2 does): it still builds
+        d, install = fixture("e")
+        note = os.path.join(d, "note.json")
+        waiter = subprocess.Popen([py, "-c", "import time; time.sleep(1)"])
+        reader, writer = os.pipe()
+        p = subprocess.Popen([py, helper, "--root", install, "--note", note, "--no-launch", "--pid", str(waiter.pid), "--build-cmd",
+                              "%s -c \"print('built', open(r'%s').read())\"" % (py, note)], stdout=writer, stderr=writer)
+        os.close(writer)
+        os.close(reader)
+        waiter.wait()
+        code = p.wait()
+        n = json.loads(text(note)) if os.path.exists(note) else {}
+        log = os.path.join(d, "update_handoff.log")
+        if code != 0 or n.get("ok") is not True or not os.path.exists(log) or "built" not in text(log):
+            fail("the helper did not outlive the launcher's pipe: exit %s, %r" % (code, n))
+        elif '"stage": "wait"' not in text(log):
+            fail("while the launcher is built, no note says what to do if that never ends")
 
         # the launcher never ends: nothing is built, nothing is lost
         d, install = fixture("d")

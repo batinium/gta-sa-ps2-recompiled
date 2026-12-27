@@ -1,14 +1,16 @@
 #include "Common.h"
 #include "System.h"
+#include "runtime/ps2_video_mode.h"
 
 namespace ps2_syscalls
 {
     void GsSetCrt(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         int interlaced = getRegU32(ctx, 4); // $a0 - 0=non-interlaced, 1=interlaced
-        int videoMode = getRegU32(ctx, 5);  // $a1 - 0=NTSC, 1=PAL, 2=VESA, 3=HiVision
+        int videoMode = getRegU32(ctx, 5);  // $a1 - 2=NTSC, 3=PAL, 0x50 and up progressive
         int frameMode = getRegU32(ctx, 6);  // $a2 - 0=field, 1=frame
 
+        ps2x::setVideoMode(videoMode); // [gta-recomp] PAL: 50 fields a second
         if (runtime)
         {
             auto &gs = runtime->memory().gs();

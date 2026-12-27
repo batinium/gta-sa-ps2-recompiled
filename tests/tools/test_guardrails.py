@@ -8,6 +8,7 @@ tools/claims_check.py. Scratch repositories in a temp folder only.
 import json, os, shutil, subprocess, sys, tempfile, time, unittest  # noqa: E401
 import io
 from contextlib import redirect_stdout
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOLS = os.path.join(REPO, "tools")
@@ -140,8 +141,8 @@ class GateRunnerTest(unittest.TestCase):
 
     def test_the_tables_keep_the_commit_set_and_add_the_merge_gates(self):
         names = [g[0] for g in rg.select(rg.GATES, "commit")]
-        self.assertEqual(names, ["duplicates", "shared_code", "parked", "platform_rules", "docs", "offline_setup", "features", "i18n",
-                                 "old_python", "env_switches", "shaders", "privacy_hosts", "pack_abi", "tool_key_texts",
+        self.assertEqual(names, ["duplicates", "shared_code", "parked", "platform_rules", "docs", "internal_docs", "offline_setup", "features", "i18n",
+                                 "old_python", "env_switches", "guest_reads", "shaders", "privacy_hosts", "pack_abi", "tool_key_texts",
                                  "package_paths"])
         merge = [g[0] for g in rg.select(rg.GATES, "merge")]
         for n in names + ["unittest", "new_functions", "f2_layout", "pack_status", "device_pack", "mods_gamefolder", "mods_parity", "modkeys", "claims"]:
@@ -149,7 +150,7 @@ class GateRunnerTest(unittest.TestCase):
         self.assertEqual(len(set(merge)), len(merge))
         for g in rg.GATES:  # every gate names the files it needs, and they exist in this tree (or are the build)
             for f in g[4]:
-                self.assertTrue(f == "game" or os.path.exists(os.path.join(REPO, f)), "%s needs %s" % (g[0], f))
+                self.assertTrue(f in ("game", "launcher") or os.path.exists(os.path.join(REPO, f)), "%s needs %s" % (g[0], f))
 
 
 class UnchangedTest(unittest.TestCase):
@@ -324,6 +325,7 @@ def make_tree(root, version="0.2.0"):
     put(root, "src/game/a.cpp", "int a;\n")
     put(root, "launcher/l.cpp", "int l;\n")
     put(root, "src/util/u.h", "int u;\n")
+    put(root, "tools/games/sa.json", json.dumps({"id": "sa", "tools": "tools"}))
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "tree")
 
@@ -390,10 +392,47 @@ class FreshnessTest(unittest.TestCase):
         self.assertEqual(fr.check("launcher", exe, root, info)["status"], "stale")
         apk = put(root, "build/out/app.apk", "apk")
         self.assertEqual(fr.check("apk", apk, root)["status"], "unknown")
-        fr.record_stamp(apk + ".build_info.json", "apk", root, fr.APK_INPUTS)
+        fr.record_stamp(apk + ".build_info.json", "apk", root, inputs_hash=fr.apk_hash(root))
         self.assertEqual(fr.check("apk", apk, root)["status"], "current")
         put(root, "src/game/a.cpp", "int moved;\n")
         self.assertEqual(fr.check("apk", apk, root)["status"], "stale")
+
+    def test_apk_hash_ignores_gradle_outputs_but_tracks_app_and_launcher(self):
+        root = scratch_repo(self)
+        make_tree(root)
+        put(root, "android/app/src/main/AndroidManifest.xml", "<manifest/>\n")
+        apk = put(root, "build/out/app.apk", "apk")
+        fr.record_stamp(apk + ".build_info.json", "apk", root, inputs_hash=fr.apk_hash(root))
+        for path in ("android/.gradle/cache", "android/build/output", "android/app/build/output",
+                     "android/app/.cxx/cache", "android/local.properties"):
+            put(root, path, "generated")
+        self.assertEqual(fr.check("apk", apk, root)["status"], "current")
+        for path in ("android/app/src/main/AndroidManifest.xml", "launcher/l.cpp", "tools/games/sa.json"):
+            with open(os.path.join(root, path)) as f:
+                original = f.read()
+            put(root, path, json.dumps({"id": "sa", "tools": "tools", "changed": True}) if path.endswith("sa.json") else "changed input")
+            self.assertEqual(fr.check("apk", apk, root)["status"], "stale", path)
+            put(root, path, original)
+
+    def test_apk_stamp_selects_its_game_inputs(self):
+        import games
+        root = scratch_repo(self)
+        make_tree(root)
+        put(root, "tools/games/bully.json", json.dumps({"id": "bully", "tools": "games/bully/tools"}))
+        put(root, "games/bully/game.cpp", "int bully;\n")
+        put(root, "game/sa/config.toml", "sa input\n")
+        game = games.load("bully", root=root)
+        apk = put(root, "build/out/bully.apk", "apk")
+        stamp = apk + ".build_info.json"
+        fr.record_stamp(stamp, "apk", root, extra={"game": "bully"}, inputs_hash=fr.apk_hash(root, game))
+        self.assertEqual(fr.check("apk", apk, root)["status"], "current")
+        put(root, "game/sa/config.toml", "changed SA input\n")
+        self.assertEqual(fr.check("apk", apk, root)["status"], "current")
+        put(root, "games/bully/game.cpp", "int changed_bully;\n")
+        self.assertEqual(fr.check("apk", apk, root)["status"], "stale")
+        for invalid in ("../sa", "missing", "", None):
+            fr.record_stamp(stamp, "apk", root, extra={"game": invalid}, inputs_hash=fr.apk_hash(root))
+            self.assertEqual(fr.check("apk", apk, root)["status"], "unknown")
 
     def test_the_hidden_game_harness_calls_the_guard(self):
         import gamectl
@@ -410,6 +449,36 @@ class FreshnessTest(unittest.TestCase):
         self.assertIn("STALE BINARY", buf.getvalue())
         with self.assertRaises(SystemExit):
             gamectl.HiddenGame(exe, None, data, 47999, start=False, copy_exe=False, copy_data=False, work=data, strict_fresh=True)
+
+
+    def test_a_control_port_that_cannot_be_opened_ends_the_wait(self):
+        import gamectl
+        work = tempfile.mkdtemp(prefix="guardport_")
+        self.addCleanup(shutil.rmtree, work, True)
+        g = object.__new__(gamectl.HiddenGame)  # a game that runs on and says in its log that it has no port
+        g.port, g.log_path, g.log = 1, os.path.join(work, "game.log"), open(os.path.join(work, "game.log"), "w")
+        self.addCleanup(g.log.close)
+        g.log.write("[control] cannot listen on 127.0.0.1:1 (another game running?)\n")
+        g.log.flush()
+        g.proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(g.proc.wait)
+        self.addCleanup(g.proc.kill)
+        buf, start = io.StringIO(), time.time()
+        with redirect_stdout(buf), self.assertRaises(SystemExit) as end:
+            g.wait(30)
+        self.assertEqual(end.exception.code, 2)
+        self.assertLess(time.time() - start, 20)
+        self.assertIn("could not open control port 1", buf.getvalue())
+
+    def test_a_failed_gate_shows_what_failed_further_up(self):
+        import run_gates
+        lines = ["ok    %d" % i for i in range(100)]
+        self.assertEqual(run_gates.shown_output(lines), "\n".join(lines[-40:]))
+        lines[7] = "FAIL  the seventh step"
+        shown = run_gates.shown_output(lines)
+        self.assertIn("FAIL  the seventh step", shown)
+        self.assertNotIn("ok    8\n", shown)
+        self.assertEqual(run_gates.shown_output(["FAIL x"] * 200).count("FAIL x"), 70)
 
 
 class ReleaseCheckTest(unittest.TestCase):
@@ -571,6 +640,31 @@ class ReleaseCheckTest(unittest.TestCase):
         self.assertLess(time.time() - start, 20)
         self.assertIn("TIMEOUT", next(c["reason"] for c in rep["checks"] if c["name"] == "live:t"))
 
+    def test_live_checks_receive_the_game_disc_and_data(self):
+        iso = put(self.root, "disc with spaces.iso", "disc")
+        data = os.path.join(self.root, "data with spaces")
+        os.makedirs(data)
+        rep = rc.Report()
+        with mock.patch.object(rc.subprocess, "Popen") as popen, redirect_stdout(io.StringIO()):
+            popen.return_value.communicate.return_value = ("ok", "")
+            popen.return_value.returncode = 0
+            rc.check_live(self.root, rep, None, game=self.exe, iso=iso, data=data)
+        self.assertEqual([c["status"] for c in rep.checks], [rc.PASS, rc.PASS])
+        for call in popen.call_args_list:
+            cmd = call.args[0]
+            if os.name == "nt":
+                for path in (self.exe, iso, data):
+                    self.assertIn(subprocess.list2cmdline([path]), cmd)
+            else:
+                args = rc.shlex.split(cmd)
+                for flag, path in (("--exe", self.exe), ("--iso", iso), ("--data", data)):
+                    self.assertEqual(args[args.index(flag) + 1], path)
+        rep = rc.Report()
+        with mock.patch.object(rc.subprocess, "Popen") as popen, redirect_stdout(io.StringIO()):
+            rc.check_live(self.root, rep, None, game=self.exe, iso=iso + ".missing", data=data)
+        popen.assert_not_called()
+        self.assertEqual([c["status"] for c in rep.checks], [rc.NOT_RUN, rc.NOT_RUN])
+
     def test_refuses_when_version_news_and_notes_disagree(self):
         with open(self.notes, "w") as f:
             f.write("New in 0.2.0: Something else entirely.\n- APK: 0.2.0\n")
@@ -578,7 +672,7 @@ class ReleaseCheckTest(unittest.TestCase):
         with open(self.notes, "w") as f:
             f.write("New in 0.2.0: The new thing works.\n")  # an APK without its line
         apk = put(self.root, "build/out/a.apk", "apk " + slurp(os.path.join(self.root, self.race)))
-        fr.record_stamp(apk + ".build_info.json", "apk", self.root, fr.APK_INPUTS)
+        fr.record_stamp(apk + ".build_info.json", "apk", self.root, inputs_hash=fr.apk_hash(self.root))
         code, rep, _o = self.go(apk=apk)
         self.assertEqual((code, self.status(rep, "apk_line")), (1, "failed"))
         with open(self.notes, "w") as f:

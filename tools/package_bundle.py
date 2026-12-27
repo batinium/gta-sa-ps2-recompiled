@@ -7,7 +7,7 @@
 
 Writes <name>-<VERSION>-<System>.zip (the names are in tools/games/<game>.json) into DIR (build/bundle-dist): the committed source
 and, in bundled/, one .tar.xz per build tool and library. tools/bundled.py reads them on the player's computer. The Windows package
-(package_recomplauncher.py makes it with this) has the libraries and, as python/, python.org's embeddable CPython, unchanged: a PC
+(package_recomplauncher.py makes it with this) has the libraries, pinned Windows tool archives and, as python/, python.org's embeddable CPython, unchanged: a PC
 needs neither Python nor Git. A package holds one game: run it in the game's public repository. docs/RELEASING.md "What the packages carry" is the guide.
 
 Everything comes from where the build itself downloads it, at the same pins, and is checked: the tools against the SHA-256 in
@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bundled  # noqa: E402
 import deps  # noqa: E402
 import filehash  # noqa: E402
+import freshness  # noqa: E402
 import games  # noqa: E402
 import package_recomplauncher  # noqa: E402
 import package_source  # noqa: E402
@@ -73,9 +74,7 @@ LICENCES = {"SDL3": "LICENSE.txt", "elfio": "LICENSE.txt", "fmt": "LICENSE", "gl
 NOT_BUNDLED = {
     "macos": [("Apple's Command Line Tools", "Apple's licence: from Apple only")],
     "linux": [("compiler and development packages", "from the distribution; the AppImage carries its own")],
-    "windows": [("llvm-mingw, CMake and Ninja", "about 250 MB: the build downloads them, pinned, without Git"),
-                ("FFmpeg", "the build downloads its ready-made Windows files, pinned"),
-                ("NVIDIA Streamline (DLSS, optional)", "NVIDIA's licence: the player accepts it and downloads it")],
+    "windows": [("NVIDIA Streamline (DLSS, optional)", "NVIDIA's licence: the player accepts it and downloads it")],
 }
 NOT_BUNDLED["all"] = [("Android SDK, JDK, Gradle (phone pack from a computer, optional)",
                        "about 1.3 GB, and Google's SDK licence does not allow passing it on")]
@@ -97,6 +96,17 @@ def tool_items(system):
 def library_items(system):
     return [dict(d, id="lib-" + d["name"].lower(), licence=LICENCES.get(d["name"], ""))
             for d in deps.declared(system, vulkan=system == "windows")[0]]
+
+
+def windows_files():
+    """The original Windows ZIPs, checked against the same pins the build uses."""
+    ffmpeg = deps.declared("windows")[1]
+    pins = [("cmake-windows", "CMake", tc.CMAKE_DOWNLOADS["windows"][:2]),
+            ("ninja-windows", "Ninja", tc.NINJA_DOWNLOADS["windows"][:2]),
+            ("llvm-mingw", "llvm-mingw", tc.LLVM_MINGW_DOWNLOADS["windows"][:2]),
+            ("ffmpeg-windows", "FFmpeg", (ffmpeg["url"], deps.HASHES[ffmpeg["file"]]))]
+    return [{"id": i, "name": name, "file": url.rsplit("/", 1)[1], "url": url, "sha256": sha, "system": "windows"}
+            for i, name, (url, sha) in pins]
 
 
 def archive_url(dep):
@@ -224,6 +234,7 @@ def write_bundled_lock(cache):
             items.append({"id": dep["id"], "name": dep["name"], "repo": dep["repo"], "tag": dep["tag"], "url": archive_url(dep),
                           "drop": DROP.get(dep["name"]), "tree": entries_hash(entries_of(dep, cache)), "licence": dep["licence"]})
             print("[bundle] %-28s %s" % (dep["id"], items[-1]["tree"][:16]))
+    items.extend(windows_files())
     ffmpeg = deps.declared("macos")[1]
     items.append({"id": "ffmpeg-source", "name": "FFmpeg", "file": ffmpeg["file"], "url": ffmpeg["url"],
                   "sha256": deps.HASHES[ffmpeg["file"]], "licence": "LICENSE.md"})
@@ -252,6 +263,9 @@ def lock_problems():
             have = lock.get(dep["id"], {})
             if (have.get("repo"), have.get("tag"), have.get("drop")) != (dep["repo"], dep["tag"], DROP.get(dep["name"])):
                 problems.append("%s: not at the CMake files' pin (%s)" % (dep["id"], dep["tag"]))
+    for item in windows_files():
+        if lock.get(item["id"]) != item:
+            problems.append("%s: not at the Windows build pin" % item["id"])
     ffmpeg = deps.declared("macos")[1]
     have = lock.get("ffmpeg-source", {})
     if (have.get("url"), have.get("sha256")) != (ffmpeg["url"], deps.HASHES[ffmpeg["file"]]):
@@ -265,7 +279,7 @@ def lock_problems():
 
 def system_ids(system):
     return [it["id"] for it in tool_items(system)] + [d["id"] for d in library_items(system)] + \
-        (["ffmpeg-source"] if system == "macos" else [])
+        (["ffmpeg-source"] if system == "macos" else [it["id"] for it in windows_files()] if system == "windows" else [])
 
 
 def packed_item(item_id, system, cache):
@@ -299,8 +313,40 @@ def python_files(cache):
     return [("python/" + n, 0o755 if n.endswith(".exe") else 0o644, d) for n, _, d in entries]
 
 
-def package_for(system, ref, out, cache, leave_out=(), game=None):
+def windows_launcher_files(game, ref, launcher, stamp=None):
+    """A checked native launcher and its genuine stamp, for the flat Windows source package."""
+    if os.path.basename(launcher) != game["launcher"] + ".exe":
+        sys.exit("bundle: expected " + game["launcher"] + ".exe")
+    stamp = stamp or freshness.launcher_info_path(launcher, tc.ROOT)
+    info = freshness.stamp_of(stamp)
+    if not isinstance(info, dict):
+        sys.exit("bundle: launcher has no valid build stamp: " + stamp)
+    if package_source.git("rev-parse", ref + "^{commit}") != package_source.git("rev-parse", "HEAD"):
+        sys.exit("bundle: a prebuilt launcher must be packaged from the checked-out commit")
+    paths = freshness.LAUNCHER_INPUTS + ["games/" + game["id"] + "/launcher", "games/" + game["id"] + "/launcher.h",
+                                        "games/" + game["id"] + "/VERSION",
+                                        "games/" + game["id"] + "/VERSION.txt"]
+    if package_source.git("status", "--porcelain", "--untracked-files=all", "--", *paths):
+        sys.exit("bundle: launcher inputs have uncommitted changes")
+    expected = freshness.launcher_stamp_extra(game["id"], tc.ROOT)
+    if (info.get("kind") != "launcher" or info.get("inputs_hash") != freshness.tree_hash(tc.ROOT, freshness.LAUNCHER_INPUTS)
+            or any(info.get(k) != v for k, v in expected.items())):
+        sys.exit("bundle: launcher stamp does not match this game and source; build the launcher again")
+    with open(launcher, "rb") as f:
+        data = f.read()
+    # PE32+ for AMD64. Do not include arbitrary files as a launcher.
+    pe = int.from_bytes(data[0x3c:0x40], "little") if len(data) >= 0x40 and data[:2] == b"MZ" else -1
+    if pe < 0 or data[pe:pe + 6] != b"PE\0\0\x64\x86" or data[pe + 24:pe + 26] != b"\x0b\x02":
+        sys.exit("bundle: launcher must be an x64 Windows executable")
+    with open(stamp, "rb") as f:
+        stamp_data = f.read()
+    return [(game["launcher"] + ".exe", 0o755, data), ("launcher_info.json", 0o644, stamp_data)]
+
+
+def package_for(system, ref, out, cache, leave_out=(), game=None, launcher=None, launcher_stamp=None):
     game = games.only_game(game["id"] if game else None)
+    if (launcher or launcher_stamp) and (system != "windows" or not launcher):
+        sys.exit("bundle: --launcher and --launcher-stamp require a Windows launcher")
     end = game["packages"].get("bundle", {}).get(system)
     if not end:
         sys.exit("bundle: %s has no %s package (tools/games/%s.json)" % (game["name"], system, game["id"]))
@@ -316,12 +362,25 @@ def package_for(system, ref, out, cache, leave_out=(), game=None):
             sys.exit("bundle: tools/bundled_lock.json of %s is not this tree's: commit it, or package from that commit" % ref)
     if game["release_json"]:
         files.append((package_source.RELEASE_JSON, 0o644, package_source.update_manifest(game, version, ref, [n for n, _, _ in files])))
-    contents = []
+    if launcher:
+        additions = windows_launcher_files(game, ref, launcher, launcher_stamp)
+        if any(n in {name for name, _, _ in files} for n, _, _ in additions):
+            sys.exit("bundle: source already contains the launcher or its stamp")
+        files += additions
+    contents, raw_files = [], []
     for item_id in ids:
-        name, data = packed_item(item_id, system, cache)
-        files.append(("bundled/" + name, 0o644, data))
-        contents.append({"id": item_id, "archive": name, "bytes": len(data)})
-        print("[bundle] %-28s %7.1f MB" % (item_id, len(data) / 1e6))
+        item = bundled.items()[item_id]
+        if item.get("file"):
+            name = item["file"]
+            path = cached(cache, item["url"], item["sha256"])
+            raw_files.append(("bundled/" + name, path))
+            size = os.path.getsize(path)
+        else:
+            name, data = packed_item(item_id, system, cache)
+            files.append(("bundled/" + name, 0o644, data))
+            size = len(data)
+        contents.append({"id": item_id, "archive": name, "bytes": size})
+        print("[bundle] %-28s %7.1f MB" % (item_id, size / 1e6))
     if system == "windows":
         python = python_files(cache)
         files += python
@@ -337,11 +396,17 @@ def package_for(system, ref, out, cache, leave_out=(), game=None):
         for name, mode, data in files:
             info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
             info.external_attr = (0o100000 | mode) << 16
-            info.compress_type = zipfile.ZIP_STORED if name.endswith(".xz") else zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED if name.endswith((".xz", ".zip")) else zipfile.ZIP_DEFLATED
             z.writestr(info, data)
+        for name, source in raw_files:  # the compiler ZIP is large; stream it without a second in-memory copy
+            info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+            info.external_attr = (0o100644 << 16)
+            info.compress_type = zipfile.ZIP_STORED
+            with open(source, "rb") as src, z.open(info, "w", force_zip64=True) as dest:
+                shutil.copyfileobj(src, dest, 1 << 20)
     os.replace(path + ".part", path)
     print("[bundle] %s: %d files, %.1f MB (bundled: %.1f MB)" % (
-        path, len(files), os.path.getsize(path) / 1e6, sum(c["bytes"] for c in contents) / 1e6))
+        path, len(files) + len(raw_files), os.path.getsize(path) / 1e6, sum(c["bytes"] for c in contents) / 1e6))
     for e in left:
         print("[bundle] still downloads: %s: %s" % (e["id"], e["why"]))
     return path
@@ -366,6 +431,8 @@ def main(argv=None):
     ap.add_argument("--out", default=os.path.join(tc.ROOT, "build", "bundle-dist"))
     ap.add_argument("--cache", default=os.path.join(tc.ROOT, "build", "bundle-cache"))
     ap.add_argument("--leave-out", action="append", default=[], metavar="ID", help="an item this package does not carry")
+    ap.add_argument("--launcher", help="include this current x64 Windows launcher at the source root")
+    ap.add_argument("--launcher-stamp", help="the launcher's build stamp (default: next to it or in build/launcher)")
     a = ap.parse_args(argv)
     if a.what == "list":
         show_contents()
@@ -373,7 +440,7 @@ def main(argv=None):
         write_bundled_lock(os.path.abspath(a.cache))
     else:
         package_for(a.what, a.ref, os.path.abspath(a.out), os.path.abspath(a.cache), a.leave_out,
-                    games.load(a.game))
+                    games.load(a.game), a.launcher, a.launcher_stamp)
 
 
 if __name__ == "__main__":

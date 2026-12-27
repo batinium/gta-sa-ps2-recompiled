@@ -11,15 +11,22 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- The app's one use of the network: getting the build tools when the player chooses to build the game pack on the
-         phone, after being told the size and the server (BuildService, docs/PRIVACY.md). Nothing else is sent or fetched;
-         the update check is the desktop launcher's. -->
+    <!-- Update checks, player-requested APK downloads and on-device build tools use HTTPS. See docs/PRIVACY.md. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The player must allow this source and confirm each APK installation in Android's installer. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- That build runs for about an hour on a fast phone and for several on an older one: a foreground service that keeps the processor awake, with its notification -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- "Other games" opens the other app when it is on this phone (launcher/core/other_games.h) -->
+    <queries>
+        <package android:name="io.github.batinium.sarecomp" />
+        <package android:name="com.batinium.gtastories" />
+        <package android:name="io.github.batinium.bullyrecomp" />
+    </queries>
 
     <application
         android:label="@string/app_name"
@@ -82,5 +89,16 @@
             android:name=".ProbeService"
             android:process=":probe"
             android:exported="false" />
+        <!-- Migration is opt-in. The exported shortcut opens a consent screen only. -->
+        <activity android:name=".MigrationActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+        <activity-alias android:name=".ExportMigration" android:targetActivity=".MigrationActivity"
+            android:enabled="${dtExportEnabled}" android:exported="true" android:label="${dtTransferLabel}">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

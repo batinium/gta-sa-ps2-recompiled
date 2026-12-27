@@ -21,7 +21,7 @@
         // ---- the menu's levels ----
         enum class Lv
         {
-            Root, Player, Vehicle, VehicleList, Peds, Skin, Weapons, Teleport, TeleportList, World, Weather, Misc, Cheats, Status, Settings,
+            Root, Player, Vehicle, VehicleList, Peds, Skin, Weapons, Teleport, TeleportList, SchoolPlaces, World, Weather, Misc, Cheats, Status, Settings,
             Ext,    // [sa] a page of the world tools (sa_trainer_world.h): arg = page | (page argument << 8)
             Tuning, // [sa] Tuning garage / Vehicle tools pages (sa_trainer_vehicle.h); arg = the page
             Coop,   // [sa] two-player mode (sa_coop.h)
@@ -88,6 +88,7 @@
             case Lv::Weapons: return "Weapons";
             case Lv::Teleport: return "Teleport";
             case Lv::TeleportList: return "Places";
+            case Lv::SchoolPlaces: return "School places";
             case Lv::World: return "World / Time";
             case Lv::Weather: return "Weather";
             case Lv::Misc: return "Misc / Debug";
@@ -231,7 +232,7 @@
             add("cleo", "CLEO", "Add-ons", "Script threads of the enabled mods: which run, start and stop them, reload.", "", TabKind::Page,
                 [] { return cleo::menuEnabled(); });
             add("saves", "Saves", "More", "Save where you stand, load a quick save or an autosave, and choose when the game saves by itself.", "", TabKind::Link, nullptr);
-            add("multiplayer", "Multiplayer", "More", "Play with friends in your network: start a game or join one. Opens its own page.", "", TabKind::Link, nullptr);
+            add("multiplayer", "Multiplayer", "More", "Play with friends, in the same network or over the internet with a code: start a game or join one. Opens its own page.", "", TabKind::Link, nullptr);
             add("achievements", "Achievements", "More", "Your RetroAchievements: the list, your progress, sign in or out. Opens its own page.", "", TabKind::Link, nullptr);
             add("tools", "Tools", "More", "Report a problem, capture, screenshot, video, debug overlay, performance log, and the keys that start them.", "", TabKind::Page, nullptr);
             add("settings", "Settings", "More", "The menu's own options, and the full settings menu (F2).", "F2", TabKind::Page, nullptr);
@@ -512,6 +513,8 @@
                 }
                 rows.push_back(action("Teleport to the map marker", [] { plTeleportMarker(); })); // [sa] the marker set on the pause menu map
                 rows.back().help = "Moves you to the marker you set on the pause menu map. Does nothing without one.";
+                rows.push_back(sub("School places", Lv::SchoolPlaces));
+                rows.back().help = "School destinations. Map-marker entries appear when the game adds those school markers.";
                 const std::vector<std::string> regions = regionNames();
                 auto rank = [](const std::string &n) {
                     static const char *const kOrder[] = {"Los Santos", "San Fierro", "Las Venturas", "Countryside / desert", "Airports", "Safehouses", "Interiors", "Two-player markers"};
@@ -562,6 +565,19 @@
                 back.value = g_ui.haveSaved ? "set" : "none";
                 back.help = "Moves you back to the spot you marked with Mark this spot.";
                 rows.push_back(std::move(back));
+                break;
+            }
+            case Lv::SchoolPlaces:
+            {
+                for (const places::Place &p : places::schoolPlaces())
+                {
+                    Row r = action(p.name, [p] {
+                        noteRecent(p);
+                        teleportPlace(p);
+                    }, p.approx ? "approx." : "");
+                    r.help = "Moves you to this school area. Start the lesson at its in-game marker.";
+                    rows.push_back(std::move(r));
+                }
                 break;
             }
             case Lv::TeleportList:
@@ -908,7 +924,7 @@
         {
             g_keys.begin(g_padHeld.load() | g_padInject.load() | ui::padnav::menuBits(ui::padnav::injected()));
             captureGlue();
-            const bool yield = ui::settingsMenuOpen() || gtasa::controls::context() == gtasa::controls::Context::Menu;
+            const bool yield = ui::pagesCovered() || (gtasa::controls::context() == gtasa::controls::Context::Menu && !screen2::menusThere()); // [sa] the pause menu is on the other screen
             {
                 // [sa] one menu: F5 / Insert open it at the last page (a second press closes)
                 ensureTabs();

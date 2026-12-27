@@ -17,6 +17,7 @@
 // build it. Every function reports a failure in `error` / the return value; none throws.
 #pragma once
 
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -32,14 +33,45 @@ namespace settings::profiles
     // [sa] the sa.ini mark `defaults.version` this build writes (settings.cpp): a file without it is an install from before
     // the first-install defaults. Anything that creates an sa.ini by hand (the launcher's game-language choice) writes it
     // too, or the game would read a file that only holds one key as an old install and hand it the old defaults.
-    inline constexpr int kDefaultsVersion = 5; // 5: the tool keys (controls.tool_keys Chord, no plain F10)
-    // [sa] Which defaults an sa.ini gets (settings.cpp load(), the launcher's tool keys): -1 = the current ones (a new install: no mark
-    // and nothing but the disc line; or a file marked kDefaultsVersion or later), else the file's own mark (0: none), and a setting
-    // whose default changed in a later version keeps its old one (Spec::legacyDefault).
-    inline constexpr int legacyFromMark(bool hasMark, int fileVersion, bool onlyDisc)
+    inline constexpr int kDefaultsVersion = 7; // 5: tool keys; 6: Model memory; 7: Modern gamepad layout on new installs
+    inline constexpr const char *kDefaultsVersionKey = "defaults.version";
+    // Classify the original file before migrations can remove evidence of an existing install.
+    class DefaultsFile
     {
-        return (!hasMark && onlyDisc) || fileVersion >= kDefaultsVersion ? -1 : fileVersion;
-    }
+    public:
+        void noteDefaultsKey(const std::string &key, const std::string &value)
+        {
+            if (key == kDefaultsVersionKey)
+            {
+                marked = true;
+                fileVersion = std::atoi(value.c_str());
+                // The launcher first wrote the mark with its language choice in version 3.
+                validMark = fileVersion >= 3 && value.find_first_not_of("0123456789") == std::string::npos;
+                return;
+            }
+            if (key == "iso")
+                return;
+            discOnly = false;
+            // The launcher writes iso.<title> on shared phones. An unmarked key of that form was also used by older installs.
+            const bool titleDisc = key.size() > 4 && key.rfind("iso.", 0) == 0;
+            if (!titleDisc && key != "game.language" && key != "display.renderer" && key != "display.upscaler")
+                setupOnly = false;
+        }
+        bool firstInstall() const { return marked ? validMark && setupOnly : discOnly; }
+        int legacyVersion() const // -1: use current defaults; else keep defaults that changed after this version
+        {
+            return firstInstall() || fileVersion >= kDefaultsVersion ? -1 : fileVersion;
+        }
+        int defaultsVersion() const { return fileVersion; }
+        bool needsMark() const { return !marked && discOnly; }
+
+    private:
+        int fileVersion = 0;
+        bool marked = false;
+        bool validMark = false;
+        bool discOnly = true; // unmarked, the only harmless key is iso
+        bool setupOnly = true; // the launcher wrote only a disc path or an initial display/language choice
+    };
     inline constexpr int kFormat = 1;     // the profile file's own format version
     inline constexpr const char *kFormatTag = "sa-recomp-profile";
 
@@ -79,10 +111,8 @@ namespace settings::profiles
     std::string setKeys(const std::string &text, const std::vector<std::pair<std::string, std::string>> &values);
     // every non-comment key = value, in order
     std::vector<std::pair<std::string, std::string>> parseIni(const std::string &text);
-    // [sa] An sa.ini the game counts as a new install (settings.cpp load): no `defaults.version` and no key but this
-    // computer's own `iso=` (the launcher writes the disc there when it is chosen). Whatever writes the FIRST setting into such
-    // a file by hand (the launcher's game-language and renderer choices) must add `defaults.version` with it, or the game would
-    // read the file as an install from before the first-install defaults and hand it the old ones (4:3, 30 fps, 1x ...).
+    DefaultsFile classifyDefaults(const std::vector<std::pair<std::string, std::string>> &keys);
+    // The launcher adds the version when it writes the first choice into an empty or generic-disc-only file.
     bool needsDefaultsMark(const std::string &iniText);
     // [sa] A setting without a line in an sa.ini of defaults.version `fileVersion` (0: no mark; not a new install) keeps the
     // default it had before `changedIn` (Spec::legacyDefault, -1: it never changed). settings.cpp load and look.cpp fromIni.

@@ -200,7 +200,7 @@ namespace gtasa::modmgr::detail
             if (!wins && !loses)
                 continue;
             ConflictLine l;
-            l.target = cf.target, l.winner = cf.winner, l.wins = wins, l.merged = cf.merged, l.note = cf.note;
+            l.target = cf.target, l.winner = cf.winner, l.wins = wins, l.merged = cf.merged, l.note = cf.note, l.by = cf.by;
             if (!wins)
                 l.others.push_back(cf.winner);
             for (const std::string &o : cf.losers)

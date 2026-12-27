@@ -12,7 +12,7 @@
 //   3 Welcome     host    u32 nonce, u32 token, u8 playerId, u8 maxPlayers, u16 0, u64 hostNonce, proof[16]
 //   4 Refuse      host    u32 nonce, u8 reason, 3 x u8 0
 //   5 Ping        both    u32 time (ms, the sender's clock), u8 players (host: bit n = player n is here), 3 x u8 0, 8 x name[16]
-//                         (the host sends everybody's, a guest only its own, in its own place), Clock (the host's), u8 rules (the host's, Rules), 2 x u8 0
+//                         (the host sends everybody's, a guest only its own, in its own place), Clock (the host's), u8 rules (the host's, Rules), u8 choices (the host's, Choices), u8 0
 //   6 Pong        both    u32 time (copied from the Ping), 4 x u8 0
 //   7 State       both    PlayerState, see encodeState(); the host passes every guest's on to the other guests
 //   8 Leave       both    u8 reason, 3 x u8 0
@@ -111,6 +111,8 @@ namespace sa_net
         uint32_t id = 0;
         uint16_t whole = 0;
         uint32_t value[kMaxEventValues] = {}; // the bits
+        double came = 0;                      // not sent: when it arrived here (sa_clock::nowMsF; 0: not from a session). The game may take it minutes later
+        double cameOr(double now) const { return came > 0 ? came : now; }
         float real(int i) const
         {
             float f;
@@ -127,6 +129,9 @@ namespace sa_net
     constexpr uint8_t kLastWeather = 22;
     // what the host has chosen for everybody
     enum Rules : uint8_t { NoTrainer = 1, PlayersHurt = 2, WholeMap = 4, AllRules = 7 };
+    // [bully] more of the host's choices, in a byte of their own: a game that knows none of them, or not all, reads the rest of the Ping all the same (an unknown
+    // bit in `rules` makes it drop the whole Ping)
+    enum Choices : uint8_t { SharedStreets = 1, AllChoices = 1 };
 
     // A car or person of the game's own around the player who looks after it (src/game/sa_net_crowd.h)
     struct CrowdOne
@@ -170,6 +175,7 @@ namespace sa_net
         bool code = false;                   // Here
         Clock clock;                         // Ping
         uint8_t rules = 0;                   // Ping: Rules
+        uint8_t choices = 0;                 // Ping: Choices
         CrowdPart crowd;                     // Crowd
         PlayerState state;                   // State
     };
@@ -179,6 +185,26 @@ namespace sa_net
     constexpr uint16_t kFirstVehicle = 400, kLastVehicle = 611;
     constexpr uint8_t kLastWeapon = 46;
     constexpr uint8_t kRadioOff = 12;
+
+    // [bully] What a game's numbers may be: the disc's vehicles, weapons, people and weathers. The wire is the same for every game; only the check
+    // differs, and the game's version in Hello keeps two games apart. San Andreas' are the constants above. A Crowd keeps San Andreas' (no other
+    // game sends one).
+    // What becomes of a message that waits while the game takes none (its pause menu, a loading screen): every one is kept, only the newest with the
+    // same sender, number and `key`, or it is worth nothing after a second (a blow, a shot)
+    struct Keep
+    {
+        enum How : uint8_t { Every, Last, Brief } how = Every;
+        uint32_t key = 0;
+    };
+    struct Limits
+    {
+        uint16_t firstVehicle = kFirstVehicle, lastVehicle = kLastVehicle; // a State's model while InVehicle
+        uint16_t skinBelow = kFirstVehicle;                                 // a State's skin
+        uint8_t lastWeapon = kLastWeapon, lastWeather = kLastWeather;
+        uint8_t mostPlayers = kMaxPlayers; // a host takes no more, itself included
+        Keep (*keep)(const ModEvent &) = nullptr; // nullptr: every one. Called by any thread that serves the session
+    };
+    inline constexpr Limits kSanAndreas{};
 
     // the datagram length of a type; 0: no such type
     inline size_t messageBytes(Type t)
@@ -257,9 +283,9 @@ namespace sa_net
     inline bool inRange(float v, float lo, float hi) { return v >= lo && v <= hi; }
 
     // every field of a State that the game may act on is in its range
-    inline bool validState(const PlayerState &s)
+    inline bool validState(const PlayerState &s, const Limits &lim = kSanAndreas)
     {
-        if (s.id >= kMaxPlayers || (s.flags & ~PlayerState::AllFlags) || s.weapon > kLastWeapon || s.radio > kRadioOff || s.skin >= kFirstVehicle || !inRange(s.heading, -3.2f, 3.2f))
+        if (s.id >= kMaxPlayers || (s.flags & ~PlayerState::AllFlags) || s.weapon > lim.lastWeapon || s.radio > kRadioOff || s.skin >= lim.skinBelow || !inRange(s.heading, -3.2f, 3.2f))
             return false;
         if (!inRange(s.pos[0], -kMaxXY, kMaxXY) || !inRange(s.pos[1], -kMaxXY, kMaxXY) || !inRange(s.pos[2], kMinZ, kMaxZ))
             return false;
@@ -281,7 +307,7 @@ namespace sa_net
                 return false;
             len += q * q;
         }
-        return s.model >= kFirstVehicle && s.model <= kLastVehicle && s.carHealth <= 2000 && s.seat <= 8 && inRange(len, 0.9f, 1.1f);
+        return s.model >= lim.firstVehicle && s.model <= lim.lastVehicle && s.carHealth <= 2000 && s.seat <= 8 && inRange(len, 0.9f, 1.1f);
     }
     // players that exist, and every float is a finite number
     inline bool validEvent(const ModEvent &e)
@@ -454,7 +480,7 @@ namespace sa_net
             o.push_back(m.players), o.push_back(0), o.push_back(0), o.push_back(0);
             for (const char(&n)[kNameBytes] : m.names)
                 o.insert(o.end(), n, n + kNameBytes);
-            for (uint8_t v : {m.clock.set, m.clock.hour, m.clock.minute, m.clock.weather, m.clock.nextWeather, m.rules})
+            for (uint8_t v : {m.clock.set, m.clock.hour, m.clock.minute, m.clock.weather, m.clock.nextWeather, m.rules, m.choices})
                 o.push_back(v);
             break;
         case Type::Pong: sa_util::putLe32(o, m.time); break;
@@ -477,7 +503,7 @@ namespace sa_net
     enum class Decoded { Ok, Bad, OtherProtocol }; // OtherProtocol: a Hello of another kProtocol (the host answers with a Refuse)
 
     // the message in `n` bytes at `p`; `out` is only complete when the answer is Ok (OtherProtocol: type and nonce)
-    inline Decoded decodeMessage(const uint8_t *p, size_t n, Message &out)
+    inline Decoded decodeMessage(const uint8_t *p, size_t n, Message &out, const Limits &lim = kSanAndreas)
     {
         out = Message{};
         if (!p || n < kHeaderBytes || n > kMaxBytes || sa_util::le32(p) != kMagic)
@@ -522,14 +548,15 @@ namespace sa_net
                 const uint8_t *c = b + 8 + kMaxPlayers * kNameBytes;
                 out.clock = {c[0], c[1], c[2], c[3], c[4]};
                 out.rules = c[5];
-                if (c[5] & ~AllRules || c[0] > 1 || c[1] > 23 || c[2] > 59 || c[3] > kLastWeather || c[4] > kLastWeather)
+                out.choices = c[6] & AllChoices;
+                if (c[5] & ~AllRules || c[0] > 1 || c[1] > 23 || c[2] > 59 || c[3] > lim.lastWeather || c[4] > lim.lastWeather)
                     return Decoded::Bad;
             }
             break;
         case Type::Pong: out.time = sa_util::le32(b); break;
         case Type::State:
             detail::decodeState(b, out.state);
-            return validState(out.state) ? Decoded::Ok : Decoded::Bad;
+            return validState(out.state, lim) ? Decoded::Ok : Decoded::Bad;
         case Type::Leave: return reason(b[0]);
         case Type::Look: out.nonce = sa_util::le32(b); break;
         case Type::Here:

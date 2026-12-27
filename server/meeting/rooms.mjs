@@ -11,6 +11,11 @@
 //   POST /v1/gone   room=R                the host has ended       ok
 //   GET  /stats                           how much it is used      one line a day: plain totals, for everybody to read
 // SECONDS: when to ask again. Everything is lower case hex: R 32 digits, G 16, C kCardDigits, B kBoxDigits.
+//
+// /v2/sa/, /v2/bully/, /v2/lcs/ and /v2/vcs/ take the same three requests, each for one game: a section with rooms, limits and totals of its own.
+// /v1/ is the section of the games that do not say which one they are (San Andreas up to 0.1.2); it stays as it was. Who asks what game it is
+// and is in the wrong section gets the card from the other one, never more than the card. /v2/ says where it was: "ok SECONDS SECTION",
+// SECTION is one of kSections, or "old" for /v1/. A server or a game this page does not know is a 400, "bad".
 
 export const kBoxDigits = 272, kCardDigits = 176;
 export const kMostBytes = 600;
@@ -21,7 +26,20 @@ const kSameGuestMs = 60_000;
 const kPerAddress = 90, kTogether = 1500; // requests a minute
 const kBusyMs = 3 * 60_000, kOftenS = 5, kSeldomS = 30; // a host asks often while friends are likely to come; a room outlives a lost renewal
 
+// the games by their section's name: a fixed list, so that nobody can open sections of his own
+export const kSections = new Map([["sa", "GTA San Andreas"], ["bully", "Bully"], ["lcs", "GTA Liberty City Stories"], ["vcs", "GTA Vice City Stories"]]);
+export const kOld = "all"; // the section of /v1/, under the name it always had: its rooms and totals are kept by it
+
+const kLookAgainMs = 60_000, kLooks = 20, kLooksKept = 1000; // a look asks every other section: for one room once a minute, together kLooks a minute
+
 const kForm = new RegExp(`^room=([0-9a-f]{32})(?:(?:&guest=([0-9a-f]{16})|&card=([0-9a-f]{${kCardDigits}}))&box=([0-9a-f]{${kBoxDigits}}))?$`);
+
+// { section, path } of a request, the path without its section; null: none this server knows
+export function sectionOf(path) {
+  const m = /^\/(?:v1|v2\/([a-z]{1,8}))\/(host|join|gone)$/.exec(path);
+  if (!m || (m[1] && !kSections.has(m[1]))) return null;
+  return { section: m[1] ?? kOld, path: "/v1/" + m[2] };
+}
 
 // { what, room, ... } or null: not a request this server knows
 export function parse(path, body) {
@@ -37,6 +55,44 @@ export function parse(path, body) {
 // who asks, for the limit: an IPv4 address, or the first half of an IPv6 one (one home has all of that)
 export function askerOf(address) {
   return address.includes(":") && !address.includes(".") ? address.split(":").slice(0, 4).join(":") : address;
+}
+
+// When to look for a room in the other sections: the memory of one process, nothing depends on it but how often
+export class Looks {
+  #at = new Map();
+  #minute = 0;
+  #count = 0;
+
+  may(section, room, now) {
+    const minute = Math.floor(now / 60_000), key = section + room;
+    if (minute !== this.#minute) (this.#minute = minute), (this.#count = 0);
+    if (this.#count >= kLooks || now - this.#at.get(key) < kLookAgainMs) return false;
+    if (this.#at.size >= kLooksKept) this.#at.clear();
+    this.#at.set(key, now), ++this.#count;
+    return true;
+  }
+}
+
+// One request, whichever section it is for. `go(section, ask)` asks that section's Rooms: [HTTP status, text]. `may()`: the asker's share allows a look
+export async function serve(section, ask, go, may) {
+  const own = await go(section, ask);
+  if (own[0] !== 404 || ask.what !== "join" || ask.guest || !(await may())) return own;
+  const others = [kOld, ...kSections.keys()].filter((s) => s !== section);
+  // one that does not answer is as if it had nothing: the own section's "none" is an answer all the same
+  const found = await Promise.all(others.map((s) => go(s, ask).catch(() => [503, ""])));
+  const at = found.findIndex(([status]) => status === 200);
+  if (at < 0) return own;
+  const [first, card] = found[at][1].split("\n");
+  const where = others[at] === kOld ? "old" : others[at];
+  return [200, `${first}${section === kOld ? "" : " " + where}\n${card}\n`]; // an old game reads no word there
+}
+
+// The old lines first and as they always were, so that what reads them goes on; then each game. `of(section)`: its Rooms' stats()
+export async function allStats(of) {
+  const [old, ...games] = await Promise.all([kOld, ...kSections.keys()].map(of));
+  const names = [...kSections.values()];
+  return `${old}\nThe lines above count the games that do not say which one they are: GTA San Andreas up to 0.1.2, and test builds. The others, each for itself:\n` +
+    games.map((text, i) => `\n${names[i]}\n${text}`).join("");
 }
 
 export class Rooms {

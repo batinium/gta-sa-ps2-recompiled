@@ -1,4 +1,4 @@
-// See update_apply.h.
+// [sa] [bully] [stories] See update_apply.h.
 #include "util/update_apply.h"
 #include "util/sha256.h" // SHA-256: the one copy (docs/HELPERS.md)
 #include "util/str.h"    // lower / startsWith: the shared string helpers
@@ -97,18 +97,10 @@ namespace update
             fs::rename(from, to, ec);
             if (!ec)
                 return true;
-            // another volume: copy, then remove
-            std::error_code cp;
-            fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::copy_symlinks | fs::copy_options::overwrite_existing, cp);
-            if (cp)
-            {
-                std::error_code ignore;
-                fs::remove_all(to, ignore);
-                error = "cannot move " + from.string() + ": " + cp.message();
-                return false;
-            }
-            fs::remove_all(from, cp);
-            return true;
+            // A journal can recover a rename. A partial copy or source deletion
+            // across a mount point has no equivalent recovery guarantee.
+            error = "cannot move " + from.string() + ": " + ec.message();
+            return false;
         }
 
         // removes the empty folders under (and including) `dir`; anything with a file in it stays
@@ -125,22 +117,76 @@ namespace update
             fs::remove(dir, ec);
         }
 
-        bool holdsProtected(const fs::path &install, const std::string &rel)
+        bool atOrBelowUpdatePath(const std::string &path, const std::string &parent)
         {
-            const fs::path dir = rel.empty() ? install : install / rel;
-            if (!isDirNoFollow(dir))
-                return false;
-            std::error_code ec;
-            fs::recursive_directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
-            for (; !ec && it != end; it.increment(ec))
+            return path == parent || startsWith(path, parent + "/");
+        }
+
+        bool addPlayerPath(Plan &plan, const fs::path &root, const fs::path &path)
+        {
+            const fs::path relative = path.lexically_relative(root);
+            if (relative.empty() || *relative.begin() == "..")
+                return true;
+            if (relative == ".")
             {
-                const std::string r = norm(fs::relative(it->path(), install, ec).generic_string());
+                plan.error = "a player data or build folder is the source folder itself";
+                return false;
+            }
+            const std::string rel = lower(norm(relative.generic_string()));
+            if (std::find(plan.localRoots.begin(), plan.localRoots.end(), rel) == plan.localRoots.end())
+                plan.localRoots.push_back(rel);
+            return true;
+        }
+
+        bool collectPlayerPaths(Plan &plan, const fs::path &install, const std::vector<fs::path> &paths)
+        {
+            if (paths.empty())
+                return true;
+            std::error_code ec;
+            const auto absoluteRoot = fs::absolute(install, ec).lexically_normal();
+            if (ec)
+            {
+                plan.error = "cannot resolve the install folder: " + ec.message();
+                return false;
+            }
+            const auto realRoot = fs::weakly_canonical(absoluteRoot, ec);
+            if (ec)
+            {
+                plan.error = "cannot resolve the install folder: " + ec.message();
+                return false;
+            }
+            for (const auto &path : paths)
+            {
+                if (path.empty())
+                    continue;
+                const auto absolute = fs::absolute(path, ec).lexically_normal();
+                if (ec)
+                {
+                    plan.error = "cannot resolve a player folder: " + ec.message();
+                    return false;
+                }
+                const auto real = fs::weakly_canonical(absolute, ec);
+                if (ec)
+                {
+                    plan.error = "cannot resolve a player folder: " + ec.message();
+                    return false;
+                }
+                if (!addPlayerPath(plan, absoluteRoot, absolute) || !addPlayerPath(plan, realRoot, real))
+                    return false;
+            }
+            return true;
+        }
+
+        bool holdsProtected(const fs::path &tree, const fs::path &folder)
+        {
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+            {
+                const std::string r = it->path().lexically_relative(tree).generic_string();
                 if (protectedPath(r))
                     return true;
-                if (it->is_symlink(ec))
-                    it.disable_recursion_pending();
             }
-            return false;
+            return bool(ec); // do not treat uninspected contents as replaceable
         }
 
         struct Merger
@@ -151,29 +197,53 @@ namespace update
 
             void merge(const std::string &rel)
             {
+                if (!plan.error.empty())
+                    return;
                 std::set<std::string> names;
-                std::error_code ec;
-                const fs::path oldDir = rel.empty() ? install : install / rel;
-                const fs::path newDir = rel.empty() ? staged : staged / rel;
-                for (fs::directory_iterator it(oldDir, ec), end; !ec && it != end; it.increment(ec))
-                    names.insert(it->path().filename().string());
-                ec.clear();
-                for (fs::directory_iterator it(newDir, ec), end; !ec && it != end; it.increment(ec))
-                    names.insert(it->path().filename().string());
+                for (const fs::path &tree : {install, staged})
+                {
+                    const fs::path folder = rel.empty() ? tree : tree / rel;
+                    if (!isDirNoFollow(folder))
+                        continue;
+                    std::error_code ec;
+                    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+                        names.insert(it->path().filename().string());
+                    if (ec)
+                    {
+                        plan.error = "cannot inspect " + folder.string() + ": " + ec.message();
+                        return;
+                    }
+                }
                 for (const std::string &name : names)
                 {
                     const std::string r = joinRel(rel, name);
+                    const std::string folded = lower(norm(r));
                     const bool inNew = existsNoFollow(staged / r);
-                    if (protectedPath(r))
+                    const bool local = std::any_of(plan.localRoots.begin(), plan.localRoots.end(),
+                                                   [&](const std::string &path) { return atOrBelowUpdatePath(folded, path); });
+                    if (protectedPath(r) || local)
                     {
                         if (inNew)
                             plan.skippedNew.push_back(r);
-                        continue; // the player's: stays where it is
+                        continue;
                     }
                     const bool inOld = existsNoFollow(install / r);
-                    if (inOld && isDirNoFollow(install / r) && holdsProtected(install, r))
+                    const bool oldDir = inOld && isDirNoFollow(install / r);
+                    const bool newDir = inNew && isDirNoFollow(staged / r);
+                    const bool localBelow = std::any_of(plan.localRoots.begin(), plan.localRoots.end(),
+                                                        [&](const std::string &path) { return atOrBelowUpdatePath(path, folded); });
+                    if (localBelow || (oldDir && holdsProtected(install, install / r)) ||
+                        (newDir && holdsProtected(staged, staged / r)))
                     {
-                        merge(r); // a folder with the player's files inside: only its other entries are swapped
+                        // A file or link at the parent cannot replace a directory
+                        // containing protected paths. Keep the old entry on conflict.
+                        if ((inOld && !oldDir) || (inNew && !newDir))
+                        {
+                            if (inNew)
+                                plan.skippedNew.push_back(r);
+                            continue;
+                        }
+                        merge(r);
                         continue;
                     }
                     if (inOld)
@@ -183,6 +253,50 @@ namespace update
                 }
             }
         };
+
+        // Record the complete parked tree, including file contents. A directory
+        // in the swap plan can later acquire files belonging to the player.
+        bool backupFingerprint(const fs::path &prev, std::string &digest)
+        {
+            std::error_code ec;
+            std::vector<std::string> entries;
+            for (fs::recursive_directory_iterator it(prev, ec), end; !ec && it != end; it.increment(ec))
+            {
+                const std::string rel = it->path().lexically_relative(prev).generic_string();
+                if (rel == kJournalFile)
+                    continue;
+                const auto status = it->symlink_status(ec);
+                if (ec)
+                    return false;
+                std::string value;
+                if (fs::is_directory(status))
+                    value = "d";
+                else if (fs::is_regular_file(status))
+                {
+                    if (!sha256File(it->path(), value))
+                        return false;
+                    value = "f" + value;
+                }
+                else if (fs::is_symlink(status))
+                {
+                    const auto target = fs::read_symlink(it->path(), ec);
+                    if (ec)
+                        return false;
+                    value = "l" + target.generic_string();
+                }
+                else
+                    return false;
+                entries.push_back(std::to_string(rel.size()) + ":" + rel + std::to_string(value.size()) + ":" + value);
+            }
+            if (ec)
+                return false;
+            std::sort(entries.begin(), entries.end());
+            sa_util::Sha256 hash;
+            for (const auto &entry : entries)
+                hash.update(reinterpret_cast<const uint8_t *>(entry.data()), entry.size());
+            digest = hash.hex();
+            return true;
+        }
 
         bool writeJournal(const fs::path &prev, const Plan &plan, const std::string &from, const std::string &to, const std::string &state)
         {
@@ -195,15 +309,37 @@ namespace update
                 (op.kind == Op::Park ? parked : installed).arr.push_back(J::Value::makeString(op.rel));
             v.set("parked", parked);
             v.set("installed", installed);
+            if (state == "swapped")
+            {
+                std::string fingerprint;
+                if (!backupFingerprint(prev, fingerprint))
+                    return false;
+                v.set("backup_sha256", J::Value::makeString(fingerprint));
+            }
             std::error_code ec;
             fs::create_directories(prev, ec);
-            std::ofstream out(prev / kJournalFile, std::ios::binary | std::ios::trunc);
+            if (ec)
+                return false;
+            const fs::path pending = prev / (std::string(kJournalFile) + ".tmp");
+            std::ofstream out(pending, std::ios::binary | std::ios::trunc);
             out << J::write(v) << "\n";
-            return (bool)out;
+            out.close();
+            if (out)
+            {
+                fs::rename(pending, prev / kJournalFile, ec);
+                if (!ec)
+                    return true;
+            }
+            fs::remove(pending, ec);
+            return false;
         }
 
-        bool readJournal(const fs::path &prev, std::vector<std::string> &parked, std::vector<std::string> &installed, std::string &from, std::string *state = nullptr)
+        bool readJournal(const fs::path &prev, std::vector<std::string> &parked, std::vector<std::string> &installed, std::string &from,
+                         std::string *state = nullptr, std::string *fingerprint = nullptr)
         {
+            std::error_code ec;
+            if (!isDirNoFollow(prev) || !fs::is_regular_file(fs::symlink_status(prev / kJournalFile, ec)) || ec)
+                return false;
             std::ifstream in(prev / kJournalFile, std::ios::binary);
             std::stringstream ss;
             ss << in.rdbuf();
@@ -211,15 +347,33 @@ namespace update
             std::string err;
             if (!in || !J::parse(ss.str(), v, err) || !v.isObject())
                 return false;
+            const std::string swapState = v.string("state");
+            if (swapState != "swapping" && swapState != "swapped")
+                return false;
+            auto readPaths = [&](const char *key, std::vector<std::string> &paths) {
+                const J::Value *a = v.find(key);
+                if (!a || !a->isArray())
+                    return false;
+                for (const J::Value &entry : a->arr)
+                {
+                    const std::string rel = entry.str;
+                    if (rel.empty() || rel != norm(rel) || rel.find_first_of(":\\") != std::string::npos ||
+                        rel.find('\0') != std::string::npos || rel.front() == '/' || protectedPath(rel) || rel == kJournalFile)
+                        return false;
+                    for (const fs::path &part : fs::path(rel))
+                        if (part == "." || part == "..")
+                            return false;
+                    paths.push_back(rel);
+                }
+                return true;
+            };
+            if (!readPaths("parked", parked) || !readPaths("installed", installed) || installed.empty())
+                return false;
             from = v.string("from");
             if (state)
-                *state = v.string("state");
-            if (const J::Value *a = v.find("parked"); a && a->isArray())
-                for (const J::Value &e : a->arr)
-                    parked.push_back(e.str);
-            if (const J::Value *a = v.find("installed"); a && a->isArray())
-                for (const J::Value &e : a->arr)
-                    installed.push_back(e.str);
+                *state = swapState;
+            if (fingerprint)
+                *fingerprint = v.string("backup_sha256");
             return true;
         }
     }
@@ -349,6 +503,21 @@ namespace update
         if (expected.empty())
             return HashCheck::Unlisted;
         return lower(expected) == lower(actual) && isHex64(lower(actual)) ? HashCheck::Match : HashCheck::Mismatch;
+    }
+
+    bool validArchiveDigest(const std::string &sha256)
+    {
+        return isHex64(sha256);
+    }
+
+    bool matchesArchive(const fs::path &file, uintmax_t bytes, const std::string &sha256)
+    {
+        std::error_code ec;
+        if (!bytes || !validArchiveDigest(sha256) || !fs::is_regular_file(fs::symlink_status(file, ec)) ||
+            ec || fs::file_size(file, ec) != bytes || ec)
+            return false;
+        std::string actual;
+        return sha256File(file, actual) && checkHash(sha256, actual) == HashCheck::Match;
     }
 
     // ---- where from --------------------------------------------------------------------------------------------------
@@ -505,6 +674,10 @@ namespace update
     }
 
     // ---- what an update never touches -----------------------------------------------------------------------------------
+    // `.<name>-build-dir`: the build folder the player chose elsewhere ("pointer" in tools/games/<game>.json), in the game's own folder
+    static bool buildPointer(const std::string &name) { return startsWith(name, ".") && sa_util::endsWith(name, "-build-dir"); }
+
+    // dup-ok: lists of file names, they only look like the other lists of words
     std::vector<std::string> protectedTopLevel()
     {
         return {".git", ".sa-build-dir", ".env", "build", "build_*", "deps", "bundled", "python", "disc", "gamefiles", "generated*", "mods", "logs", "crashes",
@@ -529,6 +702,8 @@ namespace update
         for (const char *prefix : {"bullylauncher", "generated", "build_", "bundled", "slus_", "sles_", "scus_"})
             if (startsWith(top, prefix))
                 return true;
+        if (top == kJournalFile || top == std::string(kJournalFile) + ".tmp")
+            return true;
         if (rel == "third_party/parallel-gs" || startsWith(rel, "third_party/parallel-gs/"))
             return true;
         // at any depth: the player's own files by name or kind
@@ -536,11 +711,11 @@ namespace update
             std::istringstream parts(rel);
             std::string part;
             while (std::getline(parts, part, '/'))
-                if (part == "sa.ini" || part == "vcs.ini" || part == ".vcs-build-dir" || part == "launcher.ini" || part == "mc0" || part == "mc1" || part.rfind("mc0_", 0) == 0 || part == ".git" || part == "__pycache__")
+                if (part == "sa.ini" || part == "vcs.ini" || buildPointer(part) || part == "launcher.ini" || part == "mc0" || part == "mc1" || part.rfind("mc0_", 0) == 0 || part == ".git" || part == "__pycache__")
                     return true;
         }
         const std::string name = rel.substr(rel.rfind('/') == std::string::npos ? 0 : rel.rfind('/') + 1);
-        static const char *ext[] = {".iso", ".bin", ".cue", ".chd", ".sapack", ".bullypack", ".mcd", ".ps2", ".jks", ".keystore", ".p12", ".p8", ".pem",
+        static const char *ext[] = {".iso", ".bin", ".cue", ".chd", ".sapack", ".bullypack", ".storiespack", ".mcd", ".ps2", ".jks", ".keystore", ".p12", ".p8", ".pem",
                                     ".mobileprovision", ".ipa", ".apk", ".aab", ".dmg", ".exe", ".pdb", ".ilk", ".log", ".sha256tmp"};
         for (const char *e : ext)
         {
@@ -556,19 +731,44 @@ namespace update
     {
         fs::path p = install;
         while (!p.empty() && (p.filename().empty() || p.filename() == "."))
-            p = p.parent_path();
+        {
+            const fs::path parent = p.parent_path();
+            if (parent == p)
+                return {};
+            p = parent;
+        }
+        if (p.empty() || p.filename() == "..")
+            return {};
         return p.parent_path() / (p.filename().string() + ".update");
+    }
+
+    fs::path updateCacheDir(const fs::path &install)
+    {
+        fs::path cache = stagingDir(install);
+        if (!cache.empty())
+            cache += "-cache";
+        return cache;
+    }
+
+    bool prepareUpdateCache(const fs::path &cache)
+    {
+        std::error_code ec;
+        fs::create_directory(cache, ec);
+        if (ec || !isDirNoFollow(cache))
+            return false;
+        const fs::file_status lock = fs::symlink_status(cache / ".lock", ec);
+        return lock.type() == fs::file_type::not_found || (!ec && fs::is_regular_file(lock));
     }
 
     fs::path prevDir(const fs::path &install)
     {
-        fs::path p = install;
-        while (!p.empty() && (p.filename().empty() || p.filename() == "."))
-            p = p.parent_path();
-        return p.parent_path() / (p.filename().string() + ".prev");
+        fs::path prev = stagingDir(install);
+        if (!prev.empty())
+            prev.replace_extension(".prev");
+        return prev;
     }
 
-    Plan planSwap(const fs::path &install, const fs::path &staged)
+    Plan planSwap(const fs::path &install, const fs::path &staged, const std::vector<fs::path> &playerPaths)
     {
         Merger m;
         m.install = install, m.staged = staged;
@@ -577,7 +777,11 @@ namespace update
             m.plan.error = "the install folder or the new tree is missing";
             return m.plan;
         }
+        if (!collectPlayerPaths(m.plan, install, playerPaths))
+            return m.plan;
         m.merge("");
+        if (!m.plan.error.empty())
+            return m.plan;
         m.plan.ops = m.parks;
         m.plan.ops.insert(m.plan.ops.end(), m.installs.begin(), m.installs.end());
         m.plan.ok = !m.installs.empty();
@@ -589,8 +793,10 @@ namespace update
     std::string checkStaged(const fs::path &staged, const Version &expected)
     {
         std::error_code ec;
+        if (!isDirNoFollow(staged))
+            return "the staged source folder is missing or is a link";
         for (const char *must : {"VERSION", "CMakeLists.txt", "tools/build.py", "launcher/CMakeLists.txt", "start.sh"})
-            if (!fs::is_regular_file(staged / must, ec))
+            if (!fs::is_regular_file(fs::symlink_status(staged / must, ec)) || ec)
                 return std::string("the download is not this project's source (no ") + must + ")";
         std::ifstream in(staged / "VERSION", std::ios::binary);
         std::stringstream ss;
@@ -602,13 +808,26 @@ namespace update
             return "the download is version " + got.text + ", not " + expected.text;
         for (fs::recursive_directory_iterator it(staged, ec), end; !ec && it != end; it.increment(ec))
         {
-            if (!it->is_symlink(ec))
+            const fs::file_status status = it->symlink_status(ec);
+            if (ec)
+                break;
+            if (fs::is_directory(status))
                 continue;
+            if (fs::is_regular_file(status))
+            {
+                if (fs::hard_link_count(it->path(), ec) != 1 || ec)
+                    return "a staged file could not be checked or has a hard link";
+                continue;
+            }
+            if (!fs::is_symlink(status))
+                return "the download contains an unsupported file type";
             const fs::path target = fs::read_symlink(it->path(), ec);
             const std::string t = target.generic_string();
-            if (target.is_absolute() || target.has_root_name() || target.has_root_directory() || t.find("..") != std::string::npos)
+            if (ec || target.is_absolute() || target.has_root_name() || target.has_root_directory() || t.find("..") != std::string::npos)
                 return "the download holds a link that points outside it: " + fs::relative(it->path(), staged, ec).generic_string();
         }
+        if (ec)
+            return "the staged tree could not be read: " + ec.message();
         return "";
     }
 
@@ -626,11 +845,18 @@ namespace update
             return false;
         }
         for (const Op &op : plan.ops) // protected data is never in a plan: this is the last line of defence
-            if (protectedPath(op.rel))
+        {
+            const std::string folded = lower(norm(op.rel));
+            const bool touchesLocal = std::any_of(plan.localRoots.begin(), plan.localRoots.end(),
+                                                  [&](const std::string &root) {
+                                                      return atOrBelowUpdatePath(folded, root) || atOrBelowUpdatePath(root, folded);
+                                                  });
+            if (protectedPath(op.rel) || touchesLocal)
             {
                 error = "the plan touches a protected path: " + op.rel;
                 return false;
             }
+        }
         if (!writeJournal(prev, plan, from, to, "swapping"))
         {
             error = "cannot write in " + prev.string();
@@ -646,11 +872,15 @@ namespace update
             {
                 for (auto it = done.rbegin(); it != done.rend(); ++it) // undo, newest first
                 {
-                    std::string ignored;
-                    if (it->kind == Op::Park)
-                        movePath(prev / it->rel, install / it->rel, ignored);
-                    else
-                        movePath(install / it->rel, staged / it->rel, ignored);
+                    const bool parked = it->kind == Op::Park;
+                    const fs::path original = (parked ? install : staged) / it->rel;
+                    const fs::path moved = (parked ? prev : install) / it->rel;
+                    std::string recoveryError;
+                    if (!movePath(moved, original, recoveryError))
+                    {
+                        error += "; recovery required: " + recoveryError;
+                        return false; // keep the journal so the launcher can retry
+                    }
                 }
                 std::error_code ec;
                 fs::remove(prev / kJournalFile, ec);
@@ -659,8 +889,13 @@ namespace update
             }
             done.push_back(op);
         }
-        writeJournal(prev, plan, from, to, "swapped");
-        return true;
+        if (writeJournal(prev, plan, from, to, "swapped"))
+            return true;
+        error = "cannot record the completed swap in " + prev.string();
+        std::string recoveryError;
+        if (!rollbackSwap(install, prev, recoveryError))
+            error += "; recovery required: " + recoveryError;
+        return false;
     }
 
     bool rollbackSwap(const fs::path &install, const fs::path &prev, std::string &error)
@@ -682,16 +917,31 @@ namespace update
             if (replaced && !existsNoFollow(prev / *it))
                 continue;
             fs::remove_all(install / *it, ec);
+            if (ec)
+            {
+                error = "cannot clear " + (install / *it).string() + ": " + ec.message();
+                return false;
+            }
         }
         for (auto it = parked.rbegin(); it != parked.rend(); ++it)
         {
             if (protectedPath(*it) || !existsNoFollow(prev / *it))
                 continue;
             fs::remove_all(install / *it, ec);
+            if (ec)
+            {
+                error = "cannot clear " + (install / *it).string() + ": " + ec.message();
+                return false;
+            }
             if (!movePath(prev / *it, install / *it, error))
                 return false;
         }
         fs::remove(prev / kJournalFile, ec);
+        if (ec)
+        {
+            error = "cannot clear the update journal: " + ec.message();
+            return false;
+        }
         removeEmptyFolders(prev); // what is still in there (nothing the journal lists) stays for the player
         return true;
     }
@@ -701,6 +951,16 @@ namespace update
         std::vector<std::string> parked, installed;
         std::string from, state;
         return readJournal(prev, parked, installed, from, &state) ? state : std::string();
+    }
+
+    bool ownedPreviousSwap(const fs::path &prev)
+    {
+        std::vector<std::string> parked, installed;
+        std::string from, state, recorded, current;
+        if (!readJournal(prev, parked, installed, from, &state, &recorded) || state != "swapped" ||
+            !validArchiveDigest(recorded) || !backupFingerprint(prev, current) || recorded != current)
+            return false;
+        return true;
     }
 
     std::string journalFromVersion(const fs::path &prev)

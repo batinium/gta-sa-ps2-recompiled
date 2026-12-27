@@ -81,6 +81,7 @@ ARCHIVES = {
 # SHA-256 of the downloaded archives (the git dependencies are pinned by tag); a mismatch stops the fetch
 HASHES = {
     "json.tar.xz@v3.11.3": "d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d",
+    "ffmpeg-n7.1-241205-lgpl-amd64-shared.zip": "b985887dbca8c0a9a4c47f9d2bac7ec3ab994335b1b7fe7000bdb1dcd772ac68",  # Windows; CMakeLists.txt too
     "ffmpeg-7.1.2.tar.xz": "089bc60fb59d6aecc5d994ff530fd0dcb3ee39aa55867849a2bbc4e555f9c304",
     # [sa] NVIDIA Streamline SDK (DLSS, optional, Windows: `deps.py streamline`); sha256 taken at the approved download 2026-11-29
     "streamline-sdk-v2.14.16.zip": "32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b",
@@ -261,7 +262,7 @@ def is_commit(tag):
 
 def fetch_library(dep, target):
     """One library at its pin into the folder target: a shallow clone of its tag (or that one commit) without .git, or its
-    pinned archive."""
+    pinned archive. Without git it is the project's own archive at that pin, checked against tools/bundled_lock.json."""
     archive = ARCHIVES.get(dep["name"].lower())
     if archive:
         url = archive.format(tag=dep["tag"])
@@ -279,6 +280,12 @@ def fetch_library(dep, target):
         _move(os.path.join(target + ".x", inner[0]) if len(inner) == 1 else target + ".x", target)
         if os.path.isdir(target + ".x"):
             _remove_tree(target + ".x")
+        return
+    if not shutil.which("git"):  # [stories] an old Windows bundle (deps/) being refilled on a computer without git
+        import bundled
+        item = bundled.library_item(dep["name"], dep["tag"])
+        if not item or not bundled.download_library(item, tc.long_path(target)):
+            tc.fail("%s %s could not be downloaded without git" % (dep["name"], dep["tag"]), "download_failed")
         return
     print("[deps] %s %s (%s)" % (dep["name"], dep["tag"], dep["repo"]))
     git = ["git", "-c", "advice.detachedHead=false"]

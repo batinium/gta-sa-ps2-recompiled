@@ -52,15 +52,15 @@ As a mod, the keys, the car and the laps are also in F5 > Mods > Multiplayer Rac
 | File in `scripts/` | What it does |
 |---|---|
 | `main.lua` | the keys, and what happens in each phase of a race |
-| `race.lua` | who is in the race, and all messages between the games. No game commands |
+| `race.lua` | who is in the race, and all messages between the games. No game commands. The rules are those of every game with multiplayer: [`src/core/net/rules`](../../../src/core/net/rules) |
 | `watch.lua` | who is home watches the others: when, and whom |
-| `track.lua` | what a track is, checkpoints along a road, places at the start. Only sums |
+| `track.lua` | what a track is, checkpoints along a road, places at the start. Only sums. From `src/core/net/rules` too |
 | `cars.lua` | the cars to choose from |
 | `tracks.lua` | the ready-made tracks: a few places each. Add your own here |
 | `store.lua` | your tracks and best times, as text files in `save/` |
 | `stage.lua` | the own car away and back, cars to the start, checkpoints, dots on the map, sounds |
 | `screen.lua`, `menu.lua`, `editor.lua` | what is drawn, the menu, making a track |
-| `fight.lua` | a fight: who is in it, who got whom, when it ends, all its messages. No game commands |
+| `fight.lua` | a fight: who is in it, who got whom, when it ends, all its messages. No game commands. From `src/core/net/rules` too |
 | `fights.lua` | what happens in each phase of a fight, its menu and buttons; `main.lua` calls it |
 | `arena.lua` | the ready places, the weapons, where to stand up again, and what the player had before |
 | `fight_screen.lua` | what a fight draws |

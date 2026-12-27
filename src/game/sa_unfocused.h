@@ -12,6 +12,7 @@ namespace gtasa::unfocused
 {
     void setBehaviour(int choice); // 0 keep running, 1 mute, 2 pause
     void install();                // the `focus` control command
+    void muteScene(bool on);       // any thread: a scene runs fast, the sound is off (sa_sceneskip.cpp)
     void frame();                  // main thread, each host frame: looks at the focus
 
     bool holdWanted();                  // any thread

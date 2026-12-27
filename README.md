@@ -9,10 +9,14 @@
 > **Bring your own disc.** You need an image of GTA San Andreas for the PS2, **USA, version 1.03** (`SLUS_209.46`).
 > This project ships no disc image, no game code and no game assets, and does not help you get them.
 
+**San Andreas v0.1.3 is a standalone update.** Use your current launcher or [download v0.1.3](https://github.com/batinium/gta-sa-ps2-recompiled/releases/tag/v0.1.3). This repository will become **DiscTailor**. The rename won’t change anything on your device. When the shared launcher is ready for your platform, we’ll post the one-time download and save transfer guide here.
+
+Report a problem or request a game through [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/issues) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/issues). Include the game, version and platform. Leave out personal files and disc contents.
+
 > [!TIP]
-> **New in 0.1.2:** play with friends online (up to 8 players: free roam, deathmatch, races), Steam Deck and Linux in one
-> AppImage, CRT filter, RetroAchievements, one-click mod packs, quick saves and autosave, more fps and 63 bug fixes.
-> [See what's new](https://github.com/batinium/gta-sa-ps2-recompiled/releases/tag/v0.1.2) ·
+> **New in 0.1.3:** a mod catalogue in the launcher, big map mods such as Project Props, PC car mods with their paint and
+> glass, your own CJ in multiplayer, improved mission timing at high frame rates, better controls, settings with a search, and many bug fixes.
+> [See what's new](https://github.com/batinium/gta-sa-ps2-recompiled/releases/tag/v0.1.3) ·
 > [Download](https://github.com/batinium/gta-sa-ps2-recompiled/releases/latest)
 
 ## What is this?
@@ -27,7 +31,7 @@ It is an early version. Expect bugs and keep copies of your saves.
 The short version; [the list of all features](docs/FEATURES.md) has everything with its menu and version.
 
 - **Mouse and keyboard** with direct mouse look and free aim, also from vehicles. Gamepads can be remapped, phones get
-  touch controls ([Controls](docs/CONTROLS.md)).
+  touch controls or take a keyboard and mouse ([Controls](docs/CONTROLS.md)).
 - **A better picture:** widescreen up to 32:9, more than 30 fps, higher resolution and longer draw distance.
 - **Upscaling and frame generation:** MetalFX (Mac, iOS), DLSS (Windows with an RTX card, after the optional
   **Get DLSS files** step in the launcher and a build), LSFG for Android (needs your own copy of Lossless Scaling), NVIDIA Reflex on RTX cards. What works depends on your GPU ([Upscaling](docs/UPSCALING.md)).
@@ -36,17 +40,18 @@ The short version; [the list of all features](docs/FEATURES.md) has everything w
   and start from a red two-player marker or with **F5 > Local 2 players > Start co-op now** ([Two players](docs/CONTROLS.md#two-players)).
 - **Multiplayer over the network** (new, experimental): up to eight people, each on their own device, in the same streets. One hosts and
   sends a code, the others type it: no account, no router settings. Ride along in
-  a friend's car, shoot out of the window, race on ten tracks, fight a deathmatch or play capture the flag. You can
+  a friend's car, shoot out of the window, race on ten tracks, fight a deathmatch or play capture the flag. Free roam starts with a CJ you make yourself, and the others see him. You can
   [make your own modes](docs/MULTIPLAYER_MODES.md) too (the launcher's **Multiplayer** button or
   **F2 > Multiplayer**, [how it works](docs/MULTIPLAYER.md)). The small server that helps friends in different homes find each other is
   [in here too](server/meeting/README.md).
-- **RetroAchievements** (casual, off until you sign in), and a **CRT filter** (Graphics > Filters).
-- **Mod packs:** the launcher installs whole packs such as True Definitive Edition and RoSA ([Mod packs](docs/MOD_PACKS.md)).
+- **RetroAchievements** (casual, off until you sign in), and a **CRT filter** (Graphics > Effects).
+- **Mod packs:** the launcher installs whole packs such as True Definitive Edition and RoSA ([Mod packs](docs/MOD_PACKS.md)). Its
+  **Catalogue** lists mods we have tried, how much of each works and where to get it.
 - **Two-screen handhelds** such as the AYN Thor (experimental): map, HUD and menus on the second screen.
-- **One menu (F5):** settings, mods, and a trainer with spawners, teleports, weather and cheats
-  ([Trainer](docs/TRAINER.md)).
+- **Two menus while you play:** F2 for the settings, F5 for your mods, CLEO scripts and a trainer with spawners, teleports,
+  weather and cheats ([Trainer](docs/TRAINER.md)).
 - **Quick saves and autosaves:** F6, or Select + L3 on a pad; F7 twice loads. The game also saves by itself every 10 minutes, after a mission and near a mission letter, so you can try a failed mission again. Your eight saves are never touched ([Saves](docs/SAVES.md#quick-saves-and-autosaves)).
-- **Your PS2 saves:** import memory card images, .psu and .max files, folders or zips, export one save or the whole card, and export them again ([Saves](docs/SAVES.md)).
+- **Your PS2 saves:** import memory card images, .psu and .max files, folders or zips, and export one save or the whole card ([Saves](docs/SAVES.md)).
 
 | ![The F5 menu](docs/images/menu.jpg) | ![Shooting from a car](docs/images/driveby.jpg) |
 | :----------------------------------: | :---------------------------------------------: |
@@ -74,6 +79,8 @@ sets everything up. Or do it yourself:
    | Android           | `GTA-SA-PS2-Recompiled-<version>-Android-arm64.apk` ([guide](docs/SIDELOAD.md)) |
    | iPhone / iPad     | the macOS zip, built on a Mac ([guide](docs/SIDELOAD.md)) |
 
+   **Updating on Android?** Install the standalone APK over your existing San Andreas app. Rebuild the game pack from your own disc if prompted. When you move to DiscTailor later, back up your saves first. Keep the old app until you can load a familiar save in the new one.
+
    The AppImage has the build tools inside, so nothing needs installing. The zips hold the same source code (`-Linux-source.zip` is for building with your own compiler and `./start.sh`). If you know git, `git clone` works as well.
 2. Start the launcher:
 
@@ -86,10 +93,11 @@ sets everything up. Or do it yourself:
 3. Follow the setup steps (**Folder**, **Disc**, **Build tools**, **Game**): pick where the game goes and your disc image,
    build, then press **Play**.
 
-The first start builds the game. On Windows it also downloads the compiler, so it needs an internet connection; you don't have to install
-anything. Linux with your own compiler also needs **Git**. The Mac zip and the Linux AppImage have everything inside; a Mac may still need
-Apple's Command Line Tools. You need about 3 GB of free space, plus about 1 GB more for the compiler Windows downloads, plus your 4.5 GB disc image. The first game build took
-about 6 minutes on an M5 Pro Mac; slower computers take longer. Later starts are much shorter.
+The Windows release ZIP includes Python, the compiler, CMake, Ninja and FFmpeg. Unpack the whole ZIP and keep its
+`bundled` folder. Setup uses those files first. Missing tools and optional features such as DLSS can require a download.
+The Linux AppImage carries its own compiler. Building from source on Linux also needs **Git**. On a Mac, you may need
+Apple's Command Line Tools. Allow at least 3 GB for the build, another 1 GB for Windows tools and 4.5 GB for the disc image.
+The first game build took about 6 minutes on an M5 Pro Mac. Slower computers take longer. Later starts are much shorter.
 macOS may block `Start setup.command` from a downloaded ZIP: allow it under System Settings > Privacy & Security.
 Windows may show a SmartScreen warning for `start-windows.bat`: **More info > Run anyway**.
 More detail: [Getting started](docs/GETTING_STARTED.md). Phones and tablets:
@@ -103,7 +111,7 @@ For computers only, and only if you want fixes before the next release. The newe
 Back up your saves first (**Saves** page in the launcher).
 
 1. Install the latest release as above and start the launcher once.
-2. Open **Settings > Updates**, set **Updates from** to **Latest main**, press **Check now**, then **Update...**.
+2. Open **Settings > Updates**, press **More update options**, set **Updates from** to **Latest main**, press **Check now**, then **Update...**.
 3. Tick **Install without a checksum** (the newest code has none to check against) and press **Update**.
 
 **Go back to the previous version** in the same place restores the program's source; the game itself then needs a rebuild
@@ -118,10 +126,13 @@ deletes your saves.
 | --------------------------- | ------------------------------ | -------------------------------------------------------------- |
 | macOS (Apple Silicon)       | MacBook Pro, M5 Pro            | by far the most played ([notes](docs/MACOS.md))                |
 | Windows                     | laptop with an RTX 5090        | Direct3D 11; Vulkan is a launcher choice (DLSS needs it)       |
-| Android (arm64, Vulkan 1.3) | Snapdragon 8 Elite Gen 5 phone | played on Snapdragon ([notes](docs/ANDROID.md))                 |
+| Android (arm64, Vulkan 1.3) | Snapdragon 8 Elite Gen 5 phone | the only phone we test on ([which phones](docs/ANDROID.md#tested-phones)) |
 | iPhone and iPad             | iPad with M4                   | you build and sign it yourself on a Mac ([notes](docs/IOS.md)) |
 | Linux                       | Ubuntu 26.04 under WSL2        | automatic tests ([notes](docs/LINUX.md))                       |
 | Linux on 64-bit ARM         | ARM64 containers               | automatic tests ([notes](docs/LINUX.md#arm64))                 |
+
+**Not tested, no support:** phones with a MediaTek, Exynos, Kirin, Tensor or Unisoc chip, or Mali, Immortalis, Xclipse or PowerVR graphics. The app lets you try
+them and warns first. **Does not run:** phones without Vulkan 1.3. The app says so before you play.
 
 **Will it run on yours?** [What players report, device by device](docs/COMPATIBILITY.md).
 
@@ -142,12 +153,14 @@ FreeBSD (64-bit PC) is a contributor's port: no files to download, you build it 
 never overwritten. If a mod is packed for Mod Loader and only changes game files (cars, weapons, skins, sounds,
 animations, maps), it usually works as it is.
 
-Drop a `.zip`, `.7z`, `.rar` or folder on the game window, or put it in the mods folder through the launcher
-(recommended), then switch mods on and off in the Mod Manager. It also shows when two mods want the same file.
+Press **Add mod** on the launcher's **Mods** page (recommended), or drop a `.zip`, `.7z`, `.rar` or folder on the game window,
+then switch mods on and off under **My mods** or in the game (**F5 > Mods**). It also shows when two mods want the same file.
+**Catalogue**, beside My mods, lists the mods we have tried, how much of each works and where to get it.
 
 <p align="center"><img src="docs/images/mods.jpg" alt="The Mods page in the launcher"></p>
 
-- A mod in a `.rar` or `.7z` with a password, or split into parts, has to be repacked as a `.zip` first.
+- A mod archive with a password: the launcher on a computer asks for it (**Mods > Add mod**). On a phone, and for an archive split
+  into parts, repack it as a `.zip` first.
 - PC mod support is experimental. Some detailed or damaged cars look wrong, a few car mods draw badly
   broken (black spikes), and `.asi` / `.dll` plugins never run.
 - **CLEO scripts** (`.cs`) mostly work, through a checked compatibility layer ([CLEO](docs/CLEO.md)).
@@ -192,7 +205,7 @@ end)
 | :---------------------------------------------------: | :-----------------------------------------------------------: |
 |    [popup-menu](examples/mods/popup-menu) example     |       [speedometer](examples/mods/speedometer) example        |
 
-Got a big mod pack? [How to install one](docs/MOD_PACKS.md#how-to-install-a-pack), from the launcher's **Mods > Mod packs** page.
+Got a big mod pack? [How to install one](docs/MOD_PACKS.md#how-to-install-a-pack), from the launcher's **Mods > Catalogue** page.
 
 Learn from the [example mods](examples/mods), then read the [full API](docs/MODS.md#scripts). Using an AI assistant to
 write a mod? Point it at [this map](docs/AGENT_MODDING.md).
@@ -200,9 +213,9 @@ write a mod? Point it at [this map](docs/AGENT_MODDING.md).
 ## Help and feedback
 
 - **Something broke?** Make a report zip in the launcher and attach it to an
-  [issue](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new/choose) ([Reporting](docs/REPORTING.md)).
+  issue on [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/issues/new/choose) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/issues/new/choose). See [Reporting](docs/REPORTING.md).
 - **Questions, ideas, your mods, how it runs on your device:**
-  [Discussions](https://github.com/batinium/gta-sa-ps2-recompiled/discussions).
+  GitHub Discussions on [San Andreas before the rename](https://github.com/batinium/gta-sa-ps2-recompiled/discussions) or [DiscTailor after the rename](https://github.com/batinium/DiscTailor/discussions).
 - **Chat, find players for multiplayer, help each other:** [Discord](https://batinium.github.io/gta-sa-ps2-recompiled/discord.html). Bugs go to GitHub, they get lost in a chat.
 - Never attach or ask for disc images, game files or builds made from them.
 
@@ -213,7 +226,7 @@ your disc image  ->  recompiler (third_party/PS2Recomp)  ->  C++ on your machine
                      function map (game/sa)                  + runtime and host (src/)
 ```
 
-To build without the launcher (macOS and Linux need a compiler, CMake and Ninja; Windows downloads its own):
+To build without the launcher, macOS and Linux need a compiler, CMake and Ninja. Windows uses the included tools or downloads missing ones.
 
 ```sh
 python3 tools/build.py --recompile /path/to/your/sa.iso
@@ -248,6 +261,9 @@ Thank you to everyone who sent a change that is in the project:
 - [@Renkoto](https://github.com/Renkoto): building and playing on FreeBSD
   ([#27](https://github.com/batinium/gta-sa-ps2-recompiled/pull/27)), older graphics cards without Vulkan 1.3
   ([#29](https://github.com/batinium/gta-sa-ps2-recompiled/pull/29))
+- [@aquasock](https://github.com/aquasock): the Linux AppImage stops cleanly on a system that is too old
+  ([#59](https://github.com/batinium/gta-sa-ps2-recompiled/pull/59)), and the trace behind the tree fade fix
+  ([#63](https://github.com/batinium/gta-sa-ps2-recompiled/pull/63))
 
 Want to help? Start with [Contributing](CONTRIBUTING.md). Looking for a bigger task: [multiplayer](docs/MULTIPLAYER.md) over the network is
 new and experimental, open to mods, and has a list of what is missing.

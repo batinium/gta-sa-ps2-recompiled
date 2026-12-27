@@ -30,6 +30,7 @@
 #include "game/sa_diag.h" // plugin health (docs/REPORTING.md)
 #include "game/sa_guest.h" // guest RAM view (rd32 / inRam)
 #include "core/guest/hook.h" // core::hook::replace
+#include "game/sa_timing.h" // bounded school failure observer
 #include "game/sa_missionwait.h" // a scene that stands still is named in the log
 #include "game/sa_trainer.h" // heldOnMission
 #include "game/sa_wideids.h" // the model-info table (where it lives, how many ids)
@@ -322,6 +323,8 @@ namespace gtasa::scriptguard
             if (inRam(c.ip, 0x100u))
             {
                 const uint32_t id = (rdram[c.ip] | rdram[c.ip + 1] << 8) & 0x7FFFu;
+                if (id == 0x0006u) // SET_LVAR_INT
+                    timing::schoolFailure(c.script, c.ip);
                 if (id == 0x0001u) // WAIT
                     missionwait::atWait(c.script, c.ip);
                 if ((id < g_blind.size() && g_blind[id] && deadHandle(rdram, c.script, c.ip, g_blind[id]) &&

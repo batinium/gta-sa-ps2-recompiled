@@ -2,6 +2,7 @@
 // Game) fills in as they are done; one step at a time below it, large. A step that turns good plays its check, holds
 // a moment, and the next slides in. Any step can be looked at from the rail.
 #include "shell.h"
+#include "library_wave.h"
 #include "model/graphics.h" // windowsPreview
 
 #include "core/i18n.h"
@@ -9,6 +10,7 @@
 #include "model/os.h"
 #include "model/fixes.h"
 #include "model/phone_build.h"
+#include "model/game_part.h"
 #include "model/phone_hooks.h"
 #include "model/system.h"
 #include "platform/platform.h"
@@ -33,6 +35,7 @@ namespace screens
 
     namespace
     {
+        Color setupAccent() { return libraryColors(shell.app->settings.libraryPalette).accent; }
         uint64_t g_lastFrame = 0;
         int g_direction = 1;
 
@@ -48,11 +51,30 @@ namespace screens
             return next == "tools" || cpuUnsupported(app) || (next == "build" && !app.doctor["build"]["built"].boolean());
         }
 
-        int firstStep() { return launcher::caps().hasSetupPipeline ? kStepFolder : kStepDisc; }
+        int firstStep() { return kStepDisc; }
 
         // Next on the last step: the walk is over, Home
+        // another title's Setup, from its disc
+        void setUpTitle(const core::Title &t)
+        {
+            if (std::string why; !shell.app->canSwitch(&why))
+                return toast(why, theme::kAmber);
+            shell.setupStays = true;
+            if (!shell.app->selectTitle(t.id))
+                shell.setupStays = false;
+        }
+
         void leaveSetup()
         {
+            App &app = *shell.app;
+            if (app.settings.setupBoth && app.titleSetUp(core::openTitle())) // asked for both: this one is ready, on to the other, once
+            {
+                app.settings.setupBoth = false;
+                app.saveSettings();
+                for (const core::Title &t : core::kTitles)
+                    if (!app.titleSetUp(t))
+                        return setUpTitle(t);
+            }
             shell.setupOpen = false;
             shell.pinnedStep = -1;
             shell.walkStep = -1;
@@ -128,7 +150,7 @@ namespace screens
             const float h = px(18) + titleH + ui::paragraphHeight(kFontBody, px(theme::bodyText()), textW, body) + px(16);
             const Rect box{r.x, y, r.w, h};
             rectEx(box, withAlpha(color, 0.08f), withAlpha(color, 0.05f), px(10), withAlpha(color, 0.25f), ui::hairline());
-            drawIcon(kFontIcons, px(15), box.x + px(24), box.y + px(28), color, color == theme::kRed ? theme::icon::kCancel : theme::icon::kWarning);
+            drawIcon(kFontIcons, px(15), box.x + px(24), box.y + px(28), color, color == theme::kRed ? theme::icon::kCancel : color == theme::kTeal ? theme::icon::kCheck : theme::icon::kWarning);
             if (titleH > px(22))
                 ui::paragraph(kFontSemibold, titleSize, {box.x + px(44), box.y + px(16), textW, 0}, theme::kText, title, 1.25f);
             else
@@ -142,26 +164,56 @@ namespace screens
         // installed), and the note goes when a later check passes (model/phone_hooks.h polls every few seconds).
         bool deviceBlocked() { return launcher::phone::deviceState().level == 3; }
 
-        void deviceNote(Rect r, float &y)
+    }
+
+    std::string deviceWarningText()
+    {
+        const auto &d = launcher::phone::deviceState();
+        if (d.level == 3)
+            return tr("The device check failed. The game may not run at all.");
+        if (d.untested)
+            return tr("Mali, Exynos, Kirin and other non-Snapdragon devices are unsupported. The game may not run at all.");
+        if (d.unknown || d.level == 0)
+            return tr("Couldn't verify this device. The game may not run at all.");
+        if (d.slow)
+            return tr("The game may be very slow on this phone");
+        return d.level == 2 ? tr("This device needs a workaround.") : tr("Device check passed");
+    }
+
+    void beforeStart(Rect r, float &y)
+    {
+        if (!launcher::phone::deviceHooks())
+            return;
+        ui::wakeAt(ui::state.wall + 4.0);
+        const auto &d = launcher::phone::deviceState();
+        std::string body = deviceWarningText();
+        // [sa] Success is a small status, independent of the user's accent colour.
+        // Warnings retain the explanation and the driver's suggested fix.
+        if (d.level == 1 && !d.unknown && !d.untested && !d.slow)
         {
-            if (launcher::phone::deviceHooks())
-                ui::wakeAt(ui::state.wall + 4.0); // the next check, with nothing touched
-            const launcher::phone::DeviceState &d = launcher::phone::deviceState();
-            if (!deviceBlocked())
-            {
-                // a phone that passes but has a GPU of a known low-end class (core/display/gpu_pick.cpp): amber, only a heads-up;
-                // the one run so far was a Mali-G52 at about 5 fps, so it says "probably"
-                if (d.slow)
-                    callout(r, y, theme::kAmber, tr("The game may be very slow on this phone"),
-                            tr("One low-end phone ran it at about 5 frames per second. You can still go on."));
-                return;
-            }
-            std::string body = d.reason.empty() ? std::string(tr("See Settings > Device.")) : d.reason;
+            const Color green = mix(rgb(0x086337), rgb(0x79E5AB), theme::darkness);
+            const float size = px(theme::smallText());
+            const float width = std::min(r.w, measure(kFontSemibold, size, body) + px(39));
+            const float textWidth = std::max(px(1), width - px(36));
+            const float h = ui::paragraphHeight(kFontSemibold, size, textWidth, body, 1.25f) + px(10);
+            const Rect chip{r.x, y, width, h};
+            rect(chip, withAlpha(green, .115f), std::min(px(15), h / 2));
+            drawIcon(kFontIcons, px(12), chip.x + px(14), chip.cy(), green, theme::icon::kCheck);
+            ui::paragraph(kFontSemibold, size, {chip.x + px(25), y + px(5), textWidth, 0}, green, body, 1.25f);
+            y = chip.bottom() + px(10);
+            return;
+        }
+        if (d.level == 3)
+        {
+            body += " " + (d.reason.empty() ? tr("See Settings > Device.") : d.reason);
             if (!d.fix.empty())
                 body += " " + d.fix;
-            callout(r, y, theme::kRed, tr("This phone can't run the game as it is"), body);
         }
+        callout(r, y, d.level == 3 ? theme::kRed : theme::kAmber, tr("Before you start"), body);
+    }
 
+    namespace
+    {
         void checkFailed(App &app, Rect r, float &y)
         {
             callout(r, y, theme::kRed, tr("Couldn't check"), app.doctorError);
@@ -187,11 +239,11 @@ namespace screens
             if (footerPass)
             {
                 if (footerButton(footer, tr("Next"), ButtonStyle::Primary, theme::icon::kChevronRight, app.doctorDone))
-                    shell.pinnedStep = kStepDisc;
+                    shell.pinnedStep = kStepTools;
                 return 0;
             }
             float y = body.y;
-            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"1", "4"}), theme::kPink, tr("Where the game goes"),
+            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"2", "4"}), setupAccent(), tr("Where the game goes"),
                        tr("Pick another drive if space is tight."));
             drawFolderBody(body, y);
             return y;
@@ -209,7 +261,7 @@ namespace screens
                 if (footerButton(footer, tr("Choose another"), ButtonStyle::Secondary))
                     chooseIso();
             }
-            else if (footerButton(footer, tr("Choose your .iso"), ButtonStyle::Primary, theme::icon::kOpenFile))
+            else if (footerButton(footer, tr("Choose your .iso or .chd"), ButtonStyle::Primary, theme::icon::kOpenFile))
                 chooseIso();
             // tools/rip_disc.py is Windows only (for now)
             if (launcher::os::kWindows && launcher::caps().hasDiscInstall &&
@@ -227,6 +279,59 @@ namespace screens
             }
         }
 
+        // A launcher with several titles: which one is set up here. Each has its own disc and one is enough; the other can be added
+        // at any time. "Both": a computer has a page for that (the game part's tab), a phone sets up one after the other.
+        void titleChoice(App &app, Rect body, float &y)
+        {
+            if constexpr (!core::kSeveralTitles)
+                return;
+            if (const auto *host = launcher::phone::appHooks(); host && host->returnToLibrary)
+            {
+                app.settings.setupBoth = false;
+                return;
+            }
+            const bool part = launcher::gamePart().tab() && launcher::caps().runsTools;
+            std::vector<std::string> names;
+            float widest = 0;
+            for (const core::Title &t : core::kTitles)
+                names.push_back(t.title);
+            names.push_back(tr("Both"));
+            for (const std::string &n : names)
+                widest = std::max(widest, measure(kFontSemibold, px(theme::smallText()), n) + px(24));
+            const int both = core::kTitleCount;
+            const int now = app.partTab || (!part && app.settings.setupBoth) ? both : core::g_titleShown;
+            int want = now;
+            const bool can = app.canSwitch();
+            eyebrowRow(body, y, tr("WHAT DO YOU WANT TO SET UP?"));
+            if (widest * float(names.size()) <= body.w)
+            {
+                ui::segmented("#setup-title", {body.x, y, std::min(body.w, px(620)), px(38)}, names, want, can);
+                y += px(theme::tap(38) + 8);
+            }
+            else
+                for (int i = 0; i <= both; ++i)
+                {
+                    if (ui::choiceRow("#setup-title-" + std::to_string(i), {body.x - px(6), y, body.w + px(12), px(theme::tap(40))}, names[size_t(i)], "", now == i, can))
+                        want = i;
+                    y += px(theme::tap(40) + 2);
+                }
+            const core::Title &open = core::openTitle(), &other = core::kTitles[core::g_titleShown ? 0 : 1];
+            stepNote(body, y, now == both ? trf("First {0}, then {1}. Each needs its own disc.", {open.title, other.title})
+                                          : tr("One disc is enough to play. You can add the other game later."), theme::kDim);
+            y += px(10);
+            if (want == now)
+                return;
+            if (want == both && part)
+                app.selectPartTab();
+            else
+            {
+                app.settings.setupBoth = want == both;
+                app.saveSettings();
+                if (want != both && want != core::g_titleShown)
+                    setUpTitle(core::kTitles[want]);
+            }
+        }
+
         float stepDisc(App &app, Rect body, Rect &footer, bool footerPass)
         {
             if (footerPass)
@@ -236,11 +341,15 @@ namespace screens
             }
             float y = body.y;
             y = header({body.x, y, body.w, 0},
-                       launcher::caps().hasSetupPipeline ? trf("STEP {0} OF {1}", {"2", "4"})
+                       launcher::caps().hasSetupPipeline ? trf("STEP {0} OF {1}", {"1", "4"})
                        : launcher::caps().hasPackImport  ? trf("STEP {0} OF {1}", {"1", "2"})
                                                          : std::string(),
-                       theme::kPink, tr("Your disc"),
+                       setupAccent(), tr("Your disc"),
                        trf("Choose your own PS2 disc image of {0} (USA, {1}).", {core::openTitle().discName, core::openTitle().version}));
+            beforeStart(body, y);
+            titleChoice(app, body, y);
+            stepNote(body, y, tr("Choose the file you copied from your PS2 disc. An ISO is the full disc. A CHD is a compressed copy."), theme::kDim);
+            y += px(8);
 
             // the drop zone: it answers while a file is dragged over the window
             const bool ok = app.discChecked && app.disc.ok;
@@ -264,11 +373,11 @@ namespace screens
                 ui::keepAnimating();
             const Rect box = zone.scaled(1.0f + 0.012f * glow);
             if (glow > 0.01f)
-                shadow(box, withAlpha(theme::kPink, 0.20f * glow + 0.08f * breathe), px(18), px(14));
-            const Color edge = ok && glow < 0.5f ? withAlpha(theme::kTeal, 0.35f) : mix(theme::ink(0.10f + 0.06f * w.hover), theme::kPink, glow);
+                shadow(box, withAlpha(setupAccent(), 0.20f * glow + 0.08f * breathe), px(18), px(14));
+            const Color edge = ok && glow < 0.5f ? withAlpha(theme::kTeal, 0.35f) : mix(theme::ink(0.10f + 0.06f * w.hover), setupAccent(), glow);
             rectEx(box, mix(theme::kWell, theme::kWellGlow, glow), mix(theme::kWellBottom, theme::kWellGlowBottom, glow), px(14), edge,
                    px(1.5f) + px(0.5f) * glow);
-            const Color iconColor = glow > 0.5f ? theme::kPink : ok ? theme::kTeal : app.discChecked ? theme::kRed : theme::kDim;
+            const Color iconColor = glow > 0.5f ? setupAccent() : ok ? theme::kTeal : app.discChecked ? theme::kRed : theme::kDim;
             const float iconCx = box.x + px(narrow ? 40 : 60), iconCy = box.cy();
             if (!noMark)
             {
@@ -394,12 +503,18 @@ namespace screens
             const bool cached = app.doctorCached;
             const std::string code = c["code"].str();
             const bool ready = app.doctorDone && !app.doctorFailed();
-            const bool needCompiler = ready && !c["ok"].boolean() && !cached;
+            const bool needCompiler = ready && !c["ok"].boolean() && !cached && !d["build"]["current"].boolean(); // (a restored game needs none)
             // a Linux system the tools have no package list for: they say what to install, there is no command to run
             const std::string advice = c["advice"].str();
+            const bool oldAppleClang = launcher::os::kMac && c["message"].str().find("Apple clang") == 0;
             if (footerPass)
             {
-                if (needCompiler && advice.empty())
+                if (needCompiler && oldAppleClang)
+                {
+                    if (footerButton(footer, tr("Open Software Update"), ButtonStyle::Primary, theme::icon::kDownload, !app.busy()))
+                        launcher::openUrl("x-apple.systempreferences:com.apple.Software-Update-Settings.extension");
+                }
+                else if (needCompiler && advice.empty())
                 {
                     const char *label = launcher::os::kMac        ? TR_NOOP("Install the Command Line Tools")
                                         : !launcher::os::kWindows ? TR_NOOP("Install packages")
@@ -424,8 +539,8 @@ namespace screens
                 return 0;
             }
             float y = body.y;
-            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"3", "4"}), theme::kPink, tr("Build tools"),
-                       tr("Free tools that build the game from your disc."));
+            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"3", "4"}), setupAccent(), tr("Build tools"),
+                       tr("Included tools are unpacked first. Any missing tools are downloaded for the build."));
             if (!app.doctorDone)
             {
                 checking(body, y);
@@ -442,6 +557,9 @@ namespace screens
             if (needCompiler && launcher::os::kWindows)
                 callout(body, y, theme::kAmber, tr(launcher::errorHelp(code).title),
                         trf("{0}. Run Microsoft's installer below. Windows asks permission first.", {c["message"].str()}));
+            else if (needCompiler && oldAppleClang)
+                callout(body, y, theme::kAmber, tr("Update Apple's build tools"),
+                        tr("Update Xcode in the App Store or Command Line Tools in Software Update, then check again."));
             else if (needCompiler && launcher::os::kMac)
                 callout(body, y, theme::kAmber, tr(launcher::errorHelp(code).title),
                         trf("{0}. Open Apple's installer below, then check again.",
@@ -470,6 +588,8 @@ namespace screens
                     offlineOpen(app);
                 y += px(theme::tap(38) + 10);
             }
+            if (!app.doctor["build"]["current"].boolean())
+                haveBackupButton(app, body, y);
             return y;
         }
 
@@ -481,7 +601,16 @@ namespace screens
             {
                 const char *label = current ? TR_NOOP("Build again") : built ? TR_NOOP("Update the build") : TR_NOOP("Build the game");
                 if (current)
-                    leaveButton(footer);
+                {
+                    if (app.settings.setupBoth)
+                        leaveButton(footer);
+                    else if (footerButton(footer, tr("Play"), ButtonStyle::Primary, theme::icon::kChevronRight))
+                    {
+                        leaveSetup();
+                        if (!shell.setupOpen)
+                            play(app);
+                    }
+                }
                 if (footerButton(footer, tr(label), current ? ButtonStyle::Secondary : ButtonStyle::Primary, theme::icon::kRepair,
                                  !app.busy() && app.disc.ok && app.doctorDone && !app.doctorCached && !app.doctorFailed()))
                     app.startBuild();
@@ -490,7 +619,7 @@ namespace screens
                 return 0;
             }
             float y = body.y;
-            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"4", "4"}), theme::kPink, tr("Build the game"),
+            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"4", "4"}), setupAccent(), tr("Build the game"),
                        trf("Your disc's code is compiled into {0}.",
                            {app.homeMode() ? (app.gameBuild() / app.gameExe()).string() : launcher::os::buildGame()}));
             if (!app.doctorDone)
@@ -522,6 +651,20 @@ namespace screens
             }
             else
                 stepNote(body, y, tr("The first build takes longest. A stopped build resumes."), theme::kText);
+            if (current && launcher::caps().spawnsGame && launcher::caps().hasFileManager)
+            {
+                const std::string label = tr("Create a desktop shortcut");
+                if (ui::button(label, {body.x, y, std::min(body.w, ui::buttonWidth(label, theme::icon::kOpen)), px(theme::tap(38))},
+                               ButtonStyle::Ghost, theme::icon::kOpen))
+                {
+                    std::string error;
+                    if (app.shortcut(error))
+                        toast(tr("Desktop shortcut created."), 0);
+                    else
+                        toast(error, theme::kAmber);
+                }
+                y += px(theme::tap(38) + 10);
+            }
             y += px(14);
 
             // one build: the optimised one (ThinLTO). Developers choose others with tools/build.py --opt (docs/LAUNCHER.md)
@@ -538,6 +681,7 @@ namespace screens
                 if (ui::button(manual, {body.x, y, std::min(body.w, ui::buttonWidth(manual, theme::icon::kDownload)), px(theme::tap(38))}, ButtonStyle::Ghost, theme::icon::kDownload))
                     offlineOpen(app);
                 y += px(theme::tap(38) + 10);
+                haveBackupButton(app, body, y);
             }
             return y;
         }
@@ -740,7 +884,7 @@ namespace screens
         {
             const int now = pb::stageIndex(s);
             const bool paused = s.hot || s.held || s.state == "stopped" || s.state == "failed";
-            const Color mark = s.state == "failed" ? theme::kRed : paused ? theme::kAmber : theme::kPink;
+            const Color mark = s.state == "failed" ? theme::kRed : paused ? theme::kAmber : setupAccent();
             const float rowH = px(22), w = std::min(body.w, px(420));
             for (int i = 0; i < pb::kStages; ++i, y += rowH)
             {
@@ -835,7 +979,7 @@ namespace screens
                     g_buildView = false;
                 return 0;
             }
-            float y = header({body.x, body.y, body.w, 0}, trf("STEP {0} OF {1}", {"2", "2"}), theme::kPink, tr("Build on this phone"),
+            float y = header({body.x, body.y, body.w, 0}, trf("STEP {0} OF {1}", {"2", "2"}), setupAccent(), tr("Build on this phone"),
                              running || again ? std::string() : tr("Your disc stays on the phone. About 15 minutes on the fastest phones, an hour or more on older ones: keep the charger in."));
             if (const std::string other = otherBuild(); !other.empty())
             {
@@ -859,13 +1003,20 @@ namespace screens
                 if (s.total > 0)
                 {
                     ui::progressBar(ui::id("#buildbar"), {body.x, y + px(beside ? 8 : 0), std::min(body.w, px(420)), px(6)},
-                                    float(double(s.done) / double(s.total)), theme::kPink, theme::kTeal);
+                                    float(double(s.done) / double(s.total)), setupAccent(), theme::kTeal);
+                    y += px(beside ? 24 : 16);
+                }
+                else if (running && s.stage == "recompile" && !s.hot && !s.held) // the recompiler gives no numbers: a bar that moves
+                {
+                    ui::progressBar(ui::id("#buildbar-moving"), {body.x, y + px(beside ? 8 : 0), std::min(body.w, px(420)), px(6)}, -1.0f, setupAccent(), theme::kTeal);
                     y += px(beside ? 24 : 16);
                 }
                 if (s.hot || s.held || again)
                     stepNote(body, y, buildProblem(s), s.state == "failed" ? theme::kRed : theme::kAmber);
                 else
                     stepNote(body, y, stageWhat(s), theme::kText);
+                if (s.stage == "recompile" && !again)
+                    stepNote(body, y, tr("This step takes about two minutes."));
                 if (s.stage == "compile" && s.functionsTotal > 0)
                     stepNote(body, y, trf("{0} of {1} functions built", {std::to_string(s.functions), std::to_string(s.functionsTotal)}));
                 if (const std::string time = timeLine(s); !time.empty())
@@ -879,7 +1030,7 @@ namespace screens
             }
             else
             {
-                deviceNote(body, y);
+                beforeStart(body, y);
                 if (!app.disc.ok)
                     stepNote(body, y, tr("Choose your disc first."), theme::kAmber);
                 resourceNote(body, y);
@@ -895,19 +1046,12 @@ namespace screens
         // ---- the phone's second step: the game pack --------------------------------------------------------------------
         // The game's code is made from the disc on a computer and comes as one file. Like the disc step, a zone that shows
         // what is there and is the button; under it what to do about it.
-        std::future<std::string> g_packSave; // "Save a copy": the name in Downloads, "" when it failed
-
         void packSaveButton(App &app, Rect &footer)
         {
             if (!launcher::pack::canSave() && !app.packDemo)
                 return;
-            const bool busy = g_packSave.valid();
-            if (busy)
-                ui::wakeAt(ui::state.wall + 0.3);
-            if (footerButton(footer, busy ? tr("Saving the copy...") : tr("Save a copy"), ButtonStyle::Secondary, 0, !busy) && !app.packDemo)
-                g_packSave = std::async(std::launch::async, [dir = app.packFolder(), expect = launcher::pack::expected()] {
-                    return launcher::pack::saveCopy(dir, expect);
-                });
+            if (footerButton(footer, savingPacks() ? tr("Saving the copy...") : tr("Back up"), ButtonStyle::Secondary, theme::icon::kSave, !savingPacks()))
+                savePacks(app, {&core::openTitle()});
         }
 
         float stepPack(App &app, Rect body, Rect &footer, bool footerPass)
@@ -937,11 +1081,16 @@ namespace screens
                 return 0;
             }
             float y = body.y;
-            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"2", "2"}), theme::kPink, tr("Game pack"),
+            y = header({body.x, y, body.w, 0}, trf("STEP {0} OF {1}", {"2", "2"}), setupAccent(), tr("Game pack"),
                        tr("Bring the game pack from your computer and choose it here."));
-            deviceNote(body, y);
+            beforeStart(body, y);
 
             using launcher::pack::State;
+            // a picked file that was not taken: the note over the footer is short and goes, this says what to do and stays. Above the box, so that a small
+            // or a flat screen shows it without scrolling
+            const launcher::pack::Status &refused = app.packRefused;
+            if (refused.state != State::None)
+                callout(body, y, refused.state == State::Old ? theme::kAmber : theme::kRed, launcher::pack::line(refused), launcher::pack::help(refused, canBuild()));
             const bool none = st.state == State::None;
             const Color tone = st.ready() ? theme::kTeal : none ? theme::kDim : st.state == State::Old ? theme::kAmber : theme::kRed;
             const std::string status = launcher::pack::line(st);
@@ -977,7 +1126,11 @@ namespace screens
                 choosePack();
             ui::tooltip(ui::id("#packzone"), zone, tr("Choose a game pack"));
             y += zone.h + px(18);
-            stepNote(body, y, launcher::pack::help(st), st.fixWanted ? theme::kAmber : st.ready() ? theme::kFaint : theme::kDim);
+            if (refused.state != State::None && !st.ready())
+                return y;
+            if (!st.ready())
+                haveBackupButton(app, body, y);
+            stepNote(body, y, launcher::pack::help(st, canBuild()), st.fixWanted ? theme::kAmber : st.ready() ? theme::kFaint : theme::kDim);
             if (st.ready() && (launcher::pack::canSave() || app.packDemo))
                 stepNote(body, y, tr("Keep a copy for a new phone or a reinstall. It's made from your disc: don't share it online."), theme::kFaint);
             return y;
@@ -1102,7 +1255,7 @@ namespace screens
             float corners[8];
             for (int k = 0; k < 8; ++k)
                 corners[k] = core::lerp(shapes[from][k], shapes[from + 1][k], t);
-            quad(corners, theme::kPink);
+            quad(corners, setupAccent());
             const float boxCx = (corners[0] + corners[2] + corners[4] + corners[6]) * 0.25f;
 
             for (int i = 0; i < n; ++i)
@@ -1137,7 +1290,7 @@ namespace screens
         {
             const std::string tag = tr(chosen ? TR_NOOP("CHOSEN") : TR_NOOP("DEFAULT"));
             ui::label(kFontSemibold, px(15.5f), {body.x, y, body.w, px(24)}, theme::kText, title);
-            ui::pill({body.right() - ui::pillWidth(tag), y + px(1), ui::pillWidth(tag), px(22)}, tag, chosen ? theme::kPink : theme::kFaint);
+            ui::pill({body.right() - ui::pillWidth(tag), y + px(1), ui::pillWidth(tag), px(22)}, tag, chosen ? setupAccent() : theme::kFaint);
             y += px(28);
             stepNote(body, y, holds, theme::kFaint);
             y += row({body.x, y, body.w, 0}, tr("Location"), launcher::pathText(app.build));
@@ -1202,7 +1355,7 @@ namespace screens
                 const float w2 = ui::buttonWidth(defL);
                 if (ui::button(defL, {bx, y, w2, px(38)}, ButtonStyle::Ghost, 0, !locked))
                 {
-                    app.startBuildDirCheck(app.root / "build");
+                    app.startBuildDirCheck(app.root / (core::kGame.buildFolder ? core::kGame.buildFolder : "build")); // build_dir.py refuses any other folder in the source
                     shell.awaitingBuildDir = true;
                 }
                 bx += w2 + px(8);
@@ -1268,12 +1421,7 @@ namespace screens
 
     void pollPhoneBuild()
     {
-        if (g_packSave.valid() && g_packSave.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-        {
-            const std::string name = g_packSave.get();
-            toast(name.empty() ? tr("Couldn't save the copy. Free some space and try again.") : trf("Saved in Downloads: {0}", {name}),
-                  name.empty() ? theme::kRed : theme::kTeal);
-        }
+        pollSavedPacks();
         if (!pb::control())
             return;
         if (static bool looked = false; !std::exchange(looked, true)) // once a start: the kept build files go before the phone is full
@@ -1390,6 +1538,8 @@ namespace screens
         g_lastFrame = ui::state.frame;
 
         // which step: the one a button or the rail asked for, else where the walk is. Nothing here moves it on by itself.
+        if (std::exchange(app.gameRestored, false) && launcher::caps().hasSetupPipeline)
+            shell.pinnedStep = kStepGame; // "I have a backup" went well: the last step says it can be played
         const int target = shell.pinnedStep >= 0 ? shell.pinnedStep : shell.walkStep >= 0 ? shell.walkStep : firstStep();
         shell.walkStep = target;
         if (firstFrame)
@@ -1423,7 +1573,10 @@ namespace screens
 
         // the card; the step inside slides in from the side it comes from
         pushReveal(since, 2, 18);
-        ui::card(area);
+        const auto colors = libraryColors(app.settings.libraryPalette);
+        shadow(area.offset(0, px(5)), theme::shade(.38f), px(16), px(18));
+        rectEx(area, colors.surface, mix(colors.surface, colors.top, .22f), px(18),
+               withAlpha(colors.accent, .20f), ui::hairline());
         render::pushClip(area);
         const float t = ui::state.motion > 0 ? float((ui::state.time - shell.stepSince) / 0.42) : 1.0f;
         if (t < 1 && shell.previousStep >= 0 && shell.previousStep != shell.step)

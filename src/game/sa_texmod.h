@@ -18,12 +18,24 @@
 // SA_TEXMOD=0: off (loose images are listed as before, nothing is indexed). Control command `texmod`.
 #pragma once
 
+#include "core/rw/rwpc.h"
+
 #include <cstdint>
 #include <set>
 #include <string>
+#include <vector>
+
+namespace gtasa::mods
+{
+    class ModDisc;
+}
 
 namespace sa::texmod
 {
+    // Textures of a console dictionary of the disc (an archive entry, "taxi.txd", or a loose file, "MODELS/GENERIC/VEHICLE.TXD") by their
+    // lower-case names (none given: all), decoded; false: none of them
+    bool discTextures(const gtasa::mods::ModDisc &disc, const std::string &txd, const std::set<std::string> &names, std::vector<core::rw::pc::Texture> &out);
+
     // A mod's loose pictures (paths inside it, lower case) whose name no texture of the game has, so they replace nothing: empty until the
     // table is ready. tableGeneration() changes with the table. Any thread.
     std::set<std::string> spareImages(const std::string &mod);

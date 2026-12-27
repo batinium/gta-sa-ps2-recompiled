@@ -20,10 +20,11 @@ namespace present::second
     bool supported();
     // What is drawn under the menus, outside a pass, over a cleared texture. Main thread.
     using Under = void (*)(rhi::Texture &target);
-    void setUnder(Under under);
+    // `whole`, asked before each picture but a display's first: false keeps the last one there for this frame. Its owner sets the limit.
+    void setUnder(Under under, bool (*whole)());
     // The least time between two pictures: 16 ms with a menu up (fingers), 33 ms for the HUD alone.
     void setPeriodMs(double ms);
-    // The output failed and was closed (the window lost): how often; the game's side asks for a new window (sa_screen2.cpp).
+    // The output failed and was closed (the window lost): how often; the game's side asks for a new window (ui/second_screen_page.cpp).
     uint32_t lostCount();
 
     void syncOutput();  // before the frame's UI: opens, closes

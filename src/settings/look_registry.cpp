@@ -41,7 +41,9 @@ namespace settings::look
         setState({{kOwnLine, ownText(c.own)}, {kCardLine, m.card ? "1" : "0"}}); // first: a stop half way loses nothing
         for (const auto &[key, v] : c.set)
             set(key, v);
-        std::fprintf(stderr, "[look] %s: %zu settings changed\n", to == kPs2 ? "PS2" : to == kPcLike ? "PC-like" : "My own", c.set.size());
+        const GameLooks *g = gameLooks(); // [bully] the game's words
+        const char *name = to == kPs2 ? (g ? g->ps2.c_str() : "PS2") : to == kPcLike ? (g ? g->pcLike.c_str() : "PC-like") : (g ? g->own.c_str() : "My own");
+        std::fprintf(stderr, "[look] %s: %zu settings changed\n", name, c.set.size());
     }
 
     void firstStart(bool newInstall)
@@ -56,6 +58,12 @@ namespace settings::look
         const Rows rows{"Image", "Look"};
         Spec s = rows.spec(kKey, "Look", "Changes effects and detail only. Picture shape, resolution and frame rate stay as you set them.", Type::Choice, kDefaultLook);
         s.choices = {{"PS2", kPs2}, {"PC-like", kPcLike}, {"My own", kOwn}};
+        if (const GameLooks *g = gameLooks()) // [bully] a game with looks of its own
+        {
+            s.choices = {{g->ps2, kPs2}, {g->pcLike, kPcLike}, {g->own, kOwn}};
+            if (!g->help.empty())
+                s.help = g->help;
+        }
         s.transient = true; // the settings below hold it
         s.derived = [] { return static_cast<int>(currentLook()); };
         s.onChange = [](int v) { chooseLook(static_cast<Look>(v)); };

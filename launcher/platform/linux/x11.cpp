@@ -114,6 +114,7 @@ namespace platform::linux_
                 hints->flags = PMinSize | PPosition | PSize;
                 hints->min_width = int(std::lround(float(minLogicalWidth) * scale));
                 hints->min_height = int(std::lround(float(minLogicalHeight) * scale));
+                m_minW = hints->min_width, m_minH = hints->min_height;
                 hints->x = x;
                 hints->y = y;
                 hints->width = w;
@@ -240,6 +241,59 @@ namespace platform::linux_
                 Atom netWmIcon = XInternAtom(m_display, "_NET_WM_ICON", False);
                 XChangeProperty(m_display, m_window, netWmIcon, XA_CARDINAL, 32, PropModeReplace,
                                 reinterpret_cast<const unsigned char *>(data.data()), int(data.size()));
+                XFlush(m_display);
+            }
+
+            bool places() const override { return true; }
+
+            launcher_link::Place framePlace() override
+            {
+                launcher_link::Place p;
+                ::Window child = 0;
+                XWindowAttributes a{};
+                if (!XGetWindowAttributes(m_display, m_window, &a) || !XTranslateCoordinates(m_display, m_window, m_root, 0, 0, &p.x, &p.y, &child))
+                    return {};
+                p.w = a.width, p.h = a.height;
+                p.maximized = window.maximized;
+                return p;
+            }
+
+            void moveFrame(const launcher_link::Place &place) override
+            {
+                const launcher_link::Place own = framePlace();
+                const int cx = place.x + place.w / 2, cy = place.y + place.h / 2;
+                XRRScreenResources *res = XRRGetScreenResourcesCurrent(m_display, m_root);
+                bool found = false;
+                for (int i = 0; res && !found && i < res->ncrtc; ++i)
+                    if (XRRCrtcInfo *c = XRRGetCrtcInfo(m_display, res, res->crtcs[i]))
+                    {
+                        const int x1 = c->x + int(c->width), y1 = c->y + int(c->height);
+                        if (c->mode && cx >= c->x && cx < x1 && cy >= c->y && cy < y1)
+                        {
+                            found = true;
+                            m_place = placeOnMonitor(place, own, m_minW, m_minH, c->x, c->y, x1, y1);
+                        }
+                        XRRFreeCrtcInfo(c);
+                    }
+                if (res)
+                    XRRFreeScreenResources(res);
+                if (!found || window.maximized)
+                    return;
+                // USPosition: the window manager keeps the place when the window is mapped again
+                XSizeHints hints{};
+                hints.flags = PMinSize | USPosition | USSize;
+                hints.min_width = m_minW, hints.min_height = m_minH;
+                hints.x = m_place.x, hints.y = m_place.y, hints.width = m_place.w, hints.height = m_place.h;
+                XSetWMNormalHints(m_display, m_window, &hints);
+                XMoveResizeWindow(m_display, m_window, m_place.x, m_place.y, unsigned(m_place.w), unsigned(m_place.h));
+                XSync(m_display, False);
+                resized(m_place.w, m_place.h, false);
+            }
+
+            void hide() override
+            {
+                m_shown = false; // not minimized: gone from the taskbar too
+                XWithdrawWindow(m_display, m_window, m_screen);
                 XFlush(m_display);
             }
 
@@ -775,6 +829,8 @@ namespace platform::linux_
             ::Cursor m_cursors[kShapes] = {};
             RRMode m_mode = 0;
             bool m_shown = false;
+            int m_minW = 0, m_minH = 0;       // the smallest window, pixels
+            launcher_link::Place m_place;     // moveFrame
             int m_pressRootX = 0, m_pressRootY = 0;
             Time m_lastTime = CurrentTime, m_dropTime = CurrentTime;
             ::Window m_dragSource = 0;

@@ -34,8 +34,8 @@ STUB_LINES = [
     "ctx->f[0] = ::cosf(x + y);",
     "constexpr float kHalfPi = kPi * 0.5f;",
     "constexpr float kInvHalfPi = 2.0f / kPi;",
-    "const int32_t n = static_cast<int32_t>(std::nearbyintf(x * kInvHalfPi));",
-    "const float y0 = x - (static_cast<float>(n) * kHalfPi);",
+    "const int32_t n = big ? bigTurns : static_cast<int32_t>(std::nearbyintf(x * kInvHalfPi));",
+    "const float y0 = big ? rest : x - (static_cast<float>(n) * kHalfPi);",
     "const float y1 = 0.0f;",
 ]
 # one rounding or operand changed on purpose (the header's text -> its changed text); each must make the test fail

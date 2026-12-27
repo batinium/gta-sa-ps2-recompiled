@@ -1,9 +1,11 @@
-// The meeting point on Cloudflare: a Worker in front of one Durable Object (free plan). The logic is in rooms.mjs.
-import { Rooms, parse, askerOf, kMostBytes, kStatsMs } from "./rooms.mjs";
+// The meeting point on Cloudflare: a Worker in front of one Durable Object for each section (free plan). The logic is in rooms.mjs.
+import { Rooms, Looks, parse, sectionOf, serve, allStats, askerOf, kMostBytes, kStatsMs } from "./rooms.mjs";
 
 const text = (status, body) => new Response(body, { status, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
 
 const kDay = "day:", kCountEveryMs = 10_000; // on the disk: "day:2026-12-17", and the rooms by their number
+const looks = new Looks();
+const kLookCosts = 4; // a look asks four more objects, so it takes four more of the asker's requests a minute: nobody reaches the objects more often with it
 let stats = { at: -Infinity, body: "" }; // the last answer to /stats, kept by each of Cloudflare's computers
 
 export default {
@@ -12,15 +14,24 @@ export default {
     if (request.method === "GET" && pathname === "/") return text(200, "meeting point: ok\n");
     if (request.method === "GET" && pathname === "/stats") return this.stats(request, env);
     // the cheap refusals first: nothing of this reaches the Durable Object
+    const where = sectionOf(pathname);
     const length = Number(request.headers.get("content-length") ?? NaN);
-    if (request.method !== "POST" || !pathname.startsWith("/v1/") || !(length > 0 && length <= kMostBytes)) return text(400, "bad\n");
+    if (request.method !== "POST" || !where || !(length > 0 && length <= kMostBytes)) return text(400, "bad\n");
     const from = askerOf(request.headers.get("cf-connecting-ip") ?? "");
     if (env.PER_ADDRESS && !(await env.PER_ADDRESS.limit({ key: from })).success) return text(429, "busy\n");
-    const ask = parse(pathname, await request.text());
+    const ask = parse(where.path, await request.text());
     if (!ask) return text(400, "bad\n");
-    const meeting = env.MEETING.get(env.MEETING.idFromName("all"));
+    const go = async (section, ask) => {
+      const answer = await env.MEETING.get(env.MEETING.idFromName(section)).fetch("https://meeting/", { method: "POST", body: JSON.stringify({ ask, from }) });
+      return [answer.status, await answer.text()];
+    };
+    const may = async () => {
+      if (!looks.may(where.section, ask.room, Date.now())) return false;
+      for (let i = 0; env.PER_ADDRESS && i < kLookCosts; ++i) if (!(await env.PER_ADDRESS.limit({ key: from })).success) return false;
+      return true;
+    };
     try {
-      return await meeting.fetch("https://meeting/", { method: "POST", body: JSON.stringify({ ask, from }) });
+      return text(...(await serve(where.section, ask, go, may)));
     } catch {
       return text(503, "busy\n");
     }
@@ -31,7 +42,7 @@ export default {
     if (!(now - stats.at < kStatsMs)) {
       if (env.PER_ADDRESS && !(await env.PER_ADDRESS.limit({ key: askerOf(request.headers.get("cf-connecting-ip") ?? "") })).success) return text(429, "busy\n");
       try {
-        stats = { at: now, body: await (await env.MEETING.get(env.MEETING.idFromName("all")).fetch("https://meeting/stats")).text() };
+        stats = { at: now, body: await allStats(async (section) => (await env.MEETING.get(env.MEETING.idFromName(section)).fetch("https://meeting/stats")).text()) };
       } catch {
         return text(503, "busy\n");
       }

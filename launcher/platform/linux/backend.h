@@ -67,6 +67,11 @@ namespace platform::linux_
         virtual void minimize() = 0;
         virtual void toggleMaximize() = 0;
         virtual void raise() = 0;
+        // one window with the game (platform.h): false where windows cannot be placed (Wayland)
+        virtual bool places() const { return false; }
+        virtual launcher_link::Place framePlace() { return {}; }
+        virtual void moveFrame(const launcher_link::Place &place) { (void)place; }
+        virtual void hide() {}
         virtual void setIcon(const uint32_t *argb, int width, int height) { (void)argb, (void)width, (void)height; }
         virtual std::string parentHandle() { return {}; } // for the portal's dialogs: "x11:<hex>" / "wayland:<handle>"
     };

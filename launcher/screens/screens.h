@@ -24,11 +24,15 @@ namespace screens
         double clock = 0;        // where Home's moving scene starts, seconds (--clock: a picture of a given moment)
     };
 
+    void startLauncherCheck(launcher::App &app);
     void init(launcher::App &app, const Options &options);
     // pixels per logical unit for this window and the player's interface size; sets theme::factor
     float interfaceScale(const launcher::App &app);
     void frame(launcher::App &app);           // the whole window, every frame
     void show(launcher::App &app, const std::string &screen); // as --screen (and --then)
+    void openLibraryCard(const std::string &id);
+    bool libraryDownloadsPending();
+    bool multiplayerAsking();                 // Windows' firewall question is open and the game waits for it (a screenshot waits too)
     bool gameSettingsLoading();               // the game is still being asked for its settings (a screenshot waits)
     void requestQuit(launcher::App &app);     // the close button, Alt+F4: asks first while a task runs
     bool closing();                           // leave the frame loop

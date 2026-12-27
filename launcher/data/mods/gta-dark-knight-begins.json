@@ -2,13 +2,14 @@
   "format": 1,
   "id": "gta-dark-knight-begins",
   "name": "The Dark Knight Begins",
+  "category": "whole_game",
   "version": "3.0",
   "authors": [
     "The Dark Knight Begins team (see the mod's read me)"
   ],
   "page": "https://www.nexusmods.com/gtasanandreas/mods/2471",
   "page_is": "mod",
-  "summary": "Batman total conversion: the suit, the Tumbler and the Batpod. The cars and the script load. Missions have not been played here.",
+  "summary": "Batman total conversion: the suit, the Tumbler and the Batpod. The cars, the script, the weapons in the Batcave and the mod's lettering load. The mod has no missions.",
   "credits": "The cars, models and scripts are by the people named in the mod's read me.",
   "recognise": {
     "layout": "any",
@@ -21,11 +22,11 @@
     ]
   },
   "platforms": {
-    "windows": "untested",
+    "windows": "works_in_part",
     "macos": "works_in_part",
-    "linux": "untested",
-    "android": "untested",
-    "ios": "untested"
+    "linux": "works_in_part",
+    "android": "works_in_part",
+    "ios": "works_in_part"
   },
   "parts": [
     {
@@ -42,15 +43,11 @@
     }
   ],
   "known_issues": [
-    "The mod's own lettering is left out: it broke the game's text.",
     "Movies do not change.",
     "In the Batcave the feet sink a little into the floor.",
-    "Missions, weapons and suits are not tried."
-  ],
-  "steps": [
-    {
-      "do": "leave_out",
-      "file": "fonts.txd"
-    }
+    "The car menu (Cross with L3) opens empty: press right on the D-pad for the Tumbler, further for the Batpod, then L1.",
+    "In a new game Cesar may phone: answer yes or no with the keys shown, or the text stays, as on the PC.",
+    "Suits are not tried.",
+    "Switching it on or off takes effect at the next start of the game."
   ]
 }

@@ -6,9 +6,11 @@
 // [reference, offset]: x from "left" / "right" (the safe area's edges), "center", "bar" (the middle of the black bar
 // beside the 4:3 picture on the control's side, or the screen edge when there is none) or an earlier control's id;
 // y from "top" / "bottom" / "center" or a control's id. Controls of one "cluster" are kept inside the safe area together,
+// "clear_above" on a stock cluster moves it upward if other controls cover it; saved edits disable this adjustment.
 // "half" keeps a control (or its cluster) on its side's half of the screen. "group" is what the layout editor moves
 // together. "when" lists the contexts a control is shown in ("vehicle" = car, bike, boat, aircraft). "buttons" are the
-// PS2 pad buttons it holds. The left-handed preset mirrors everything. "picture_left" / "picture_right" /
+// PS2 pad buttons it holds. "stick_y" holds left-stick Y (-1 forward, +1 back), and "remap": false keeps a named composite
+// on its advertised inputs when individual buttons are remapped. The vehicle_stunts extra offers momentary helpers. The left-handed preset mirrors everything. "picture_left" / "picture_right" /
 // "picture_top" / "picture_bottom" are the edges of the game's picture (letterboxed in the screen).
 //
 // "screen_classes" (version 2): the first class whose limits fit the screen (aspect = width / height, max_short_in = the
@@ -28,6 +30,14 @@
 //
 // "top_row": the small buttons. "multiplayer" is there only while the player plays with others (and in the layout editor); it stands
 // behind the others, which do not move for it.
+//
+// "hop" and "dance" are San Andreas' lowrider contest and dancing (sa_touch.cpp asks for them; the Stories never do): only what
+// works there, clear of the arrows and their ring (the middle and right of the picture, 80 to 95 % of its height). They have controls
+// and groups of their own, so the player's changes to the other buttons stay as they are and do not reach in here. "flick" (hop):
+// a finger anywhere is a drag, also with "Drag to look around" off, and Look speed, smoothing, inversion and fling do not touch it.
+//
+// "scene" is a cutscene that can be skipped now, "scene_fast" one that can only run faster (sa_touch.cpp): one button. "always": it is there for a touch player also with the
+// on-screen controls off or hidden; with a gamepad or a keyboard in use a touch brings it.
 {
   "schema": "sa-touch-layout",
   "version": 3,
@@ -38,32 +48,47 @@
   "edge_margin": 20,
   "corner_radius": 30,
   "defaults": {"mode": "auto", "scale": 100, "opacity": 65, "hand": "right", "haptics": true},
+  "extras": {"vehicle_stunts": true},
   "contexts": [
     {"id": "on_foot", "name": "On foot", "stick": true, "look": true},
     {"id": "car", "name": "Car", "stick": true, "look": true},
     {"id": "bike", "name": "Bike", "stick": true, "look": true},
+    {"id": "bicycle", "name": "Bicycle", "stick": true, "look": true},
     {"id": "boat", "name": "Boat", "stick": true, "look": true},
     {"id": "aircraft", "name": "Aircraft", "stick": true, "look": true},
     {"id": "menu", "name": "Menus", "symbols": true},
     {"id": "panel", "name": "Trainer / Mod Bay / CLEO"},
-    {"id": "settings", "name": "Settings menu"}
+    {"id": "settings", "name": "Settings menu"},
+    {"id": "hop", "name": "Lowrider contest", "flick": true},
+    {"id": "dance", "name": "Dancing"},
+    {"id": "scene", "name": "Cutscene", "always": true},
+    {"id": "scene_fast", "name": "Cutscene", "always": true},
+    {"id": "scene_fast_active", "name": "Cutscene", "always": true}
   ],
   "screen_classes": [
     {"id": "upright", "name": "Upright", "max_aspect": 0.8, "fit_width": 400, "controls": {
-       "WEAPON_PREV": {"y": ["picture_bottom", 34]}, "LOOK_LEFT": {"y": ["picture_bottom", 34]}, "ACTION": {"y": ["picture_bottom", 34]}, "WEAPON_NEXT": {"y": ["picture_bottom", 34]}, "LOOK_RIGHT": {"y": ["picture_bottom", 34]}, "LOOK_BACK_CAR": {"y": ["picture_bottom", 34]}, "START": {"size": 13, "x": ["right", -133], "y": ["bottom", -64]}}},
+       "BURNOUT": {"x": ["right", -161], "y": ["bottom", -262]}, "WHEELIE": {"x": ["right", -103], "y": ["bottom", -262]}, "STOPPIE": {"x": ["right", -45], "y": ["bottom", -262]},
+       "WEAPON_PREV": {"y": ["picture_bottom", 34]}, "LOOK_LEFT": {"y": ["picture_bottom", 34]}, "ACTION": {"y": ["picture_bottom", 34]}, "WEAPON_NEXT": {"y": ["picture_bottom", 34]}, "LOOK_RIGHT": {"y": ["picture_bottom", 34]}, "LOOK_BACK_CAR": {"y": ["picture_bottom", 34]}, "START": {"size": 13, "x": ["right", -133], "y": ["bottom", -64]},
+       "PAUSE_GAME": {"y": ["picture_bottom", 34]}, "GIVE_UP": {"y": ["picture_bottom", 34]},
+       "SKIP": {"y": ["picture_bottom", 34]}, "SKIP_FAST": {"y": ["picture_bottom", 34]}, "DANCE_TRIANGLE": {"y": ["picture_bottom", 110]}, "DANCE_CIRCLE": {"y": ["picture_bottom", 154]}, "DANCE_CROSS": {"y": ["picture_bottom", 198]}, "DANCE_SQUARE": {"y": ["picture_bottom", 154]}}},
     {"id": "tiny", "name": "Small screen", "max_short_in": 2.2, "fit_height": 380, "controls": {"LOOK_BACK_CAR": {"x": ["right", -91]}}},
     {"id": "square", "name": "Unfolded / square", "max_aspect": 1.25},
     {"id": "tablet", "name": "Tablet", "max_aspect": 1.62},
     {"id": "phone", "name": "Phone"}
   ],
-  "context_sets": {"vehicle": ["car", "bike", "boat", "aircraft"]},
+  "context_sets": {"vehicle": ["car", "bike", "bicycle", "boat", "aircraft"]},
   "groups": [
     {"id": "stick", "name": "Stick"},
     {"id": "dpad", "name": "D-pad"},
     {"id": "left_top", "name": "Left shoulder"},
     {"id": "right_top", "name": "Right shoulder"},
     {"id": "actions", "name": "Action buttons"},
-    {"id": "corner", "name": "Aim / look back"}
+    {"id": "corner", "name": "Aim / look back"},
+    {"id": "contest_left", "name": "Contest: give up"},
+    {"id": "contest_right", "name": "Contest / dancing: pause"},
+    {"id": "dance", "name": "Dancing"},
+    {"id": "scene", "name": "Cutscene"},
+    {"id": "vehicle_stunts", "name": "Vehicle stunts"}
   ],
   "top_row": {
     "half_w": 13, "half_h": 8.5, "top": 6, "gap": 8,
@@ -149,6 +174,39 @@
     // Free drive-by aim in a car / on a bike (L1 held with a pistol or SMG; a tap holds it, the next lets go, like AIM on foot)
     {"id": "AIM_CAR", "shape": "disc", "size": 22.14, "buttons": ["L1"], "when": ["car", "bike"], "side": "right", "group": "corner",
      "label": "AIM", "latch": true, "modern": {"x": ["right", -186], "y": ["bottom", -150], "size": 22},
-     "x": ["right", -126], "y": ["bottom", -22.14]}
+     "x": ["right", -126], "y": ["bottom", -22.14]},
+
+    // The lowrider contest: its only button ends it with no points, so it is a word, far from the pause button. Dancing: the PS2's
+    // diamond, which is what the arrows show.
+    {"id": "PAUSE_GAME", "shape": "pill", "size": 27, "buttons": ["START"], "when": ["hop", "dance"], "side": "right", "group": "contest_right",
+     "label": "PAUSE", "x": ["right", -27], "y": ["top", 16.74]},
+    {"id": "GIVE_UP", "shape": "pill", "size": 27, "buttons": ["TRIANGLE"], "when": ["hop"], "side": "left", "group": "contest_left",
+     "label": "GIVE UP", "word": true, "x": ["left", 27], "y": ["top", 16.74]},
+    {"id": "DANCE_TRIANGLE", "shape": "disc", "size": 27, "buttons": ["TRIANGLE"], "when": ["dance"], "side": "right", "group": "dance",
+     "label": "TRIANGLE", "symbol": true, "cluster": "dance", "half": true, "x": ["bar", 0], "y": ["center", -38]},
+    {"id": "DANCE_CIRCLE", "shape": "disc", "size": 27, "buttons": ["CIRCLE"], "when": ["dance"], "side": "right", "group": "dance",
+     "label": "CIRCLE", "symbol": true, "cluster": "dance", "half": true, "x": ["bar", 44], "y": ["center", 6]},
+    {"id": "DANCE_CROSS", "shape": "disc", "size": 27, "buttons": ["CROSS"], "when": ["dance"], "side": "right", "group": "dance",
+     "label": "CROSS", "symbol": true, "cluster": "dance", "half": true, "x": ["bar", 0], "y": ["center", 50]},
+    {"id": "DANCE_SQUARE", "shape": "disc", "size": 27, "buttons": ["SQUARE"], "when": ["dance"], "side": "right", "group": "dance",
+     "label": "SQUARE", "symbol": true, "cluster": "dance", "half": true, "x": ["bar", -44], "y": ["center", 6]},
+
+    // A cutscene: what skips it is Cross. Above the lowest line of the subtitles' place, in the corner under the right thumb.
+    {"id": "SKIP", "shape": "pill", "size": 40, "buttons": ["CROSS"], "when": ["scene"], "side": "right", "group": "scene",
+     "label": "Skip", "word": true, "x": ["right", -40], "y": ["bottom", -34]},
+    // A scene that the game does not skip: the same place, it runs faster (sa_sceneskip.h).
+    {"id": "SKIP_FAST", "shape": "pill", "size": 40, "buttons": ["CROSS"], "when": ["scene_fast", "scene_fast_active"], "side": "right", "group": "scene",
+     "label": "Speed up scene", "labels": {"scene_fast_active": "Normal speed"}, "word": true, "x": ["right", -40], "y": ["bottom", -34]},
+    // [sa] Stunt icons sit immediately beside the pedal/action cluster, leaving steering and mission inputs clear.
+    // Relative positions follow stock pedal changes; saved nondefault offsets remain the player's own.
+    {"id": "BURNOUT", "clear_above": true, "shape": "disc", "size": 18, "buttons": ["CROSS", "SQUARE"], "when": ["car", "bike"], "side": "right", "group": "vehicle_stunts",
+     "label": "BURNOUT", "icon": "burnout", "extra": "vehicle_stunts", "remap": false, "cluster": "vehicle_stunts", "half": true,
+     "modern": {"x": ["right", -246], "y": ["bottom", -88], "size": 18}, "x": ["CROSS_CAR", -116], "y": ["CROSS_CAR", 0]},
+    {"id": "WHEELIE", "shape": "disc", "size": 18, "buttons": ["CROSS"], "stick_y": 1, "when": ["bike", "bicycle"], "side": "right", "group": "vehicle_stunts",
+     "label": "WHEELIE", "icon": "wheelie", "extra": "vehicle_stunts", "remap": false, "cluster": "vehicle_stunts", "half": true,
+     "modern": {"x": ["right", -246], "y": ["bottom", -146], "size": 18}, "x": ["CROSS_CAR", -116], "y": ["CROSS_CAR", -58]},
+    {"id": "STOPPIE", "shape": "disc", "size": 18, "buttons": ["SQUARE"], "stick_y": -1, "when": ["bike", "bicycle"], "side": "right", "group": "vehicle_stunts",
+     "label": "STOPPIE", "icon": "stoppie", "extra": "vehicle_stunts", "remap": false, "cluster": "vehicle_stunts", "half": true,
+     "modern": {"x": ["right", -246], "y": ["bottom", -204], "size": 18}, "x": ["CROSS_CAR", -116], "y": ["CROSS_CAR", -116]}
   ]
 }
