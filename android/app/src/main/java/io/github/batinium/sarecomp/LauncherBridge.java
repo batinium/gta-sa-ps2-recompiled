@@ -61,7 +61,7 @@ final class LauncherBridge {
         return BuildConfig.UNIFIED ? "" : UpdateFetch.get(url, userAgent, accept);
     }
 
-    static boolean downloadApk(String url, long size) { return !BuildConfig.UNIFIED && ApkInstaller.download(url, size, activity); }
+    static boolean downloadApk(String url, long size, String patch, String apk, long apkSize) { return !BuildConfig.UNIFIED && ApkInstaller.fetch(url, size, patch, apk, apkSize, activity); }
     static int installApk() { return BuildConfig.UNIFIED ? -1 : ApkInstaller.install(activity); }
 
     // ---- documents -----------------------------------------------------------------------------------------------

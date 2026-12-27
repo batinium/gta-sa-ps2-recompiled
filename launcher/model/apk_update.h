@@ -14,10 +14,14 @@ namespace launcher::apkupdate
     {
         std::string url, sha;
         int64_t size = 0;
+        std::string patchUrl, patchSha;
+        int64_t patchSize = 0;
         bool valid() const { return !url.empty() && !sha.empty() && size > 0; }
+        bool hasPatch() const { return valid() && !patchUrl.empty() && !patchSha.empty() && patchSize > 0 && patchSize < size; }
     };
 
-    inline Offer apkOffer(const update::Release &release, const std::string &pattern, const std::string &repo)
+    inline Offer apkOffer(const update::Release &release, const std::string &pattern, const std::string &repo,
+                          const std::string &installed = {})
     {
         if (!release.apkVersion.ok || release.apkVersion.text.empty())
             return {};
@@ -60,6 +64,39 @@ namespace launcher::apkupdate
                 sha = found;
             }
         }
-        return {asset->url, sha, asset->size};
+        Offer full{asset->url, sha, asset->size, {}, {}, 0};
+        // A delta is optional. Only the installed APK's exact transition in the same release can replace the full transfer.
+        const auto base = update::parseVersion(installed);
+        if (!full.valid() || release.manualMove || release.fromMain || release.prerelease || !update::apkIsNewer(release, base) ||
+            base.text != installed || !sa_util::endsWith(name, ".apk") || release.tag.empty())
+            return full;
+        const std::string origin = update::testApiActive() ? update::apiOrigin() + "/repos/" : update::kPageHost;
+        const std::string folder = origin + update::repoSlug(repo) + "/releases/download/" + release.tag + "/";
+        std::string patch = name;
+        patch.insert(slot, installed + "-to-");
+        patch.replace(patch.size() - 4, 4, ".dtd");
+        constexpr auto safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-+";
+        if (asset->url != folder + name || release.tag.find_first_not_of(safe) != std::string::npos ||
+            release.tag == "." || release.tag.find("..") != std::string::npos || patch.find_first_not_of(safe) != std::string::npos)
+            return full;
+        const update::Asset *delta = nullptr;
+        for (const auto &a : release.assets)
+            if (a.name == patch)
+            {
+                if (delta)
+                    return full;
+                delta = &a;
+            }
+        // DTD1 needs its 76-byte header and at least one 12-byte copy record to save any bytes.
+        if (!delta || delta->size < 88 || delta->size >= full.size || delta->url != folder + patch ||
+            !update::downloadUrlAllowed(delta->url, repo) || !sa_util::startsWith(delta->digest, "sha256:"))
+            return full;
+        const std::string digest = delta->digest.substr(7);
+        if (!update::validArchiveDigest(digest) || digest != sa_util::lower(digest))
+            return full;
+        full.patchUrl = delta->url;
+        full.patchSha = digest;
+        full.patchSize = delta->size;
+        return full;
     }
 }

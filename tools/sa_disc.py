@@ -20,6 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chd  # noqa: E402
+import filehash  # noqa: E402
 
 SECTOR = 2048
 
@@ -48,12 +49,8 @@ def set_disc(game, elf_name, elf_sha1, title, serial, version):
 
 class IsoImage:
     def __init__(self, path):
-        # /proc/self/fd/N is read through the descriptor itself: a document an Android app was handed can't be opened a
-        # second time by that name (the on-phone pack build gets the disc as its standard input)
-        if path.startswith("/proc/self/fd/"):
-            self.f = os.fdopen(os.dup(int(path.rsplit("/", 1)[1])), "rb")
-        else:
-            self.f = open(path, "rb")
+        source = filehash.path_or_fd(path)
+        self.f = os.fdopen(os.dup(source), "rb") if isinstance(source, int) else open(path, "rb")
         self.chd = chd.ChdFile(self.f) if chd.is_chd(self.f) else None
         pvd = self.read_sectors(16, 1)
         if len(pvd) < SECTOR:
@@ -123,7 +120,7 @@ def check(iso, games=("sa",)):
     Codes: ok, not_found, not_iso, not_ps2, other_release, unsupported_build. Reads SYSTEM.CNF and the ELF only (a
     second, not a hash of the whole image)."""
     _ = games
-    if not os.path.isfile(iso):
+    if not os.path.isfile(filehash.path_or_fd(iso)):
         return {"ok": False, "code": "not_found", "message": "file not found: " + iso}
     ext = os.path.splitext(iso)[1].lower()
     if ext in (".bin", ".cue", ".cso", ".zso", ".zip", ".7z", ".rar", ".gz", ".mdf", ".nrg", ".img"):

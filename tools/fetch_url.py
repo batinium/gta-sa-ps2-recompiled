@@ -6,7 +6,6 @@ are there, so on a new PC it can refuse github.com. Then System32's curl.exe, wh
 download. Every caller checks the SHA-256 of what it gets. Standard library only.
 """
 import os
-import ssl
 import subprocess
 import tempfile
 import urllib.error
@@ -14,6 +13,9 @@ import urllib.request
 
 
 def certificate_refused(error):
+    # Only the Windows downloader needs this. The offline Android compiler's
+    # embedded Python omits _ssl, but its kit imports the shared setup tools.
+    import ssl
     return isinstance(error, ssl.SSLCertVerificationError) or isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError)
 
 

@@ -1139,6 +1139,12 @@ connect and read limits, a 512 KB cap, https only and no redirect to another hos
   If Android asks for permission to install from this source, grant it in Settings, return and press **Install** again. Android checks the
   package identity, signing key and version. An app signed with a different key cannot be updated this way. Keep your existing app and data.
   Your disc, saves, settings, game packs and build cache remain in place during an in-place update.
+- **Download changes.** When a release also lists a `.dtd` patch named for the installed version
+  (`...-<installed>-to-<new>-Android-arm64.dtd`, made by the maintainers from the two signed APKs) with a SHA-256, the panel offers
+  **Download changes (size)** next to **Full APK (size)**. The app downloads the patch, rebuilds the new APK from the installed one
+  (`ApkDelta.java`, the DTD1 format DiscTailor uses too), and checks the patch hash, the rebuilt APK's size and SHA-256, the package name, a
+  strictly newer version and the same signing certificate before **Install**. Any failure removes the temporary files and offers
+  the full APK. Android still asks you to confirm. Apps older than the first version with this reader only offer the full APK.
 - **Only for a release with a newer APK.** 0.1.1 shipped the 0.1.0 APK, so a version number alone would offer an update that
   is not one. The phone offers an update only when the release notes carry the line `APK: X.Y.Z` (the version of the attached APK)
   and it is newer than the installed app; no line, or an older or equal version, shows nothing.

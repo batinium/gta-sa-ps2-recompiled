@@ -11,6 +11,8 @@
 
 #include "core/display/gpu_pick.h" // the one GPU classification (shared with the game), headless
 
+namespace launcher::apkupdate { struct Offer; }
+
 namespace launcher::phone
 {
     struct DeviceHooks
@@ -37,7 +39,7 @@ namespace launcher::phone
     {
         std::function<bool(const std::string &url, const std::string &userAgent, const std::string &accept, int &status, std::string &body)> get;
         // Download into the app's private share/phone-update.apk.part, and request the system installer after verification.
-        std::function<bool(const std::string &url, int64_t size)> downloadApk;
+        std::function<bool(const apkupdate::Offer &offer, bool changesOnly)> downloadApk;
         std::function<int()> installApk; // 1: installer opened, 2: permission settings opened, 0: refused
 
     };

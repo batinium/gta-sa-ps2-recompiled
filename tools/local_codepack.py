@@ -68,7 +68,7 @@ def stamp_revision(stamp):
 
 
 def stat_identity(path, follow=True):
-    st = os.stat(path, follow_symlinks=follow)
+    st = os.stat(filehash.path_or_fd(path)) if follow else os.stat(path, follow_symlinks=False)
     if not stat.S_ISREG(st.st_mode):
         raise OSError("not a regular file: " + os.fspath(path))
     return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]

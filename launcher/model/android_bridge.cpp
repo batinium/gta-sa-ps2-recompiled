@@ -3,6 +3,7 @@
 // native thread, and FindClass from one cannot see the app's classes. Local references are scoped per call.
 #include "android_bridge.h"
 
+#include "apk_update.h"
 #include "documents.h"
 #include "game_launcher.h"
 #include "pack_status.h"
@@ -232,16 +233,19 @@ namespace launcher::android
             return status != 0;
         }
 
-        bool downloadApk(const std::string &url, int64_t size)
+        bool downloadApk(const apkupdate::Offer &offer, bool changesOnly)
         {
             JNIEnv *e = env();
-            if (!e || !g_bridge)
+            if (!e || !g_bridge || !offer.valid() || (changesOnly && !offer.hasPatch()))
                 return false;
             Frame frame(e);
-            jmethodID m = method(e, "downloadApk", "(Ljava/lang/String;J)Z");
+            jmethodID m = method(e, "downloadApk", "(Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;J)Z");
             if (!m)
                 return false;
-            const jboolean ok = e->CallStaticBooleanMethod(g_bridge, m, e->NewStringUTF(url.c_str()), jlong(size));
+            const std::string &url = changesOnly ? offer.patchUrl : offer.url;
+            const jboolean ok = e->CallStaticBooleanMethod(g_bridge, m, e->NewStringUTF(url.c_str()),
+                jlong(changesOnly ? offer.patchSize : offer.size), e->NewStringUTF(changesOnly ? offer.patchSha.c_str() : ""),
+                e->NewStringUTF(offer.sha.c_str()), jlong(offer.size));
             return !failed(e) && ok;
         }
 

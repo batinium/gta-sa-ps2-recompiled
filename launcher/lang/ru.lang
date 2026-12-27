@@ -437,6 +437,9 @@ Done in {0}. The game is ready.	Готово за {0}. Игра готова.
 Done. It applies at the next start.	Готово. Применится при следующем запуске.
 Download and build	Загрузить и собрать
 Download it	Скачайте
+Download changes ({0})	Скачать изменения ({0})
+Full APK ({0})	Полный APK ({0})
+The patch failed. You can still download the full APK.	Не удалось применить патч. Вы по-прежнему можете скачать полный APK.
 Download the newest APK to update the app.	Загрузите новейший APK, чтобы обновить приложение.
 Download the newest release and install it as you did before. Your saves, mods and settings stay.	Загрузите новейший релиз и установите его так же, как раньше. Сохранения, моды и настройки останутся.
 Download: {0}	Загрузка: {0}

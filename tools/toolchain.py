@@ -184,7 +184,8 @@ def find_iso(given=None, required=True):
     """The disc image: `given`, SA_ISO, iso=... in build/sa.ini (the one sa.exe reads) or the repository root's
     sa.ini, or a '*San Andreas*.iso' (then .chd) in the repository root."""
     if given:
-        if not os.path.isfile(given):
+        import filehash
+        if not os.path.isfile(filehash.path_or_fd(given)):
             fail("disc image not found: " + given, "disc_not_found")
         return os.path.abspath(given)
     if os.environ.get(ISO_ENV):
@@ -663,6 +664,24 @@ def cpu_name():
             return " ".join(f.read().replace("\0", " ").split())
     except OSError:
         return ""
+
+
+def total_ram():
+    """Physical RAM in bytes, 0 when unknown."""
+    if IS_WINDOWS:
+        import ctypes
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32), ("total", ctypes.c_uint64),
+                        ("avail", ctypes.c_uint64), ("page_total", ctypes.c_uint64), ("page_avail", ctypes.c_uint64),
+                        ("virt_total", ctypes.c_uint64), ("virt_avail", ctypes.c_uint64), ("ext", ctypes.c_uint64)]
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+        return status.total
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        return 0
 
 
 def cpu_unsupported_text():
@@ -2319,7 +2338,220 @@ class _GameLink:
             pass
 
 
-def cmake_build(env, target, log_name, verbose=False, build_dir=BUILD_DIR, link=None, again=False):
+def lto_mode(build_dir=BUILD_DIR):
+    """PS2X_LTO from `build_dir`'s CMakeCache.txt ("OFF", "THIN", "FULL")."""
+    return (cached_value(build_dir, "PS2X_LTO") or "OFF").strip().upper()
+
+
+def lto_enabled(build_dir=BUILD_DIR):
+    return lto_mode(build_dir) in ("THIN", "FULL")
+
+
+def compiler_summary(env, build_dir=BUILD_DIR):
+    """First line of `<cxx> --version` for diagnostics ("" when unknown)."""
+    cxx = cached_value(build_dir, "CMAKE_CXX_COMPILER")
+    if not cxx or not os.path.isfile(cxx):
+        try:
+            for d in compiler_defines(env):
+                if d.startswith("-DCMAKE_CXX_COMPILER="):
+                    cxx = d.partition("=")[2]
+                    break
+        except (OSError, subprocess.SubprocessError, SystemExit):
+            cxx = None
+    if not cxx:
+        return ""
+    try:
+        out = subprocess.run(resolve([cxx, "--version"], env), capture_output=True, text=True,
+                             errors="replace", timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return os.path.basename(cxx)
+    first = next((ln.strip() for ln in out.splitlines() if ln.strip()), "")
+    return first[:140] if first else os.path.basename(cxx)
+
+
+def build_diagnostics_line(env, build_dir=BUILD_DIR, note=""):
+    """Concise host + toolchain + build options line for terminal summary and build.log."""
+    cpu = cpu_name() or platform.machine() or "CPU unknown"
+    ram = total_ram()
+    ram_text = "%.1f GB RAM" % (ram / (1 << 30)) if ram > 0 else "RAM unknown"
+    compiler = compiler_summary(env, build_dir) or "compiler unknown"
+    lto = lto_mode(build_dir)
+    pgo = cached_value(build_dir, "PS2X_PGO") or ""
+    pgo_text = os.path.basename(pgo) if pgo and pgo not in ("OFF", "GEN") else (pgo or "OFF")
+    isa = cached_value(build_dir, "PS2X_CPU") or cpu_level() or "?"
+    opts = ["LTO=" + lto, "PGO=" + pgo_text, "CPU=" + isa]
+    jobs = cached_value(build_dir, "PS2X_LTO_JOBS") or ""
+    if jobs:
+        opts.append("LTO_JOBS=" + jobs)
+    if IS_WINDOWS:
+        opts.append("toolchain=" + windows_toolchain())
+    no_lto = [os.path.basename(p) for p in (cached_value(build_dir, "SA_NO_LTO_SOURCES") or "").split(";") if p.strip()]
+    if no_lto:
+        opts.append("no-lto=" + ",".join(no_lto[:5]) + ("(+%d)" % (len(no_lto) - 5) if len(no_lto) > 5 else ""))
+    if note:
+        opts.append(note)
+    return "[build] host: %s | %s | %s | opt: %s" % (cpu, ram_text, compiler, " ".join(opts))
+
+
+_LINK_CTX_RX = re.compile(r"Linking CXX (?:executable|shared library)|linker command failed|lld-link:|ld\.lld:|llvm::lto::|llvm::thinBackend", re.I)
+_LTO_CRASH_RX = re.compile(
+    r"0xC000(?:0005|001D|00FD|0409)|"
+    r"3221225477|-1073741819|"
+    r"PLEASE submit a bug report|"
+    r"Stack dump:|"
+    r"linker command failed due to signal|"
+    r"unable to execute command:\s*(?:Segmentation fault|Bus error|Aborted|Killed)|"
+    r"killed by SIG(?:SEGV|ILL|ABRT|BUS)",
+    re.I,
+)
+_OOM_RX = re.compile(r"out of memory|std::bad_alloc|not enough memory|0xC0000017", re.I)
+_PASS_MODULE_RX = re.compile(r"Running pass ['\"][^'\"]+['\"] on module ['\"]([^'\"]+)['\"]")
+_OBJ_FALLBACK_RX = re.compile(r"([^\s'\"():]+\.(?:cpp|cxx|cc|c)\.(?:obj|o))", re.I)
+_UNITY_OBJ_RX = re.compile(r"(?:^|/)Unity/unity_\d+_cxx\.cxx$", re.I)
+
+
+def parse_lto_crash_objs(log_text):
+    """Extract crashing object/module paths from an LLVM/Clang LTO link crash log, preserving order."""
+    last_link = max((m.start() for m in re.finditer(r"^\[?\d+/\d+\]?\s*Linking CXX ", log_text, re.M)), default=0)
+    section = log_text[last_link:]
+    found = []
+    for rx in (_PASS_MODULE_RX, _OBJ_FALLBACK_RX):
+        for raw in rx.findall(section):
+            cleaned = raw.strip().strip("'\"")
+            base = os.path.basename(cleaned.replace("\\", "/")).lower()
+            if not cleaned or base in ("ld-temp.o", "lto.tmp"):
+                continue
+            if cleaned not in found:
+                found.append(cleaned)
+        if found:
+            break
+    return found
+
+
+def detect_lto_link_crash(log_text, lto):
+    """Return parsed crashing module list if `log_text` shows a compiler/linker crash during an LTO link, else None."""
+    if (lto or "").strip().upper() not in ("THIN", "FULL"):
+        return None
+    if _OOM_RX.search(log_text):
+        return None
+    if not (_LINK_CTX_RX.search(log_text) and _LTO_CRASH_RX.search(log_text)):
+        return None
+    return parse_lto_crash_objs(log_text)
+
+
+def _unescape_ninja(token):
+    return token.replace("$:", ":").replace("$ ", " ").replace("$$", "$")
+
+
+def _split_ninja_tokens(text):
+    return [_unescape_ninja(t) for t in re.split(r"(?<!\$)[ \t]+", text.strip()) if t]
+
+
+def parse_build_ninja_sources(build_dir):
+    """Map normalized build.ninja object output paths -> normalized compiler input source paths."""
+    ninja_file = os.path.join(build_dir, "build.ninja")
+    mapping = {}
+    try:
+        with open(ninja_file, encoding="utf-8", errors="replace") as f:
+            lines = iter(f)
+            for raw in lines:
+                if not raw.startswith("build "):
+                    continue
+                stmt = raw.rstrip("\r\n")
+                while stmt.endswith("$"):
+                    stmt = stmt[:-1] + next(lines, "").rstrip("\r\n")
+                lhs, sep, rhs = stmt[6:].partition(":")
+                if not sep:
+                    continue
+                rhs_parts = rhs.strip().split(None, 1)
+                if not rhs_parts or not rhs_parts[0].startswith(("CXX_COMPILER__", "C_COMPILER__")):
+                    continue
+                outputs = _split_ninja_tokens(lhs.split("|", 1)[0])
+                inputs = _split_ninja_tokens(rhs_parts[1].split("|", 1)[0] if len(rhs_parts) > 1 else "")
+                if outputs and inputs:
+                    mapping[outputs[0].replace("\\", "/")] = inputs[0].replace("\\", "/")
+    except OSError:
+        return {}
+    return mapping
+
+
+def resolve_obj_to_source(build_dir, obj_token, mapping=None):
+    """Resolve a crashing module/obj token from a link log to ("source"|"unity", obj_rel, src_path), or None."""
+    mapping = parse_build_ninja_sources(build_dir) if mapping is None else mapping
+    if not mapping or not obj_token:
+        return None
+    norm = obj_token.replace("\\", "/").lstrip("./")
+    m = re.search(r"\(([^()\s]+\.(?:cpp|cxx|cc|c)\.(?:obj|o))(?:\s+at\s+\d+)?\)$", norm, re.I)
+    if m:
+        norm = m.group(1)
+    hit = mapping.get(norm)
+    if not hit:
+        matches = [(k, v) for k, v in mapping.items() if k == norm or k.endswith("/" + norm) or norm.endswith("/" + k)]
+        if not matches and "/" not in norm:
+            matches = [(k, v) for k, v in mapping.items() if os.path.basename(k) == norm]
+        if len(matches) == 1:
+            norm, hit = matches[0]
+        elif matches:
+            norm, hit = max(matches, key=lambda kv: len(kv[0]))
+        else:
+            return None
+    kind = "unity" if _UNITY_OBJ_RX.search(hit) else "source"
+    return kind, norm, hit
+
+
+def analyze_lto_link_crash(log_path, build_dir=BUILD_DIR):
+    """Inspect `log_path` for an LTO link crash and resolve crashing TUs against `build_dir`, or None."""
+    text = tail(log_path, 600)
+    objs = detect_lto_link_crash(text, lto_mode(build_dir))
+    if objs is None:
+        return None
+    mapping = parse_build_ninja_sources(build_dir)
+    sources, unity_objs, unmapped = [], [], []
+    for obj in objs:
+        resolved = resolve_obj_to_source(build_dir, obj, mapping)
+        if not resolved:
+            unmapped.append(obj)
+            continue
+        kind, obj_rel, src = resolved
+        if kind == "unity":
+            if obj_rel not in unity_objs:
+                unity_objs.append(obj_rel)
+        elif src not in sources:
+            sources.append(src)
+    return {"objs": objs, "sources": sources, "unity_objs": unity_objs, "unmapped": unmapped}
+
+
+def recompile_obj_without_lto(build_dir, obj_rel, env):
+    """Recompile a single object (e.g. a Unity batch) from compile_commands.json without LTO."""
+    cc_path = os.path.join(build_dir, "compile_commands.json")
+    try:
+        with open(cc_path, encoding="utf-8") as f:
+            entries = json.load(f)
+    except (OSError, ValueError):
+        return False
+    norm_obj = obj_rel.replace("\\", "/")
+    entry = next((e for e in entries if (" -o " + norm_obj) in e.get("command", "").replace("\\", "/") or
+                  e.get("command", "").replace("\\", "/").endswith(" -o " + norm_obj)), None)
+    if not entry:
+        return False
+    import shlex
+    cmd = shlex.split(entry["command"], posix=not IS_WINDOWS)
+    cmd = [arg for arg in cmd if not arg.startswith("-flto")]
+    flag = "/clang:-fno-lto" if os.path.splitext(os.path.basename(cmd[0]))[0].lower() == "clang-cl" else "-fno-lto"
+    if flag not in cmd:
+        cmd.append(flag)
+    r = subprocess.run(resolve(cmd, env), cwd=entry.get("directory") or build_dir, env=env)
+    return r.returncode == 0
+
+
+def emit_build_error(target, log_name):
+    log = os.path.join(BUILD, log_name)
+    code = build_failure(log)
+    event(error=code, message=f"building {target} failed", log=show(log).replace(os.sep, "/"))
+
+
+def cmake_build(env, target, log_name, verbose=False, build_dir=BUILD_DIR, link=None, again=False,
+                header=None, emit_error=True):
     """Builds `target` under a progress line (Ninja's [done/total]); prints errors and link steps (everything with
     verbose). link=(kind, title): the game's link becomes a stage of its own (_GameLink). False on failure. When Ninja's
     own CMake re-run fails in the game's tree, the tree is configured afresh and built once more."""
@@ -2327,6 +2559,9 @@ def cmake_build(env, target, log_name, verbose=False, build_dir=BUILD_DIR, link=
     os.makedirs(BUILD, exist_ok=True)
     cmd = resolve(["cmake", "--build", build_dir, "--target", target], env)
     with open(log, "w", encoding="utf-8") as f, Progress("[build] " + target) as progress:
+        if header:
+            f.write(header if header.endswith("\n") else header + "\n")
+            f.flush()
         game_link = _GameLink(progress, build_dir, *link) if link else None
         if game_link:
             progress.poll = game_link.poll
@@ -2352,13 +2587,15 @@ def cmake_build(env, target, log_name, verbose=False, build_dir=BUILD_DIR, link=
         if not again and build_dir == BUILD_DIR and "rebuilding 'build.ninja': subcommand failed" in tail(log, 50):
             print("[build] CMake's re-run failed: setting " + show(build_dir) + " up afresh")
             configure(env, build_dir=build_dir, afresh=True)
-            return cmake_build(env, target, log_name, verbose, build_dir, link, again=True)
+            return cmake_build(env, target, log_name, verbose, build_dir, link, again=True,
+                               header=header, emit_error=emit_error)
         print(f"[build] {target} failed (full log: {show(log)})")
         code = build_failure(log)
         if code == "file_dates":
             print("[build] Ninja kept finding files newer than its own: some are dated after the PC's clock. Check the "
                   "clock and time zone, then build again (files in the folder dated in the future are set to now)")
-        event(error=code, message=f"building {target} failed", log=show(log).replace(os.sep, "/"))
+        if emit_error:
+            event(error=code, message=f"building {target} failed", log=show(log).replace(os.sep, "/"))
     return ok
 
 

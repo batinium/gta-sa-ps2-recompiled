@@ -5,6 +5,7 @@
 #include "library_wave.h"
 
 #include "core/i18n.h"
+#include "core/text.h"
 #include "util/env.h"
 #include "model/fixes.h"
 #include "model/notes_images.h"
@@ -109,7 +110,7 @@ namespace screens
         {
             std::string url;
             std::future<int> work;
-            int state = 0; // 0 idle, 1 downloading, 2 verified, 3 download failed, 4 checksum failed, 5 installer refused, 6 permission needed
+            int state = 0; // 0 idle, 1 downloading, 2 verified, 3 download failed, 4 checksum failed, 5 installer refused, 6 permission needed, 7 patch failed
         } phoneApk;
 
         void updateNote(App &app, Rect window)
@@ -126,7 +127,7 @@ namespace screens
             const launcher::phone::UpdateHooks *hooks = launcher::phone::updateHooks();
             const bool inApp = !rel.manualMove && hooks && hooks->downloadApk && hooks->installApk;
             const bool refresh = inApp && rel.assets.empty() && rel.rawNotes.empty(); // cached banner has no download details
-            const launcher::apkupdate::Offer offer = inApp ? launcher::apkupdate::apkOffer(rel, core::kGame.phoneApk, update::repoSlug()) : launcher::apkupdate::Offer{};
+            const launcher::apkupdate::Offer offer = inApp ? launcher::apkupdate::apkOffer(rel, core::kGame.phoneApk, update::repoSlug(), app.installedVersionText()) : launcher::apkupdate::Offer{};
             if (phoneApk.work.valid())
             {
                 if (phoneApk.work.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
@@ -171,12 +172,22 @@ namespace screens
                 status = tr("This APK cannot update the installed app. Your data was left unchanged.");
             else if (phoneApk.state == 6)
                 status = tr("Allow this app to install updates in Android settings, then return and press Install again.");
+            else if (phoneApk.state == 7)
+                status = tr("The patch failed. You can still download the full APK.");
             const float statusH = status.empty() ? 0.0f : ui::paragraphHeight(kFontBody, text, w, status) + px(12);
             const bool ready = phoneApk.state == 2 || phoneApk.state == 5 || phoneApk.state == 6;
-            const std::string getL = rel.manualMove ? tr("Open the release page") : refresh ? tr("Check now") : inApp ? (ready ? tr("Install") : tr("Download it")) : tr("Get the update"), closeL = tr("Close");
+            // With a verified patch for the installed version the player chooses: the changes, or the whole APK. A failed patch
+            // leaves only the full APK.
+            const bool choose = inApp && !refresh && offer.hasPatch() && !ready;
+            const bool both = choose && phoneApk.state != 7 && phoneApk.state != 1;
+            const std::string fullL = trf("Full APK ({0})", {core::sizeText(double(offer.size))});
+            const std::string getL = rel.manualMove ? tr("Open the release page") : refresh ? tr("Check now")
+                                   : inApp ? (ready ? tr("Install") : choose ? (phoneApk.state == 7 ? fullL : trf("Download changes ({0})", {core::sizeText(double(offer.patchSize))})) : tr("Download it"))
+                                   : tr("Get the update"), closeL = tr("Close");
             const float getW = ui::buttonWidth(getL, theme::icon::kOpen), closeW = ui::buttonWidth(closeL, 0);
-            const bool stacked = getW + px(8) + closeW > w; // a longer language on a narrow phone: one above the other
-            const float buttonsH = stacked ? 2 * bh + px(6) : bh;
+            const bool stacked = both || getW + px(8) + closeW > w; // a longer language on a narrow phone: one above the other
+            const int rows = both ? 3 : stacked ? 2 : 1;
+            const float buttonsH = rows * bh + (rows - 1) * px(6);
             const Rect box = core::centred(window, width, pad + px(34) + lineH + packH + statusH + px(6) + buttonsH + pad);
             dialogPanel(box);
             float y = box.y + pad;
@@ -192,7 +203,38 @@ namespace screens
                 ui::paragraph(kFontBody, text, {box.x + pad, y, w, 0}, theme::kDim, status);
             const float by = box.bottom() - pad - buttonsH, right = box.right() - pad;
             const Rect getB = stacked ? Rect{box.x + pad, by, w, bh} : Rect{right - getW, by, getW, bh};
-            const Rect closeB = stacked ? Rect{box.x + pad, by + bh + px(6), w, bh} : Rect{right - getW - px(8) - closeW, by, closeW, bh};
+            const Rect fullB{box.x + pad, by + bh + px(6), w, bh};
+            const Rect closeB = stacked ? Rect{box.x + pad, by + (rows - 1) * (bh + px(6)), w, bh} : Rect{right - getW - px(8) - closeW, by, closeW, bh};
+            const auto startDownload = [&](bool changes) {
+                const std::filesystem::path folder = app.gameBuild() / "share";
+                const auto download = hooks->downloadApk;
+                phoneApk.url = offer.url;
+                phoneApk.state = 1;
+                phoneApk.work = std::async(std::launch::async, [folder, download, offer, changes] {
+                    const auto part = folder / "phone-update.apk.part", final = folder / "phone-update.apk";
+                    const int failed = changes ? 7 : 3, mismatch = changes ? 7 : 4;
+                    std::error_code ec;
+                    std::filesystem::create_directories(folder, ec);
+                    std::filesystem::remove(final, ec); // never leave an older verified file to be installed by mistake
+                    if (ec || !download(offer, changes))
+                        return failed;
+                    std::string sha;
+                    std::error_code size;
+                    if (!update::sha256File(part, sha) || update::checkHash(offer.sha, sha) != update::HashCheck::Match ||
+                        std::filesystem::file_size(part, size) != uintmax_t(offer.size) || size)
+                    {
+                        std::filesystem::remove(part, ec);
+                        return mismatch;
+                    }
+                    std::filesystem::rename(part, final, ec);
+                    if (ec)
+                    {
+                        std::filesystem::remove(part, ec);
+                        return 3;
+                    }
+                    return 2;
+                });
+            };
             if (ui::button(getL + "##update-get", getB, ButtonStyle::Primary, theme::icon::kOpen,
                            !inApp || refresh || (offer.valid() && phoneApk.state != 1)))
             {
@@ -212,33 +254,10 @@ namespace screens
                     phoneApk.state = result == 1 ? 2 : result == 2 ? 6 : 5;
                 }
                 else
-                {
-                    const std::filesystem::path folder = app.gameBuild() / "share";
-                    const auto download = hooks->downloadApk;
-                    phoneApk.url = offer.url;
-                    phoneApk.state = 1;
-                    phoneApk.work = std::async(std::launch::async, [folder, download, offer] {
-                        const auto part = folder / "phone-update.apk.part", final = folder / "phone-update.apk";
-                        std::error_code ec;
-                        std::filesystem::create_directories(folder, ec);
-                        if (ec || !download(offer.url, offer.size))
-                            return 3;
-                        std::string sha;
-                        if (!update::sha256File(part, sha) || update::checkHash(offer.sha, sha) != update::HashCheck::Match)
-                        {
-                            std::filesystem::remove(part, ec);
-                            return 4;
-                        }
-                        std::filesystem::rename(part, final, ec);
-                        if (ec)
-                        {
-                            std::filesystem::remove(part, ec);
-                            return 3;
-                        }
-                        return 2;
-                    });
-                }
+                    startDownload(choose && phoneApk.state != 7);
             }
+            if (both && ui::button(fullL + "##update-full", fullB, ButtonStyle::Secondary, theme::icon::kOpen, true))
+                startDownload(false);
             if (ui::button(closeL + "##update-note-close", closeB, ButtonStyle::Ghost, 0, true))
                 app.updateNoteOpen = false;
             ui::endLayer();

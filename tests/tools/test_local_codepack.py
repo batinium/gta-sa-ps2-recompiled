@@ -1,6 +1,7 @@
 """Synthetic local codepack tests. The fixtures contain no game assets."""
 import contextlib
 import errno
+import hashlib
 import io
 import json
 import os
@@ -71,6 +72,38 @@ class LocalCodepackTests(unittest.TestCase):
         self.record()
         with patch.object(packs.filehash, "file_hash", side_effect=AssertionError("hashed a warm file")):
             self.assertIsNone(self.verdict(self.disc))
+
+    @unittest.skipUnless(hasattr(os, "pread"), "the on-phone build uses POSIX descriptors")
+    def test_granted_disc_does_not_reopen_proc_or_move_the_reader(self):
+        # On Android the picker grants the descriptor. Reopening its name can fail
+        # even after the disc check has read part of the image through dup().
+        data = b"MComprHD" + bytes(range(256)) * 8192 + b"end"
+        self.disc.write_bytes(data)
+        with self.disc.open("rb", buffering=0) as disc:
+            disc.seek(321)
+            name = "/proc/self/fd/" + str(disc.fileno())
+            with patch("builtins.open", side_effect=PermissionError(errno.EACCES, "denied", name)), \
+                    patch("os.pread", wraps=os.pread) as reads:
+                identity = packs.digest_record(name)
+                self.assertEqual(identity["sha256"], hashlib.sha256(data).hexdigest())
+                self.assertGreater(reads.call_count, 1)
+                reads.reset_mock()
+                self.assertEqual(packs.digest_record(name, identity), identity)
+                reads.assert_not_called()
+            self.assertEqual(identity, packs.digest_record(self.disc))
+            self.assertEqual(disc.tell(), 321)
+            packs.save_codepack(self.pack, "sa", "converter-A", identity)
+            self.assertIsNone(self.verdict(name))
+            self.disc.write_bytes(data[:-1] + b"!")
+            self.assertIn("selected disc", self.verdict(name))
+            self.assertEqual(disc.tell(), 321)
+
+    @unittest.skipUnless(os.name == "posix", "the on-phone build uses POSIX descriptors")
+    def test_only_exact_granted_descriptor_paths(self):
+        self.assertEqual(packs.filehash.path_or_fd("/proc/self/fd/0"), 0)
+        for suffix in ("", "00", "-1", "8/foo", "2x", "4294967296"):
+            name = "/proc/self/fd/" + suffix
+            self.assertEqual(packs.filehash.path_or_fd(name), name)
 
     def test_disc_content_identity_and_title(self):
         self.record()

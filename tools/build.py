@@ -153,9 +153,12 @@ def main():
     import fast_functions
     fast_functions.make_fast(gen)  # second versions of the busiest functions, from the generated code as it is now
     tc.configure(env, force=a.reconfigure or configured_without_game(gen), defines=defines)
+    diag = tc.build_diagnostics_line(env)
+    print(diag)
     print(f"[build] building {a.target}")
     tc.stage("compile", "Compiling the game" if a.target == "ps2EntryRunner" else "Building " + a.target)
-    if not tc.cmake_build(env, a.target, "build.log", a.verbose, link=game_link_stage() if a.target == "ps2EntryRunner" else None):
+    link_stage = game_link_stage() if a.target == "ps2EntryRunner" else None
+    if not build_with_lto_recovery(env, a.target, link_stage, a.verbose, diag):
         sys.exit(1)
     if a.target == "ps2EntryRunner":
         if not os.path.isfile(GAME_EXE):
@@ -497,6 +500,49 @@ def remember_iso(given):
         f.write("\n".join(lines + ["iso=" + iso]) + "\n")
     print("[build] disc for %s: %s (iso= in %s)" % (os.path.basename(GAME_EXE), iso, tc.show(ini)))
     return iso
+
+
+def build_with_lto_recovery(env, target, link_stage, verbose, diag):
+    """Build `target`, retrying ONCE if an LTO link crashes on an identifiable TU (excluding only that TU from LTO)."""
+    lto_on = tc.lto_enabled(tc.BUILD_DIR)
+    if tc.cmake_build(env, target, "build.log", verbose, link=link_stage, header=diag + "\n", emit_error=not lto_on):
+        return True
+    if not lto_on:
+        return False
+    log_path = os.path.join(tc.BUILD, "build.log")
+    crash = tc.analyze_lto_link_crash(log_path, tc.BUILD_DIR)
+    if not crash or (not crash["sources"] and not crash["unity_objs"]):
+        tc.emit_build_error(target, "build.log")
+        return False
+    try:
+        shutil.copy2(log_path, os.path.join(tc.BUILD, "build_lto_crash.log"))
+    except OSError:
+        pass
+    recovered = []
+    if crash["sources"]:
+        existing = [p for p in (tc.cached_value(tc.BUILD_DIR, "SA_NO_LTO_SOURCES") or "").split(";") if p.strip()]
+        merged = list(existing)
+        for src in crash["sources"]:
+            norm = src.replace(os.sep, "/")
+            if norm not in merged:
+                merged.append(norm)
+        recovered += [os.path.basename(p) for p in crash["sources"]]
+        print("[build] LTO link crashed on %s; retrying once with only that TU excluded from LTO (-fno-lto)" %
+              ", ".join(recovered))
+        tc.configure(env, force=True, defines={"SA_NO_LTO_SOURCES": ";".join(merged)})
+    unity_ok = True
+    for uobj in crash["unity_objs"]:
+        recovered.append(os.path.basename(uobj))
+        print("[build] LTO link crashed on %s; recompiling that unity batch without LTO and retrying link once" % uobj)
+        if not tc.recompile_obj_without_lto(tc.BUILD_DIR, uobj, env):
+            unity_ok = False
+    if not unity_ok and not crash["sources"]:
+        tc.emit_build_error(target, "build.log")
+        return False
+    retry_diag = tc.build_diagnostics_line(env, note="lto-crash-retry=" + ",".join(recovered))
+    print(retry_diag)
+    tc.stage("compile", "Compiling the game" if target == "ps2EntryRunner" else "Building " + target)
+    return tc.cmake_build(env, target, "build.log", verbose, link=link_stage, header=retry_diag + "\n", emit_error=True)
 
 
 def game_link_stage():

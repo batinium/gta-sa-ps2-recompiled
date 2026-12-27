@@ -99,6 +99,62 @@ int main(int argc, char **argv)
         r.assets.push_back(r.assets.front());
         CHECK(!launcher::apkupdate::apkOffer(r, "Game-{0}.apk", "owner/repo").valid());
     }
+    {
+        Release r;
+        r.tag = "sa-v0.1.4";
+        r.apkVersion = parseVersion("0.1.4");
+        const std::string pattern = "GTA-SA-PS2-Recompiled-{0}-Android-arm64.apk";
+        const std::string folder = "https://github.com/owner/repo/releases/download/sa-v0.1.4/";
+        const std::string name = "GTA-SA-PS2-Recompiled-0.1.4-Android-arm64.apk";
+        const std::string patch = "GTA-SA-PS2-Recompiled-0.1.3-to-0.1.4-Android-arm64.dtd";
+        const std::string hash(64, 'a'), deltaHash(64, 'b');
+        const Asset apk{name, folder + name, 1000}, delta{patch, folder + patch, 400, "sha256:" + deltaHash};
+        r.assets = {apk, delta};
+        r.rawNotes = hash + "  " + name;
+        auto offer = [&](const std::string &installed = "0.1.3") {
+            return launcher::apkupdate::apkOffer(r, pattern, "owner/repo", installed);
+        };
+        auto fullOnly = [&](const std::string &installed = "0.1.3") {
+            const auto o = offer(installed);
+            CHECK(o.valid() && o.url == apk.url && o.size == apk.size && o.sha == hash);
+            CHECK(!o.hasPatch() && o.patchUrl.empty() && o.patchSha.empty() && !o.patchSize);
+        };
+        const auto o = offer();
+        CHECK(o.hasPatch() && o.patchUrl == delta.url && o.patchSha == deltaHash && o.patchSize == delta.size);
+        CHECK(o.url == apk.url && o.size == apk.size && o.sha == hash);
+        CHECK(!launcher::apkupdate::apkOffer(r, pattern, "owner/repo").hasPatch());
+        for (const char *base : {"", "bad", "0.1.2", "0.1.4", "0.1.5"})
+            fullOnly(base);
+        r.manualMove = true;
+        fullOnly();
+        r.manualMove = false;
+        r.assets.push_back(delta);
+        fullOnly();
+        r.assets.pop_back();
+        for (int size : {-1, 0, 87, 1000, 1001})
+        {
+            r.assets[1].size = size;
+            fullOnly();
+        }
+        r.assets[1] = delta;
+        for (const auto &bad : {deltaHash, "sha256:" + std::string(64, 'B'), "sha256:" + std::string(64, 'x'),
+                                "sha256:" + deltaHash + "0", "sha256:" + deltaHash.substr(1)})
+        {
+            r.assets[1].digest = bad;
+            fullOnly();
+        }
+        r.assets[1] = delta;
+        for (const auto &bad : {"https://github.com/owner/other/releases/download/sa-v0.1.4/" + patch,
+                                "https://github.com/owner/repo/releases/download/sa-v0.1.3/" + patch,
+                                folder + "other.dtd", folder + patch + "?query", folder + "../" + patch})
+        {
+            r.assets[1].url = bad;
+            fullOnly();
+        }
+        r.assets[1] = delta;
+        r.rawNotes.clear();
+        CHECK(!offer().valid() && !offer().hasPatch());
+    }
     const fs::path tmp = fs::temp_directory_path() / "sa_update_apply_test";
     fs::remove_all(tmp);
     fs::create_directories(tmp);
