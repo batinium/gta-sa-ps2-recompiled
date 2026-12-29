@@ -1,120 +1,131 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Install GTA San Andreas PS2 Recompiled on PC, Mac and phones</title>
-<meta name="description" content="How to install the GTA SA recomp, step by step with pictures: Windows, Mac, Linux, Steam Deck, Android and iPhone. Bring your own disc.">
-<link rel="canonical" href="https://batinium.github.io/gta-sa-ps2-recompiled/install.html">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://batinium.github.io/gta-sa-ps2-recompiled/install.html">
-<meta property="og:title" content="Install GTA San Andreas PS2 Recompiled on PC, Mac and phones">
-<meta property="og:description" content="How to install the GTA SA recomp, step by step with pictures: Windows, Mac, Linux, Steam Deck, Android and iPhone. Bring your own disc.">
-<meta property="og:image" content="https://batinium.github.io/gta-sa-ps2-recompiled/img/preview.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A painted sign: Bring your own disc">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#260d0a">
-<link rel="icon" href="img/icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/alegreya-blackitalic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install PS2 recompilations and move saves — DiscTailor</title>
+  <meta name="description" content="Choose the correct San Andreas or GTA Stories release for your device. Back up saves before moving to DiscTailor on desktop or Android.">
+  <link rel="canonical" href="https://batinium.github.io/gta-sa-ps2-recompiled/install.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DiscTailor">
+  <meta property="og:title" content="Install PS2 recompilations and move saves — DiscTailor">
+  <meta property="og:description" content="Choose the correct San Andreas or GTA Stories release for your device. Back up saves before moving to DiscTailor on desktop or Android.">
+  <meta property="og:url" content="https://batinium.github.io/gta-sa-ps2-recompiled/install.html">
+  <meta property="og:image" content="https://batinium.github.io/gta-sa-ps2-recompiled/img/preview.png">
+  <meta property="og:image:alt" content="DiscTailor and three illustrated game discs.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#080f20">
+  <link rel="icon" type="image/svg+xml" href="img/icon.svg">
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to the text</a>
-<svg width="0" height="0" class="defs" aria-hidden="true" focusable="false"><filter id="brush" x="-5%" y="-10%" width="110%" height="125%"><feTurbulence type="fractalNoise" baseFrequency=".014 .02" numOctaves="1" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></svg>
-<header class="bar"><a class="home" href="./">San Andreas PS2 Recompiled</a><a class="chat" href="discord.html">Discord</a><nav aria-label="Main"><ul><li><a href="install.html" aria-current="page">Install</a></li><li><a href="play-together.html">Play together</a></li><li><a href="mods.html">Mods</a></li><li><a href="features.html">Features</a></li></ul></nav></header>
-<main id="main" class="install">
-<section class="wall cream"><div class="in">
-<h1 class="paint">Install</h1>
-<p class="lead">Use an <b>.iso</b> or <b>.chd</b> made from your own San Andreas disc for PlayStation 2, USA version 1.03 (SLUS-20946).</p>
-<p class="lnch">Or get it in a game launcher: <a href="https://recomplauncher.com/game/gta-sa-ps2-recompiled">RecompLauncher</a> <a href="https://quiverlauncher.com/apps/grand-theft-auto-san-andreas-gta-san-andreas-ps2-recompiled">Quiver</a></p>
-<details id="updates"><summary>Already playing? Update to 0.1.3</summary><div>
-<p><b>Back up first.</b> In the San Andreas launcher, open <b>Saves</b> and choose <b>Export my saves (zip)</b>. Store the ZIP outside the app. On Android, use the share sheet to save a copy in Files or send it to your computer.</p>
-<p><b>Windows and Mac.</b> Choose <b>Update</b> in the launcher and stay online while it restarts. On Home, choose <b>Update the build</b> when prompted.</p>
-<p><b>Linux and Steam Deck.</b> If you use an older AppImage or a preview, download the <a href="https://github.com/batinium/gta-sa-ps2-recompiled/releases/tag/v0.1.3">0.1.3 AppImage</a> and open it in place of the old one, even if it says you’re up to date.</p>
-<p><b>Android.</b> Install the San Andreas APK over the existing app. If installation fails, keep the old app and its data. Rebuild the game pack from your disc when asked.</p>
-<p><b>iPhone and iPad.</b> Follow the <a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/SIDELOAD.md">sideloading guide</a>. Use the same app identifier and signing team, and rebuild the game pack when prompted.</p>
-<p><b>DiscTailor comes later.</b> Keep playing in your current installation. When the shared app is ready, we’ll post a separate download and transfer instructions on the <a href="https://github.com/batinium/gta-sa-ps2-recompiled/releases">San Andreas releases page</a>. Keep the old installation until you can load your saves in DiscTailor.</p>
-</div></details>
-<fieldset class="choose"><legend>What do you have?</legend>
-<input type="radio" name="sys" id="s-windows" value="windows" checked><label for="s-windows">Windows</label><input type="radio" name="sys" id="s-mac" value="mac"><label for="s-mac">Mac</label><input type="radio" name="sys" id="s-linux" value="linux"><label for="s-linux">Linux, Steam Deck</label><input type="radio" name="sys" id="s-android" value="android"><label for="s-android">Android</label><input type="radio" name="sys" id="s-iphone" value="iphone"><label for="s-iphone">iPhone, iPad</label>
-</fieldset>
-<section class="sys for-windows" aria-label="Windows, the first steps"><ol class="guide" start="1" style="counter-reset:s 0">
-<li><div><h2>Download</h2><p>Open <a href="https://github.com/batinium/gta-sa-ps2-recompiled/releases">the download page</a> and take the file that ends in <b>Windows-x64.zip</b>.</p></div></li>
-<li><div><h2>Unpack it</h2><p>Right-click the file, choose <b>Extract All</b> and type a short folder, such as <b>C:&#92;sa</b>.</p></div></li>
-<li><div><h2>Start it</h2><p>Open that folder and double-click <b>start-windows.bat</b>. If Windows blocks it, verify the download against the checksum in the release notes before proceeding.</p></div></li>
-</ol></section>
-<section class="sys for-mac for-iphone" aria-label="Mac, the first steps"><p class="note sys for-iphone">The iPhone app is made on a Mac. First set the game up on the Mac, then send it to the iPhone.</p><ol class="guide" start="1" style="counter-reset:s 0">
-<li><div><h2>Download</h2><p>Open <a href="https://github.com/batinium/gta-sa-ps2-recompiled/releases">the download page</a> and take the file that ends in <b>macOS.zip</b>. You need a Mac with an Apple chip and macOS 14.5 or newer.</p></div></li>
-<li><div><h2>Unpack it</h2><p>Double-click the file. A folder appears next to it.</p></div></li>
-<li><div><h2>Start it</h2><p>Open the folder and double-click <b>Start setup.command</b>. If the Mac blocks it, open <b>System Settings &gt; Privacy &amp; Security</b>, scroll down and press <b>Open Anyway</b>.</p></div></li>
-</ol></section>
-<section class="sys for-linux" aria-label="Linux, the first steps"><ol class="guide" start="1" style="counter-reset:s 0">
-<li><div><h2>Download</h2><p>Open <a href="https://github.com/batinium/gta-sa-ps2-recompiled/releases">the download page</a> and take the file that ends in <b>Linux-x64.AppImage</b>. On a Steam Deck, do this in Desktop Mode.</p></div></li>
-<li><div><h2>Allow it to run</h2><p>Right-click the file, choose <b>Properties</b>, then <b>Permissions</b>, and tick <b>Is executable</b>.</p></div></li>
-<li><div><h2>Start it</h2><p>Double-click the file. Everything it needs is inside. We have no Steam Deck ourselves, so tell us how it runs.</p></div></li>
-</ol></section>
-<section class="sys for-windows for-mac for-linux for-iphone" aria-label="In the program"><ol class="guide" start="4" style="counter-reset:s 3">
-<li class="has"><div><h2>Choose your disc</h2><p>Press <b>Choose your .iso or .chd</b> and pick the file of your disc.</p></div><figure class="shot"><img src="img/launcher-disc.webp" width="2200" height="1480" loading="lazy" alt="Your disc, with Choose your .iso or .chd at the bottom right."><span class="mark" aria-hidden="true" style="left:60.05%;top:88.84%;width:20.36%;height:6.76%"><b>4</b></span></figure></li>
-<li class="has"><div><h2>Check the disc</h2><p>When the launcher confirms the disc is correct, press <b>Next</b>.</p></div><figure class="shot"><img src="img/launcher-discok.webp" width="2200" height="1480" loading="lazy" alt="The launcher marks the example disc as verified and enables Next."><span class="mark" aria-hidden="true" style="left:71.46%;top:88.84%;width:8.95%;height:6.76%"><b>5</b></span></figure></li>
-<li><div><h2>Choose a folder</h2><p>This is where the game goes. The suggested one is fine. Press <b>Next</b>.</p></div></li>
-<li><div><h2>Let it fetch its tools</h2><p>The program lists what your computer still needs and offers to install it. When every line has a green tick, press <b>Next</b>.</p></div></li>
-<li class="has"><div><h2>Build the game</h2><p>Press <b>Build the game</b>. On Windows, leave <b>Direct3D 11</b> as it is.</p></div><figure class="shot"><img src="img/launcher-game.webp" width="2200" height="1480" loading="lazy" alt="The Game step, with Build the game at the bottom right."><span class="mark" aria-hidden="true" style="left:65.51%;top:88.84%;width:14.91%;height:6.76%"><b>8</b></span></figure></li>
-<li class="has"><div><h2>Wait</h2><p>The progress bar shows the current step. The time depends on your computer. If you stop the build, you can resume it later.</p></div><figure class="shot"><img src="img/launcher-building.webp" width="2200" height="1480" loading="lazy" alt="Example build at 34 percent, compiling the game."></figure></li>
-<li class="has"><div><h2>Play</h2><p>On the San Andreas page, press <b>Play</b>.</p></div><figure class="shot"><img src="img/launcher-home.webp" width="2200" height="1480" loading="lazy" alt="San Andreas Home with Play beside Multiplayer and Discord."><span class="mark" aria-hidden="true" style="left:6.36%;top:39.55%;width:20.25%;height:8.70%"><b>10</b></span></figure></li>
-</ol>
-<p class="note">These examples show the launcher on a Mac with sample data. The DiscTailor name in the title bar is part of this release. You can keep using San Andreas here. On a computer, press <b>F2</b> during play for graphics, sound and controls.</p></section>
-<section class="sys for-android" aria-label="Android"><ol class="guide" start="1" style="counter-reset:s 0">
-<li><div><h2>Put your disc on the phone</h2><p>Copy the .iso or .chd file to <b>Downloads</b> on your phone. Keep it there after setup.</p></div></li>
-<li><div><h2>Download</h2><p>On the phone, open <a href="https://github.com/batinium/gta-sa-ps2-recompiled/releases">the download page</a> and take the file that ends in <b>Android-arm64.apk</b>.</p></div></li>
-<li><div><h2>Install it</h2><p>Open the APK and follow the Android installation prompts. If you see a warning, check the file against the release checksum before proceeding.</p></div></li>
-<li class="has"><div><h2>Choose your disc</h2><p>Open the app, press <b>Choose your .iso or .chd</b> and pick the file.</p></div><figure class="shot tall"><img src="img/launcher-ph-disc.webp" width="820" height="1700" loading="lazy" alt="Simulated phone showing the disc picker and Choose your .iso or .chd."><span class="mark" aria-hidden="true" style="left:6.29%;top:78.59%;width:87.41%;height:6.36%"><b>4</b></span></figure></li>
-<li class="has"><div><h2>Check the disc</h2><p>When the launcher confirms the disc is correct, press <b>Next</b>.</p></div><figure class="shot tall"><img src="img/launcher-ph-discok.webp" width="820" height="1700" loading="lazy" alt="Simulated phone showing a verified disc and the Next button."><span class="mark" aria-hidden="true" style="left:6.29%;top:72.08%;width:87.41%;height:6.36%"><b>5</b></span></figure></li>
-<li class="has"><div><h2>Choose how to make the game pack</h2><p>Use <b>Build on this phone</b> to make the pack here. If you made one on a computer, copy it to your phone and tap <b>Choose the pack</b> as shown. After importing it, skip to step 9.</p></div><figure class="shot tall"><img src="img/launcher-ph-pack.webp" width="820" height="1700" loading="lazy" alt="Alternative setup on a simulated phone. Choose the pack imports a game pack made on a computer."><span class="mark" aria-hidden="true" style="left:6.29%;top:78.59%;width:87.41%;height:6.36%"><b>6</b></span></figure></li>
-<li class="has"><div><h2>Start</h2><p>Plug in the charger. Tap <b>Start building</b> or <b>Download and build</b>, depending on whether the tools are installed.</p></div><figure class="shot tall"><img src="img/launcher-ph-carried.webp" width="820" height="1700" loading="lazy" alt="Build on this phone with Start building enabled in the simulated launcher."><span class="mark" aria-hidden="true" style="left:6.29%;top:72.08%;width:87.41%;height:6.36%"><b>7</b></span></figure></li>
-<li class="has"><div><h2>Wait</h2><p>About 15 minutes on the fastest phones, an hour or more on older ones. You may leave the app or turn the screen off.</p></div><figure class="shot tall"><img src="img/launcher-ph-bld.webp" width="820" height="1700" loading="lazy" alt="Simulated phone compiling a game pack at 37 percent, with Pause and Stop below."></figure></li>
-<li class="has"><div><h2>Play</h2><p>It worked when <b>Game pack</b> says <b>Ready</b>. Press <b>Play</b>.</p></div><figure class="shot tall"><img src="img/launcher-ph-homeok.webp" width="820" height="1700" loading="lazy" alt="Simulated phone with Play above Multiplayer and Discord. The Game pack card says Ready."><span class="mark" aria-hidden="true" style="left:4.54%;top:27.45%;width:90.93%;height:7.06%"><b>9</b></span></figure></li>
-</ol>
-<p class="note">These phone screens use simulated data. These phone screens use simulated data. Check device compatibility before building. Android requires Vulkan 1.3. We support Snapdragon devices only. On Mali, Exynos, Kirin or other unsupported hardware, the game may not run at all.</p></section>
-<section class="sys for-iphone" aria-label="From the Mac to the iPhone"><ol class="guide" start="11" style="counter-reset:s 10">
-<li><div><h2>Get Xcode</h2><p>Install <b>Xcode</b> from the App Store on your Mac and open it once. Add your Apple ID under <b>Xcode &gt; Settings &gt; Accounts</b>. A free one works.</p></div></li>
-<li class="has"><div><h2>Open the Mobile page</h2><p>On your Mac, open San Andreas in the launcher. Choose <b>Manage game &gt; Mobile &gt; iPhone / iPad</b>.</p></div><figure class="shot"><img src="img/launcher-mobile.webp" width="2200" height="1480" loading="lazy" alt="Mobile setup on a Mac with iPhone / iPad selected and the seven steps across the top."><span class="mark" aria-hidden="true" style="left:21.55%;top:13.03%;width:13.55%;height:6.27%"><b>12</b></span></figure></li>
-<li><div><h2>Follow its seven steps</h2><p>Connect the iPhone with a cable, unlock it and tap <b>Trust</b>. The page then builds the app and installs it. It tells you what to press each time.</p></div></li>
-<li><div><h2>Allow the app on the iPhone</h2><p>Open <b>Settings &gt; General &gt; VPN &amp; Device Management</b>, tap your Apple ID and then <b>Trust</b>. Turn on <b>Developer Mode</b> under <b>Privacy &amp; Security</b>.</p></div></li>
-<li><div><h2>Play</h2><p>Open the app, choose your .iso or .chd file and press <b>Play</b>. With a free Apple ID the app stops opening after 7 days: install it again from the Mac, your saves stay.</p></div></li>
-</ol></section>
-</div></section>
-<section class="wall maroon" id="problems"><div class="in">
-<h2 class="paint">It did not work</h2>
-<p class="lead">First check that you have the newest version. Many of these are fixed in it.</p>
-<details><summary>My disc is refused</summary><div><p>Only the USA version 1.03 works. A disc from another country or an older USA disc is refused. The program checks the file itself, so its name does not matter. If yours is the right version, save the .iso from your disc again: the file may be damaged.</p></div></details>
-<details class="sys for-windows"><summary>The window closes, or the setup stops</summary><div><p>Unpack the file again into a short folder such as <b>C:&#92;sa</b>, not inside OneDrive. Then start it again. The window now stays open and says what went wrong.</p></div></details>
-<details class="sys for-mac for-iphone"><summary>The build fails on a Mac</summary><div><p>Update macOS to 14.5 or newer, then open <b>Software Update</b> again and install the newest Command Line Tools or Xcode if it offers them. Start the program again and press <b>Check again</b>.</p></div></details>
-<details class="sys for-windows for-mac for-linux for-iphone"><summary>A download fails or is blocked</summary><div><p>Press <b>Downloads blocked? Install manually</b>. The page lists every file and where to put it.</p></div></details>
-<details class="sys for-linux"><summary>Nothing happens when I open the file</summary><div><p>Tick <b>Is executable</b> again (step 2). The file needs a Linux from 2022 or newer and a graphics driver with Vulkan.</p></div></details>
-<details class="sys for-android"><summary>Building stops on the phone</summary><div><p>Install the newest app over the old one: older versions failed on phones with older chips. Then start again with the charger in. It goes on where it stopped.</p></div></details>
-<details class="sys for-android"><summary>The phone gets hot and the build pauses</summary><div><p>Let it cool, or take it out of its case. You can also switch on <b>Keep going when warm</b>.</p></div></details>
-<details><summary>The game freezes or streets vanish</summary><div><p>Version 0.1.3 sets game memory to 256 MB automatically. If you use mods, turn them off in <b>Mods</b> and restart the game. If it still happens, include the location in your report.</p></div></details>
-<p class="more">Will it run on your device? <a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/COMPATIBILITY.md">See what players report</a>.</p>
-<p class="more">Still stuck? Choose <b>Report a problem</b> in the launcher. On a phone, look under <b>Settings</b>. Check the ZIP for personal information before sharing it. Then <a href="https://github.com/batinium/gta-sa-ps2-recompiled/issues">write to us on GitHub</a> (<a href="https://github.com/batinium/DiscTailor/issues">DiscTailor after the rename</a>) and add the zip.</p>
-</div></section>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast">
+  <div class="wrap top">
+    <a class="brand" href="index.html"><img src="img/icon.svg" alt="" width="38" height="38">DiscTailor</a>
+    <button type="button" class="menu" aria-expanded="false" aria-controls="nav" hidden><svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg> Menu</button>
+    <nav id="nav" aria-label="Main">
+      <a href="index.html#games">Games</a>
+      <a href="install.html" aria-current="page">Install</a>
+      <a href="mods.html">Mods</a>
+      <a href="play-together.html">Multiplayer</a>
+      <a href="community.html">Community</a>
+    </nav>
+    <a class="repo" href="https://github.com/batinium/gta-sa-ps2-recompiled">GitHub <svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+  </div>
+</header>
+<main id="main">
+  <div class="wrap intro">
+    <p class="kicker">Setup and migration</p>
+    <h1>Install your game</h1>
+    <p class="lead">Choose a standalone download today. DiscTailor and Bully are in development. If you already play, back up your saves before updating or switching apps.</p>
+
+  </div>
+  <section class="wrap downloads" aria-label="Standalone downloads">
+    <div><span class="kicker">San Andreas · v0.1.3</span><h2>San Andreas</h2>
+      <p>USA v1.03 · SLUS-20946</p>
+      <a class="btn" href="https://github.com/batinium/gta-sa-ps2-recompiled/releases/tag/v0.1.3">San Andreas downloads <svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+    </div>
+    <div><span class="kicker">GTA Stories · v0.3.4</span><h2>Liberty City &amp; Vice City Stories</h2>
+      <p>USA v1.01 · SLUS-21423<br>USA v1.00 · SLUS-21590</p>
+      <a class="btn" href="https://github.com/batinium/gta-stories-recompiled/releases/tag/v0.3.4">GTA Stories downloads <svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+    </div>
+  </section>
+  <div class="wrap quicklinks"><a href="#platform">Install by device</a><a href="#updates">Update</a><a href="#saves">Move saves</a><a href="#problems">Troubleshooting</a></div>
+  <section class="wrap split guide" id="platform">
+    <div><h2>Choose your device</h2>
+      <p>Make an ISO or CHD from your own PS2 disc. The launcher checks the disc before it starts a build. Each Stories game needs its own disc.</p>
+      <p>On GitHub, expand <strong>Assets</strong> on the release page. Choose the named file for your platform. Skip the automatic source archives. Check the release checksum before opening a download.</p>
+    </div>
+    <div class="platforms">
+      <details id="s-windows"><summary id="windows">Windows</summary><div><ol><li>Download <b>Windows-x64.zip</b> for San Andreas or <b>0.3.4-source.zip</b> for GTA Stories. Match the end of the file name.</li>
+          <li>Extract the entire ZIP to a short path such as <code>C:&#92;gta</code>. Keep the bundled files together.</li>
+          <li>Open <b>start-windows.bat</b>, choose your disc and follow the build steps below.</li></ol></div></details>
+      <details id="s-mac"><summary id="mac">macOS</summary><div><ol><li>Download the file ending in <b>macOS.zip</b> for San Andreas or <b>0.3.4-source.zip</b> for GTA Stories. Unzip it.</li>
+          <li>San Andreas needs Apple silicon and macOS 14.5 or newer. Open <b>Start setup.command</b>. For GTA Stories, open Terminal in the extracted folder and run <code>./start.sh</code>.</li>
+          <li>Follow setup to install missing tools, select your disc and build the game.</li></ol></div></details>
+      <details id="s-linux"><summary id="linux">Linux and Steam Deck</summary><div><ol><li>On a Steam Deck, switch to Desktop Mode.</li>
+          <li>For San Andreas, download <b>Linux-x64.AppImage</b> (or <b>Linux-arm64.AppImage</b> on 64-bit ARM). In Properties → Permissions, make it executable and open it.</li>
+          <li>For GTA Stories, extract <b>0.3.4-source.zip</b> and run <code>./start.sh</code> in that folder. Follow the launcher to install missing dependencies.</li></ol><p><a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/LINUX.md">San Andreas Linux guide</a></p></div></details>
+      <details id="s-android"><summary id="android">Android</summary><div><ol><li>Check compatibility first. You need a 64-bit device with Vulkan 1.3. Current standalone support focuses on Snapdragon phones. <a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/ANDROID.md#tested-phones">Check tested devices</a>.</li>
+          <li>Install the release file ending in <b>Android-arm64.apk</b> for San Andreas or <b>0.3.4-android.apk</b> for GTA Stories. Keep the disc image on your phone.</li>
+          <li>Choose your disc. In San Andreas, choose <b>Build on this phone</b>. In GTA Stories, open <b>Disc → Build the library here</b>. Plug in your charger while it builds.</li>
+          <li>If you already made a matching pack on your computer’s Mobile page, import it instead. Keep packs private. When setup is ready, tap <b>Play</b>.</li></ol><div class="shots phone"><a class="picture" href="img/launcher-ph-disc.webp"><img loading="lazy" src="img/launcher-ph-disc.webp" alt="San Andreas disc selection on Android"></a><a class="picture" href="img/launcher-ph-pack.webp"><img loading="lazy" src="img/launcher-ph-pack.webp" alt="Choose how to make a personal game pack"></a><a class="picture" href="img/launcher-ph-bld.webp"><img loading="lazy" src="img/launcher-ph-bld.webp" alt="Build progress on Android"></a></div><p class="note">Sample San Andreas phone screens. Select a picture to enlarge it.</p></div></details>
+      <details id="s-iphone"><summary id="iphone">iPhone and iPad</summary><div><ol><li>Keep using your standalone app. DiscTailor has no public iPhone or iPad release.</li>
+          <li>On a Mac with Xcode, set up San Andreas from <b>macOS.zip</b> or GTA Stories from <b>0.3.4-source.zip</b>. Use your own Apple ID.</li>
+          <li>Open <b>Mobile → iPhone / iPad</b> in the launcher and follow the signing and device instructions. Keep the same app identifier and signing team when updating.</li></ol><p><a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/IOS.md">San Andreas iOS guide</a> · <a href="https://github.com/batinium/gta-stories-recompiled/blob/main/games/stories/docs/IOS.md">GTA Stories iOS guide</a></p></div></details>
+    </div>
+  </section>
+  <section class="band"><div class="wrap">
+    <h2>Build on your computer</h2>
+    <p class="lead">Choose your ISO or CHD, check the disc and pick a folder. Install any missing tools, then select <b>Build the game</b>. When setup finishes, choose <b>Play</b>.</p>
+    <div class="shots"><a class="picture" href="img/launcher-disc.webp"><img loading="lazy" src="img/launcher-disc.webp" alt="Choose a supported disc image"></a><a class="picture" href="img/launcher-building.webp"><img loading="lazy" src="img/launcher-building.webp" alt="Follow build progress in the launcher"></a><a class="picture" href="img/launcher-game.webp"><img loading="lazy" src="img/launcher-game.webp" alt="Open the game page and select Play"></a></div>
+    <p class="note">San Andreas setup with sample data. Select a picture to enlarge it. Press F2 during play for settings.</p>
+    <p>Also available for San Andreas through <a href="https://recomplauncher.com/game/gta-sa-ps2-recompiled">RecompLauncher</a> and <a href="https://quiverlauncher.com/apps/grand-theft-auto-san-andreas-gta-san-andreas-ps2-recompiled">Quiver</a>.</p>
+  </div></section>
+  <section class="wrap split guide" id="updates">
+    <h2>Update a standalone game</h2>
+    <div>
+      <p><b>San Andreas v0.1.3</b> · On Windows and Mac, choose <b>Update</b> and then <b>Update the build</b>. On Linux and Steam Deck, replace the old AppImage with the v0.1.3 download, even if an older preview reports it’s up to date.</p>
+      <p><b>GTA Stories v0.3.4</b> · Open <b>Settings → Updates</b> on desktop. On Android, older versions may miss this update. Install the APK manually once.</p>
+      <p><b>On Android</b>, install the matching APK over the existing app. Keep the old app and its data if an update fails. Rebuild your game pack only when prompted.</p>
+    </div>
+  </section>
+  <section class="wrap split guide" id="saves">
+    <div><p class="kicker">When DiscTailor is available</p><h2>Bring your saves</h2>
+      <p>Keep the old app and an independent backup until you’ve loaded a known save in every game. Game packs contain no save progress.</p>
+    </div>
+    <div><ol><li>Save in a new slot, note the mission and close the game. Open <b>Saves → Export my saves (zip)</b>. For both Stories titles together, choose <b>Back up both games</b>. Store the ZIP outside the app.</li>
+          <li>On desktop, extract DiscTailor to a new folder. Check the selected save folder, especially if you used a custom location or RecompLauncher. Each can have separate saves.</li>
+          <li>On Android, install DiscTailor alongside the old app. Before playing, choose <b>Launcher settings → Saves → From an older launcher</b>. Use <b>Check old saves ZIP</b>, then <b>Import saves only</b>. Occupied cards cannot be merged.</li>
+          <li>Choose your disc again. On mobile, prepare or import your own matching pack. Open your known slot and check your progress. If a save is missing, exit without saving and verify the original installation.</li></ol>
+    </div>
+  </section>
+  <section class="wrap split guide" id="problems">
+    <h2>Troubleshooting</h2>
+    <div>
+      <details><summary>The launcher rejects my disc</summary><p>Check the serial and USA revision listed above. Renaming a file won’t change the game data. If the revision matches, try making a fresh image from your own disc.</p></details>
+      <details><summary>Setup stops on my computer</summary><p>On Windows, extract the whole ZIP again to a short local path outside synced folders. On Mac, check Software Update for Command Line Tools or Xcode updates. On Linux, check executable permissions and your Vulkan driver.</p></details>
+      <details><summary>Downloads are blocked</summary><p>In San Andreas, select <b>Downloads blocked? Install manually</b> for file names and locations. See <a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/OFFLINE_SETUP.md">offline setup</a> or the <a href="https://github.com/batinium/gta-stories-recompiled/blob/main/games/stories/docs/MANUAL_INSTALL.md">GTA Stories manual install guide</a>.</p></details>
+      <details><summary>Building stops on my phone</summary><p>Install the current APK over the old version and check available space. If the build still stops, prepare the matching game pack on your computer and import it on your phone.</p></details>
+      <a class="text-link" href="community.html">Get more help <svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+    </div>
+  </section>
 </main>
 <footer>
-<p>Unofficial fan project. Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. “Grand Theft Auto” and “San Andreas” belong to them. You need your own disc: there are no game files here.</p>
-<p><a href="https://github.com/batinium/gta-sa-ps2-recompiled">The project on GitHub</a> · <a href="discord.html">Discord</a><br><a href="fonts/LICENSE.txt">Lettering: Alegreya Sans, open licence</a></p>
+  <div class="wrap">
+    <div class="foot-links">
+      <a class="brand" href="index.html"><img src="img/icon.svg" alt="" width="38" height="38">DiscTailor</a>
+      <a href="features.html">San Andreas features</a>
+      <a href="community.html#contribute">Contribute</a>
+      <a href="discord.html">Discord</a>
+      <a href="https://github.com/batinium/gta-sa-ps2-recompiled">GitHub</a>
+    </div>
+    <p>Independent fan project. Unaffiliated with Sony Interactive Entertainment, Rockstar Games or Take-Two Interactive. All game titles and trademarks belong to their respective owners.</p>
+    <p>Bring your own PS2 disc. No game files are included. <a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/v0.1.3/LICENSE">Source licence</a> · <a href="fonts/Inter-LICENSE.txt">Inter font licence</a></p>
+  </div>
 </footer>
-<script>
-// Opens the steps for #windows, #mac, #linux, #android or #iphone; without one, guesses from the browser.
-(function () {
-  var ua = navigator.userAgent, touchMac = /Mac/.test(ua) && navigator.maxTouchPoints > 1;
-  function show(id) { var r = document.getElementById('s-' + id); if (r) r.checked = true; return !!r; }
-  function fromHash() { return show(location.hash.slice(1)); }
-  if (!fromHash()) show(/Android/.test(ua) ? 'android' : /iPhone|iPad/.test(ua) || touchMac ? 'iphone' : /Mac/.test(ua) ? 'mac' : /Linux|X11/.test(ua) ? 'linux' : 'windows');
-  if (location.hash === '#problems') document.getElementById('problems').scrollIntoView();
-  addEventListener('hashchange', fromHash);
-  document.querySelector('.choose').addEventListener('change', function (e) { history.replaceState(null, '', '#' + e.target.value); });
-})();
-</script>
 </body>
 </html>

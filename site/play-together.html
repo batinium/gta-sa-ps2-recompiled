@@ -1,67 +1,89 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Multiplayer in GTA San Andreas PS2 Recompiled: play together</title>
-<meta name="description" content="Up to eight people in one city in the GTA San Andreas PS2 recomp: one hosts and sends a code, the others join.">
-<link rel="canonical" href="https://batinium.github.io/gta-sa-ps2-recompiled/play-together.html">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://batinium.github.io/gta-sa-ps2-recompiled/play-together.html">
-<meta property="og:title" content="Multiplayer in GTA San Andreas PS2 Recompiled: play together">
-<meta property="og:description" content="Up to eight people in one city in the GTA San Andreas PS2 recomp: one hosts and sends a code, the others join.">
-<meta property="og:image" content="https://batinium.github.io/gta-sa-ps2-recompiled/img/preview.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A painted sign: Bring your own disc">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#260d0a">
-<link rel="icon" href="img/icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/alegreya-blackitalic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>San Andreas multiplayer setup and invites — DiscTailor</title>
+  <meta name="description" content="Host or join experimental GTA San Andreas multiplayer on desktop or Android. Share a private code, choose a mode and troubleshoot connections.">
+  <link rel="canonical" href="https://batinium.github.io/gta-sa-ps2-recompiled/play-together.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DiscTailor">
+  <meta property="og:title" content="San Andreas multiplayer setup and invites — DiscTailor">
+  <meta property="og:description" content="Host or join experimental GTA San Andreas multiplayer on desktop or Android. Share a private code, choose a mode and troubleshoot connections.">
+  <meta property="og:url" content="https://batinium.github.io/gta-sa-ps2-recompiled/play-together.html">
+  <meta property="og:image" content="https://batinium.github.io/gta-sa-ps2-recompiled/img/preview.png">
+  <meta property="og:image:alt" content="DiscTailor and three illustrated game discs.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#080f20">
+  <link rel="icon" type="image/svg+xml" href="img/icon.svg">
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to the text</a>
-<svg width="0" height="0" class="defs" aria-hidden="true" focusable="false"><filter id="brush" x="-5%" y="-10%" width="110%" height="125%"><feTurbulence type="fractalNoise" baseFrequency=".014 .02" numOctaves="1" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></svg>
-<header class="bar"><a class="home" href="./">San Andreas PS2 Recompiled</a><a class="chat" href="discord.html">Discord</a><nav aria-label="Main"><ul><li><a href="install.html">Install</a></li><li><a href="play-together.html" aria-current="page">Play together</a></li><li><a href="mods.html">Mods</a></li><li><a href="features.html">Features</a></li></ul></nav></header>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast">
+  <div class="wrap top">
+    <a class="brand" href="index.html"><img src="img/icon.svg" alt="" width="38" height="38">DiscTailor</a>
+    <button type="button" class="menu" aria-expanded="false" aria-controls="nav" hidden><svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg> Menu</button>
+    <nav id="nav" aria-label="Main">
+      <a href="index.html#games">Games</a>
+      <a href="install.html">Install</a>
+      <a href="mods.html">Mods</a>
+      <a href="play-together.html" aria-current="page">Multiplayer</a>
+      <a href="community.html">Community</a>
+    </nav>
+    <a class="repo" href="https://github.com/batinium/gta-sa-ps2-recompiled">GitHub <svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+  </div>
+</header>
 <main id="main">
-<section class="wall gold"><div class="in">
-<h1 class="paint">Play together</h1>
-<p class="lead">Up to eight people in one city, each with their own game. Computers and phones can play together. Everyone needs the same version of San Andreas. Multiplayer is still experimental.</p>
-<div class="two top">
-<section><h2>One of you hosts</h2><ol class="guide" start="1" style="counter-reset:s 0">
-<li><div><h3>Open Multiplayer</h3><p>Look beside <b>Play</b> or below it on a narrow screen. Press <b>Host a game</b>, then say where your friends are: <b>In the same place</b> or <b>Somewhere else</b>.</p></div></li>
-<li><div><h3>Send the code</h3><p>Press <b>Copy the code</b> and paste it into a message to your friends. In the same place the button is <b>Copy invite</b>.</p></div></li>
-<li><div><h3>Start</h3><p>Press <b>Start and host</b>. You are in the city after a moment, without a save, and your friends can come in.</p></div></li>
-</ol>
-<figure class="shot tall"><img src="img/launcher-mp-host.webp" width="820" height="1700" loading="lazy" alt="A simulated phone asks where your friends are. Choose In the same place or Somewhere else."><span class="mark" aria-hidden="true" style="left:3.66%;top:19.65%;width:92.68%;height:25.01%"><b>1</b></span></figure></section>
-<section><h2>The others join</h2><ol class="guide" start="1" style="counter-reset:s 0">
-<li><div><h3>Open Multiplayer</h3><p>Press <b>Join a game</b>. In the same place your friend's game is in the list: choose it and type its code.</p></div></li>
-<li><div><h3>Type the code</h3><p>Friend somewhere else? Type the twelve letters, or press <b>Paste</b>.</p></div></li>
-<li><div><h3>Start</h3><p>Press <b>Start and join</b>. With the twelve letters the game first shows whose game it is and asks you. Then it puts you next to your friend.</p></div></li>
-</ol>
-<figure class="shot tall"><img src="img/launcher-mp-join.webp" width="820" height="1700" loading="lazy" alt="The simulated Multiplayer screen offers Host a game and Join a game."><span class="mark" aria-hidden="true" style="left:3.66%;top:29.42%;width:92.68%;height:12.22%"><b>1</b></span></figure></section>
-</div>
-<p class="note">The pictures show the phone layout in a simulation. On a computer, Multiplayer opens on the right.</p>
-</div></section>
-<section class="wall cream"><div class="in two">
-<div><h2 class="paint">Good to know</h2></div>
-<dl class="list">
-<div><dt>Play with friends you trust</dt><dd>Over the internet, everybody in the game can see the others' internet addresses. An address can show your town, but not your name or street.</dd></div>
-<div><dt>The code does not work?</dt><dd>A green dot on the page means online play is ready. Some networks still do not let two homes connect. Then install the same private network app on every device, such as Tailscale, which is free. After that choose <b>In the same place</b> and send the invite.</dd></div>
-<div><dt>The same version</dt><dd>Everybody needs the same version of this program.</dd></div>
-<div><dt>What you can do</dt><dd>Drive around, ride in one car and shoot out of its windows, or race: on ten tracks, to your map marker, or on a track you make. The streets are empty during a race, and whoever finishes first watches the others. There is also a deathmatch and capture the flag. The whole map is open. There are no story missions, and your story saves are not touched.</dd></div>
-<div><dt>Your own CJ</dt><dd>From version 0.1.3 you first choose his hair, clothes, tattoos and build. The others see him like that. To change him later, press F2 and open <b>Create your CJ</b>.</dd></div>
-<div><dt>Mods</dt><dd>They are not sent to your friends. If something looks odd, switch on <b>Start without mods</b> under <b>More options</b>.</dd></div>
-<div><dt>Windows asks about the firewall?</dt><dd>Say yes, or your friends cannot reach you. If you said no, the Multiplayer page shows a button that takes you to the right place in Windows.</dd></div>
-<div><dt>Nobody to play with?</dt><dd>Look in #find-players <a href="discord.html">on our Discord</a>. Send your code only to the people you play with, never to a public channel.</dd></div>
-<div><dt>Many players</dt><dd>The host's internet line carries everything. Four is easy. For eight, host on a computer with at least 10 Mbit/s upload.</dd></div>
-<div><dt>The host is gone?</dt><dd>Wait a moment. Your game looks for the host for five minutes and joins again by itself.</dd></div>
-</dl></div></section>
+  <div class="wrap intro">
+    <p class="kicker">San Andreas · Experimental multiplayer</p>
+    <h1>Play together</h1>
+    <p class="lead">Up to eight people can share a city across computers and phones. Everyone needs their own game and the same version. Keep invites private and play with people you trust.</p>
+
+  </div>
+  <section class="wrap split guide media">
+    <div><h2>Host a game</h2>
+      <ol><li>Open <b>Multiplayer</b> beside Play. On a narrow screen, look below it. Choose <b>Host a game</b>.</li>
+          <li>Choose <b>In the same place</b> for a local network or <b>Somewhere else</b> for an internet game.</li>
+          <li>Use <b>Copy invite</b> or <b>Copy the code</b> and send it privately. Select <b>Start and host</b>.</li></ol>
+    </div>
+    <figure><a class="picture" href="img/launcher-mp-host.webp"><img loading="lazy" src="img/launcher-mp-host.webp" alt="Hosting a private game in the phone layout"></a><figcaption>Host screen in a simulated phone layout.</figcaption></figure>
+  </section>
+  <section class="wrap split guide media">
+    <div><h2>Join a friend</h2>
+      <ol><li>Open <b>Multiplayer → Join a game</b>.</li>
+          <li>On the same network, choose your friend’s game and enter the code. Over the internet, paste the twelve-letter code.</li>
+          <li>Select <b>Start and join</b>. Check the host’s name when prompted. You’ll enter the city near your friend.</li></ol>
+    </div>
+    <figure><a class="picture" href="img/launcher-mp-join.webp"><img loading="lazy" src="img/launcher-mp-join.webp" alt="Joining a San Andreas session by code"></a><figcaption>Join screen in a simulated phone layout.</figcaption></figure>
+  </section>
+  <section class="band"><div class="wrap">
+    <h2>Once you’re in</h2>
+    <div class="tiles"><article><svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M12 6H8c-3 0-4 2-5 5L2 16c-.4 3 2 4 4 2l3-3h6l3 3c2 2 4.4 1 4-2l-1-5c-1-3-2-5-5-5ZM6 10h4M8 8v4m7-1h.1M18 9h.1"/></svg><h3>Explore the city</h3><p>Ride together, drive separately or try a race, deathmatch or capture the flag. Multiplayer runs separately from your story saves.</p></article>
+      <article><svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><h3>Create your CJ</h3><p>Pick clothes, hair, tattoos and build. Your friends see your choices. On desktop, use F2 → Create your CJ to make changes.</p></article>
+      <article><svg class="i" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/></svg><h3>Create a mode</h3><p>Try a custom race or build your own rules. Start with the <a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/main/docs/MULTIPLAYER_MODES.md">multiplayer mode guide</a>.</p></article></div>
+  </div></section>
+  <section class="wrap split faq"><h2>Connection help</h2>
+    <div><details><summary>The code won’t work</summary><p>Check that both players are on the same version and online play is ready. Some networks block direct connections. If you share a trusted private network, try In the same place.</p></details>
+      <details><summary>Can strangers join?</summary><p>Keep the code between friends. Direct internet sessions can reveal your IP address to other players. Never include a real invite in public screenshots or reports.</p></details>
+      <details><summary>Will my friends get my mods?</summary><p>Mods stay on your device. If something looks wrong, try More options → Start without mods.</p></details>
+      <details><summary>Can we play story missions?</summary><p>San Andreas multiplayer is for free roam and multiplayer modes. Story missions remain in single-player. Bully’s co-op is a separate project in testing.</p></details></div>
+  </section>
 </main>
 <footer>
-<p>Unofficial fan project. Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. “Grand Theft Auto” and “San Andreas” belong to them. You need your own disc: there are no game files here.</p>
-<p><a href="https://github.com/batinium/gta-sa-ps2-recompiled">The project on GitHub</a> · <a href="discord.html">Discord</a><br><a href="fonts/LICENSE.txt">Lettering: Alegreya Sans, open licence</a></p>
+  <div class="wrap">
+    <div class="foot-links">
+      <a class="brand" href="index.html"><img src="img/icon.svg" alt="" width="38" height="38">DiscTailor</a>
+      <a href="features.html">San Andreas features</a>
+      <a href="community.html#contribute">Contribute</a>
+      <a href="discord.html">Discord</a>
+      <a href="https://github.com/batinium/gta-sa-ps2-recompiled">GitHub</a>
+    </div>
+    <p>Independent fan project. Unaffiliated with Sony Interactive Entertainment, Rockstar Games or Take-Two Interactive. All game titles and trademarks belong to their respective owners.</p>
+    <p>Bring your own PS2 disc. No game files are included. <a href="https://github.com/batinium/gta-sa-ps2-recompiled/blob/v0.1.3/LICENSE">Source licence</a> · <a href="fonts/Inter-LICENSE.txt">Inter font licence</a></p>
+  </div>
 </footer>
 </body>
 </html>
